@@ -1,0 +1,172 @@
+extends RefCounted
+# Transports: boarding, squads, airlift AI, supply, repairs and what units decide for themselves.
+# Same rules as src/js/transport.js and unitThink / updStrategy in src/js/command.js.
+var g
+var cost: Dictionary
+func setup(game) -> void: g = game; cost = Map.meta.COST
+func seats(v: Ent) -> int: return int(v.d.get("seats", 0))
+func say(t: String, bad := false) -> void: g.hud.msg(t, Color(1, .69, .66) if bad else Color(.7, .85, 1))
+
+func board(u: Ent, v: Ent) -> bool:
+	if u.in_v != null or not v.alive or seats(v) == 0 or v.team != u.team or v.cargo.size() >= seats(v): return false
+	v.cargo.append(u); u.in_v = v; u.pos = v.pos; u.vel = Vector3.ZERO; u.node.visible = false; u.tgt = null
+	return true
+func can_unload(v: Ent) -> bool: return v.dom != "heli" or v.pos.y - Map.ghw(v.pos) < 9
+func leave(u: Ent, k := 0, n := 1) -> bool:
+	var v: Ent = u.in_v
+	if v == null: return false
+	for i in 8:
+		var a: float = v.yaw + PI + ((float(k) / (n - 1) - .5) * 2.6 if n > 1 else 0.0) + i * .8
+		var p: Vector3 = v.pos + Vector3(sin(a), 0, cos(a)) * (v.r + 3 + (4.0 if i > 3 else 0.0))
+		p.y = Map.gh(p)
+		if p.y <= .3: continue
+		v.cargo.erase(u); u.in_v = null; u.pos = p; u.last = p; u.yaw = v.yaw; u.vy = 0; u.speed = 0; u.goal = Vector3.INF; u.gt = 0; g.sync(u, 0)
+		return true
+	return false
+func unload_all(v: Ent, keep_player := false) -> int:
+	var c: Array = v.cargo.duplicate(); var n := 0
+	for k in c.size():
+		var u: Ent = c[k]
+		if keep_player and u.is_player: continue
+		if leave(u, k, c.size()):
+			n += 1
+			if not v.ord.is_empty() and v.ord.tgt == null: u.ord = order_at(v.ord.x, v.ord.z)
+	return n
+func squad_size(ty: String) -> int: return 7 if ty == "uh60" else 3
+func load_squad(v: Ent, want: int) -> int: # the player's own transport may go over the unit limit
+	var n := 0
+	for i in want:
+		if team_count(v.team) >= g.cap(v.team) + (want if v.is_player else 0) or not pay(v.team, "inf"): break
+		if not board(g.make_unit("inf", v.team, v.pos, v.yaw), v): break
+		n += 1
+	return n
+func team_count(t: int) -> int:
+	var n := 0
+	for e in g.ents: if e.unit and e.alive and e.team == t and not e.is_player and not e.extra: n += 1
+	return n
+func use_supply() -> bool: return g.S.role == "command" and not g.demo
+func pay(t: int, ty: String) -> bool:
+	if not use_supply(): return true
+	if g.sup[t] < cost[ty]: return false
+	g.sup[t] -= cost[ty]
+	return true
+func carry() -> void: # passengers stay with their vehicle
+	for v in g.live:
+		for c in v.cargo: c.pos = v.pos; c.vel = v.vel
+
+func home_base(u: Ent) -> Dictionary:
+	var b := {}; var bd := 1e18
+	for s in g.sites[u.team]:
+		if not s.structs.any(func(e): return e.alive and not e.aux): continue
+		var d: float = Map.local(s.x, s.z).distance_squared_to(u.pos)
+		if d < bd: bd = d; b = s
+	return b
+func repair_point(u: Ent, b: Dictionary) -> Vector3:
+	if u.dom == "sea":
+		var p: Ent = g.near_st(u.team, "port", u.pos)
+		if p != null and p.ship_pt != Vector3.INF: return p.ship_pt
+	var at: Vector3 = Map.local(b.x, b.z)
+	for e in b.structs: if e.alive and not e.aux and e.type != "radar" and e.type != "sam": at = e.pos; break
+	at += Vector3(randf_range(-60, 60), 0, randf_range(60, 90)); at.y = Map.ghw(at)
+	return at
+func repair(dt: float) -> void: # units near a friendly base or port
+	for e in g.live:
+		if not e.unit or e.hp >= e.d.hp: continue
+		var r := 4500.0 if e.dom == "sea" else 900.0 if e.cls == "air" else 260.0
+		for t in g.sites[e.team]:
+			var near := false
+			for s in t.structs:
+				if not s.alive or s.aux or s.type == "radar" or s.type == "sam" or (e.dom == "sea" and s.type != "port"): continue
+				if Vector2(s.pos.x - e.pos.x, s.pos.z - e.pos.z).length() < r: near = true; break
+			if near: e.hp = minf(e.d.hp, e.hp + e.d.hp * .025 * dt); break
+
+# transport helicopters: carry infantry to the goal, land, unload, fly home for the next squad
+func airlift(u: Ent, dt: float) -> void:
+	var full := not u.cargo.is_empty(); var free: bool = not u.ord.is_empty() or g.autonomy(u.team) > 0
+	if not full and not u.rtb and u.ord.is_empty() and free: u.rtb = true; u.goal = Vector3.INF
+	if u.goal == Vector3.INF: g.pick_goal(u)
+	var d := Vector3(u.goal.x - u.pos.x, 0, u.goal.z - u.pos.z); var dd := maxf(1, d.length()); var gr: float = Map.ghw(u.pos); var h := u.pos.y - gr
+	var land := dd < 150 and free and (full or u.rtb); var sp: float = 0.0 if dd < 6 else minf(u.d.spd, dd * .35)
+	u.vel.x += (d.x / dd * sp - u.vel.x) * minf(1, dt * .9); u.vel.z += (d.z / dd * sp - u.vel.z) * minf(1, dt * .9)
+	var alt: float = gr if land and dd < 40 else maxf(maxf(Map.ghw(u.pos + u.vel * 1.5), Map.ghw(u.pos + u.vel * 4)), gr) + (25.0 if land else 55.0)
+	u.vel.y = clampf((alt - u.pos.y) * .8, -4.0 if h < 12 else -12.0, 18)
+	if sp > 4: u.yaw += clampf(angle_difference(u.yaw, atan2(d.x, d.z)), -1.2 * dt, 1.2 * dt)
+	if u.tgt != null and u.tgt.alive: g.aim_at(u, u.tgt.center())
+	g.heli_move(u, dt)
+	if not (land and dd < 40 and h < 3.5): u.wt = 0; return
+	u.wt += dt
+	if full and not u.rtb:
+		if u.wt > 1.5:
+			unload_all(u, true); u.wt = 0
+			if not u.ord.is_empty() and g.autonomy(u.team) > 0: u.ord = {}
+			if u.ord.is_empty(): u.rtb = true; g.pick_goal(u)
+	elif u.rtb and u.wt > 10:
+		u.wt = 0
+		if load_squad(u, squad_size(u.type)) > 0: u.rtb = false; g.pick_goal(u)
+
+# G: get in, get out, load or unload, depending on what the player is
+func player_board() -> void:
+	var u: Ent = g.player
+	if u == null or not u.alive: return
+	if u.in_v != null:
+		if not can_unload(u.in_v): say("Too high to get out", true)
+		elif leave(u): g.cam_yaw = u.yaw; g.cam_pitch = -.1; say("Dismounted")
+		return
+	if seats(u) > 0:
+		if not u.cargo.is_empty():
+			if can_unload(u): say("%d soldiers dismounted" % unload_all(u))
+			else: say("Too high to unload, land first", true)
+			return
+		var n := 0; var near: Array = g.live.filter(func(e): return e.team == u.team and e.type == "inf" and e.in_v == null and e.pos.distance_to(u.pos) < 70)
+		near.sort_custom(func(a, b): return a.pos.distance_squared_to(u.pos) < b.pos.distance_squared_to(u.pos))
+		for e in near: if board(e, u): n += 1
+		if n > 0: say("%d soldiers on board, G to unload" % n)
+		else: say("No friendly infantry within 70 m", true)
+		return
+	if u.type != "inf": return
+	var b: Ent = null; var bd := 20.0
+	for e in g.live:
+		if e.team != u.team or seats(e) == 0 or e.cargo.size() >= seats(e): continue
+		var d: float = e.pos.distance_to(u.pos) - e.r
+		if d < bd: bd = d; b = e
+	if b != null and board(u, b): g.lock_c = null; g.lock_ok = false; say("Riding in %s · Q sends it to your crosshair · G gets out" % b.d.n)
+	else: say("No friendly transport with a free seat nearby", true)
+
+# ---------------- orders and decisions ----------------
+# an order: world x, z, optional target, done = match time of arrival or -1, ret = going home for repairs
+func order_at(x: float, z: float, tgt: Ent = null, ret := false, prev := {}) -> Dictionary: return {x = x, z = z, tgt = tgt, done = -1.0, ret = ret, prev = prev}
+func rethink(u: Ent) -> void: u.goal = Vector3.INF; u.gt = 0
+func think(u: Ent) -> void:
+	if not use_supply() or u.extra: return
+	var o := u.ord; var au: int = g.autonomy(u.team)
+	if not o.is_empty():
+		if o.tgt != null:
+			if not o.tgt.alive: u.ord = {}; rethink(u)
+		else:
+			var q: Vector3 = Map.local(o.x, o.z) - u.pos; var near: float = {ground = 60.0, sea = 700.0, heli = 250.0, jet = 900.0}[u.dom]
+			if o.done < 0 and Vector2(q.x, q.z).length() < near: o.done = g.match_t
+			if o.ret and o.done >= 0 and u.hp >= u.d.hp * .95: u.ord = o.prev; rethink(u)
+			elif o.done >= 0 and not o.ret and au > 0 and g.match_t - o.done > (25 if au == 2 else 120): u.ord = {}; rethink(u)
+	if au == 0 or u.type == "inf" or u.dom == "jet" or u.no_ret or u.hp >= u.d.hp * .35 or (not u.ord.is_empty() and u.ord.ret): return
+	var b := home_base(u)
+	if b.is_empty(): return
+	if u.dom == "ground" and Map.local(b.x, b.z).distance_to(u.pos) > 45000: u.no_ret = true; return
+	var p := repair_point(u, b); u.ord = order_at(p.x + Map.ox, p.z + Map.oz, null, true, u.ord); g.pick_goal(u)
+	if u.team == 0 and g.state == "cmd": g.hud.feed("%s badly damaged, pulling back to %s" % [u.d.n, b.n], 0, "", 0, "")
+func strategy(t: int) -> void: # which flags each side concentrates on
+	var P: Array = []
+	for e in g.live: if e.unit and e.dom != "sea" and (e.team == t or g.spotted[t].get(e, 0.0) >= g.match_t): P.append([e.team, Vector2(e.pos.x + Map.ox, e.pos.z + Map.oz), float(cost[e.type])])
+	var pw := func(p: Dictionary, tm: int, r: float) -> float:
+		var n := 0.0; var c := Vector2(p.x, p.z)
+		for q in P: if q[0] == tm and c.distance_squared_to(q[1]) < r * r: n += q[2]
+		return n
+	var own: Array = g.points.filter(func(p): return p.owner == t); var L := []
+	g.defend[t] = own.filter(func(p): return pw.call(p, 1 - t, 4000.0) > 1.5 * maxf(1, pw.call(p, t, 2500.0) * .6))
+	for p in g.points:
+		if p.owner == t: continue
+		var dm := 1e9; var c := Vector2(p.x, p.z)
+		for q in own + g.sites[t]: dm = minf(dm, c.distance_to(Vector2(q.x, q.z)))
+		L.append([dm / 9000 + pw.call(p, 1 - t, 7000.0) * .16 - pw.call(p, t, 14000.0) * .1 - (1.2 if p.owner < 0 else 0.0) + randf() * 1.2, p])
+	L.sort_custom(func(a, b): return a[0] < b[0]); var old: Array = g.focus[t]; g.focus[t] = L.slice(0, clampi(roundi(g.cap(t) / 22.0), 2, 6)).map(func(q): return q[1])
+	if t == 0 and g.state == "cmd" and g.cmd.auto == 2:
+		for p in g.focus[0]: if not old.has(p): g.hud.feed("Your AI commander is moving on " + p.n, 0, "", 0, ""); break

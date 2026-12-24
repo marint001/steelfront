@@ -1,0 +1,55 @@
+{
+  "name": "steel-front",
+  "productName": "Steel Front",
+  "version": "0.4.0",
+  "description": "Single-player 3D military sandbox: US, Chinese and Russian arsenals, Blue Force vs Red Force AI.",
+  "main": "main.js",
+  "author": "Steel Front",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win portable --x64",
+    "dist:win-zip": "electron-builder --win zip --x64",
+    "dist:mac": "electron-builder --mac",
+    "dist:linux": "electron-builder --linux AppImage",
+    "test": "node tests/smoke.mjs",
+    "test:app": "node tests/electron.mjs",
+    "map": "python tools/build_map.py",
+    "godot": "tools\\.godot\\Godot_v4.8-stable_win64_console.exe --path godot",
+    "godot:dist": "node tools/build_godot.mjs"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8",
+    "playwright-core": "^1.66.1"
+  },
+  "build": {
+    "appId": "com.steelfront.game",
+    "productName": "Steel Front",
+    "files": [
+      "main.js",
+      "src/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "SteelFront-${version}-portable.exe"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.games"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Game"
+    }
+  }
+}
