@@ -12,7 +12,7 @@ const MOTORS={
  // against aircraft
  stinger:[20,3,'ir'],fn16:[20,3,'ir'],aim9:[50,5,'ir t'],pl10:[50,5,'ir t'],r74:[45,5,'ir t'],aim9e:[16,2.5,'ir'],pl5:[18,2.5,'ir'],r13:[15,2.5,'ir'],r60:[30,3,'ir'],
  aim120:[35,8],aim120x:[35,8],pl15:[35,10],pl15x:[35,10],r77:[35,7],r77x:[35,7],aim7:[22,5],
- sm2:[30,9],hhq9:[30,10],redut:[40,8,'t'],essm:[45,6,'t'],hhq10:[25,3,'ir'],kinzhal_n:[30,4,'t'],sm1:[25,8],hhq7:[25,3],volna:[12,6],
+ sm2:[30,9],sm6:[32,12],hhq9:[30,10],redut:[40,8,'t'],essm:[45,6,'t'],hhq10:[25,3,'ir'],kinzhal_n:[30,4,'t'],sm1:[25,8],hhq7:[25,3],volna:[12,6],
  pac3:[45,9,'t'],hq9:[30,10],s400m:[28,11],amraam:[35,8],hq16:[28,8],tor:[30,4,'t'],p57:[26,2.4],hawk:[18,6],hq2:[10,22],s75:[10,22],icpt:[40,6,'t'],
  // against the ground and ships
  jav:[10,5,'t'],hj12:[10,5,'t'],kornet:[7,4],refl:[9,5],hellfire:[13,2.8],akd10:[13,2.8],vikhr:[14,4],tow:[6,1.6],hj8:[6,1.8],shturm:[9,3],

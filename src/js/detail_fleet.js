@@ -101,6 +101,7 @@ function avCarrier(t,lo,f){const M=avShipI(t,lo,{sk:f==='us'?0x828a90:f==='cn'?0
  if(hi){for(const s of[-1,1])for(let i=0;i<9;i++){const z=zr+4+i*(zf-zr-8)/8;avBar(I,[s*(A1.hw(8.4)+.05),8.6,z],[s*(A1.hw(8.4)+.05),9.6,z],.03,M.dk);}avWhip(I,M,[[3.2,16.6,-6,5],[3.4,13.2,-11,6]]);avC(I,2.2,1.4,2.2,sk,1.4,17.2,4.6,.1);}
  // guns and launchers on the galleries at the corners
  for(const[x,z,d]of[[-35.5,82,1],[31,66,1],[27.5,-146,-1],[-34.6,-148,-1]]){avC(g,7,1,8,sk,x*.97,Y-4,z,.15);avC(g,5,3,6,sk,x*.86,Y-5.8,z,.2);const q=grp(g,x,Y-3.5,z);q.scale.setScalar(1.35);avCiw(q,M,0,0,0,d,us);}
+ if(us)avDeckGuns(g,M,[['mk38',32.6,Y-3.5,69,60],['mk38',-36,Y-3.5,-151,240],['m2',-36.6,Y-3.5,79,270],['m2',-36.6,Y-3.5,-145,270],['m2',28.6,Y-3.5,-149,120],['m2',32.6,Y-3.5,63,90]]);
  for(const[x,z]of[[-36.5,-128],[33.5,60]]){avC(g,6,1,7,sk,x*.97,Y-4,z,.15);const q=grp(g,x,Y-2.2,z);q.rotation.set(-.5,x<0?-Math.PI/2:Math.PI/2,0,'YXZ');avC(q,2.6,2.2,2.8,M.ln2,0,.2,0,.08);if(hi)for(let a=0;a<4;a++)for(let b=0;b<2;b++)avFace(q,M.bk,.5,.8,.05,-.95+a*.63,-.25+b*.95,1.42,0);}
  return{g,dish,mz:[mz(g,-36.5,Y+1,-128)],dust:0};}
 for(const f of['us','cn','ru'])DETAIL[f].cv=(t,lo)=>avCarrier(t,lo,f);

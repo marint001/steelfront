@@ -1,6 +1,6 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-25 (0.17.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-25 (0.18.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
@@ -10,7 +10,7 @@ Written 2026-12-24, last changed 2026-12-25 (0.17.0). Read this together with `C
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.17.0, `dist/SteelFront-Godot-0.17.0.exe` | Playable. All new work goes here |
+| **Godot (main)** | 0.18.0, `dist/SteelFront-Godot-0.18.0.exe` | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
@@ -37,6 +37,7 @@ All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, a
 - Rivers, bridges that can be destroyed, defended and are rebuilt, supply roads; maps that zoom in to 100 m like a satellite picture
 - Landing craft, river boats and sea drones; flags on Koh Chang, Koh Kut and Koh Kong island
 - City defence and Sandbox
+- Ships and bases that defend themselves against several threats at once, and planned missile attacks (F2)
 - Saved games: one manual save and two autosaves (not in Missile hunt)
 
 **Known weak spots**
@@ -118,11 +119,30 @@ Air update (0.13.0): the owner asked for realistic missiles: "please dont make t
 
 **Tests of 0.17.0:** all 51 parts pass (3 of them speed tests, run alone). Frame time 16.5 ms on the owner's PC. AI against AI (`citysim`, 30 minutes), Red takes 0 to 3 of the 14 cities; no human has played either mode yet.
 
+## Automatic defence (0.18.0; `scripts/shield.gd`, `src/js/shield.js`; test `shield`, measurements `shipsim`)
+
+Asked for by the owner on 2026-12-25: ships and bases engage several threats at once, all by themselves, also on the ship the player steers. Ships should be hard to sink, but not unbeatable.
+
+- **Every weapon has its own target.** Close-in guns, machine guns, the main gun and each missile launcher pick separately, the threat that arrives first. Planes and slow drones may wait some seconds (`LATER`), small drones are left to the guns.
+- **Magazines.** A close-in gun has 20 to 31 seconds of fire (`secs`, rounds divided by rate of fire), then loads for 60 seconds. It uses it in bursts: 3 seconds on one target leave the rest for the next. The owner insists on this.
+- **Machine guns only on ships that really carry them** (owner). Arleigh Burke and Nimitz 25 mm and .50 cal, Gorshkov 14.5 mm, Type 051 twin 37 mm. None on Type 055, Fujian, Kuznetsov, Adams and Kashin. The positions in `who` must match the models.
+- **Missiles.** `ch` targets at the same time: 4 for modern destroyers, 1 or 2 for Cold War ones. SM-2, SM-1, SM-6, Volna, ESSM and Kinzhal also hit ships (`surf`), up to 28 km and with half the damage. SM-6 is new on the Arleigh Burke and stops some ballistic missiles (`bal`).
+- **Radar ranges did not change** (owner).
+- **Hits on 12 destroyers, 9 modern and 3 old** (`shipsim`; the damage is for modern ones, which have 5,000 to 5,400 health): 5 kamikaze drones none, 12 about 1,800, 25 about 8,500 (sunk). Eight sea drones about 1,300. Eight anti-ship missiles about 1,000, sixteen about 4,200. Cold War ships are sunk by 12 kamikaze drones, 4 sea drones or 8 missiles.
+- A destroyer costs 26 and a carrier 60 supply now (16 and 45 before).
+- **Tests of 0.18.0:** all 53 parts pass, except the frame times of `perf` and `maps`: the PC showed only 21 frames a second that day, in the untouched 0.17.0 as well (46.8 ms in both). `bases` with `--shots` takes over 5 minutes, without it 8 seconds. `command`, `guide` and `collide` failed once under load and passed when repeated.
+
+## Planned missile attacks (0.18.0; `scripts/plan.gd`, `plan_view.gd`; test `plan`)
+
+- F2, or "Plan" in Commander mode: choose targets on the map and the number of missiles for each, then Launch. `g.pln.share()` spreads them over the units, `launch()` times them so that all arrive together. Ships, rocket launchers and soldiers and vehicles with guided missiles take part; as one unit, only that unit.
+- While there is a list, the units keep these missiles (`keeps`); a launcher waiting for its moment stands still (`held`). Targets nobody sees are never followed.
+- **Old fault found on the way:** cruise missiles on long flights flew into hills and passed over their target, because they aimed at a point far away and climbed too late. They now follow the ground (`_hug` in `game.gd`) and fly straight at the target for the last 2.5 km.
+
 ## Drones against ships (0.17.0; `navy.gd`, test `navy2`, measurements `shipsim`)
 
 The owner noticed on 2026-12-25 that drones hit destroyers too easily. Close-in guns and point-defence missiles only looked at missiles, bombs and shells, never at drones; the ship's radar saw a kamikaze drone at 5.4 km; AI ships fired cruise missiles at sea drones; the player's main gun did not lead a moving boat.
 
-- Now a ship fights one drone at a time with its guns within 2 km (`GUNS`, `HIT`, `threat`), sees sea drones at 4, small drones at 4.5 and kamikaze drones at 9 km (`SEES`), and the main gun of the player aims ahead of the boat closest to the crosshair (`nav.gun`), not closer than 500 m.
+- Replaced in 0.18.0 by "Automatic defence"; `SEES` and `nav.gun` stay. In 0.17.0: a ship fights one drone at a time with its guns within 2 km (`GUNS`, `HIT`, `threat`), sees sea drones at 4, small drones at 4.5 and kamikaze drones at 9 km (`SEES`), and the main gun of the player aims ahead of the boat closest to the crosshair (`nav.gun`), not closer than 500 m.
 - Hits on a destroyer, before and after: 5 kamikaze drones 39 and 15 of 60, 3 jet drones 31 and 18 of 36, 3 FPV drones 19 and 6 of 36. One sea drone alone 2 of 24, eight at once 13 of 48. Twelve kamikaze drones still damage a modern destroyer badly without sinking it. Cold War destroyers have 40% of that defence (`DECK`).
 
 ## Ranges of artillery (asked by the owner on 2026-12-25, not changed)
@@ -204,7 +224,9 @@ Tank guns, unguided rockets and the launchers of Thailand and Cambodia are close
 12. **Snipers, scouts, jet drones, dodging ballistic missiles, launchers of Thailand and Cambodia: built** (0.14.0), see "Snipers, scouts, jet drones and local launchers".
 13. **Boats, islands, rivers, How to play: built** (0.15.0 and 0.16.0), see "Boats and islands".
 14. **City defence and Sandbox: built** (0.17.0), see "City defence and Sandbox".
-15. Recorded sounds.
+15. **Defence against several threats at once, planned missile attacks: built** (0.18.0), see "Automatic defence" and "Planned missile attacks".
+16. **Flight performance of every aircraft** (0.19.0, asked for on 2026-12-25): engine power, climb, speed, turn and energy like the real ones, simplified, each with a clear strength and weakness. The owner also asked whether there are flaps, landing gear, brakes and throttle.
+17. Recorded sounds.
 
 ## How progression works
 

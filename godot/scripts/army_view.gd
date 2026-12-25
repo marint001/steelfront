@@ -51,7 +51,7 @@ func _all_places() -> void: # show every flag and base of yours
 func _fit() -> void: h.fit(box)
 func open() -> void:
 	if not g.state in ["play", "cmd"]: return
-	C = g.cmd; over = null; h._pickers(); if g.state == "play": page = "units"
+	h.plan.close(); C = g.cmd; over = null; h._pickers(); if g.state == "play": page = "units"
 	if h.tech_box.visible: h.toggle_tech()
 	if h.fort.box.visible: h.fort.toggle()
 	from = g.state; type = "*"; kind = "all"; last = null; said = ""; drag = {}; bar.value = 0

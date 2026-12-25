@@ -56,7 +56,7 @@ func _ready() -> void:
 			if not w.has(f): w[f] = 0.0
 		for f in ["lock", "guide", "snd", "drone", "grp", "tech", "look"]:
 			if not w.has(f): w[f] = ""
-		for f in ["indirect", "strat", "vls", "ballistic", "airOnly", "base", "anti", "arm", "tvc", "glide", "ir", "rad"]: w[f] = bool(w.get(f, false))
+		for f in ["indirect", "strat", "vls", "ballistic", "airOnly", "base", "anti", "arm", "surf", "tvc", "glide", "ir", "rad"]: w[f] = bool(w.get(f, false))
 		if not w.has("rng"): w.rng = 1000.0
 		if not w.has("mag"): w.mag = 1
 		w.key = k

@@ -6,7 +6,7 @@ Single-player 3D military sandbox. Blue Force (you, with or without AI allies) f
 
 Double-click `SteelFront-0.4.0-portable.exe`. Windows may show a SmartScreen warning because the exe is unsigned: click **More info → Run anyway**.
 
-The Godot version, `SteelFront-Godot-0.17.0.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
+The Godot version, `SteelFront-Godot-0.18.0.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
 
 - **Progression in Capture points.** You start with a few units and Cold War equipment, on a map where most flags are neutral. Press U to choose what your side researches with its supply: tanks, helicopters, jets, ships, their modern replacements, and the strikes. More flags mean more supply and a higher unit limit; lost flags and bases lower the limit, but you keep the technology. All aircraft need research, and combat aircraft stay few until you have modern jets or attack helicopters. When you fight as one unit you also pay for vehicles with points, earned by destroying enemies and taking flags. You choose the army sizes in the menu, from 1 to 256 units per side.
 - **Rivers and bridges.** About 270 real rivers cross the map, with 189 bridges where main roads meet them. Two or three heavy bombs bring a bridge down; engineers rebuild it in about 7 minutes once the shelling stops. Without a bridge vehicles and soldiers still get across, but very slowly.
@@ -38,7 +38,9 @@ The Godot version, `SteelFront-Godot-0.17.0.exe`, is the main one now: same map,
 - **Island flags.** Koh Chang, Koh Kut and Koh Kong island have flags. Nobody can drive there: use a landing craft, a helicopter or a transport plane. Supplies for an island come by ship, so its owner needs a working port.
 - **Landing craft.** They carry tanks, trucks and soldiers. Load one at your port or a beach (G), sail to an island and press G at the beach. In Commander mode, select units and right-click the landing craft, then select the craft and right-click a beach. The enemy lands troops too.
 - **River boats** sail on the sea and on rivers, and pass under bridges. Deploy them at a flag or base with a river within 5 km, or at a port.
-- **Sea drones.** Small fast boats full of explosives. Steer one into a ship, or left click to set it off, also under a bridge. Ships shoot at them within 2 km, one at a time, so send many together.
+- **Sea drones.** Small fast boats full of explosives. Steer one into a ship, or left click to set it off, also under a bridge. Ships shoot at them, so send many together.
+- **Ships and bases that defend themselves.** Every close-in gun, machine gun and missile launcher picks its own target, the one that arrives first. A close-in gun has 20 to 31 seconds of fire and uses it in short bursts, then it loads for a minute. A modern destroyer stops a handful of drones; a very large attack still sinks it.
+- **Planned missile attacks.** Press F2, choose targets on the map and how many missiles each one gets, then launch: they all arrive together. Works for cruise missiles of ships, rocket launchers with guided rockets, and soldiers with guided missiles.
 - **Loadouts.** Choose air to air, air to ground, SEAD or mixed for fighters, and similar sets for bombers and ships.
 - **Small radars** at bases, flags and on vehicles warn you of drones and aircraft nearby.
 - **Turning radars.** Search radars turn on drone-radar trucks, the Pantsir, the Chinese anti-air vehicle, radar aircraft, ships and base radars. A base radar that is out of action stands still. Flat radar panels, as on the Arleigh Burke or the US M-SHORAD, do not turn in reality either.
@@ -128,6 +130,7 @@ These are the numbers the game uses, not official data. How to read them:
 
 | Weapon                   |  Range | Top speed | Damage | Blast radius | Max turn | Turn rate | Motor burns | Aiming          | Magazine | Reload | Used by                                                                              |
 |--------------------------|-------:|----------:|-------:|-------------:|---------:|----------:|------------:|-----------------|---------:|-------:|--------------------------------------------------------------------------------------|
+| SM-6                     |  80 km | 4320 km/h |    850 |         12 m |     32 G |     15°/s |        12 s | Radar           |        4 |   32 s | US: Arleigh Burke DDG                                                                |
 | SM-2 interceptor         |  60 km | 4320 km/h |    800 |         12 m |     30 G |     14°/s |         9 s | Radar           |        6 |   20 s | US: Arleigh Burke DDG                                                                |
 | HHQ-9B SAM               |  60 km | 4320 km/h |    800 |         12 m |     30 G |     14°/s |        10 s | Radar           |        6 |   20 s | China: Type 055 Destroyer                                                            |
 | 48N6 missile             |  55 km | 4680 km/h |    900 |         10 m |     28 G |     12°/s |        11 s | Radar           |        4 |   12 s | Russia: S-400 Battery                                                                |

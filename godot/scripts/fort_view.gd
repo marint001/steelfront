@@ -23,7 +23,7 @@ func toggle() -> void:
 	if not box.visible and not g.fort.on(): return
 	box.visible = not box.visible; armed = ""; pick = null
 	if box.visible:
-		h.army.close(); if h.tech_box.visible: h.tech_box.hide()
+		h.army.close(); h.plan.close(); if h.tech_box.visible: h.tech_box.hide()
 		h._pickers(); show(_first()); _refresh(); box.move_to_front(); h.fit(box)
 	else: S = {}
 	if g.state == "play": Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if box.visible else Input.MOUSE_MODE_CAPTURED

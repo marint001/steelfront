@@ -13,11 +13,11 @@ var hits: Array = []; var quiet := 0.0; var out := false; var shut := false # bu
 var t := 0.0; var gt := 0.0; var tgt: Ent = null; var lk := 0.0; var los := true; var goal := Vector3.INF; var goal_p: Dictionary = {}
 var path := PackedFloat64Array(); var pi := 0; var routed := false; var off := false; var side := 1.0; var stuck := 0.0; var last := Vector3.ZERO
 var egress := 0.0; var ex := Vector3.ZERO; var bp := 0.0; var bc := 0; var max_r := 800.0; var ship_pt := Vector3.INF; var site: Dictionary = {}
-var da := 0.0; var dr := 0.0; var dc := 0.0; var ga := 0.0; var gr := 0.0   # point defence magazines
+var da := 0.0; var dr := 0.0; var dc := 0.0; var ga := 0.0; var sh := {}; var missiles := false   # point defence: missiles used, reload, next launch; its guns and what they shoot at, see shield.gd. missiles: carries some
 var gen := 1; var paid := 0 # equipment generation (0 Cold War, 1 modern) and what the player paid for it, see tech.gd
 var fac := "us"; var kit := "mix"; var own: Ent = null; var wp := {}; var px := {}; var bat := 0.0; var jam := 0.0 # drones: operator, weapon that launched it, stand-in for the shot camera, battery, jamming
 var in_v: Ent = null; var cargo: Array = []; var rtb := false; var wt := 0.0; var ord := {}; var no_ret := false; var extra := false; var stealth := 1.0; var erect := 0.0; var ride: Ent = null; var job := {}; var fall := {}   # transport and orders, see transport.gd; extra, stealth, erect: hunt.gd; ride, job, fall: cargo.gd
 var ct := 0.0; var cd := 0.0; var cx := INF; var cz := INF; var bump := 0.0; var bx := 0.0; var bz := 0.0; var thru := 0.0; var av := INF; var av_t := 0.0; var av_s := 0.0; var hw := 0.0; var hl := 0.0; var heavy := false # collisions, see collide.gd
 func release() -> void: # units point at each other; without this a dead one is never freed
-	op = {}; tgt = null; far = null; own = null; px = {}; in_v = null; ride = null; job = {}; fall = {}; cargo = []; ord = {}; site = {}; goal_p = {}; m = {}
+	op = {}; sh = {}; tgt = null; far = null; own = null; px = {}; in_v = null; ride = null; job = {}; fall = {}; cargo = []; ord = {}; site = {}; goal_p = {}; m = {}
 func center() -> Vector3: return Vector3(pos.x, pos.y + cy, pos.z)

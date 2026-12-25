@@ -70,6 +70,8 @@ func run(game) -> void:
 	if part in ["all", "navy"]: await navy()
 	if part in ["all", "navy2"]: await navy2()
 	if part == "shipsim": await shipsim()
+	if part in ["all", "shield"]: await shield()
+	if part in ["all", "plan"]: await plan()
 	if part in ["all", "city"]: await city()
 	if part in ["all", "sandbox"]: await sandbox()
 	if part == "citysim": await citysim()
@@ -761,7 +763,7 @@ func snapsea(n: String, u: Ent) -> void:
 func navy2() -> void: # sea drones, what gets through, and the AI with boats
 	var N = g.nav; g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.side = "th"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); g.hud.spawn_box.hide(); await frames(5); quiet(); g.cmd.set_auto(0)
 	var c: Array = Map.meta.SEA[40]; g._origin(c[0], c[1]); var e: Ent = g.make_unit("ship", 1, Vector3.ZERO, 0.0); e.extra = true; e.ord = g.tr.order_at(c[0], c[1]); e.ord.done = 0.0
-	var u: Ent = g.make_unit("usv", 0, Vector3(500, 0, 0), 0.0); u.extra = true; u.ord = g.tr.order_at(c[0], c[1], e); var tk: int = g.tickets[0]; var hp: float = e.hp; var gun: Dictionary = N.GUNS; e.w.clear(); e.tgt = null; var ty := e.type
+	var u: Ent = g.make_unit("usv", 0, Vector3(500, 0, 0), 0.0); u.extra = true; u.ord = g.tr.order_at(c[0], c[1], e); var tk: int = g.tickets[0]; var hp: float = e.hp; e.w.clear(); e.tgt = null; var ty := e.type
 	var s := await upto(120, func(): return not u.alive); ok("a sea drone rams the destroyer or is shot", s > 0, "%.0f s, hull %.0f of %.0f" % [s, e.hp, hp]); ok("its loss costs no tickets", g.tickets[0] == tk)
 	e.hp = hp; N.blow(_usv(Vector3(20, 0, 0), e), e); ok("a hit hurts a destroyer badly but does not sink it", e.alive and e.hp < hp * .6, "%.0f of %.0f" % [e.hp, hp]); await snapsea("navy_hit", e)
 	var T := {1: [0, 0], 8: [0, 0]} # how many get through to a destroyer that sees them
@@ -772,7 +774,7 @@ func navy2() -> void: # sea drones, what gets through, and the AI with boats
 			g.step(.25); e.hp = 1e7; if D.all(func(d): return not d.alive): break
 		T[n][0] += n; T[n][1] += N.hits[0] - h0; for d in D: if d.alive: g.kill(d, null)
 		if k % 4 == 0: await get_tree().process_frame
-	print("SIM  sea drones that hit a destroyer: alone %d of %d, eight at once %d of %d" % [T[1][1], T[1][0], T[8][1], T[8][0]]); ok("the guns stop most single ones, a swarm gets through", T[1][1] < 10 and T[8][1] >= 8 and T[8][1] < 42)
+	print("SIM  sea drones that hit a destroyer: alone %d of %d, eight at once %d of %d" % [T[1][1], T[1][0], T[8][1], T[8][0]]); ok("the guns stop most single ones, a swarm gets through", T[1][1] < 5 and T[8][1] >= 2 and T[8][1] < 24, str(T))
 	g.kill(e, null); var bn := -1; for i in Map.br.size(): var q: Array = N.riv_at(g.bri.mid(Map.br[i]), 900.0); if not q.is_empty() and Map.br[i].up: bn = i; break
 	var B: Dictionary = Map.br[bn]; var m: Vector2 = g.bri.mid(B); g._origin(m.x, m.y); var x: Ent = g.make_unit("usv", 0, Vector3(0, Map.river(m.x, m.y), 0), 0.0); x.extra = true; var b0: float = B.hp; N.blow(x); ok("under a bridge it damages the bridge", B.hp < b0, "%.0f of %.0f" % [B.hp, b0])
 	# the AI: an empty landing craft at its port fills up, lands and takes an island
@@ -789,11 +791,11 @@ func navy2() -> void: # sea drones, what gets through, and the AI with boats
 func shipsim() -> void: # what gets through to destroyers with all their weapons, which have to find the drones themselves. --case=03 picks cases
 	g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.side = "th"; g.S.fb = "us"; g.S.fr = "us"; g.hud.menu.hide(); g.start(); g.hud.spawn_box.hide(); await frames(3); quiet(); g.cmd.set_auto(0); Engine.max_fps = 0
 	var at_: Array = []; for q in Map.meta.SEA: if at_.size() < 12 and Map.height(q[0], q[1]) < -12 and at_.all(func(o) -> bool: return Vector2(o[0], o[1]).distance_to(Vector2(q[0], q[1])) > 22000): at_.append(q)
-	var cases := [["usv", 1], ["usv", 4], ["kam", 1], ["kam", 5], ["kamj", 3], ["fpv", 1], ["fpv", 3], ["kam", 12], ["usv", 4, "player"], ["usv", 1, "player"]]; var only := ""; var secs := {usv = 330.0, kam = 160.0, kamj = 90.0, fpv = 150.0}; var from := {usv = 4000.0, kam = 9000.0, kamj = 9000.0, fpv = 3000.0}
+	var cases := [["usv", 1], ["usv", 4], ["kam", 1], ["kam", 5], ["kamj", 3], ["fpv", 1], ["fpv", 3], ["kam", 12], ["usv", 4, "player"], ["usv", 1, "player"], ["kam", 25], ["mst", 4], ["mst", 8], ["mst", 16], ["usv", 8]]; var only := ""; var secs := {mst = 100.0, usv = 330.0, kam = 160.0, kamj = 90.0, fpv = 150.0}; var from := {mst = 20000.0, usv = 4000.0, kam = 9000.0, kamj = 9000.0, fpv = 3000.0}
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--case="): only = a.substr(7)
 	g._origin(at_[0][0], at_[0][1])
 	for ci in cases.size():
-		if only != "" and not str(ci) in only: continue
+		if only != "" and not str(ci) in only.split(","): continue
 		var ty: String = cases[ci][0]; var n: int = cases[ci][1]; var L := []; g.drn.stats = {}; var far := {}
 		for i in at_.size():
 			var p := Map.local(at_[i][0], at_[i][1], 0.0); var e: Ent = g.make_unit("ship", 1, p, randf() * TAU, false, 0 if i % 4 == 3 else 1, ["us", "cn", "ru"][i % 3]); e.extra = true; e.ord = g.tr.order_at(at_[i][0], at_[i][1]); e.ord.done = 0.0; var D := []; if cases[ci].size() > 2: e.w = []
@@ -801,10 +803,12 @@ func shipsim() -> void: # what gets through to destroyers with all their weapons
 			for k in n:
 				var a := a0 + (k - (n - 1) / 2.0) * .12; var o: Vector3 = p + Vector3(sin(a), 0, cos(a)) * (float(from[ty]) + k * 60)
 				if ty == "usv": var u: Ent = g.make_unit("usv", 0, o, atan2(p.x - o.x, p.z - o.z)); u.extra = true; u.speed = 24.0; u.ord = g.tr.order_at(at_[i][0], at_[i][1], e); D.append(u); continue
+				if ty == "mst": g.spotted[0][e] = 1e9; var ps: Dictionary = g._proj(g.W.mst, null, 0, p + (o - p).normalized() * (20000.0 + k * 250) + Vector3(0, 60, 0), Vector3(0, 60, 0), "missile", 200); ps.mx = g.W.mst.spd; ps.spd = 60.0; ps.tip = true; ps.tgt = e
+				if ty == "mst": continue
 				var op: Ent = g.make_unit(ty, 0, o, 0.0); op.extra = true; op.hp = 1e9; op.pos = o; var c0: int = g.drn.list.size(); g.drn.launch(op, op.w[0], p, e); op.w = []; if g.drn.list.size() > c0: D.append(g.drn.list[-1]); D[-1].pos.y = 90.0
 			L.append({e = e, D = D, hp = e.hp, hit = 0, am = e.ammo.duplicate(), gen = e.gen})
 		var h0: int = g.nav.hits[0]; var t := 0.0
-		while t < secs[ty] and L.any(func(q): return q.D.any(func(d): return d.alive)):
+		while t < secs[ty] and (L.any(func(q): return q.D.any(func(d): return d.alive)) or g.projs.any(func(z): return z.w.key == "mst")):
 			g.step(.05); t += .05
 			for q in L:
 				for d in q.D:
@@ -813,6 +817,7 @@ func shipsim() -> void: # what gets through to destroyers with all their weapons
 				if q.e.hp < q.hp: q.hit += roundi((q.hp - q.e.hp) / 1.0); q.hp = 1e7; q.e.hp = 1e7
 				else: q.hp = q.e.hp
 			if int(t * 20) % 60 == 0: await get_tree().process_frame
+		if ty == "mst": print("SIM %d anti-ship missiles at each of %d destroyers, 1800 damage each: %s" % [n, L.size(), L.map(func(q): return "%s%s %d" % [q.e.fac, "" if q.gen else " old", q.hit])])
 		var tot := 0; for q in L: tot += q.D.size()
 		var got: int = g.nav.hits[0] - h0 if ty == "usv" else int(g.drn.stats.get("d_" + ty, [0, 0])[1]); var see := 0.0; for d in far: see += far[d] / far.size()
 		for gen in 2: print("SIM   %s ships: damage from a full wave %d on average" % [["old", "modern"][gen], L.filter(func(q): return q.gen == gen).reduce(func(s, q): return s + q.hit, 0) / maxi(1, L.filter(func(q): return q.gen == gen).size())])
@@ -820,6 +825,74 @@ func shipsim() -> void: # what gets through to destroyers with all their weapons
 		print("SIM " + ("steered by a player who does not fire, " if cases[ci].size() > 2 else "") + "%d x %-4s at %d destroyers: %d of %d hit, %d never arrived, %d seen, first at %.0f m, %.0f s  %s  shells fired %s, distance left %s" % [n, ty, L.size(), got, tot, left, far.size(), see, t, g.drn.stats, L.map(func(q): return q.am[0] - q.e.ammo[0] if not q.e.w.is_empty() else 0), L.map(func(q): return q.D.filter(func(d): return d.alive).map(func(d): return roundi(d.pos.distance_to(q.e.pos))))])
 		for e in g.ents: if e.unit and e.alive: e.alive = false; e.node.queue_free()
 		g.drn.list.clear(); g.projs.clear(); g.step(.05)
+func shield() -> void: # automatic defence: every gun and launcher has its own target, bursts leave the rest of the magazine
+	g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.side = "th"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); g.hud.spawn_box.hide(); await frames(5); quiet(); g.cmd.set_auto(0); var D = g.shd
+	var c: Array = Map.meta.SEA[40]; g._origin(c[0], c[1]); var e: Ent = g.make_unit("ship", 0, Vector3.ZERO, 0.0); e.extra = true; e.ord = g.tr.order_at(c[0], c[1]); e.ord.done = 0.0; g.step(.05)
+	var shot := func(a: float, dist: float, w: Dictionary) -> Dictionary: var p: Dictionary = g._proj(w, null, 1, e.pos + Vector3(sin(a) * dist, 120, cos(a) * dist), -Vector3(sin(a), 0, cos(a)) * 300, "missile", 60); p.tgt = e; p.mx = 300.0; p.spd = 300.0; p.age = 99.0; return p
+	D.state(e); e.dr = 1e9 # guns only
+	for i in 12: # one missile after the other from ahead, until the magazine is empty
+		var m: Dictionary = shot.call(0.0, 2600.0, g.W.hellfire); while not m.dead and not m.gone and g.projs.has(m): e.hp = e.d.hp; g.step(.05)
+		if i == 0: var G: Dictionary = e.sh.guns[0]; ok("a short burst leaves the rest of the magazine", G.left > 12 and G.left < 21 and G.rel <= 0, "%.1f of 21 s left" % G.left)
+	var g0: Dictionary = e.sh.guns[0]; ok("many bursts empty it", g0.left < 13 or g0.rel > 0, "%.1f s left, reload %.0f s" % [g0.left, g0.rel]); g0.left = .05; g0.rel = 0.0; shot.call(0.0, 1500.0, g.W.hellfire); for i in 20: g.step(.05)
+	ok("then it loads for a minute", g0.rel > 55 and g0.rel <= 60, "%.0f s" % g0.rel); for q in g.projs: q.dead = true
+	for i in 1230: g.step(.05)
+	ok("and is full again", g0.left == 21.0 and g0.rel <= 0, "%.1f s" % g0.left); g0.left = 9.0; for i in 1300: g.step(.05)
+	ok("a quiet crew fills it up", g0.left > 17, "%.1f s" % g0.left)
+	e.dr = 0.0; e.da = 0; var i0: int = g.intc[0]; for i in 6: shot.call(i * TAU / 6, 9000.0, g.W.kh32)
+	var most := 0; var tg := {}
+	for i in 700: g.step(.05); e.hp = e.d.hp; most = maxi(most, g.projs.filter(func(p): return p.itgt != null and p.owner == e).size()); for q in e.sh.guns: if q.tgt is Dictionary and D.gun(q.k).p > 0: tg[q.k + str(q.yaw)] = 1
+	ok("several missiles in the air at the same time", most >= 3 and most <= 4, "%d" % most); ok("six from all sides", g.intc[0] - i0 >= 3, "%d of 6 stopped, %d guns fired" % [g.intc[0] - i0, tg.size()])
+	var light := func(t: String, f: String) -> int: return Map.meta.SHIELD.who[t][f].guns.filter(func(q): return Map.meta.SHIELD.guns[q[0]].p == 0).size()
+	ok("machine guns only where they are real", light.call("ship", "us") == 6 and light.call("ship", "ru") == 2 and light.call("ship_old", "cn") == 4 and light.call("ship", "cn") + light.call("cv", "cn") + light.call("cv", "ru") + light.call("ship_old", "us") + light.call("ship_old", "ru") == 0)
+	var bad := []; for t in Map.meta.SHIELD.who: for f in Map.meta.SHIELD.who[t]: for q in Map.meta.SHIELD.who[t][f].get("guns", []): var K: Dictionary = Map.meta.SHIELD.guns[q[0]]; if K.p > 0 and (K.secs < 20 or K.secs > 35): bad.append(q[0])
+	ok("close-in guns fire 20 to 35 s", bad.is_empty(), str(bad))
+	# SM-2 and SM-6
+	ok("SM-6 on board", e.w.any(func(w): return w.key == "sm6"), str(e.w.map(func(w): return w.n))); var s: Ent = g.make_unit("ship", 1, Vector3(6000, 0, 0), 0.0, false, 1, "ru"); s.extra = true; s.ord = g.tr.order_at(c[0] + 6000, c[1]); s.ord.done = 0.0; s.w = []; s.dr = 1e9; s.sh = {}; D.state(s); for q in s.sh.guns: q.rel = 1e9
+	ok("SM-2 may be fired at ships", g.can_hit(g.W.sm2, s) and g.can_hit(g.W.sm6, s) and not g.can_hit(g.W.hhq9, s)); var h0: float = s.hp; g.impact(g._proj(g.W.sm2, e, 0, s.pos, Vector3.ZERO, "missile", 5), s, "unit"); ok("with a small effect", h0 - s.hp > 300 and h0 - s.hp < 500, "%.0f" % (h0 - s.hp))
+	g.spotted[0][s] = 1e9; var use: int = g.ai_weapon(e, s, 6000.0, true); ok("only when nothing better is there", use >= 0 and e.w[use].lock != "air", e.w[use].n if use >= 0 else "none"); s.hp = 1e7
+	ok("it can stop some ballistic missiles", D._bal(e, D.table(e).msl) and not D._bal(e, Map.meta.SHIELD.who.pd.us.msl))
+	# a sea drone from the side while the ship fights the destroyer
+	e.tgt = s; var u: Ent = g.make_unit("rboat", 1, Vector3(-3000, 0, 500), 0.0); u.extra = true; u.ord = g.tr.order_at(c[0] - 3000, c[1] + 500); u.ord.done = 0.0; g.spotted[0][u] = 1e9; var am: int = e.ammo[0]; for i in 200: g.step(.05); g.spotted[0][u] = 1e9
+	ok("the main gun takes the boat, missiles the ship", (e.sh.deck == u or not u.alive) and e.ammo[0] != am or not u.alive, "deck %s, boat alive %s" % [e.sh.deck.d.n if e.sh.deck != null else "none", u.alive]); if u.alive: g.kill(u, null)
+	g.kill(s, null); var j: Ent = g.make_unit("jet", 1, Vector3(0, 300, 1500), PI); j.extra = true; j.gnd = false; j.op = {}; e.dr = 1e9; g.live.append(j); var jh: float = j.hp
+	for i in 100: g.spotted[0][j] = 1e9; j.pos = Vector3(0, 300, 1500); j.vel = Vector3(0, 0, -150); g.shd.update(.05); g.match_t += .05
+	ok("the guns shoot at a plane in range", not j.alive or j.hp < jh, "%.0f of %.0f" % [j.hp, jh]); if j.alive: g.kill(j, null)
+	e.da = 3; e.dr = 12.0; e.sh.guns[1].left = 7.0; var P: Array = D.pack(e); e.sh = {}; e.da = 0; D.unpack(e, P); ok("the magazines are saved", e.da == 3 and e.dr == 12.0 and e.sh.guns[1].left == 7.0); ok("the player sees what is left", "Phalanx" in D.line(e), D.line(e))
+	# soldiers with missiles spread over the tanks
+	var hq: Array = Map.meta.SITES.th; g._origin(hq[0].x + 1500, hq[0].z + 1500); var L := []; for i in 3: var v: Ent = g.make_unit("tank", 1, Vector3((i - 1) * 60, 0, 700), 0.0); v.extra = true; v.pos.y = Map.gh(v.pos); g.spotted[0][v] = 1e9; L.append(v)
+	var q: Ent = g.make_unit("inf", 0, Vector3.ZERO, 0.0); q.extra = true; q.pos.y = Map.gh(q.pos); g.live = g.ents.filter(func(x): return x.alive); D.claims = {}; g.pick_target(q); var a: Ent = q.tgt; q.tgt = null; D.claims = {a: 1}; g.pick_target(q); ok("soldiers leave a target to the one who already fired", a != null and q.tgt != null and q.tgt != a, "%s" % [L.map(func(x): return x == a)])
+	await snap("shield")
+func plan() -> void: # missile attacks planned before the first launch
+	g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.side = "th"; g.S.fb = "us"; g.S.fr = "ru"; g.S.prog = false; g.hud.menu.hide(); g.start(); await frames(5); quiet(); g.cmd.set_auto(0); var P = g.pln; var V = g.hud.plan; g.sup = [0.0, 0.0]
+	var c: Array = Map.meta.SEA[40]; g._origin(c[0], c[1]); var D := []
+	for i in 2: var s: Ent = g.make_unit("ship", 0, Vector3(i * 1500, 0, 0), 0.0, false, 1, "us", "land"); s.extra = true; s.ord = g.tr.order_at(c[0] + i * 1500, c[1]); s.ord.done = 0.0; D.append(s)
+	g.step(.05); g.cmd.sel = D.duplicate(); await tap(KEY_F2); await frames(4); ok("F2 opens the planner", V.box.visible); ok("it fits", Rect2(Vector2.ZERO, g.hud.size).encloses(V.box.get_rect()), str(V.box.get_rect()))
+	var B: Array = []; for s in g.sites[1]: for b in s.structs: if b.alive and not b.aux and b.type != "sam" and b.pos.distance_to(D[0].pos) < 280000: B.append(b)
+	for s in g.sites[1]: for b in s.structs: if b.aux or b.type == "sam": g.kill(b, null)
+	B.sort_custom(func(a, b): return a.pos.distance_to(D[0].pos) < b.pos.distance_to(D[0].pos)); var A: Ent = B[0]; var Z: Ent = B[1]; V.vc = Vector2(A.pos.x + Map.ox, A.pos.z + Map.oz); V.span = 3000.0; V.click(V._at(V.vc), 1); ok("a click on a building adds it", P.targets.size() == 1 and P.targets[0].e == A, str(P.targets.map(func(T): return P.name_(T))))
+	var n0: int = P.targets[0].n; V.click(V._at(V.vc), 1); ok("another click adds a missile", P.targets[0].n == n0 + 1); V.click(V._at(V.vc), -1); ok("a right click takes one away", P.targets[0].n == n0); P.targets[0].n = 5; P.add(Z.pos.x + Map.ox, Z.pos.z + Map.oz, Z).n = 4; P.add(A.pos.x + Map.ox + 900, A.pos.z + Map.oz + 900).n = 3; V._refresh(); await frames(4); await snap("plan")
+	V.span = 60000.0; await frames(3); await snap("plan_wide"); ok("the missiles are shared among both ships", P.share().got == [5, 4, 3] and P.share().L.filter(func(q): return q.u == D[0]).size() == 6, str(P.share().got)); ok("they keep them meanwhile", g.ai_weapon(D[0], A, 1e5, true) < 0)
+	P.targets[2].n = 9; ok("more than they have", P.share().got == [5, 4, 7], str(P.share().got)); P.targets[2].n = 3; var hp: Array = [A.hp, Z.hp]; var n: int = P.launch(); ok("launch", n == 12 and P.jobs.size() == 12 and P.targets.is_empty(), g.hud.msg_s); await tap(KEY_F2); ok("F2 closes it", not V.box.visible)
+	var hit := {}; var t0: float = g.match_t; g.cmd.sel = []; for s in g.sites[1]: for b in s.structs: if b.aux: b.out = true
+	var up := {}; var born := {}
+	for i in 24000:
+		g.step(.05); for e in g.live: if e.type in ["ciws", "sam", "pd", "abm"]: e.out = true
+		for p in g.projs: if p.w.key == "toma" and not born.has(p.node.get_instance_id()): born[p.node.get_instance_id()] = g.match_t
+		for p in g.projs: if p.w.key == "toma": up[p.node.get_instance_id()] = g.match_t
+		if i % 100 == 0: await get_tree().process_frame
+		if P.jobs.is_empty() and not g.projs.any(func(p): return p.w.key == "toma"): break
+	var ends: Array = up.values(); ends.sort(); ok("all twelve flew", up.size() == 12, "%d, launched over %.0f s" % [up.size(), born.values().max() - born.values().min()]); ok("they arrive together", ends[-1] - ends[0] < 25, "within %.0f s after %.0f s" % [ends[-1] - ends[0], ends[-1] - t0])
+	ok("and hit", (not A.alive or A.hp < hp[0]) and (not Z.alive or Z.hp < hp[1]), "%s %.0f of %.0f, %s %.0f of %.0f" % [A.d.n, A.hp, hp[0], Z.d.n, Z.hp, hp[1]])
+	# rocket launchers and soldiers
+	var hq: Dictionary = g.sites[0][0]; g._origin(hq.x + 1200, hq.z + 1200); var m: Ent = g.make_unit("mlrs", 0, Vector3.ZERO, 0.0, false, 1, "us"); m.extra = true; m.pos.y = Map.gh(m.pos); var i1: Ent = g.make_unit("inf", 0, Vector3(40, 0, 0), 0.0, false, 1, "us"); i1.extra = true; i1.pos.y = Map.gh(i1.pos); var tk: Ent = g.make_unit("tank", 1, Vector3(0, 0, 900), 0.0); tk.extra = true; tk.pos.y = Map.gh(tk.pos); tk.w = []; g.spotted[0][tk] = 1e9; g.step(.05); g.spotted[0][tk] = 1e9
+	ok("launchers and soldiers take part", P.carries(m) and P.carries(i1)); g.cmd.sel = [m]; P.add(hq.x + 1200, hq.z + 16000).n = 4; P.turn_kind(P.targets[0]); ok("the kind can be chosen", P.targets[0].w != "", P.targets[0].w); P.targets[0].w = ""; var prev: Dictionary = m.ord; ok("the launcher gets four rockets ready", P.launch() == 4, g.hud.msg_s); ok("and stands still", P.busy(m) and P.order(m) == prev); var am: Array = m.ammo.duplicate(); for i in 900: g.step(.05)
+	ok("it fires them and is free again", m.ammo != am and P.jobs.is_empty() and not P.busy(m), "%s to %s" % [am, m.ammo]); g.cmd.sel = [i1]; tk.hp = tk.d.hp; P.targets.clear(); g.spotted[0][tk] = 1e9; P.add(tk.pos.x + Map.ox, tk.pos.z + Map.oz, tk).n = 1; i1.rel.fill(0.0); for k in i1.w.size(): i1.ammo[k] = i1.w[k].mag
+	var one: int = P.share().got[0]; ok("a soldier with a missile", one == (1 if g.eye(i1, tk) else 0), "%d, sees it %s" % [one, g.eye(i1, tk)])
+	var x: Dictionary = g.save.pack(); ok("the list is saved", x.plan.size() == P.targets.size(), str(x.plan)); P.launch(); P.cancel(); ok("stop", P.jobs.is_empty() and P.held.is_empty())
+	# fog: an enemy that is out of sight is not followed
+	P.targets.clear(); var F: Dictionary = P.add(tk.pos.x + Map.ox, tk.pos.z + Map.oz, tk); P.at(F); g.spotted[0].erase(tk); var x0: float = F.x; tk.pos.x += 500; P.at(F); ok("an enemy nobody sees is not followed", F.x == x0)
+	# one unit
+	P.clear(); g._origin(c[0], c[1]); D[0].ammo[1] = 8; D[0].rel[1] = 0.0; g.cmd.possess(D[0]); await frames(6); await tap(KEY_F2); await frames(3); ok("also as one ship", V.box.visible and P.shooters() == [D[0]] and g.still); P.add(A.pos.x + Map.ox, A.pos.z + Map.oz, A if A.alive else null).n = 3; V._refresh(); await snap("plan_ship"); V.go.pressed.emit(); await tap(KEY_F2); await frames(3); ok("closed, the battle goes on", not g.still and not V.box.visible); await sim(14); ok("three launched", D[0].ammo[1] == 5, "%d left" % D[0].ammo[1]); await snap("plan_hud")
 func _usv(p: Vector3, e: Ent) -> Ent: var u: Ent = g.make_unit("usv", 0, e.pos + p, atan2(-p.x, -p.z)); u.extra = true; u.speed = 24.0; u.ord = g.tr.order_at(e.pos.x + Map.ox, e.pos.z + Map.oz, e); return u
 func escort() -> void: # destroyers around a carrier: button, right click, key Q at sea, saving
 	g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); await frames(5); quiet(); g.cmd.set_auto(0); var T = g.tr
