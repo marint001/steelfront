@@ -6,7 +6,7 @@ Single-player 3D military sandbox. Blue Force (you, with or without AI allies) f
 
 Double-click `SteelFront-0.4.0-portable.exe`. Windows may show a SmartScreen warning because the exe is unsigned: click **More info → Run anyway**.
 
-The Godot version, `SteelFront-Godot-0.19.1.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
+The Godot version, `SteelFront-Godot-0.19.2.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
 
 - **Progression in Capture points.** You start with a few units and Cold War equipment, on a map where most flags are neutral. Press U to choose what your side researches with its supply: tanks, helicopters, jets, ships, their modern replacements, and the strikes. More flags mean more supply and a higher unit limit; lost flags and bases lower the limit, but you keep the technology. All aircraft need research, and combat aircraft stay few until you have modern jets or attack helicopters. When you fight as one unit you also pay for vehicles with points, earned by destroying enemies and taking flags. You choose the army sizes in the menu, from 1 to 256 units per side.
 - **Rivers and bridges.** About 270 real rivers cross the map, with 189 bridges where main roads meet them. Two or three heavy bombs bring a bridge down; engineers rebuild it in about 7 minutes once the shelling stops. Without a bridge vehicles and soldiers still get across, but very slowly.
@@ -41,6 +41,7 @@ The Godot version, `SteelFront-Godot-0.19.1.exe`, is the main one now: same map,
 - **River boats** sail on the sea and on rivers, and pass under bridges. Deploy them at a flag or base with a river within 5 km, or at a port.
 - **Sea drones.** Small fast boats full of explosives. Steer one into a ship, or left click to set it off, also under a bridge. Ships shoot at them, so send many together.
 - **Ships and bases that defend themselves.** Every close-in gun, machine gun and missile launcher picks its own target, the one that arrives first. A close-in gun has 20 to 31 seconds of fire and uses it in short bursts, then it loads for a minute. A modern destroyer stops a handful of drones; a very large attack still sinks it.
+- **Escorts in formation.** Destroyers that escort a ship form a ring around it, keep it in turns and close the gap when one is lost.
 - **Planned missile attacks.** Press F2, choose targets on the map and how many missiles each one gets, then launch: they all arrive together. Works for cruise missiles of ships, rocket launchers with guided rockets, and soldiers with guided missiles.
 - **Loadouts.** Choose air to air, air to ground, SEAD or mixed for fighters, and similar sets for bombers and ships.
 - **Small radars** at bases, flags and on vehicles warn you of drones and aircraft nearby.

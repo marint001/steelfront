@@ -1,6 +1,6 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-25 (0.19.1). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-25 (0.19.2). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
@@ -10,7 +10,7 @@ Written 2026-12-24, last changed 2026-12-25 (0.19.1). Read this together with `C
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.19.1, `dist/SteelFront-Godot-0.19.1.exe` | Playable. All new work goes here |
+| **Godot (main)** | 0.19.2, `dist/SteelFront-Godot-0.19.2.exe` | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
@@ -118,6 +118,10 @@ Air update (0.13.0): the owner asked for realistic missiles: "please dont make t
 - No reinforcements, no strikes by Red, supply and strikes are free. Saved like other matches.
 
 **Tests of 0.17.0:** all 51 parts pass (3 of them speed tests, run alone). Frame time 16.5 ms on the owner's PC. AI against AI (`citysim`, 30 minutes), Red takes 0 to 3 of the 14 cities; no human has played either mode yet.
+
+## Escorts in formation (0.19.2; `formation`, `guard`, `pace` in `scripts/transport.gd`; test `formation`)
+
+Asked for by the owner on 2026-12-25. Escorts form a ring around the ship they protect: one sails ahead, two left and right of the bow, three or more evenly around it, 1,200 m from a carrier and 900 m from a destroyer, wider with more than nine. Places are given out again when a ship joins or is lost or the escorted ship has turned by 23 degrees, always so that the ways together are shortest. On station a destroyer holds its place with the engine; ships push each other away below 380 m (600 m from a carrier). A ship steered by the AI slows to 55% for up to 7 minutes while its escorts catch up. Before, there were six fixed places, handed out by number. Tested with 1, 2, 3, 4, 6 and 10 escorts; the full suite passes (`perf` and `maps` aside, see 0.19.0). `guide` and `loads2` failed once each under load and passed four of four repeats.
 
 ## Where new ships appear (0.19.1; `ship_free`, `berth_free` in `scripts/airops.gd`; test `ports`)
 

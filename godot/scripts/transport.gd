@@ -143,7 +143,6 @@ func player_board() -> void:
 # an order: world x, z, optional target, done = match time of arrival or -1, ret = going home for repairs
 func order_at(x: float, z: float, tgt: Ent = null, ret := false, prev := {}) -> Dictionary: return {x = x, z = z, tgt = tgt, done = -1.0, ret = ret, prev = prev, esc = null}
 # ---------------- escort: destroyers keep station around a carrier or another ship ----------------
-const POSTS := [Vector2(700, 1100), Vector2(-700, 1100), Vector2(700, -1000), Vector2(-700, -1000), Vector2(0, 1900), Vector2(0, -1800)] # metres to its left and ahead of it
 func escort(u: Ent, v: Ent) -> bool:
 	if u == v or u.type != "ship" or v.cls != "ship" or u.team != v.team or not v.alive or (v.ord.get("esc") == u): return false
 	u.ord = order_at(v.pos.x + Map.ox, v.pos.z + Map.oz); u.ord.esc = v; u.rtb = false; g.pick_goal(u); return true
@@ -152,15 +151,48 @@ func call_escort(v: Ent, n: int) -> int: # the nearest destroyers without someth
 	var L: Array = g.live.filter(func(e): return e.type == "ship" and e.team == v.team and e.alive and e != v and not e.is_player and (e.ord.is_empty() or e.ord.done >= 0 and not e.ord.ret)); L.sort_custom(func(a, b): return a.pos.distance_squared_to(v.pos) < b.pos.distance_squared_to(v.pos))
 	for e in L: if escorts(v).size() < n: escort(e, v)
 	return escorts(v).size()
+# The formation: a ring around the escorted ship, evenly filled by however many there are. Everybody takes the nearest place; places are given out again when a ship joins or is lost, or the escorted ship has turned.
+var fleet := {} # escorted ship: {L: its escorts, axis: heading of the formation, post: escort -> place in metres to its left and ahead}
+const RING := 1200.0; const APART := 750.0; const TURNED := .4
+func ring(n: int, big: bool) -> Array: # places for n escorts, [left, ahead] with the formation heading ahead
+	var R := maxf(RING if big else 900.0, APART / (2.0 * sin(PI / maxi(n, 2)))); if n == 1: return [Vector2(0, R)]
+	if n == 2: return [Vector2(sin(.8), cos(.8)) * R, Vector2(-sin(.8), cos(.8)) * R] # both ahead, left and right of the bow
+	return range(n).map(func(i: int) -> Vector2: var a: float = TAU * (i + (0.0 if n % 2 else .5)) / n; return Vector2(sin(a), cos(a)) * R)
+func formation(v: Ent) -> Dictionary:
+	var L := escorts(v); var F: Dictionary = fleet.get(v, {})
+	if F.is_empty() or F.L != L or absf(angle_difference(F.axis, v.yaw)) > TURNED:
+		for k in fleet.keys(): if not k.alive: fleet.erase(k)
+		var P := ring(L.size(), v.type == "cv"); var me := L.map(func(e): return Vector2(e.pos.x - v.pos.x, e.pos.z - v.pos.z).rotated(v.yaw)); var at := range(L.size()) # rotated: seen from the ship, x to its left and y ahead
+		var better := true; var tries := 0
+		while better and tries < 40: # swap places as long as that shortens the way for both together: then nobody crosses anybody
+			better = false; tries += 1
+			for a in at.size(): for b in a: if me[a].distance_squared_to(P[at[b]]) + me[b].distance_squared_to(P[at[a]]) < me[a].distance_squared_to(P[at[a]]) + me[b].distance_squared_to(P[at[b]]) - 1.0: var x: int = at[a]; at[a] = at[b]; at[b] = x; better = true
+		F = {L = L, axis = v.yaw, post = {}, since = F.since if not F.is_empty() and F.L == L else g.match_t}; for a in L.size(): F.post[L[a]] = P[at[a]]
+		fleet[v] = F
+	return F
+func pace(v: Ent) -> float: # share of its speed: a ship slows down for some minutes while its escorts come up
+	var F: Dictionary = fleet.get(v, {}); if F.is_empty() or v.rtb or g.match_t - F.since > 420: return 1.0
+	return .55 if F.post.keys().any(func(e): return e.alive and e.ord.get("esc") == v and e.pos.distance_to(v.pos) < 7000 and Vector2(e.goal.x - e.pos.x, e.goal.z - e.pos.z).length() > 600) else 1.0
 func guard(u: Ent, dt: float) -> bool: # steers an escort. False when it has no such order
 	var v = u.ord.get("esc"); if v == null or not v.alive: return false
-	var k: Vector2 = POSTS[escorts(v).find(u) % POSTS.size()]; var to: Vector3 = v.pos
+	var F := formation(v); var k: Vector2 = F.post.get(u, Vector2(0, RING)); var to: Vector3 = v.pos; var ahead := Vector2(sin(v.yaw), cos(v.yaw))
 	for f in [1.0, .7, .45]: # closer where the water is shallow
-		to = v.pos + Vector3(k.x, 0, k.y).rotated(Vector3.UP, v.yaw) * f; if Map.gh(to) < -7: break
-	u.ord.x = to.x + Map.ox; u.ord.z = to.z + Map.oz; u.goal = to; var q := Vector2(to.x - u.pos.x, to.z - u.pos.z); var d := q.length(); var des: float = v.yaw if d < 150 else atan2(q.x, q.y)
+		to = v.pos + Vector3(k.x, 0, k.y).rotated(Vector3.UP, F.axis) * f; if Map.gh(to) < -7: break
+	u.ord.x = to.x + Map.ox; u.ord.z = to.z + Map.oz; u.goal = to; var q := Vector2(to.x - u.pos.x, to.z - u.pos.z); var d := q.length(); var des: float; var sp: float
+	if d > 5000: # far away: along the sea route
+		if u.path.size() < 2 or Map.local(u.path[-2], u.path[-1]).distance_to(to) > 2500: u.routed = false
+		var w: Vector3 = g.nav.next(u); des = atan2(w.x - u.pos.x, w.z - u.pos.z); sp = u.d.spd
+	elif d < 900 and v.speed > 2: # on station: steer for a point ahead of the place and hold it with the engine, also when it is too far ahead
+		var a := q + ahead * 700.0; des = atan2(a.x, a.y); sp = clampf(v.speed + q.dot(ahead) * .02, 0, u.d.spd)
+	else: des = v.yaw if d < 150 else atan2(q.x, q.y); sp = minf(u.d.spd, absf(v.speed) + maxf(0, d - 100) * .02)
+	var push := Vector2.ZERO # keep clear of the other ships
+	for e in g.live:
+		if e == u or e.dom != "sea" or not e.alive or e.cls != "ship": continue
+		var o := Vector2(u.pos.x - e.pos.x, u.pos.z - e.pos.z); var room := 600.0 if e.type == "cv" else 380.0; var od := o.length(); if od < room and od > 1: push += o / od * (1.0 - od / room) * 2.0
+	if push != Vector2.ZERO: var h := Vector2(sin(des), cos(des)) + push; if h.length() > .1: des = atan2(h.x, h.y)
 	if u.tgt and u.tgt.alive: g.aim_at(u, u.tgt.center())
 	for i in 7: var c := u.pos + Vector3(sin(des), 0, cos(des)) * 160; if Map.gh(c) < -6 and Map.in_bounds(c): break; des += .5 * u.side
-	u.yaw += clampf(angle_difference(u.yaw, des), -u.d.turn * dt, u.d.turn * dt); u.speed += (minf(u.d.spd, absf(v.speed) + maxf(0, d - 100) * .02) - u.speed) * dt * .3; g.ship_move(u, dt); u.stuck += dt
+	u.yaw += clampf(angle_difference(u.yaw, des), -u.d.turn * dt, u.d.turn * dt); u.speed += (sp - u.speed) * dt * .3; g.ship_move(u, dt); u.stuck += dt
 	if u.stuck > 10: if d > 400 and u.pos.distance_to(u.last) < 20: u.side = -u.side
 	if u.stuck > 10: u.last = u.pos; u.stuck = 0
 	return true

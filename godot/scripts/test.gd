@@ -65,6 +65,7 @@ func run(game) -> void:
 	if part in ["all", "rockets"]: await rockets()
 	if part in ["all", "airwar"]: await airwar()
 	if part in ["all", "flight"]: await flight()
+	if part in ["all", "formation"]: await formation()
 	if part in ["all", "ports"]: await ports()
 	if part in ["all", "escort"]: await escort()
 	if part in ["all", "special"]: await special()
@@ -965,6 +966,35 @@ func escort() -> void: # destroyers around a carrier: button, right click, key Q
 	g.cmd.sel = [D[1]]; g.cmd.hold(); ok("another order ends it", T.escorts(v).size() == 2); v.alive = false; D[0].extra = false; T.think(D[0]); ok("free when the carrier is gone", D[0].ord.is_empty()); v.alive = true; D[0].extra = true
 	g.S.role = "fight"; g.start(); await frames(3); quiet(); g.spawn_sel = g.spawn_points(0).filter(func(p): return g.rep.supplies(0, "ship", p))[0]; g.deploy("ship"); await frames(10); var u: Ent = g.player; ok("at sea", u != null and u.dom == "sea"); if u == null: return
 	var e: Ent = g.make_unit("ship", 0, u.pos + Vector3(0, 0, 800), 0.0); e.extra = true; g.step(.05); g.order_allies(); ok("Q calls an escort for the player's ship", e.ord.get("esc") == u, g.hud.msg_s); await sim(20); ok("and keeps it", e.alive and e.ord.get("esc") == u); g.redeploy()
+func formation() -> void: # escorts form a ring, keep it while the carrier sails and turns, and close the gap when one is lost. --case=1,3,10 picks how many
+	var N := [2, 5]; for a in OS.get_cmdline_user_args(): if a.begins_with("--case="): N = Array(a.substr(7).split(",")).map(func(x): return int(x))
+	g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); await frames(5); quiet(); g.cmd.set_auto(0); var T = g.tr
+	var W: Array = Map.meta.SEA.filter(func(q): return g.ops.deep(Map.local(q[0], q[1]))); var c: Array = []; var best := -1 # the widest deep water
+	for q in W:
+		var k := 0
+		for x in range(-6, 7, 2): for z in range(-6, 7, 2): if Map.in_bounds(Map.local(q[0] + x * 1000, q[1] + z * 1000)) and Map.height(q[0] + x * 1000, q[1] + z * 1000) < -12: k += 1
+		if k > best: best = k; c = q
+	for n in N:
+		g._origin(c[0], c[1]); var v: Ent = g.make_unit("cv", 0, Vector3(0, 0, -4000), 0.0); v.extra = true; var D := []
+		for i in n: var s: Ent = g.make_unit("ship", 0, Vector3(-1800 + 450 * i, 0, -6500 - 300 * (i % 3)), 0.0); s.extra = true; D.append(s)
+		g.step(.05); g.cmd.sel = D.duplicate(); for s in D: T.escort(s, v)
+		var off := func() -> float:
+			var w := 0.0
+			for s in D: if s.alive and s.ord.get("esc") == v: w = maxf(w, Vector2(s.goal.x - s.pos.x, s.goal.z - s.pos.z).length())
+			return w
+		var near := [1e9]; var go := func(secs: float, yaw: float) -> void:
+			for i in int(secs / .1):
+				v.goal = v.pos + Vector3(sin(yaw), 0, cos(yaw)) * 6000; v.routed = true; g.step(.1)
+				for a in [v] + D: for b in D: if a != b and a.alive and b.alive: near[0] = minf(near[0], a.pos.distance_to(b.pos))
+				if i % 60 == 0: await get_tree().process_frame
+		await go.call(420, 0.0); var o1: float = off.call(); var ang := D.map(func(s): return fposmod(atan2(s.pos.x - v.pos.x, s.pos.z - v.pos.z) - v.yaw, TAU)); ang.sort(); var gap := 0.0; for i in n: gap = maxf(gap, fposmod(ang[(i + 1) % n] - ang[i], TAU) if n > 1 else 0.0)
+		ok("%d escorts: in formation" % n, o1 < 260, "farthest %.0f m from its place, carrier at %.0f m/s" % [o1, v.speed]); if n > 2: ok("%d escorts: all around it" % n, gap < TAU / n * 1.45, "widest gap %.0f degrees" % rad_to_deg(gap))
+		if n > 3: g.cam.position = v.pos + Vector3(-2300, 1700, -2300); g.cmd.look(v.pos.x + Map.ox, v.pos.z + Map.oz); g.cmd.d = 4600; g.cmd.sel = []; g.cmd.pitch = 1.1; await frames(30); await snap("formation_%d" % n)
+		await go.call(330, 1.6); var o2: float = off.call(); ok("%d escorts: again after a turn" % n, o2 < 420, "farthest %.0f m from its place, carrier turned %.0f degrees" % [o2, rad_to_deg(v.yaw)])
+		if n > 2: g.kill(D[0], null); await go.call(260, 1.6); var F: Dictionary = T.fleet[v]; ok("%d escorts: the gap closes when one is lost" % n, F.post.size() == n - 1 and off.call() < 420, "farthest %.0f m from its place" % off.call())
+		ok("%d escorts: nobody rams anybody" % n, near[0] > 190, "closest two %.0f m" % near[0])
+		for e in [v] + D: e.alive = false; if is_instance_valid(e.node): e.node.queue_free()
+		g.ents = g.ents.filter(func(e): return e.alive); T.fleet = {}; g.wr.clear()
 func arty() -> void: # launchers fire along their tubes, tanks shell what a scout has spotted: scripts/arty.gd
 	g.S.size = 1; g.S.role = "fight"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); await frames(5); var bad := []; var A = g.art
 	g.spawn_sel = at("Aranyaprathet"); g.deploy("mlrs"); quiet(); await frames(10); var u: Ent = g.player; u.speed = 0; u.up_t = 0; u.lay = 0.0

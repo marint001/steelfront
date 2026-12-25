@@ -60,7 +60,7 @@ func ppos(P: Dictionary) -> Vector3: return Map.local(P.x, P.z, P.h)
 func new_match(is_demo: bool, fill := true) -> void: # fill = false: a saved game puts the units in
 	ORDER = ALL.filter(func(k): return FAC.us.def[k].get("side", side(0)) == side(0)); demo = is_demo; still = false; for e in ents: if is_instance_valid(e.node): e.node.queue_free()
 	for p in projs: _free_proj(p)
-	wr.clear(); rep.clear(); col.clear(); city.clear(); fort.clear(); ops.clear(); yard.clear(); guide.clear(); sup_.clear(); war.clear(); bri.clear(); mis.clear(); shd.clear(); pln.clear()
+	wr.clear(); rep.clear(); col.clear(); city.clear(); fort.clear(); ops.clear(); yard.clear(); guide.clear(); sup_.clear(); war.clear(); bri.clear(); mis.clear(); shd.clear(); pln.clear(); tr.fleet = {}
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null
 	threats = []; grid.clear(); projs.clear(); ents.clear(); live.clear(); player = null; shot = null; match_t = 0; bleed = 0; save.mine = false; save.t = save.EVERY; tech.reset(); tickets = [2000, 2000]; for q in recon: q.t = 0.0
@@ -89,7 +89,7 @@ func _notification(what: int) -> void: # closing the window or Alt+F4 keeps the 
 func _exit_tree() -> void: # drop every reference that forms a loop, so nothing outlives the engine
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null
-	mis.clear(); mis.g = null; shd.clear(); shd.g = null; pln.clear(); pln.g = null; threats = []; projs = []; ents = []; live = []; wr.clear(); wr.g = null; rep.clear(); rep.g = null; ops.clear(); ops.g = null; haul.g = null; nav.clear(); nav.g = null; yard.clear(); yard.g = null; sup_.clear(); sup_.g = null; war.clear(); war.g = null; guide.clear(); guide.g = null; bri.g = null; sat.clear(); sat.g = null; world.grass.g = null; city.g = null; sand.g = null; fort.clear(); fort.g = null; eye_.clear(); eye_.g = null; col.clear(); col.g = null; world.col = null; opt.g = null; art.g = null; art.tgt = null; grid = {}; pool = {}; sites = [[], []]; spotted = [{}, {}]; points = []; focus = [[], []]; defend = [[], []]; spawn_sel = {}; player = null; shot = null; lock_c = null; cmd.sel = []; cmd.groups = {}; tr.g = null; hunt.clear(); hunt.g = null; fog.contacts = {}; fog.g = null; tech.g = null; save.g = null; drn.clear(); drn.g = null
+	mis.clear(); mis.g = null; shd.clear(); shd.g = null; tr.fleet = {}; pln.clear(); pln.g = null; threats = []; projs = []; ents = []; live = []; wr.clear(); wr.g = null; rep.clear(); rep.g = null; ops.clear(); ops.g = null; haul.g = null; nav.clear(); nav.g = null; yard.clear(); yard.g = null; sup_.clear(); sup_.g = null; war.clear(); war.g = null; guide.clear(); guide.g = null; bri.g = null; sat.clear(); sat.g = null; world.grass.g = null; city.g = null; sand.g = null; fort.clear(); fort.g = null; eye_.clear(); eye_.g = null; col.clear(); col.g = null; world.col = null; opt.g = null; art.g = null; art.tgt = null; grid = {}; pool = {}; sites = [[], []]; spotted = [{}, {}]; points = []; focus = [[], []]; defend = [[], []]; spawn_sel = {}; player = null; shot = null; lock_c = null; cmd.sel = []; cmd.groups = {}; tr.g = null; hunt.clear(); hunt.g = null; fog.contacts = {}; fog.g = null; tech.g = null; save.g = null; drn.clear(); drn.g = null
 func cap(t: int) -> int: return sand.MOST if sand.on() else maxi(0, tech.limit(t) - (0 if t == 1 or demo or S.role == "command" else 1))
 var city # City defence, see city.gd
 var sand # Sandbox, see sandbox.gd
@@ -741,7 +741,7 @@ func ai_ship(u: Ent, dt: float) -> void:
 	var gt: Ent = u.sh.deck if not u.sh.is_empty() and u.sh.deck != null else u.tgt; if gt != null and gt.alive: aim_at(u, gt.center())
 	var to: Vector3 = nav.next(u); var des := atan2(to.x - u.pos.x, to.z - u.pos.z)
 	for k in 7: var q := u.pos + Vector3(sin(des), 0, cos(des)) * 160; if Map.gh(q) < -6 and Map.in_bounds(q): break; des += .5 * u.side
-	u.yaw += clampf(angle_difference(u.yaw, des), -u.d.turn * dt, u.d.turn * dt); u.speed += (u.d.spd * .7 - u.speed) * dt * .3; ship_move(u, dt); u.stuck += dt
+	u.yaw += clampf(angle_difference(u.yaw, des), -u.d.turn * dt, u.d.turn * dt); u.speed += (u.d.spd * .7 * tr.pace(u) - u.speed) * dt * .3; ship_move(u, dt); u.stuck += dt
 	if u.stuck > 10: if u.pos.distance_to(u.last) < 20: pick_goal(u); u.side = -u.side
 	if u.stuck > 10: u.last = u.pos; u.stuck = 0
 func shot_at(t: Ent, team: int) -> bool: return projs.any(func(p): return p.tgt == t and p.team == team and not p.dead) # one of this side's missiles is on its way to it

@@ -524,7 +524,7 @@ func sail(u: Ent, dt: float) -> bool:
 		for r in [300.0, 700.0, 1200.0]: if r < d + 300 and Map.gh(u.pos + Vector3(sin(a), 0, cos(a)) * r) > -9.5: free = false; break
 		if free: des = a; break
 	if not busy(u): u.yaw += clampf(angle_difference(u.yaw, des), -u.d.turn * dt, u.d.turn * dt)
-	u.speed = move_toward(u.speed, u.d.spd * (.7 if absf(angle_difference(u.yaw, des)) < .6 else .3), .4 * dt); g.ship_move(u, dt); u.stuck += dt
+	u.speed = move_toward(u.speed, u.d.spd * (.7 * g.tr.pace(u) if absf(angle_difference(u.yaw, des)) < .6 else .3), .4 * dt); g.ship_move(u, dt); u.stuck += dt
 	if u.stuck > 40: if u.pos.distance_to(u.last) < 30: g.pick_goal(u); u.side = -u.side
 	if u.stuck > 40: u.last = u.pos; u.stuck = 0
 	return true
