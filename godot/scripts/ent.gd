@@ -11,7 +11,7 @@ var way := 0.0; var turned := 0.0; var steer := 0.0; var yaw0 := 0.0 # wheels an
 var lay := 0.0; var lay_yaw := 0.0; var up_t := 0.0; var up_el := .85; var swing := 0.0; var far: Ent = null; var shell := false; var corr := 0 # raised launcher; tank artillery, see arty.gd
 var hits: Array = []; var quiet := 0.0; var out := false; var shut := false # buildings: hits not yet mended, seconds since the last one, does not work, runway or quay closed; see repairs.gd
 var t := 0.0; var gt := 0.0; var tgt: Ent = null; var lk := 0.0; var los := true; var goal := Vector3.INF; var goal_p: Dictionary = {}
-var path := PackedFloat64Array(); var pi := 0; var routed := false; var side := 1.0; var stuck := 0.0; var last := Vector3.ZERO
+var path := PackedFloat64Array(); var pi := 0; var routed := false; var off := false; var side := 1.0; var stuck := 0.0; var last := Vector3.ZERO
 var egress := 0.0; var ex := Vector3.ZERO; var bp := 0.0; var bc := 0; var max_r := 800.0; var ship_pt := Vector3.INF; var site: Dictionary = {}
 var da := 0.0; var dr := 0.0; var dc := 0.0; var ga := 0.0; var gr := 0.0   # point defence magazines
 var gen := 1; var paid := 0 # equipment generation (0 Cold War, 1 modern) and what the player paid for it, see tech.gd

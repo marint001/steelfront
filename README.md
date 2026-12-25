@@ -44,7 +44,7 @@ The Godot version, `SteelFront-Godot-0.15.0.exe`, is the main one now: same map,
 - **Missile hunt.** Hidden mobile launchers behind the front fire at six of your cities. Each launch marks a rough search area (orange circle). Get there, find the launcher and destroy it before it drives to a new hiding place. Destroy them all to win; lose three cities and you lose.
 - **Fog of war.** Enemy units appear only while one of your own units sees them. Dark areas on the map are unwatched, hollow red circles show where a lost enemy was last seen, and satellite recon (X) reveals one area. Enemy bases are always known.
 
-F11 toggles fullscreen. H shows controls in-game. The Godot version has a settings menu (main menu and pause screen) for graphics (quality, grass, view distance, shadows and more), what is on the screen (frame rate, compass, signs), sound, mouse speed and your own keys.
+F11 toggles fullscreen. H shows controls in-game. In the Godot version F1 opens "How to play" at any time: short pages about soldiers, aircraft, ships, artillery, commanding, ammunition, repair and research. The Godot version has a settings menu (main menu and pause screen) for graphics (quality, grass, view distance, shadows and more), what is on the screen (frame rate, compass, signs), sound, mouse speed and your own keys.
 
 ## Controls
 
@@ -66,6 +66,8 @@ F11 toggles fullscreen. H shows controls in-game. The Godot version has a settin
 | Full map, minimap zoom, change your unit, mute, pause                           | M, [ and ], J, N, Esc                                                                                                 |
 | Put a marker on the map (Godot)                                                 | M, then click; right click removes it, drag moves the map, wheel zooms, down to 100 m                                                |
 | Drive or fly to the marker by itself (Godot)                                    | K; any of WASD takes over. Without a marker it goes to the nearest flag you can take                                  |
+| How to play (Godot)                                                             | F1                                                                                                                    |
+| Autopilot by road or straight across country (Godot)                            | I; roads are a quarter faster, rivers without a bridge are crossed very slowly                                        |
 | Missile camera: follow your missile, bomb or shell; next one; follow every shot | T, Tab, Y                                                                                                             |
 | Steer a point-guided missile while following it                                 | Hold left mouse and move                                                                                              |
 | Call air support to the crosshair (Godot)                                       | P                                                                                                                     |
@@ -79,17 +81,22 @@ F11 toggles fullscreen. H shows controls in-game. The Godot version has a settin
 
 ### Commander mode
 
-| Action                                   | Input                                                                                                     |
-|------------------------------------------|-----------------------------------------------------------------------------------------------------------|
-| Select                                   | Click or drag a box, on the ground or on the map; the type buttons select all of one kind in the map view |
-| Move / attack                            | Right-click the ground, the map or an enemy                                                               |
-| Escort a carrier or another ship (Godot) | Select it and press the button Escort, or select destroyers and right-click it                            |
-| Camera                                   | WASD pan, Q/E turn, wheel zoom, middle-drag tilt, click the map to jump                                   |
-| Hold, act freely, return to base, unload | H, R, B, G                                                                                                |
-| Control one unit yourself, give it back  | Enter, J                                                                                                  |
-| Groups                                   | Ctrl+1–9 to set, 1–9 to select                                                                            |
-| Strikes                                  | Z, X, V, then click the target                                                                            |
-| Speed                                    | + and - (1×, 2×, 4×)                                                                                      |
+| Action                                   | Input                                                                                                                                                                  |
+|------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Select                                   | Click or drag a box, on the ground or on the map. A button such as "Tanks 12" selects all of that kind in the area the small map shows; zoom it out to get more        |
+| Move / attack                            | Right-click the ground, the map or an enemy                                                                                                                            |
+| Escort a carrier or another ship (Godot) | Select it and press the button Escort, or select destroyers and right-click it                                                                                         |
+| Straight across country (Godot)          | Button Off-road for the selected ground units                                                                                                                          |
+| Camera                                   | WASD pan, Q/E turn, wheel zoom, middle-drag tilt, click the map to jump                                                                                                |
+| Follow a unit from behind (Godot)        | C or the button Follow; middle-drag turns, wheel zooms; C, F, WASD or a click on the map stops it                                                                      |
+| Hold, act freely, return to base, unload | H, R, B, G                                                                                                                                                             |
+| Control one unit yourself, give it back  | Enter, J                                                                                                                                                               |
+| Groups                                   | Ctrl+1–9 to set, 1–9 to select                                                                                                                                         |
+| Strikes                                  | Z, X, V, then click the target                                                                                                                                         |
+| Artillery strike (Godot)                 | Button Artillery, then click a place or an enemy: every free howitzer, rocket launcher and ship in range fires a salvo. With units selected only those fire, tanks too |
+| Air strike (Godot)                       | Button Air strike, then click: the two nearest free aircraft go, or the aircraft you selected                                                                          |
+| Cancel a strike (Godot)                  | Right-click or Esc before you click the target                                                                                                                         |
+| Speed                                    | + and - (1×, 2×, 4×)                                                                                                                                                   |
 
 **Unit freedom** sets how much your units decide themselves. *Strict*: only your orders. *Balanced*: your orders first, then their own judgement. *Free*: your AI commander runs the war and you step in when you want. In all but Strict, damaged units pull back to a base for repairs.
 

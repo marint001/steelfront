@@ -27,7 +27,7 @@ func put(x: float, z: float) -> void:
 func drop() -> void: clear()
 func route() -> void:
 	path = PackedFloat64Array(); left = PackedFloat64Array(); at = 0; far_t = 0; who = g.player; var u: Ent = g.player if g.player == null or g.player.in_v == null else g.player.in_v
-	if mark.is_empty() or u == null or u.dom != "ground": return
+	if mark.is_empty() or u == null or u.dom != "ground" or u.off: return
 	var p := here(); if p.distance_to(Vector2(mark.x, mark.z)) < 400: return
 	path = Map.route(p.x, p.y, mark.x, mark.z); var n := path.size() / 2; left.resize(n); var s := 0.0; var q := Vector2(mark.x, mark.z)
 	for i in range(n - 1, -1, -1): var c := Vector2(path[i * 2], path[i * 2 + 1]); s += c.distance_to(q); left[i] = s; q = c
@@ -66,6 +66,10 @@ func key() -> void: # K
 		put(b.x, b.z)
 	if u.dom == "ground" and Map.height(mark.x, mark.z) < .6: g.hud.msg("The marker is in the water", Color(1, .69, .66)); return
 	on = true; free = false; _begin(); g.hud.msg("Autopilot: %s, %s" % [mark.n if mark.n != "Marker" else "to the marker", g.hud.km(way())])
+func offroad() -> void: # I: by road or straight across country, for the unit or the vehicle you ride in
+	var u: Ent = g.player if g.player.in_v == null else g.player.in_v; if u.dom != "ground": g.hud.msg("Only ground units use roads"); return
+	u.off = not u.off; u.routed = false; u.path = PackedFloat64Array(); route(); if on: _begin()
+	g.hud.msg("Autopilot: straight across country" if u.off else "Autopilot: by road")
 func _begin() -> void:
 	var u: Ent = g.player; route(); was = here(); was_t = 0; u.goal = Map.local(mark.x, mark.z); g.col.goal(u); u.path = path; u.pi = 0; u.routed = true; u.stuck = 0; u.last = u.pos
 func stop(s := "") -> void:
@@ -160,9 +164,10 @@ func compass(h, mid: float, y: float, A: Array) -> void:
 func mins(s: float) -> String: return "under a minute" if s < 60 else "%d min" % roundi(s / 60) if s < 5400 else "%.1f hours" % (s / 3600)
 func line() -> String: # under the compass
 	if mark.is_empty(): return ""
-	var w := way(); var u: Ent = g.player if g.player.in_v == null else g.player.in_v; var sp := Vector2(u.vel.x, u.vel.z).length(); var s: String = "%s%s · %s" % ["AUTOPILOT to " if on else "", mark.n, g.hud.km(w)] + (" by road" if at < left.size() else "") + (" · " + mins(w / sp) if sp > 2 else "")
-	if on: return s + g.opt.t(" · {W} {A} {S} {D} takes over")
-	return s + (g.opt.t(" · {K} autopilot") if drives(g.player) or (g.player.in_v != null and u.dom != "jet") else "")
+	var w := way(); var u: Ent = g.player if g.player.in_v == null else g.player.in_v; var sp := Vector2(u.vel.x, u.vel.z).length(); var s: String = "%s%s · %s" % ["AUTOPILOT to " if on else "", mark.n, g.hud.km(w)] + (" by road" if at < left.size() else " off-road" if u.off and u.dom == "ground" else "") + (" · " + mins(w / sp) if sp > 2 else "")
+	var turn: String = g.opt.t(" · {I} by road" if u.off else " · {I} off-road") if u.dom == "ground" else ""
+	if on: return s + g.opt.t(" · {W} {A} {S} {D} takes over") + turn
+	return s + (g.opt.t(" · {K} autopilot") + turn if drives(g.player) or (g.player.in_v != null and u.dom != "jet") else "")
 var edges := [] # signs already at the side of the screen
 func _sign(h, w: Vector3, title: String, col: Color, d: float, edge: bool, draw: Callable) -> void: # a sign over a place; edge: at the side of the screen when it is out of view
 	var S: Vector2 = h.size; var mid := S / 2; var c: Vector2 = h.proj(w); var lo := Vector2(40, 170); var hi := S - Vector2(40, 200); var out := false; var dir := Vector2.ZERO

@@ -27,8 +27,10 @@ func call_in(p: Vector3) -> int:
 	var t := target(p); var L: Array = g.live.filter(func(u): return idle(u, t))
 	if L.is_empty(): g.hud.msg("No free aircraft with weapons against ground targets", Color(1, .69, .66)); return 0
 	L.sort_custom(func(a, b): return secs(a, p) < secs(b, p)); L = L.slice(0, SEND)
+	send(L, p, t); var s := secs(L[0], p); cd = WAIT; g.hud.msg("Air support: %d × %s, %s, there in about %s" % [L.size(), L[0].d.n, "target " + t.d.n if t != null else "searching the area", "%d s" % roundi(s) if s < 100 else "%d min" % ceili(s / 60)]); return L.size()
+func send(L: Array, p: Vector3, t: Ent) -> void: # also the air strike of the commander, see missions.gd
+	out = out.filter(func(q): return not L.has(q[0]))
 	for u in L: u.ord = g.tr.order_at(p.x + Map.ox, p.z + Map.oz, t); u.rtb = false; u.lk = 0; g.ops.recall(u); g.pick_goal(u); out.append([u, LONG, t])
-	var s := secs(L[0], p); cd = WAIT; g.hud.msg("Air support: %d × %s, %s, there in about %s" % [L.size(), L[0].d.n, "target " + t.d.n if t != null else "searching the area", "%d s" % roundi(s) if s < 100 else "%d min" % ceili(s / 60)]); return L.size()
 func update(dt: float) -> void:
 	cd = maxf(0, cd - dt); if out.is_empty(): return
 	var told := false

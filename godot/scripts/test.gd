@@ -37,6 +37,7 @@ func run(game) -> void:
 	if part in ["all", "trees"]: await trees()
 	if part in ["all", "transport"]: await transport()
 	if part in ["all", "command"]: await command()
+	if part in ["all", "command2"]: await command2()
 	if part in ["all", "army"]: await army()
 	if part in ["all", "fog"]: await fog()
 	if part in ["all", "hunt"]: await hunt()
@@ -150,6 +151,73 @@ func command() -> void:
 	C.set_auto(1); var hurt: Ent = g.make_unit("tank", 0, g.near_st(0, "hq", Vector3.ZERO).pos + Vector3(900, 0, 0), 0); hurt.pos.y = Map.gh(hurt.pos); hurt.hp = hurt.d.hp * .2; await sim(3); ok("retreat to repair", not hurt.ord.is_empty() and hurt.ord.ret)
 	C.set_auto(2); own = own.filter(func(q): return q.alive); from = own.map(func(q): return Vector2(q.pos.x + Map.ox, q.pos.z + Map.oz)); await sim(40); ok("free moves", moved.call() > own.size() / 2.0, "%d/%d moved" % [moved.call(), own.size()])
 	C.big = true; C.vspan = 200000.0; C._clamp_view(); C.pick_type("*"); await frames(40); await snap("command_map"); C.big = false
+
+func command2() -> void: # the camera behind a unit, strikes with two clicks, off-road driving, the How to play window
+	var H = g.hud.howto; await tap(KEY_F1); ok("F1 opens the help in the menu", H.box.visible and get_tree().paused); await tap(KEY_ESCAPE); ok("Esc closes it", not H.box.visible and not get_tree().paused)
+	g.opt.v.tip = true; g.S.size = 64; g.S.role = "command"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); var C = g.cmd; C.set_auto(0); await frames(40); await snap("command2_tip")
+	ok("hint for a new commander", C.tip != null and C.tip.visible and not g.opt.v.tip and not C.tip.get_rect().intersects(C.panel.get_rect()), str(C.tip.get_rect())); C.enter(true); ok("shown only once", C.tip == null)
+	ok("panel fits", Rect2(Vector2.ZERO, C.size).encloses(C.panel.get_rect()) and not C.panel.get_rect().intersects(C.tmap.get_rect()), "%s in %s" % [C.panel.get_rect(), C.size])
+	var clip: Array = C.bt.keys().filter(func(q): var b: Button = C.bt[q]; return b.visible and b.get_theme_font("font").get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x > b.size.x - 7); ok("every button shows its whole text", clip.is_empty(), str(clip.map(func(q): return C.bt[q].text)))
+	# the window
+	for n in H.PAGES: H.open(n); await frames(4); await snap("howto_" + n.left(5).strip_edges()); ok("page fits: " + n, Rect2(Vector2.ZERO, g.hud.size).encloses(H.box.get_rect()) and not H.box.get_child(0).get_child(2).get_children().any(func(l): return l is RichTextLabel and l.text.contains("{")), "%v" % H.box.size)
+	var t0: float = g.match_t; await frames(10); ok("the battle stands still", is_equal_approx(t0, g.match_t)); await tap(KEY_M); ok("the game gets no keys", H.box.visible and not C.big); await tap(KEY_F1); ok("F1 closes it", not H.box.visible and not get_tree().paused and g.state == "cmd")
+	# type buttons
+	quiet(); C.reinf = false; var P: Dictionary = at("Aranyaprathet"); var c := Map.local(P.x, P.z); var tank := placed("tank", c + Vector3(80, 0, 0)); var far_ := placed("tank", c + Vector3(30000, 0, 0)); g.step(.05)
+	C.vc = Vector2(P.x, P.z); C.vspan = 8000.0; C.pick_type("tank"); ok("type button: only inside the map", C.sel == [tank]); C.vspan = 90000.0; C.pick_type("tank"); ok("type button: zoomed out", C.sel.size() == 2 and C.sel.has(far_)); C._refresh(); ok("type button says the name", C.bt.ttank.text == "Tanks 2" and not C.bt.tship.visible, C.bt.ttank.tooltip_text)
+	# the camera behind a unit
+	C.look(P.x, P.z, 900); C.sel = [tank]; await tap(KEY_C); await frames(20)
+	var near := func(u: Ent) -> float: return g.cam.position.distance_to(u.center())
+	ok("C follows", C.fol == tank and near.call(tank) < 40, "%.0f m" % near.call(tank)); await snap("command2_follow")
+	var y0: float = C.yaw; var m: Vector2 = C.size / 2 + Vector2(0, 160); mouse(m, 3, true); move(m + Vector2(200, 0), Vector2(200, 0)); mouse(m + Vector2(200, 0), 3, false); await frames(3); ok("middle drag turns around it", absf(angle_difference(y0, C.yaw)) > .5); var r0: float = near.call(tank); for i in 4: mouse(m, 5, true); mouse(m, 5, false)
+	await frames(3); ok("wheel zooms", near.call(tank) > r0 * 1.4); var to: Vector2 = Vector2.INF
+	for q in [Vector2(0, -60), Vector2(200, 0), Vector2(-200, 0), Vector2(0, 100), Vector2(0, 200)]: if to == Vector2.INF and C._ground(C.size / 2 + q) != Vector2.INF: to = C.size / 2 + q
+	mouse(to, 2, true); mouse(to, 2, false); await frames(2); ok("right click still gives orders", tank.ord.done < 0 and C.fol == tank)
+	C.order(Vector2(P.x + 2500, P.z)); C.speed = 4; await frames(40); await sim(20); await frames(4); ok("stays with it while it drives", near.call(tank) < 90 and C.fol == tank, "%.0f m, driven %.0f m" % [near.call(tank), tank.pos.distance_to(Map.local(P.x + 80, P.z))]); C.speed = 1
+	g.still = true; await frames(5); var p0: Vector3 = g.cam.position; await frames(10); ok("pause", g.cam.position.distance_to(p0) < 1.0); g.still = false
+	var jet: Ent = g.make_unit("jet", 0, tank.pos + Vector3(0, 900, 0), 1.0); jet.op = {}; jet.gnd = false; jet.vel = jet.fwd * 200; g.step(.05); C.add_sel([jet], false); ok("another selected unit is followed", C.fol == jet); await frames(10); await snap("command2_jet"); jet.pos += Vector3(9000, 0, 0); await frames(5); ok("the origin moves along", near.call(jet) < 120 and Vector2(jet.pos.x, jet.pos.z).length() < 4500, "%.0f m" % near.call(jet))
+	await tap(KEY_W); await frames(3); ok("WASD leaves it", C.fol == null and is_equal_approx(C.d, 900.0), str(C.d))
+	var s := placed("inf", Map.local(P.x, P.z)); var v := placed("hmv", Map.local(P.x + 12, P.z)); g.step(.05); C.sel = [s]; C.follow(); await frames(5); await snap("command2_soldier"); g.tr.board(s, v); v.ord = g.tr.order_at(P.x + 9000, P.z); g.pick_goal(v); await frames(5); ok("follows the transport", s.in_v == v and C.fol == s and near.call(v) < 40, "%.0f m" % near.call(v))
+	p0 = g.cam.position + Vector3(Map.ox, 0, Map.oz); g.kill(v, null) ; await frames(20); ok("stays there when it is lost", C.fol == null and (g.cam.position + Vector3(Map.ox, 0, Map.oz)).distance_to(p0) < 40, "%.0f m" % (g.cam.position + Vector3(Map.ox, 0, Map.oz)).distance_to(p0))
+	C.sel = [far_]; C.follow(); await frames(5); C.vc = Vector2(C.x, C.z); var mp: Vector2 = C.tmap.position + C.tmap.size / 2 + Vector2(90, 90); mouse(mp, 1, true); mouse(mp, 1, false); await frames(3); ok("a click on the map leaves it", C.fol == null)
+	jet.alive = false; jet.node.queue_free(); await _fires(C, P); await _offroad(C, P)
+func _fires(C, P: Dictionary) -> void: # artillery and air strike
+	var L := Vector2(P.x, P.z); C.look(L.x, L.y, 900); await frames(5); var gun := placed("spg", Map.local(L.x - 40, L.y)); var mr := placed("mlrs", Map.local(L.x + 40, L.y + 30)); g.step(.05); var was: Dictionary = gun.ord
+	var hid: Ent = g.make_unit("tank", 1, Map.local(L.x + 5000, L.y - 3000), 0); hid.pos.y = Map.gh(hid.pos); hid.ord = g.tr.order_at(hid.pos.x + Map.ox, hid.pos.z + Map.oz); hid.extra = true; hid.w = []; # extra: its own side does not send it away
+	g.spotted[0].erase(hid)
+	C.sel = []; C.call_fire("art"); C.vc = L; C.vspan = 30000.0; C._clamp_view(); await frames(3)
+	var on_map := func(w: Vector2) -> Vector2: return C.tmap.position + C.tmap.size / 2 + (w - C.vc) * C.tmap.size.x / C.vspan
+	var mp: Vector2 = on_map.call(L + Vector2(5000, -3000)); C.mouse_at = mp; await frames(20); await snap("command2_aim")
+	ok("hint says what the mouse does", C.hint().contains("left click") and C.q_s == "2 of 2 in range", C.hint() + " / " + C.q_s); mouse(mp, 2, true); mouse(mp, 2, false); await frames(2); ok("right click cancels", C.armed == "" and is_same(gun.ord, was))
+	C.call_fire("art"); mouse(mp, 1, true); mouse(mp, 1, false); await frames(2); ok("fire at a place", g.mis.jobs.size() == 2 and not g.hud.msg_s.contains(hid.d.n), g.hud.msg_s); var n := 0; var hit := 1e9; var goal := Map.local(L.x + 5000, L.y - 3000)
+	for i in 1300:
+		g.step(.05); n = maxi(n, g.my_shots().size())
+		for p in g.projs: if p.team == 0: hit = minf(hit, p.pos.distance_to(goal))
+		if i == 260: C.mouse_at = Vector2.INF; await frames(2); await snap("command2_salvo")
+	ok("shells fly and land there", n >= 4 and hit < 150, "%d in the air, %.0f m from the place" % [n, hit]); ok("then they go back to their orders", g.mis.jobs.is_empty() and is_same(gun.ord, was) and gun.pos.distance_to(Map.local(L.x - 40, L.y, gun.pos.y)) < 30, "%.0f m moved" % gun.pos.distance_to(Map.local(L.x - 40, L.y, gun.pos.y)))
+	C.sel = [gun]; ok("only the selected, out of range", g.mis.artillery(L + Vector2(30000, 0), null, C.sel) == 0 and g.hud.msg_s.contains("None in range") and g.hud.msg_s.contains("km"), g.hud.msg_s)
+	C.sel = [C.g.live.filter(func(e): return e.type == "tank" and e.team == 0)[0]]; ok("tanks fire when they are selected", g.mis.artillery(Vector2(C.sel[0].pos.x + Map.ox + 3000, C.sel[0].pos.z + Map.oz), null, C.sel) == 1, g.hud.msg_s); g.mis.over(C.sel[0])
+	var hp0: float = hid.hp; g.spotted[0][hid] = g.match_t + 999; for u in [gun, mr]: u.rel.fill(0.0); u.cool.fill(0.0); for i in u.w.size(): u.ammo[i] = int(u.w[i].mag)
+	C.sel = []; C.armed = "art"; C._strike(Vector2(hid.pos.x + Map.ox, hid.pos.z + Map.oz), hid); ok("fire at an enemy", g.hud.msg_s.contains(hid.d.n), g.hud.msg_s); g.mis.jobs[gun].t = 100.0; var o: Dictionary = g.save.pack(); ok("a saved game keeps the order before", o.ents.any(func(q): return q is Dictionary and q.get("ty", "") == "spg" and is_equal_approx(q.ord.x, was.x)))
+	for i in 1400: g.spotted[0][hid] = g.match_t + 9; g.step(.05); if not hid.alive: break
+	ok("the enemy is hit", not hid.alive or hid.hp < hp0, "%d%% left" % (100 * maxf(0, hid.hp) / hp0))
+	var h1: Ent = g.make_unit("heli", 0, Map.local(L.x + 200, L.y, Map.height(L.x, L.y) + 150), 0); h1.goal = h1.pos; g.step(.05); var b: Ent = g.make_unit("tank", 1, Map.local(L.x + 4000, L.y), 0); b.pos.y = Map.gh(b.pos); b.w = []; b.extra = true; b.ord = g.tr.order_at(b.pos.x + Map.ox, b.pos.z + Map.oz); g.step(.05); g.spotted[0].erase(b)
+	C.armed = "air"; C._strike(L + Vector2(4000, 50)); ok("air strike at a place", h1.ord.get("tgt", b) == null and not g.hud.msg_s.contains(b.d.n), g.hud.msg_s); h1.ord = {}; g.sup_.clear(); g.spotted[0][b] = g.match_t + 999; C.armed = "air"; C._strike(L + Vector2(4000, 50), b); ok("air strike at an enemy", h1.ord.tgt == b, g.hud.msg_s)
+	for i in 1800: g.spotted[0][b] = g.match_t + 9; g.step(.05); if not b.alive: break
+	ok("the aircraft attack", b.hp < b.d.hp or not b.alive, "%d%% left" % (100 * maxf(0, b.hp) / b.d.hp)); C.sel = [gun]; C.armed = "air"; h1.alive = false; h1.node.queue_free(); g.step(.05); C._strike(L); ok("nobody free is said", g.hud.msg_s.contains("No free aircraft"), g.hud.msg_s)
+func _offroad(C, P: Dictionary) -> void: # the same order by road and straight
+	var A := placed("tank", Map.local(P.x + 60, P.z - 60)); var B := placed("tank", Map.local(P.x + 60, P.z + 60)); g.step(.05); C.sel = [B]; C.offroad(); C._refresh(); ok("button and text", B.off and C.bt.off.button_pressed and C.l_sub.text.contains("off-road"), C.l_sub.text)
+	var w := Vector2.INF
+	for i in 16: var q := Vector2(P.x, P.z) + Vector2.from_angle(i * TAU / 16) * 6000; if w == Vector2.INF and Map.height(q.x, q.y) > .6 and Map.cell(q.x, q.y) & 16 != 0 and not Map.route(P.x, P.z, q.x, q.y).is_empty(): w = q
+	C.sel = [A]; C.order(w); C.sel = [B]; C.order(w)
+	var far := func(u: Ent) -> float: return Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz).distance_to(w)
+	var d0: float = far.call(B); g.step(.05); ok("one takes the road, one goes straight", not A.path.is_empty() and B.path.is_empty() and B.routed, "%d points, %d points" % [A.path.size() / 2, B.path.size() / 2])
+	await sim(60); ok("it gets closer", far.call(B) < d0 - 300, "%.0f m -> %.0f m" % [d0, far.call(B)]); C.sel = [A]; C.offroad(); g.step(.05); ok("a moving unit turns at once", A.path.is_empty() and A.off); C.offroad(); g.step(.05); ok("and back", not A.path.is_empty())
+	ok("saved", g.save.pack().ents.any(func(q): return q is Dictionary and q.get("off", false)))
+	C.sel = [B]; C.possess(B); g.guide.put(w.x, w.y); await frames(3); ok("autopilot: straight", B.off and g.guide.path.is_empty()); await tap(KEY_K); await tap(KEY_I); await frames(3); ok("I takes the road", not B.off and g.guide.on and not B.path.is_empty() and g.guide.line().contains("by road"), g.guide.line()); await snap("command2_auto"); await tap(KEY_I); ok("I goes straight", B.off and g.guide.on and B.path.is_empty(), g.guide.line()); g.redeploy()
+	g.hud.toggle_pause(); await frames(3); await snap("command2_pause"); g.hud.toggle_pause()
+
+func placed(ty: String, p: Vector3) -> Ent: # like post, for a unit of the commander
+	var u := post(ty, 0, p); u.extra = false; u.ord.done = g.match_t; return u
 
 func battle() -> void:
 	g.S.mode = "capture"

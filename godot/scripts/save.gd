@@ -51,7 +51,7 @@ func pack() -> Dictionary:
 	var L := []
 	for e in ents:
 		if not e.unit: L.append([e.alive, e.hp, g.rep.pack(e)]); continue
-		L.append({ty = e.type, gen = e.gen, fac = e.fac, kit = e.kit, radar = e.radar, team = e.team, x = e.pos.x + Map.ox, y = e.pos.y, z = e.pos.z + Map.oz, yaw = e.yaw, hp = e.hp, ammo = Array(e.ammo), rel = Array(e.rel), flares = e.flares, vel = e.vel, speed = e.speed, thr = e.throttle, fwd = e.fwd, rtb = e.rtb, no_ret = e.no_ret, paid = e.paid, shell = e.shell, ord = _ord(e.ord, idx), in_v = idx.get(e.in_v, -1), me = e.is_player})
+		L.append({ty = e.type, gen = e.gen, fac = e.fac, kit = e.kit, radar = e.radar, team = e.team, x = e.pos.x + Map.ox, y = e.pos.y, z = e.pos.z + Map.oz, yaw = e.yaw, hp = e.hp, ammo = Array(e.ammo), rel = Array(e.rel), flares = e.flares, vel = e.vel, speed = e.speed, thr = e.throttle, fwd = e.fwd, rtb = e.rtb, no_ret = e.no_ret, paid = e.paid, shell = e.shell, off = e.off, ord = _ord(g.mis.order(e), idx), in_v = idx.get(e.in_v, -1), me = e.is_player})
 		if e.dom == "jet": L[-1].air = g.ops.pack(e, idx)
 		var hp: Dictionary = g.haul.pack(e, idx); if not hp.is_empty(): L[-1].haul = hp
 	var C = g.cmd; var W := func(n: String) -> Array: return g.get(n).map(func(l): return l.map(func(p): return p.n))
@@ -74,7 +74,7 @@ func load_game(slot: String) -> bool:
 			if not q[0]: s.alive = false; g.wr.ruin(s)
 			elif q.size() > 2: g.rep.unpack(s, q[2])
 			continue
-		var e: Ent = g.make_unit(q.ty, q.team, Map.local(q.x, q.z, q.y), q.yaw, q.me, q.gen, q.get("fac", ""), q.get("kit", "mix")); all.append(e); e.hp = q.hp; e.flares = q.flares; e.vel = q.vel; e.speed = q.speed; e.throttle = q.thr; e.fwd = q.fwd; e.rtb = q.rtb; e.no_ret = q.no_ret; e.paid = q.paid; e.shell = q.get("shell", false)
+		var e: Ent = g.make_unit(q.ty, q.team, Map.local(q.x, q.z, q.y), q.yaw, q.me, q.gen, q.get("fac", ""), q.get("kit", "mix")); all.append(e); e.hp = q.hp; e.flares = q.flares; e.vel = q.vel; e.speed = q.speed; e.throttle = q.thr; e.fwd = q.fwd; e.rtb = q.rtb; e.no_ret = q.no_ret; e.paid = q.paid; e.shell = q.get("shell", false); e.off = q.get("off", false)
 		if q.get("radar", false): g.eye_.fit(e)
 		for i in mini(e.ammo.size(), q.ammo.size()): e.ammo[i] = q.ammo[i]; e.rel[i] = q.rel[i]
 		if q.me: g.player = e

@@ -2,14 +2,14 @@ extends Node
 # Settings: graphics, sound, mouse and keys, kept in user://settings.cfg. "High" is the look the game was made with.
 # Keys: the code everywhere asks for the standard key (KEY_T = missile camera). phys() and logic() translate to and from the key the player chose,
 # and t("{T} next") writes the chosen key into a text.
-const STD := {full = false, vsync = true, fps = 0, scale = 100, aa = 1, shadow = 3, trees = 3200, detail = 100, fx = true, fov = 65, view = 100, grass = 2, show = true, compass = true, signs = true, vol = 100, beep = 100, sens = 100, inv = false}
+const STD := {full = false, vsync = true, fps = 0, scale = 100, aa = 1, shadow = 3, trees = 3200, detail = 100, fx = true, fov = 65, view = 100, grass = 2, show = true, compass = true, signs = true, vol = 100, beep = 100, sens = 100, inv = false, tip = true} # tip: the commander has not seen the first hint yet
 const PRESETS := {low = {scale = 70, aa = 0, shadow = 1, trees = 1200, detail = 40, fx = false, view = 60, grass = 0}, medium = {scale = 85, aa = 1, shadow = 2, trees = 2000, detail = 70, fx = true, view = 80, grass = 1}, high = {scale = 100, aa = 1, shadow = 3, trees = 3200, detail = 100, fx = true, view = 100, grass = 2}, ultra = {scale = 100, aa = 2, shadow = 4, trees = 3200, detail = 160, fx = true, view = 130, grass = 3}}
 const SHADOW := [[], [2048, 300, 0], [4096, 450, 1], [4096, 700, 2], [8192, 1200, 3]] # atlas size, distance in metres, softness
 const KEYS := [
-	["Moving", [[KEY_W, "Forward, more throttle"], [KEY_S, "Back, less throttle"], [KEY_A, "Left"], [KEY_D, "Right"], [KEY_SHIFT, "Sprint, afterburner"], [KEY_SPACE, "Jump, climb. Commander: pause"], [KEY_C, "Descend, fourth weapon"], [KEY_I, "Commander: deploy units"], [KEY_P, "Air support. Commander: airlift"]]],
+	["Moving", [[KEY_W, "Forward, more throttle"], [KEY_S, "Back, less throttle"], [KEY_A, "Left"], [KEY_D, "Right"], [KEY_SHIFT, "Sprint, afterburner"], [KEY_SPACE, "Jump, climb. Commander: pause"], [KEY_C, "Down, weapon 4. Commander: follow"], [KEY_I, "Off-road. Commander: deploy"], [KEY_P, "Air support. Commander: airlift"]]],
 	["Fighting", [[KEY_E, "Third weapon"], [KEY_R, "Reload"], [KEY_F, "Flares"], [KEY_B, "Artillery sight"], [KEY_G, "Get in or out, unload"], [KEY_Q, "Send allies"], [KEY_O, "List of units"], [KEY_Z, "Orbital strike"], [KEY_X, "Satellite recon"], [KEY_V, "Cruise missile salvo"]]],
 	["Camera and screens", [[KEY_T, "Missile camera"], [KEY_TAB, "Next missile"], [KEY_Y, "Follow every shot"], [KEY_M, "Map"], [KEY_U, "Research"], [KEY_L, "Base defences"], [KEY_J, "Redeploy"], [KEY_H, "Show controls"], [KEY_N, "Mute"], [KEY_K, "Autopilot. Commander: tanks shell"]]]]
-const FIXED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F11, KEY_CTRL, KEY_ALT, KEY_META, KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_MINUS, KEY_EQUAL, KEY_BRACKETLEFT, KEY_BRACKETRIGHT]
+const FIXED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F1, KEY_F11, KEY_CTRL, KEY_ALT, KEY_META, KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_MINUS, KEY_EQUAL, KEY_BRACKETLEFT, KEY_BRACKETRIGHT]
 var g; var v := STD.duplicate(); var file := "user://settings.cfg"; var to := {}; var from := {}; var texts := {}; var box: PanelContainer; var body: VBoxContainer; var tab := "Graphics"; var wait := 0; var fps_l: Label; var fps_t := 0.0; var note := ""
 func setup(game, read: bool) -> void:
 	g = game; process_mode = PROCESS_MODE_ALWAYS; std_keys()
@@ -125,5 +125,5 @@ func show_box() -> void:
 			for q in s[1]:
 				var k: int = q[0]; var h := HBoxContainer.new(); col.add_child(h); var l: Label = g.hud._lab(q[1], 15, g.hud.INK); l.custom_minimum_size.x = 190; h.add_child(l)
 				var b: Button = g.hud._btn("..." if wait == k else nm(k), func(): wait = k; note = "Press the new key for \"%s\"" % q[1]; show_box(), wait == k); b.custom_minimum_size.x = 96; b.add_theme_font_size_override("font_size", 15); h.add_child(b)
-	var f := HBoxContainer.new(); c.add_child(f); f.add_child(g.hud._btn("Close", close, true)); f.add_child(g.hud._btn("Everything back to standard", func(): v = STD.duplicate(); std_keys(); note = ""; apply(); save_file(); g.hud.keys_changed(); show_box()))
+	var f := HBoxContainer.new(); c.add_child(f); f.add_child(g.hud._btn("Close", close, true)); f.add_child(g.hud._btn("Everything back to standard", func(): var tip: bool = v.tip; v = STD.duplicate(); v.tip = tip; std_keys(); note = ""; apply(); save_file(); g.hud.keys_changed(); show_box()))
 	box.reset_size(); box.position = (g.hud.size - box.size) / 2
