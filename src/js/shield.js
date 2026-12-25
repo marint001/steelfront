@@ -9,16 +9,16 @@
 //   bal = share of pk against ballistic missiles (none: cannot), need = only with this weapon on board, only = ballistic missiles only.
 const SHIELD={
  guns:{
-  phx:{n:'Phalanx',r:2200,secs:21,rel:60,p:.5,q:[.09,.1,.13],dps:150,snd:'c30'},          // 1,550 rounds at 4,500 a minute
-  pj11:{n:'H/PJ-11',r:2500,secs:20,rel:60,p:.62,q:[.12,.12,.17],dps:200,snd:'c30'},       // 11 barrels, about 10,000 a minute
-  palash:{n:'Palash',r:2500,secs:20,rel:60,p:.52,q:[.09,.1,.14],dps:170,snd:'c30'},      // two six-barrel guns, 10,000 a minute
-  ak630:{n:'AK-630',r:2300,secs:26,rel:60,p:.45,q:[.08,.09,.12],dps:140,snd:'c30'},      // 2,000 rounds at 4,600 a minute
+  phx:{n:'Phalanx',r:2200,secs:21,rel:60,p:.5,q:[.07,.1,.13],dps:150,snd:'c30'},          // 1,550 rounds at 4,500 a minute
+  pj11:{n:'H/PJ-11',r:2500,secs:20,rel:60,p:.62,q:[.09,.12,.17],dps:200,snd:'c30'},       // 11 barrels, about 10,000 a minute
+  palash:{n:'Palash',r:2500,secs:20,rel:60,p:.52,q:[.07,.1,.14],dps:170,snd:'c30'},      // two six-barrel guns, 10,000 a minute
+  ak630:{n:'AK-630',r:2300,secs:26,rel:60,p:.45,q:[.065,.09,.12],dps:140,snd:'c30'},      // 2,000 rounds at 4,600 a minute
   cram:{n:'C-RAM Centurion',r:2400,secs:31,rel:60,p:.55,q:[.04,.1,.14],dps:130,snd:'c30'}, // 1,550 rounds at 3,000 a minute
   ld2000:{n:'LD-2000',r:2500,secs:24,rel:60,p:.57,q:[.04,.1,.15],dps:150,snd:'c30'},
   palma:{n:'Palma',r:2500,secs:20,rel:60,p:.57,q:[.04,.1,.15],dps:170,snd:'c30'},
-  mk38:{n:'25 mm Mk 38',r:2400,secs:52,rel:30,p:0,q:[.06,.02,.02],dps:45,snd:'c30'},
-  m2:{n:'.50 cal',r:1500,secs:35,rel:20,p:0,q:[.03,.02,.012],dps:14,snd:'mg'},
-  mtpu:{n:'14.5 mm MTPU',r:1800,secs:35,rel:20,p:0,q:[.045,.02,.016],dps:22,snd:'mg'},
+  mk38:{n:'25 mm Mk 38',r:2400,secs:52,rel:30,p:0,q:[.045,.02,.02],dps:45,snd:'c30'},
+  m2:{n:'.50 cal',r:1500,secs:35,rel:20,p:0,q:[.022,.02,.012],dps:14,snd:'mg'},
+  mtpu:{n:'14.5 mm MTPU',r:1800,secs:35,rel:20,p:0,q:[.035,.02,.016],dps:22,snd:'mg'},
   aa37:{n:'twin 37 mm',r:2600,secs:40,rel:30,p:0,q:[.03,.014,.022],dps:35,snd:'c30'}},
  // [gun, x, y, z in the model, direction in degrees (0 = bow, 90 = left)]
  who:{

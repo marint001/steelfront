@@ -678,6 +678,7 @@ func drive(u: Ent, dt: float, stop: bool, slow: float, staying: bool) -> void: #
 	u.speed += (sp - u.speed) * minf(1, dt * 1.5); u.vel = Vector3(sin(u.yaw), 0, cos(u.yaw)) * u.speed; ground_move(u, dt); u.stuck += dt
 	if u.stuck > 5: if u.pos.distance_to(u.last) < 4 and not stop: u.side = -u.side; if u.pi < u.path.size() - 4: u.pi += 2
 	if u.stuck > 5: u.last = u.pos; u.stuck = 0
+const ROTOR := {acc = 1.0, turn = 1.0, climb = 12.0, side = .5} # a helicopter without its own line in src/js/flight.js
 func ai_heli(u: Ent, dt: float) -> void:
 	if u.goal == Vector3.INF: pick_goal(u)
 	var g := u.goal; var face := INF; var k := 1.0; var t := u.tgt
@@ -687,7 +688,7 @@ func ai_heli(u: Ent, dt: float) -> void:
 		if hd < 1500: g = u.pos * 2 - t.pos; k = .6
 		elif hd <= 4500: g = u.pos + Vector3(cos(face), 0, -sin(face)) * 60; k = .3
 	var d := Vector3(g.x - u.pos.x, 0, g.z - u.pos.z); var dd := maxf(1, d.length()); var sp := minf(u.d.spd * k, dd * .8); var want := d / dd * sp; var alt := maxf(maxf(Map.ghw(u.pos + u.vel * 1.5), Map.ghw(u.pos + u.vel * 4)), Map.ghw(u.pos)) + 60
-	u.vel.x += (want.x - u.vel.x) * minf(1, dt * .8); u.vel.z += (want.z - u.vel.z) * minf(1, dt * .8); u.vel.y = clampf((alt - u.pos.y) * .8, -12, 18); u.yaw += clampf(angle_difference(u.yaw, face if face != INF else atan2(d.x, d.z) if sp > 5 else u.yaw), -1.2 * dt, 1.2 * dt); heli_move(u, dt)
+	var H: Dictionary = u.d.get("fly", ROTOR); u.vel.x += (want.x - u.vel.x) * minf(1, dt * .8 * H.acc); u.vel.z += (want.z - u.vel.z) * minf(1, dt * .8 * H.acc); u.vel.y = clampf((alt - u.pos.y) * .8, -12, maxf(12, H.climb)); u.yaw += clampf(angle_difference(u.yaw, face if face != INF else atan2(d.x, d.z) if sp > 5 else u.yaw), -1.2 * dt * H.turn, 1.2 * dt * H.turn); heli_move(u, dt)
 func _wi(u: Ent, f: Callable) -> int:
 	for i in u.w.size(): if f.call(u.w[i]) and ready_w(u, i): return i
 	return -1
@@ -771,10 +772,28 @@ func heli_move(u: Ent, dt: float) -> void:
 	u.pos.y = minf(u.pos.y, 4000); var f := u.vel.x * sin(u.yaw) + u.vel.z * cos(u.yaw); var r := -u.vel.x * cos(u.yaw) + u.vel.z * sin(u.yaw); u.pitch = lerpf(u.pitch, clampf(f / u.d.spd * .32, -.35, .35), dt * 3); u.roll = lerpf(u.roll, clampf(r / u.d.spd * .4, -.4, .4), dt * 3)
 func turn_rate(u: Ent) -> float: # radians a second: what the pilot and the wings can take. Below corner speed the wings carry less
 	var d := u.d; if not d.has("g"): return d.turnR * clampf(u.speed / d.spd, .5, 1.2)
-	return d.g * GRAV * minf(1, pow(u.speed / (d.spd * .7), 2)) / maxf(30, u.speed)
+	return d.g * GRAV * minf(1, pow(u.speed / (d.fly.cor if d.has("fly") else d.spd * .7), 2) * minf(1, thin(u.pos.y)) * (1.0 + .2 * flaps(u))) / maxf(30, u.speed)
+# Planes: src/js/flight.js says what each one can do. The throttle asks for a speed; engine, drag, turning and climbing decide whether the plane gets there. All in m/s2.
+func flaps(u: Ent) -> float: return clampf((1.5 * u.d.minSpd - u.speed) / (.2 * u.d.minSpd), 0, 1) if u.dom == "jet" and u.d.has("fly") else 0.0 # they come out by themselves when it is slow: more lift, more drag
+func fastest(u: Ent) -> float: return u.d.maxSpd * (1.0 if u.d.fly.dry >= 1 else 1.15) # level flight near the ground, with afterburner if it has one
+func thrust(u: Ent, burner: bool) -> float: var F: Dictionary = u.d.fly; return F.tw * GRAV * (1.0 if burner else F.dry) * maxf(.1, 1.0 - .9 * pow(maxf(0, u.pos.y) / F.ceil, 2))
+func drag(u: Ent, n: float) -> float: # n: how many G it pulls
+	var F: Dictionary = u.d.fly; var v := maxf(30, u.speed); var top := fastest(u); var vs: float = minf(F.cor * 1.15, top * .85); var a := minf(1.1, thin(u.pos.y))
+	var one := (1.0 - pow(vs / top, 2)) * pow(vs / v / F.sus, 2) / a # what flying level costs; never so much that a slow plane cannot speed up again
+	return F.tw * GRAV * (pow(v / top, 2) * a + minf(one, .4 * F.dry) + one * (n * n - 1.0) + .1 * flaps(u) + (.08 if ops.wheels(u) else 0.0))
 func fly(u: Ent, des: Vector3, dt: float) -> void:
-	var ph := atan2(u.fwd.x, u.fwd.z); var d := u.d; var tr_ := turn_rate(u) * dt; var use := minf(1, u.fwd.angle_to(des) / maxf(tr_, 1e-6)); u.speed -= 12.0 * use * use * dt; u.fwd = turn_to(u.fwd, des, tr_); u.fwd.y = clampf(u.fwd.y, -.97, .97); u.fwd = u.fwd.normalized()
-	var ts: float = lerpf(d.minSpd, d.maxSpd, clampf(u.throttle, 0, 1)) * (1.15 if u.throttle > 1 else 1.0); u.speed += (ts - u.speed) * dt * .5 - u.fwd.y * 9.8 * dt * .6; u.speed = clampf(u.speed, d.minSpd * .8, d.maxSpd * 1.2); u.vel = u.fwd * u.speed; u.pos += u.vel * dt
+	var ph := atan2(u.fwd.x, u.fwd.z); var d := u.d; var real: bool = d.has("fly"); var burn: bool = real and d.fly.dry < 1 and (u.throttle > 1 or not u.is_player); var most := thrust(u, burn) if real else 0.0
+	if real and des.y > 0 and u.speed < d.minSpd * 1.3: # too slow to climb like this: the nose comes down until the engine can carry it
+		var lim := lerpf(clampf((most - drag(u, 1.0)) / GRAV, .12 if u.is_player else .2, 1), 1.0, clampf((u.speed / d.minSpd - 1.05) / .25, 0, 1)); var fl := Vector2(des.x, des.z)
+		if des.y > lim: fl = (fl.normalized() if fl.length() > .01 else Vector2(u.fwd.x, u.fwd.z).normalized()) * sqrt(1.0 - lim * lim); des = Vector3(fl.x, lim, fl.y)
+	var tr_ := turn_rate(u) * dt; var use := minf(1, u.fwd.angle_to(des) / maxf(tr_, 1e-6)); if not real: u.speed -= 12.0 * use * use * dt
+	u.gs = maxf(1, use * tr_ / maxf(dt, 1e-6) * u.speed / GRAV); var dg := drag(u, u.gs) if real else 0.0; u.fwd = turn_to(u.fwd, des, tr_); u.fwd.y = clampf(u.fwd.y, -.97, .97); u.fwd = u.fwd.normalized()
+	var ts: float = lerpf(d.minSpd, d.maxSpd, clampf(u.throttle, 0, 1)) * (1.15 if u.throttle > 1 else 1.0); u.brk = 0.0
+	if real:
+		var need: float = (1e4 if burn and u.throttle > 1 else (ts - u.speed) * .8) + dg + GRAV * u.fwd.y; u.brk = clampf((-need - .5) / 3.5, 0, 1) if u.speed > d.minSpd * 1.1 else 0.0 # the air brake opens when no thrust at all is still too much
+		u.burn = burn and need > most * d.fly.dry; u.speed = clampf(u.speed + (clampf(need, 0, most) - dg - GRAV * u.fwd.y - u.brk * 3.5) * dt, d.minSpd * .8, fastest(u) * 1.3)
+	else: u.speed += (ts - u.speed) * dt * .5 - u.fwd.y * 9.8 * dt * .6; u.speed = clampf(u.speed, d.minSpd * .8, d.maxSpd * 1.2)
+	u.vel = u.fwd * u.speed; u.pos += u.vel * dt
 	u.roll = lerpf(u.roll, clampf(-angle_difference(ph, atan2(u.fwd.x, u.fwd.z)) / maxf(dt, .001) * 1.4, -1.3, 1.3), minf(1, dt * 3)); u.yaw = atan2(u.fwd.x, u.fwd.z)
 	if u.is_player and ops.touch(u): return
 	var h := Map.ghw(u.pos); if u.pos.y < h + 2: u.pos.y = h + 1; kill(u, null)
@@ -844,8 +863,8 @@ func player_update(dt: float) -> void:
 			if act: art.aim()
 		"heli", "sea" when auto: guide.drive(u, dt); aim_at(u, aim)
 		"heli":
-			u.yaw += clampf(angle_difference(u.yaw, cam_yaw), -1.6 * dt, 1.6 * dt); var sp: float = d.spd * (1.3 if sh else 1.0); var fw := Vector3(sin(u.yaw), 0, cos(u.yaw)); var v := (fw * f + Vector3(-fw.z, 0, fw.x) * s) * sp
-			u.vel.x += (v.x - u.vel.x) * minf(1, dt * 1.1); u.vel.z += (v.z - u.vel.z) * minf(1, dt * 1.1); u.vel.y += (ax(KEY_SPACE, KEY_C) * 18 - u.vel.y) * minf(1, dt * 2); heli_move(u, dt); aim_at(u, aim)
+			var H: Dictionary = d.get("fly", ROTOR); u.yaw += clampf(angle_difference(u.yaw, cam_yaw), -1.6 * dt * H.turn, 1.6 * dt * H.turn); var sp: float = d.spd * (1.3 if sh else 1.0); var fw := Vector3(sin(u.yaw), 0, cos(u.yaw)); var v: Vector3 = (fw * f * (1.0 if f > 0 else H.side) + Vector3(-fw.z, 0, fw.x) * s * H.side) * sp
+			u.vel.x += (v.x - u.vel.x) * minf(1, dt * 1.1 * H.acc); u.vel.z += (v.z - u.vel.z) * minf(1, dt * 1.1 * H.acc); var up := ax(KEY_SPACE, KEY_C); u.vel.y += (up * (H.climb if up > 0 else 14.0) - u.vel.y) * minf(1, dt * 2); heli_move(u, dt); aim_at(u, aim)
 		"jet" when not u.op.is_empty(): ops.player(u, dt, f, s, sh)
 		"jet":
 			u.throttle = clampf(u.throttle + f * .6 * dt, 0, 1); var tb := u.throttle; if sh: u.throttle = 1.01

@@ -6,7 +6,7 @@ Single-player 3D military sandbox. Blue Force (you, with or without AI allies) f
 
 Double-click `SteelFront-0.4.0-portable.exe`. Windows may show a SmartScreen warning because the exe is unsigned: click **More info → Run anyway**.
 
-The Godot version, `SteelFront-Godot-0.18.0.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
+The Godot version, `SteelFront-Godot-0.19.0.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
 
 - **Progression in Capture points.** You start with a few units and Cold War equipment, on a map where most flags are neutral. Press U to choose what your side researches with its supply: tanks, helicopters, jets, ships, their modern replacements, and the strikes. More flags mean more supply and a higher unit limit; lost flags and bases lower the limit, but you keep the technology. All aircraft need research, and combat aircraft stay few until you have modern jets or attack helicopters. When you fight as one unit you also pay for vehicles with points, earned by destroying enemies and taking flags. You choose the army sizes in the menu, from 1 to 256 units per side.
 - **Rivers and bridges.** About 270 real rivers cross the map, with 189 bridges where main roads meet them. Two or three heavy bombs bring a bridge down; engineers rebuild it in about 7 minutes once the shelling stops. Without a bridge vehicles and soldiers still get across, but very slowly.
@@ -33,6 +33,7 @@ The Godot version, `SteelFront-Godot-0.18.0.exe`, is the main one now: same map,
 - **Real airbases and naval bases**, with a 2.7 km runway and a harbour with piers. Bomb them: three heavy craters close a runway until engineers have filled them, a badly damaged building stops working until it is repaired, and a side without an airbase gets no new jets, bombers or attack helicopters.
 - **Base defences you build.** With progression on, bases start with only a basic radar. Press L to buy guns, missile batteries, radars and jammers and place them around your bases (8 each) and flags (2 each). Research unlocks better ones. The enemy does the same.
 - **Command screens.** Space pauses the battle while you give orders. O lists all your units, what they do and where they are; click some, then click the map to send them. I deploys new units at the flag or base you choose. M opens a big map with a line to where every unit is going.
+- **Every aircraft flies differently.** Engine power, climb, top speed, tightest turn and the turn it can hold follow the real planes. An F-16 keeps its speed in a turn, a MiG-21 turns in sharply and then loses it, an A-10 is slow but tight, and a B-52 needs a lot of sky. Flaps, landing gear and air brake work by themselves. The deploy page says what each one is good and bad at.
 - **Real flying.** Planes come out of a hangar, taxi, take off from the runway and land again to rearm. Fighters also fly from aircraft carriers, and radar aircraft see far behind the front.
 - **Transport planes.** Select units in Commander mode, press P and click a place: the plane lands at your airbases and drops tanks, trucks and soldiers by parachute anywhere else.
 - **Island flags.** Koh Chang, Koh Kut and Koh Kong island have flags. Nobody can drive there: use a landing craft, a helicopter or a transport plane. Supplies for an island come by ship, so its owner needs a working port.
@@ -376,42 +377,96 @@ These are the numbers the game uses, not official data. How to read them:
 
 | Aircraft              | Country | Time     | Health | Top speed | Max turn | Turn rate | Own radar | Seen from | Jams | Tail gun |
 |-----------------------|---------|----------|-------:|----------:|---------:|----------:|----------:|----------:|-----:|----------|
-| F-35A Lightning II    | US      | Modern   |    700 | 1615 km/h |      9 G |     29°/s |     30 km |       40% |  40% | –        |
-| F-4E Phantom II       | US      | Cold War |    680 | 1594 km/h |    7.3 G |     25°/s |     20 km |      115% |    – | –        |
-| F-16C Fighting Falcon | US      | Modern   |    600 | 1656 km/h |      9 G |     29°/s |     24 km |       90% |  20% | –        |
+| F-35A Lightning II    | US      | Modern   |    700 | 1615 km/h |      9 G |     27°/s |     30 km |       40% |  40% | –        |
+| F-4E Phantom II       | US      | Cold War |    680 | 1594 km/h |    7.3 G |     20°/s |     20 km |      115% |    – | –        |
+| F-16C Fighting Falcon | US      | Modern   |    600 | 1656 km/h |      9 G |     30°/s |     24 km |       90% |  20% | –        |
 | F-15EX Eagle II       | US      | Modern   |    860 | 1780 km/h |      9 G |     28°/s |     34 km |      120% |  35% | –        |
-| A-10C Thunderbolt II  | US      | Modern   |   1150 |  807 km/h |    7.3 G |     42°/s |      8 km |      110% |    – | –        |
-| A-1H Skyraider        | US      | Cold War |    760 |  600 km/h |      6 G |     49°/s |      4 km |      110% |    – | –        |
+| A-10C Thunderbolt II  | US      | Modern   |   1150 |  807 km/h |    7.3 G |     37°/s |      8 km |      110% |    – | –        |
+| A-1H Skyraider        | US      | Cold War |    760 |  600 km/h |      6 G |     41°/s |      4 km |      110% |    – | –        |
 | B-2 Spirit            | US      | Modern   |   2400 | 1076 km/h |    2.2 G |      9°/s |     25 km |       35% |  25% | –        |
 | B-52D Stratofortress  | US      | Cold War |   2300 | 1035 km/h |      2 G |      8°/s |     25 km |      130% |  30% | yes      |
 | B-1B Lancer           | US      | Modern   |   2200 | 1697 km/h |    2.5 G |      7°/s |     15 km |       75% |  35% | –        |
 | E-3 Sentry            | US      | Modern   |   1000 |  846 km/h |      2 G |      8°/s |     25 km |      100% |  30% | –        |
 | C-17A Globemaster III | US      | Modern   |   1700 |  846 km/h |    2.4 G |     10°/s |     25 km |      100% |    – | –        |
-| C-130H Hercules       | US      | Cold War |   1000 |  594 km/h |    2.6 G |     14°/s |     25 km |      100% |    – | –        |
-| J-20A                 | China   | Modern   |    740 | 1718 km/h |      9 G |     28°/s |     30 km |       50% |  35% | –        |
-| J-7 II                | China   | Cold War |    540 | 1552 km/h |      7 G |     23°/s |     12 km |       85% |    – | –        |
-| J-10C                 | China   | Modern   |    600 | 1635 km/h |      9 G |     29°/s |     24 km |       90% |  20% | –        |
+| C-130H Hercules       | US      | Cold War |   1000 |  594 km/h |    2.6 G |     15°/s |     25 km |      100% |    – | –        |
+| J-20A                 | China   | Modern   |    740 | 1718 km/h |      9 G |     27°/s |     30 km |       50% |  35% | –        |
+| J-7 II                | China   | Cold War |    540 | 1552 km/h |      7 G |     21°/s |     12 km |       85% |    – | –        |
+| J-10C                 | China   | Modern   |    600 | 1635 km/h |      9 G |     33°/s |     24 km |       90% |  20% | –        |
 | J-16                  | China   | Modern   |    820 | 1739 km/h |    8.5 G |     27°/s |     34 km |      120% |  35% | –        |
-| Q-5L Fantan           | China   | Modern   |    880 | 1242 km/h |      7 G |     29°/s |      8 km |      110% |    – | –        |
-| Q-5 Fantan            | China   | Cold War |    760 | 1242 km/h |      7 G |     30°/s |      4 km |      110% |    – | –        |
+| Q-5L Fantan           | China   | Modern   |    880 | 1242 km/h |      7 G |     25°/s |      8 km |      110% |    – | –        |
+| Q-5 Fantan            | China   | Cold War |    760 | 1242 km/h |      7 G |     24°/s |      4 km |      110% |    – | –        |
 | H-6K                  | China   | Modern   |   2300 |  994 km/h |    2.2 G |      9°/s |     25 km |      120% |  20% | yes      |
-| H-6A                  | China   | Cold War |   1900 | 1056 km/h |    2.2 G |      8°/s |     25 km |      120% |    – | yes      |
-| JH-7A Flying Leopard  | China   | Modern   |   1300 | 1677 km/h |    6.5 G |     21°/s |     15 km |      115% |  35% | –        |
-| KJ-500                | China   | Modern   |   1000 |  648 km/h |      2 G |     10°/s |     25 km |      100% |  30% | –        |
+| H-6A                  | China   | Cold War |   1900 | 1056 km/h |    2.2 G |      9°/s |     25 km |      120% |    – | yes      |
+| JH-7A Flying Leopard  | China   | Modern   |   1300 | 1677 km/h |    6.5 G |     18°/s |     15 km |      115% |  35% | –        |
+| KJ-500                | China   | Modern   |   1000 |  648 km/h |      2 G |     11°/s |     25 km |      100% |  30% | –        |
 | Y-20A                 | China   | Modern   |   1550 |  846 km/h |    2.4 G |     10°/s |     25 km |      100% |    – | –        |
-| Y-8C                  | China   | Cold War |    950 |  594 km/h |    2.4 G |     13°/s |     25 km |      100% |    – | –        |
-| Su-57                 | Russia  | Modern   |    700 | 1718 km/h |      9 G |     29°/s |     32 km |       60% |  35% | –        |
-| MiG-21bis             | Russia  | Cold War |    550 | 1594 km/h |    7.5 G |     24°/s |     14 km |       85% |    – | –        |
-| MiG-29SMT             | Russia  | Modern   |    600 | 1677 km/h |      9 G |     29°/s |     24 km |       90% |  20% | –        |
-| Su-35S                | Russia  | Modern   |    820 | 1718 km/h |      9 G |     28°/s |     36 km |      120% |  40% | –        |
-| Su-25SM3              | Russia  | Modern   |   1080 | 1085 km/h |    6.5 G |     31°/s |      8 km |      110% |    – | –        |
-| Su-17M3 Fitter        | Russia  | Cold War |    720 | 1511 km/h |      7 G |     25°/s |      5 km |      110% |    – | –        |
-| Tu-22M3               | Russia  | Modern   |   2100 | 1739 km/h |    2.5 G |      8°/s |     25 km |      110% |  30% | yes      |
+| Y-8C                  | China   | Cold War |    950 |  594 km/h |    2.4 G |     14°/s |     25 km |      100% |    – | –        |
+| Su-57                 | Russia  | Modern   |    700 | 1718 km/h |      9 G |     32°/s |     32 km |       60% |  35% | –        |
+| MiG-21bis             | Russia  | Cold War |    550 | 1594 km/h |    7.5 G |     23°/s |     14 km |       85% |    – | –        |
+| MiG-29SMT             | Russia  | Modern   |    600 | 1677 km/h |      9 G |     31°/s |     24 km |       90% |  20% | –        |
+| Su-35S                | Russia  | Modern   |    820 | 1718 km/h |      9 G |     32°/s |     36 km |      120% |  40% | –        |
+| Su-25SM3              | Russia  | Modern   |   1080 | 1085 km/h |    6.5 G |     26°/s |      8 km |      110% |    – | –        |
+| Su-17M3 Fitter        | Russia  | Cold War |    720 | 1511 km/h |      7 G |     22°/s |      5 km |      110% |    – | –        |
+| Tu-22M3               | Russia  | Modern   |   2100 | 1739 km/h |    2.5 G |      9°/s |     25 km |      110% |  30% | yes      |
 | Tu-16 Badger          | Russia  | Cold War |   1900 | 1076 km/h |    2.2 G |      8°/s |     25 km |      120% |    – | yes      |
-| Tu-160M               | Russia  | Modern   |   2600 | 1863 km/h |    2.2 G |      6°/s |     15 km |      100% |  35% | –        |
+| Tu-160M               | Russia  | Modern   |   2600 | 1863 km/h |    2.2 G |      7°/s |     15 km |      100% |  35% | –        |
 | A-50U                 | Russia  | Modern   |   1000 |  846 km/h |      2 G |      9°/s |     25 km |      100% |  30% | –        |
 | Il-76MD               | Russia  | Modern   |   1450 |  846 km/h |    2.4 G |     10°/s |     25 km |      100% |    – | –        |
 | An-12BP               | Russia  | Cold War |    980 |  612 km/h |    2.4 G |     13°/s |     25 km |      100% |    – | –        |
+### What each aircraft is good and bad at
+
+"Power" is the thrust of the engines divided by the weight of the plane: above 1 it can climb straight up. "Holds" is the turn it can keep without losing speed. The numbers follow published figures; those of Chinese and new Russian planes are estimates.
+
+| Aircraft              | Power | Afterburner |  Holds | Strong                                                                | Weak                                                 |
+|-----------------------|------:|-------------|-------:|-----------------------------------------------------------------------|------------------------------------------------------|
+| F-35A Lightning II    |  1.05 | yes         |  5.5 G | hard to see, strong engine, sees far                                  | loses speed in long turns, not the fastest           |
+| F-4E Phantom II       |  0.88 | yes         |  5.6 G | strong engines, climbs well, keeps its speed                          | heavy, needs high speed to turn                      |
+| F-16C Fighting Falcon |  1.10 | yes         |  7.3 G | holds 9 G turns longest, climbs and speeds up fast                    | small radar, few missiles                            |
+| F-15EX Eagle II       |  1.17 | yes         |  6.9 G | fastest fighter, great climb, many missiles, far radar                | big and easy to see                                  |
+| A-10C Thunderbolt II  |  0.55 | no          |  3.3 G | turns tightly at low speed, very tough                                | very slow, weak engines, no afterburner              |
+| A-1H Skyraider        |  0.36 | no          |  2.9 G | turns inside every jet, takes off quickly                             | propeller: slowest plane of all                      |
+| B-2 Spirit            |  0.24 | no          |  1.9 G | very hard to see, big load                                            | slow to turn, climb and speed up                     |
+| B-52D Stratofortress  |  0.25 | no          |  1.7 G | very big load                                                         | easy to see, turns very widely                       |
+| B-1B Lancer           |  0.38 | yes         |  2.1 G | fast at low height, big load                                          | turns widely                                         |
+| E-3 Sentry            |  0.27 | no          |  1.7 G | sees very far                                                         | cannot fight or turn away                            |
+| C-17A Globemaster III |  0.37 | no          |    2 G | carries most                                                          | slow, easy target                                    |
+| C-130H Hercules       |  0.30 | no          |    2 G | lands anywhere                                                        | slow, easy target                                    |
+| AH-64E Apache         |     – | –           |      – | nimble, climbs well                                                   | slower than Russian ones                             |
+| AH-1 Cobra            |     – | –           |      – | small and nimble                                                      | thin armour, climbs slowly                           |
+| UH-60 Black Hawk      |     – | –           |      – | fast transport                                                        | light armour                                         |
+| UH-1H Huey            |     – | –           |      – | simple, cheap                                                         | slow                                                 |
+| J-20A                 |  1.05 | yes         |  5.9 G | hard to see, fast, sees far                                           | big, average in long turns                           |
+| J-7 II                |  0.88 | yes         |  5.1 G | small, hard to see, sharp first turn                                  | loses speed quickly, short radar, 7 G                |
+| J-10C                 |  1.08 | yes         |  6.4 G | very sharp first turn (delta wing)                                    | loses speed quickly while turning                    |
+| J-16                  |  1.03 | yes         |  6.2 G | many missiles, far radar, fast                                        | heavy, 8.5 G only, easy to see                       |
+| Q-5L Fantan           |  0.92 | yes         |  4.3 G | fast for an attack plane                                              | small load, wide turns                               |
+| Q-5 Fantan            |  0.80 | yes         |    4 G | fast at low height                                                    | small load, wide turns                               |
+| H-6K                  |  0.34 | no          |  1.8 G | strong new engines, cruise missiles                                   | easy to see, turns widely                            |
+| H-6A                  |  0.29 | no          |  1.8 G | big load                                                              | easy to see, turns widely                            |
+| JH-7A Flying Leopard  |  0.88 | yes         |  4.3 G | turns harder than other bombers, fast                                 | smaller load, slow to climb when full                |
+| KJ-500                |  0.28 | no          |  1.7 G | sees very far                                                         | propellers: slow                                     |
+| Y-20A                 |  0.35 | no          | 2.05 G | carries a lot, climbs better than an Il-76                            | slow, easy target                                    |
+| Y-8C                  |  0.28 | no          |    2 G | lands anywhere                                                        | slow, easy target                                    |
+| Z-10ME                |     – | –           |      – | light and nimble                                                      | less armour than an Apache                           |
+| Z-9W                  |     – | –           |      – | light, quite fast                                                     | no armour, climbs slowly                             |
+| Z-20                  |     – | –           |      – | fast transport                                                        | light armour                                         |
+| Z-5                   |     – | –           |      – | carries 8 soldiers                                                    | piston engine: slowest of all                        |
+| Su-57                 |  1.10 | yes         |  6.5 G | nozzles that swivel: sharp turns even when slow, hard to see          | seen earlier than an F-35                            |
+| MiG-21bis             |  0.92 | yes         |  5.4 G | fast climb, small, sharp first turn                                   | loses speed quickly, short radar                     |
+| MiG-29SMT             |  1.08 | yes         |    7 G | climbs best, turns very well when slow                                | short range radar for a modern fighter, few missiles |
+| Su-35S                |  1.13 | yes         |  6.7 G | nozzles that swivel, sharp turns when slow, farthest radar            | big and easy to see                                  |
+| Su-25SM3              |  0.62 | no          |  3.7 G | faster than an A-10, tough                                            | 6.5 G, no afterburner, wide turns                    |
+| Su-17M3 Fitter        |  0.80 | yes         |    4 G | very fast near the ground                                             | wide turns, slow to regain speed                     |
+| Tu-22M3               |  0.52 | yes         |    2 G | very fast                                                             | turns widely, easy to see                            |
+| Tu-16 Badger          |  0.29 | no          |  1.8 G | big load, tail guns                                                   | easy to see, turns widely                            |
+| Tu-160M               |  0.50 | yes         |  1.9 G | fastest bomber, biggest load                                          | turns widest of the fast bombers                     |
+| A-50U                 |  0.27 | no          |  1.7 G | sees very far                                                         | cannot fight or turn away                            |
+| Il-76MD               |  0.32 | no          |    2 G | carries a lot                                                         | slow, easy target                                    |
+| An-12BP               |  0.28 | no          |    2 G | lands anywhere                                                        | slow, easy target                                    |
+| Ka-52 Alligator       |     – | –           |      – | two rotors, no tail rotor: turns and flies sideways best, climbs best | big target                                           |
+| Mi-24D Hind           |     – | –           |      – | fast, armoured, carries heavy rockets                                 | turns and stops slowly                               |
+| Mi-8AMTSh             |     – | –           |      – | strong hull                                                           | heavy and slow to stop                               |
+| Mi-4                  |     – | –           |      – | carries 8 soldiers                                                    | piston engine: slowest of all                        |
 
 <!-- weapons:end -->
 

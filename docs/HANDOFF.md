@@ -1,6 +1,6 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-25 (0.18.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-25 (0.19.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
@@ -10,7 +10,7 @@ Written 2026-12-24, last changed 2026-12-25 (0.18.0). Read this together with `C
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.18.0, `dist/SteelFront-Godot-0.18.0.exe` | Playable. All new work goes here |
+| **Godot (main)** | 0.19.0, `dist/SteelFront-Godot-0.19.0.exe` | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
@@ -119,6 +119,18 @@ Air update (0.13.0): the owner asked for realistic missiles: "please dont make t
 
 **Tests of 0.17.0:** all 51 parts pass (3 of them speed tests, run alone). Frame time 16.5 ms on the owner's PC. AI against AI (`citysim`, 30 minutes), Red takes 0 to 3 of the 14 cities; no human has played either mode yet.
 
+## How aircraft fly (0.19.0; `src/js/flight.js`, `fly` in `scripts/game.gd`; test `flight`)
+
+Asked for by the owner on 2026-12-25: every aircraft with the strengths and weaknesses of the real one, simplified where needed. Before, all planes sped up, climbed and lost speed in turns alike; only top speed and G limit differed.
+
+- **Numbers per plane:** thrust to weight, share without afterburner, G it can hold, corner speed, ceiling, and a sentence each for strong and weak (deploy page, spawn menu, README). Real published figures, rounded; Chinese and new Russian planes are estimates.
+- **Rules:** thrust falls with height, drag grows with speed and with the square of the G pulled, climbing costs speed. Pulling as hard as possible all the time ends slow, as in reality. Below 1.3 times the slowest speed the nose comes down instead of climbing on.
+- **By themselves:** flaps (more lift and drag when slow), landing gear, air brake (when the throttle asks for much less speed). No keys for them; the owner only asked whether they exist.
+- **Measured** (`--test=flight` prints all 36): F-16C holds 21 deg/s, MiG-29SMT 21, Su-35S 21, F-15EX 19, J-20A 16, F-35A and MiG-21bis 15, F-4E 15; climb 203 m/s (F-15EX) to 5 (C-130H); B-52D needs 47 s for a circle.
+- **Helicopters:** `acc`, `turn`, `climb`, `side`. The Ka-52 turns and flies sideways best, the Mi-24D is fast but sluggish.
+- **AI battles** (`airsim`, 15 minutes, US against Russia and China): jet losses as before, nobody flies into the ground.
+- **Tests of 0.19.0:** all 54 parts pass except the frame times of `perf` and `maps` (46.7 ms, the same as the untouched 0.17.0 on that day). "berth for a carrier" in `air` failed 2 times in 14 for a reason not found yet, probably a port quay closed by missiles that lost their target; the test now prints the state of the ports when it happens.
+
 ## Automatic defence (0.18.0; `scripts/shield.gd`, `src/js/shield.js`; test `shield`, measurements `shipsim`)
 
 Asked for by the owner on 2026-12-25: ships and bases engage several threats at once, all by themselves, also on the ship the player steers. Ships should be hard to sink, but not unbeatable.
@@ -128,7 +140,7 @@ Asked for by the owner on 2026-12-25: ships and bases engage several threats at 
 - **Machine guns only on ships that really carry them** (owner). Arleigh Burke and Nimitz 25 mm and .50 cal, Gorshkov 14.5 mm, Type 051 twin 37 mm. None on Type 055, Fujian, Kuznetsov, Adams and Kashin. The positions in `who` must match the models.
 - **Missiles.** `ch` targets at the same time: 4 for modern destroyers, 1 or 2 for Cold War ones. SM-2, SM-1, SM-6, Volna, ESSM and Kinzhal also hit ships (`surf`), up to 28 km and with half the damage. SM-6 is new on the Arleigh Burke and stops some ballistic missiles (`bal`).
 - **Radar ranges did not change** (owner).
-- **Hits on 12 destroyers, 9 modern and 3 old** (`shipsim`; the damage is for modern ones, which have 5,000 to 5,400 health): 5 kamikaze drones none, 12 about 1,800, 25 about 8,500 (sunk). Eight sea drones about 1,300. Eight anti-ship missiles about 1,000, sixteen about 4,200. Cold War ships are sunk by 12 kamikaze drones, 4 sea drones or 8 missiles.
+- **Hits on 12 destroyers, 9 modern and 3 old** (`shipsim`; the damage is for modern ones, which have 5,000 to 5,400 health): 5 kamikaze drones none, 12 about 1,800, 25 about 8,500 (sunk). Eight sea drones 2,300 to 3,900 (guns against boats weakened a little in 0.19.0, or no swarm got through). Eight anti-ship missiles about 1,000, sixteen about 4,200. Cold War ships are sunk by 12 kamikaze drones, 4 sea drones or 8 missiles.
 - A destroyer costs 26 and a carrier 60 supply now (16 and 45 before).
 - **Tests of 0.18.0:** all 53 parts pass, except the frame times of `perf` and `maps`: the PC showed only 21 frames a second that day, in the untouched 0.17.0 as well (46.8 ms in both). `bases` with `--shots` takes over 5 minutes, without it 8 seconds. `command`, `guide` and `collide` failed once under load and passed when repeated.
 
@@ -225,7 +237,7 @@ Tank guns, unguided rockets and the launchers of Thailand and Cambodia are close
 13. **Boats, islands, rivers, How to play: built** (0.15.0 and 0.16.0), see "Boats and islands".
 14. **City defence and Sandbox: built** (0.17.0), see "City defence and Sandbox".
 15. **Defence against several threats at once, planned missile attacks: built** (0.18.0), see "Automatic defence" and "Planned missile attacks".
-16. **Flight performance of every aircraft** (0.19.0, asked for on 2026-12-25): engine power, climb, speed, turn and energy like the real ones, simplified, each with a clear strength and weakness. The owner also asked whether there are flaps, landing gear, brakes and throttle.
+16. **Flight performance of every aircraft: built** (0.19.0), see "How aircraft fly". Asked for on 2026-12-25: engine power, climb, speed, turn and energy like the real ones, simplified, each with a clear strength and weakness. The owner also asked whether there are flaps, landing gear, brakes and throttle.
 17. Recorded sounds.
 
 ## How progression works

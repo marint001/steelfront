@@ -48,7 +48,10 @@ const PAGES := {
 "Vehicles drive a quarter faster on roads. A river without a bridge can be crossed, but only very slowly."],
 "Aircraft": [
 "# Planes",
-"The plane flies where you look. {W} and {S} change the engine power, {Shift} is the afterburner.",
+"The plane flies where you look. {W} and {S} change the engine power, {Shift} is the afterburner. Attack planes and most bombers have none.",
+"A hard turn costs speed, and a slow plane turns badly. Ease off or use the afterburner to get speed back. The line below your health shows how many G you pull.",
+"Flaps come out when you are slow, the landing gear for takeoff and landing, and the air brake when you hold {S}. You press nothing for them. On the ground {S} is the wheel brake.",
+"Every plane is different: the deploy page says what each one is good and bad at.",
 "{K} on the ground: the plane rolls to the runway and takes off by itself. {K} in the air: it lands by itself. {W} {A} {S} {D} take over.",
 "# Helicopters",
 "{Space} climbs, {C} goes down, {W} {A} {S} {D} fly in that direction.",

@@ -8,7 +8,7 @@ const COL := {n = 34.0, hp = 262.0, what = 346.0, place = 566.0}; const HEAD := 
 const NEWROW := 19.0; const NC := {k = 12.0, n = 104.0, c = 318.0, b = 392.0, h = 438.0, r = 500.0, s = 580.0}; const NH := {k = "Type", n = "Unit", c = "Costs", b = "Time", h = "You have", r = "Reserve", s = ""}; const PLUS := 44.0 # from the minus to the plus of the reserve
 const ROW := 26.0; const W := 760.0; const H := 546.0; const MAP := 640.0
 var h; var g; var C; var box: PanelContainer; var head: Label; var types: GridContainer; var kinds: HBoxContainer; var list: Control; var bar: VScrollBar; var map: Control; var hint: Label; var still_b: Button; var close_b: Button; var bt := {}; var tb := {}; var kb := {}
-var page := "units"; var units: VBoxContainer; var shop: VBoxContainer; var goods: Control; var acts: HBoxContainer; var works: Label; var kits: HBoxContainer; var kitl: Label; var kit_of := ""; var tabs := {}; var pick := "tank"; var can: Array = []; var why := {}; var have := {}; var over: Ent = null # can: places where pick can start
+var page := "units"; var units: VBoxContainer; var shop: VBoxContainer; var goods: Control; var acts: HBoxContainer; var works: Label; var kits: HBoxContainer; var kitl: Label; var tip: Label; var kit_of := ""; var tabs := {}; var pick := "tank"; var can: Array = []; var why := {}; var have := {}; var over: Ent = null # can: places where pick can start
 var L: Array = []; var type := "*"; var kind := "all"; var sort := "n"; var last: Ent = null; var t := 0.0; var from := "" # L: rows [unit, doing, kind, place]; from: the game state it was opened in
 var vc := Vector2.ZERO; var span := 0.0; var drag := {}; var mouse := Vector2.INF; var said := ""; var said_c := GOOD
 func setup(hud) -> void:
@@ -27,7 +27,7 @@ func setup(hud) -> void:
 	var r := VBoxContainer.new(); r.add_theme_constant_override("separation", 7); row.add_child(r)
 	map = Control.new(); map.clip_contents = true; map.custom_minimum_size = Vector2(MAP, MAP); map.draw.connect(_draw_map); map.gui_input.connect(_map_input); map.mouse_exited.connect(func(): mouse = Vector2.INF); r.add_child(map)
 	hint = h._lab("", 15, h.INK); hint.custom_minimum_size = Vector2(MAP, 24); hint.clip_text = true; r.add_child(hint)
-	var b := HBoxContainer.new(); acts = b; b.custom_minimum_size.y = 28; r.add_child(b); works = h._lab("", 14, h.DIM); works.custom_minimum_size = Vector2(MAP, 24); works.clip_text = true; b.add_child(works)
+	var b := HBoxContainer.new(); acts = b; b.custom_minimum_size.y = 28; r.add_child(b); works = h._lab("", 14, h.DIM); works.custom_minimum_size = Vector2(MAP, 24); works.clip_text = true; b.add_child(works); tip = h._lab("", 14, h.INK); tip.custom_minimum_size = Vector2(MAP, 40); tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; r.add_child(tip)
 	for q in [["all", "Select all", _all], ["none", "Clear", func(): C.sel = []], ["hold", "Hold", func(): C.hold(); _say("Holding position")], ["rel", "Act freely", func(): C.release(); _say("They decide for themselves")], ["home", "Base, repair", func(): C.go_home(); _say("Returning to base")], ["eye", "Radar", _radar], ["pos", "Control", _control]]: bt[q[0]] = _small(b, q[1], q[2], 87)
 	bt.all.tooltip_text = "Every unit in the list, also those you have to scroll to"; bt.eye.tooltip_text = "Fit a small radar on the selected ground vehicles, 1 supply each. It warns of drones within 3 km and aircraft within 8 km"; bt.home.tooltip_text = "Send them to the nearest base for repairs"; bt.pos.tooltip_text = "Take the wheel of the selected unit yourself"
 func _small(par: Control, s: String, f: Callable, w: float) -> Button:
@@ -35,6 +35,8 @@ func _small(par: Control, s: String, f: Callable, w: float) -> Button:
 	for q in ["normal", "hover", "pressed", "disabled"]: var sb: StyleBoxFlat = b.get_theme_stylebox(q).duplicate(); sb.set_content_margin_all(4); b.add_theme_stylebox_override(q, sb)
 	return b
 func keys_changed() -> void: close_b.text = g.opt.t("Close  {O}" if page == "units" else "Close  {I}") if g.opt != null else "Close"
+static func about(d: Dictionary) -> String: # what an aircraft is good and bad at: src/js/flight.js
+	return "Strong: %s.  Weak: %s." % [d.fly.pro, d.fly.con] if d.has("fly") else ""
 func _say(s: String, c := GOOD) -> void: said = s; said_c = c
 
 func toggle(p := "units") -> void:
@@ -76,7 +78,7 @@ func tick(dt: float) -> void:
 	map.queue_redraw()
 func _refresh() -> void:
 	for k in tabs: tabs[k].set_pressed_no_signal(k == page)
-	works.visible = page == "new"; tabs.new.visible = from == "cmd"; units.visible = page == "units"; shop.visible = page == "new"; for k in bt: bt[k].visible = page == "units" and (k != "pos" or from == "cmd")
+	works.visible = page == "new"; tip.visible = page == "new"; tabs.new.visible = from == "cmd"; units.visible = page == "units"; shop.visible = page == "new"; for k in bt: bt[k].visible = page == "units" and (k != "pos" or from == "cmd")
 	C.sel = C.sel.filter(C.selectable); var A: Array = g.ents.filter(C.selectable); var cnt := {}; var kn := {all = A.size(), wait = 0, move = 0, fight = 0, hurt = 0}; L = []
 	for u in A:
 		var D: Array = C.doing(u); var hurt: bool = u.hp < u.d.hp * .5; cnt[u.type] = cnt.get(u.type, 0) + 1; kn[D[1]] = kn.get(D[1], 0) + 1; if hurt: kn.hurt += 1
@@ -116,6 +118,7 @@ func _kits() -> void: # the loadouts of the chosen unit
 	for b in kits.get_children(): if b.has_meta("eye"): b.set_pressed_no_signal(b.get_meta("eye") == g.eye_.want)
 	for b in kits.get_children(): if b.has_meta("k"): b.set_pressed_no_signal(b.get_meta("k") == g.ld.chosen(pick))
 	kitl.text = "%s: %s" % [Map.meta.LOADS.info[g.ld.chosen(pick)], g.ld.text(pick, g.ld.chosen(pick))] if not O.is_empty() else "Warns of drones within 3 km and aircraft within 8 km, and helps guns to hit drones." if eye else g.udef(0, pick).role
+	tip.text = "" if eye else about(g.udef(0, pick))
 func _draw_goods() -> void:
 	var f := func(x: float, y: float, s: String, w: float, c: Color) -> void: goods.draw_string(h.font, Vector2(x, y + 15), _cut(s, w), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
 	goods.draw_rect(Rect2(Vector2.ZERO, goods.size), Color(0, 0, 0, .3)); goods.draw_rect(Rect2(0, 0, goods.size.x, NEWROW), Color(.13, .16, .12)); for k in NC: f.call(NC[k], 0, NH[k], 120, h.DIM)

@@ -72,7 +72,7 @@ func show_spawn() -> void:
 	_pickers(); spawn_box.show(); spawn_l.text = ({flag = "Flag: ", cv = "Carrier: "}.get(g.spawn_sel.get("kind", ""), "Base: ")) + g.spawn_sel.get("n", "none"); for c in unit_grid.get_children(): c.queue_free()
 	for i in g.ORDER.size():
 		var ty: String = g.ORDER[i]; var d: Dictionary = g.udef(0, ty); var b := _btn("%s  %s\n%s" % ["1234567890-"[i] if i < 11 else " ", d.n, d.role if not g.tech.on() else "Research it first" if g.tech.gen(0, ty) < 0 else "%d points · %s" % [g.tech.fee(ty), d.role] if g.tech.personal() and g.tech.fee(ty) > 0 else d.role], func(): g.deploy(ty); if g.state == "play": spawn_box.hide()); b.disabled = not g.avail(0, ty) or not g.tech.can_pay(ty) or not g.rep.supplies(0, ty, g.spawn_sel); if g.tech.gen(0, ty) >= 0 and not g.rep.supplies(0, ty, g.spawn_sel): b.text = "%s  %s\n%s" % ["1234567890-"[i] if i < 11 else " ", d.n, g.rep.why(0, ty, g.spawn_sel)]
-		b.tooltip_text = d.role; b.custom_minimum_size = Vector2(208, 54); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_theme_font_size_override("font_size", 14); b.clip_text = true; unit_grid.add_child(b)
+		b.tooltip_text = (d.role + "\n" + army.about(d)).strip_edges(); b.custom_minimum_size = Vector2(208, 54); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_theme_font_size_override("font_size", 14); b.clip_text = true; unit_grid.add_child(b)
 	_kit_row(); smap.queue_redraw(); await get_tree().process_frame; await get_tree().process_frame; fit(spawn_box)
 func _kit_row() -> void: # loadouts of the jets, bombers and ships the player takes over
 	for c in kit_row.get_children(): kit_row.remove_child(c); c.queue_free()
@@ -300,7 +300,8 @@ func _draw() -> void:
 	draw_style_box(_sb(PANEL), Rect2(14, S.y - 100, 380, 86)); tx(Vector2(28, S.y - 72), u.d.n, 21); var hp: float = u.hp / u.d.hp; draw_rect(Rect2(28, S.y - 62, 352, 8), Color(1, 1, 1, .15)); draw_rect(Rect2(28, S.y - 62, 352 * hp, 8), Color(.5, .83, .42) if hp > .5 else Color(.9, .76, .3) if hp > .25 else RED)
 	var st := "Speed %d km/h" % (absf(u.speed if u.dom == "sea" or (u.dom == "ground" and u.kin != "inf") else u.vel.length()) * 3.6); if u.vel.length() > 340: st += "  Mach %.1f" % (u.vel.length() / 340)
 	if u.cls == "air": st += "    Alt %d m    Flares %d" % [u.pos.y - Map.ghw(u.pos), u.flares]
-	if u.dom == "jet": st += "    Thr %d%%" % (u.throttle * 100)
+	if u.dom == "jet": st += "    Thr %d%%    %.1f G" % [u.throttle * 100, u.gs]
+	if u.dom == "jet" and u.d.has("fly") and u.op.is_empty(): st += ("    AFTERBURNER" if u.burn else "    AIR BRAKE" if u.brk > .3 else "") + ("    GEAR" if g.ops.wheels(u) else "") + ("    FLAPS" if g.flaps(u) > .3 else "")
 	if u.type in ["cargo", "lcu"]: st += "    Load %d/%d" % [g.haul.used(u), g.haul.hold(u)]
 	if g.tr.seats(u) > 0: st += "    On board %d/%d" % [u.cargo.size(), g.tr.seats(u)]
 	if u.in_v != null: st = "Riding in " + u.in_v.d.n
