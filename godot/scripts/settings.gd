@@ -2,11 +2,11 @@ extends Node
 # Settings: graphics, sound, mouse and keys, kept in user://settings.cfg. "High" is the look the game was made with.
 # Keys: the code everywhere asks for the standard key (KEY_T = missile camera). phys() and logic() translate to and from the key the player chose,
 # and t("{T} next") writes the chosen key into a text.
-const STD := {full = false, vsync = true, fps = 0, scale = 100, aa = 1, shadow = 3, trees = 3200, detail = 100, fx = true, fov = 65, show = false, vol = 100, beep = 100, sens = 100, inv = false}
-const PRESETS := {low = {scale = 70, aa = 0, shadow = 1, trees = 1200, detail = 40, fx = false}, medium = {scale = 85, aa = 1, shadow = 2, trees = 2000, detail = 70, fx = true}, high = {scale = 100, aa = 1, shadow = 3, trees = 3200, detail = 100, fx = true}, ultra = {scale = 100, aa = 2, shadow = 4, trees = 3200, detail = 160, fx = true}}
+const STD := {full = false, vsync = true, fps = 0, scale = 100, aa = 1, shadow = 3, trees = 3200, detail = 100, fx = true, fov = 65, view = 100, grass = 2, show = true, compass = true, signs = true, vol = 100, beep = 100, sens = 100, inv = false}
+const PRESETS := {low = {scale = 70, aa = 0, shadow = 1, trees = 1200, detail = 40, fx = false, view = 60, grass = 0}, medium = {scale = 85, aa = 1, shadow = 2, trees = 2000, detail = 70, fx = true, view = 80, grass = 1}, high = {scale = 100, aa = 1, shadow = 3, trees = 3200, detail = 100, fx = true, view = 100, grass = 2}, ultra = {scale = 100, aa = 2, shadow = 4, trees = 3200, detail = 160, fx = true, view = 130, grass = 3}}
 const SHADOW := [[], [2048, 300, 0], [4096, 450, 1], [4096, 700, 2], [8192, 1200, 3]] # atlas size, distance in metres, softness
 const KEYS := [
-	["Moving", [[KEY_W, "Forward, more throttle"], [KEY_S, "Back, less throttle"], [KEY_A, "Left"], [KEY_D, "Right"], [KEY_SHIFT, "Sprint, afterburner"], [KEY_SPACE, "Jump, climb. Commander: pause"], [KEY_C, "Descend, fourth weapon"], [KEY_I, "Commander: deploy units"], [KEY_P, "Commander: airlift"]]],
+	["Moving", [[KEY_W, "Forward, more throttle"], [KEY_S, "Back, less throttle"], [KEY_A, "Left"], [KEY_D, "Right"], [KEY_SHIFT, "Sprint, afterburner"], [KEY_SPACE, "Jump, climb. Commander: pause"], [KEY_C, "Descend, fourth weapon"], [KEY_I, "Commander: deploy units"], [KEY_P, "Air support. Commander: airlift"]]],
 	["Fighting", [[KEY_E, "Third weapon"], [KEY_R, "Reload"], [KEY_F, "Flares"], [KEY_B, "Tank artillery sight"], [KEY_G, "Get in or out, unload"], [KEY_Q, "Send allies"], [KEY_O, "List of units"], [KEY_Z, "Orbital strike"], [KEY_X, "Satellite recon"], [KEY_V, "Cruise missile salvo"]]],
 	["Camera and screens", [[KEY_T, "Missile camera"], [KEY_TAB, "Next missile"], [KEY_Y, "Follow every shot"], [KEY_M, "Map"], [KEY_U, "Research"], [KEY_L, "Base defences"], [KEY_J, "Redeploy"], [KEY_H, "Show controls"], [KEY_N, "Mute"], [KEY_K, "Autopilot. Commander: tanks shell"]]]]
 const FIXED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F11, KEY_CTRL, KEY_ALT, KEY_META, KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_MINUS, KEY_EQUAL, KEY_BRACKETLEFT, KEY_BRACKETRIGHT]
@@ -15,7 +15,7 @@ func setup(game, read: bool) -> void:
 	g = game; process_mode = PROCESS_MODE_ALWAYS; std_keys()
 	if not read: file = "user://settings_test.cfg"
 	elif not load_file() and RenderingServer.get_video_adapter_type() in [RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU, RenderingDevice.DEVICE_TYPE_CPU]: v.merge(PRESETS.low, true) # first start on a PC without a graphics card
-	box = g.hud._box("Settings"); box.get_child(0).custom_minimum_size.x = 900; fps_l = g.hud._lab("", 15, Color(.7, 1, .7)); g.hud.add_child(fps_l); fps_l.position = Vector2(16, 40); g.hud.keys_changed(); apply()
+	box = g.hud._box("Settings"); box.get_child(0).custom_minimum_size.x = 900; fps_l = g.hud._lab("", 14, Color(.7, 1, .7)); g.hud.add_child(fps_l); fps_l.position = Vector2(16, 36); g.hud.keys_changed(); apply()
 
 # ---------------- file ----------------
 func load_file() -> bool:
@@ -23,6 +23,9 @@ func load_file() -> bool:
 	for k in STD: # wrong types and values out of range fall back to the standard
 		var x = c.get_value("settings", k, STD[k]); if typeof(x) == typeof(STD[k]): v[k] = x
 	v.scale = clampi(v.scale, 50, 100); v.aa = clampi(v.aa, 0, 3); v.shadow = clampi(v.shadow, 0, 4); v.trees = clampi(v.trees, 600, 3200); v.detail = clampi(v.detail, 20, 200); v.fov = clampi(v.fov, 50, 100); v.vol = clampi(v.vol, 0, 100); v.beep = clampi(v.beep, 0, 100); v.sens = clampi(v.sens, 10, 400); v.fps = maxi(v.fps, 0); if v.fps > 0: v.fps = maxi(v.fps, 30)
+	v.view = clampi(v.view, 50, 150); v.grass = clampi(v.grass, 0, 3)
+	if not c.has_section_key("settings", "grass"): # a file from before 0.12: grass and view distance follow the quality it had
+		for p in PRESETS: if PRESETS[p].keys().all(func(k): return k in ["view", "grass"] or v[k] == PRESETS[p][k]): v.view = PRESETS[p].view; v.grass = PRESETS[p].grass
 	std_keys()
 	for k in to.keys(): var x = c.get_value("keys", str(k), k); if x is int and x > 0 and not x in FIXED: bind(k, x)
 	return true
@@ -59,7 +62,8 @@ func apply() -> void:
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if v.scale < 100 else Viewport.SCALING_3D_MODE_BILINEAR; vp.scaling_3d_scale = v.scale / 100.0; vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X][v.aa]
 	g.sun.shadow_enabled = v.shadow > 0
 	if v.shadow > 0: var q: Array = SHADOW[v.shadow]; RenderingServer.directional_shadow_atlas_set_size(q[0], true); g.sun.directional_shadow_max_distance = q[1]; RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q[2]])
-	g.env.ssao_enabled = v.fx; g.env.glow_enabled = v.fx; g.world.see(v.trees); g.cam.fov = v.fov
+	g.env.ssao_enabled = v.fx; g.env.glow_enabled = v.fx; g.world.see(v.trees); if g.world.grass: g.world.grass.level(v.grass)
+	g.cam.fov = v.fov
 	if Models.detail != v.detail / 100.0: Models.detail = v.detail / 100.0; for e in g.ents: if e.alive: Models.reach(e.m)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v.vol / 100.0, .0001))); g.fx.beeper.volume_db = linear_to_db(maxf(v.beep / 100.0, .0001)); fps_l.visible = v.show
 func put(k: String, x) -> void: v[k] = x; apply(); save_file(); show_box()
@@ -100,16 +104,19 @@ func _slide(title: String, k: String, a: int, b: int, step: int, unit: String) -
 func show_box() -> void:
 	var c: VBoxContainer = box.get_child(0); while c.get_child_count() > 1: var o := c.get_child(1); c.remove_child(o); o.queue_free()
 	c.add_theme_constant_override("separation", 10); var tabs := HBoxContainer.new(); c.add_child(tabs)
-	for n in ["Graphics", "Sound", "Mouse and keys"]: var b: Button = g.hud._btn(n, func(): tab = n; wait = 0; note = ""; show_box()); b.toggle_mode = true; b.set_pressed_no_signal(tab == n); b.custom_minimum_size.x = 170; tabs.add_child(b)
+	for n in ["Graphics", "Screen", "Sound", "Mouse and keys"]: var b: Button = g.hud._btn(n, func(): tab = n; wait = 0; note = ""; show_box()); b.toggle_mode = true; b.set_pressed_no_signal(tab == n); b.custom_minimum_size.x = 170; tabs.add_child(b)
 	body = VBoxContainer.new(); body.custom_minimum_size.y = 560; body.add_theme_constant_override("separation", 6); c.add_child(body)
 	if tab == "Graphics":
 		var h := _row("Quality"); var now := preset()
 		for p in PRESETS: var b: Button = g.hud._btn(p.capitalize(), func(): v.merge(PRESETS[p], true); apply(); save_file(); show_box()); b.toggle_mode = true; b.set_pressed_no_signal(p == now); h.add_child(b)
 		if now == "": h.add_child(g.hud._lab("your own mix", 15))
 		_pick("3D resolution", "scale", [[50, "50%"], [70, "70%"], [85, "85%"], [100, "Full"]], "Helps most on a slow graphics card. Text stays sharp.")
-		_pick("Shadows", "shadow", [[0, "Off"], [1, "Low"], [2, "Medium"], [3, "High"], [4, "Ultra"]]); _pick("Trees and houses up to", "trees", [[1200, "1.2 km"], [2000, "2 km"], [3200, "3.2 km"]]); _pick("Model detail", "detail", [[40, "Low"], [70, "Medium"], [100, "High"], [160, "Ultra"]], "How far away vehicles keep their full detail")
-		_pick("Smooth edges", "aa", [[0, "Off"], [1, "2x"], [2, "4x"], [3, "8x"]]); _pick("Soft shading and glow", "fx", [[false, "Off"], [true, "On"]]); _slide("Field of view", "fov", 50, 100, 1, "°")
-		_pick("Window", "full", [[false, "Window"], [true, "Full screen"]]); _pick("Wait for the screen (V-sync)", "vsync", [[false, "Off"], [true, "On"]], "Stops the picture from tearing"); _pick("Frame rate limit", "fps", [[0, "None"], [30, "30"], [60, "60"], [120, "120"], [144, "144"]]); _pick("Show frame rate", "show", [[false, "Off"], [true, "On"]])
+		_pick("Shadows", "shadow", [[0, "Off"], [1, "Low"], [2, "Medium"], [3, "High"], [4, "Ultra"]]); _pick("View distance", "view", [[60, "Near"], [80, "Medium"], [100, "Far"], [130, "Very far"]], "How far you see land. More when you fly high."); _pick("Grass", "grass", [[0, "Off"], [1, "Low"], [2, "Medium"], [3, "High"]], "Grass around you. Costs a little speed."); _pick("Trees and houses up to", "trees", [[1200, "1.2 km"], [2000, "2 km"], [3200, "3.2 km"]]); _pick("Model detail", "detail", [[40, "Low"], [70, "Medium"], [100, "High"], [160, "Ultra"]], "How far away vehicles keep their full detail")
+		_pick("Smooth edges", "aa", [[0, "Off"], [1, "2x"], [2, "4x"], [3, "8x"]]); _pick("Soft shading and glow", "fx", [[false, "Off"], [true, "On"]])
+	elif tab == "Screen":
+		_slide("Field of view", "fov", 50, 100, 1, "°")
+		_pick("Window", "full", [[false, "Window"], [true, "Full screen"]]); _pick("Wait for the screen (V-sync)", "vsync", [[false, "Off"], [true, "On"]], "Stops the picture from tearing"); _pick("Frame rate limit", "fps", [[0, "None"], [30, "30"], [60, "60"], [120, "120"], [144, "144"]]); _pick("Show frame rate (fps)", "show", [[false, "Off"], [true, "On"]], "Small, at the top left")
+		_pick("Compass", "compass", [[false, "Off"], [true, "On"]]); _pick("Signs over capture points", "signs", [[false, "Off"], [true, "On"]], "Name, owner and distance. The nearest ones you can take also show at the edge of the screen.")
 	elif tab == "Sound": _slide("Everything", "vol", 0, 100, 5, "%"); _slide("Warning beeps", "beep", 0, 100, 5, "%")
 	else:
 		_slide("Mouse speed", "sens", 10, 300, 5, "%"); _pick("Mouse up and down", "inv", [[false, "Normal"], [true, "Reversed"]]); body.add_child(g.hud._lab("Click a key, then press the new one. Esc cancels." if note == "" else note, 15, g.hud.KH)); var cols := HBoxContainer.new(); cols.add_theme_constant_override("separation", 26); body.add_child(cols)

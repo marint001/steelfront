@@ -48,9 +48,9 @@ func fell(x: float, z: float, r: float) -> void: # clear a building site of tree
 func _touch(o, q: int, x: float, z: float, r: float) -> bool: # does a box reach into a square cell? a little generous
 	var dx: float = x - o[q]; var dz: float = z - o[q + 1]; var k: float = r * (absf(o[q + 4]) + absf(o[q + 5])); return absf(dx * o[q + 4] - dz * o[q + 5]) < o[q + 2] + k and absf(dx * o[q + 5] + dz * o[q + 4]) < o[q + 3] + k
 func _build(k: Vector2i) -> Tile: # runs on any thread: only reads the map
-	var S: Dictionary = g.world.scenery(k); var t := Tile.new(); t.nt = S.tr.size(); t.np = S.pa.size(); var x0 := k.x * T; var z0 := k.y * T; var cells := []; cells.resize(N * N)
+	var S: Dictionary = g.world.scenery(k); var t := Tile.new(); t.nt = S.tr.size(); t.np = S.pa.size() + S.co.size(); var x0 := k.x * T; var z0 := k.y * T; var cells := []; cells.resize(N * N)
 	t.o.resize((t.nt + t.np + S.ho.size()) * 8); var q := 0
-	for L in [S.tr, S.pa, S.ho]:
+	for L in [S.tr, S.pa, S.co, S.ho]:
 		for X: Transform3D in L:
 			var p := X.origin; var h := X.basis.y.length(); var o := [p.x, p.z, 0.0, -1.0, 0.0, 0.0, p.y, p.y]; var ex := M; var ez := M
 			if is_same(L, S.ho): var a := X.basis.x; var w := a.length(); var d := X.basis.z.length(); o = [p.x, p.z, w / 2, d / 2, a.x / w, -a.z / w, p.y - 2, p.y + h * 1.2]; ex += absf(o[2] * o[4]) + absf(o[3] * o[5]); ez += absf(o[2] * o[5]) + absf(o[3] * o[4]) # the ridge is at 1.42, the eaves at .95
@@ -110,8 +110,9 @@ func change(k: Vector2i, i: int, f := 1.0, n = null) -> void: # show it, if that
 	if n == null or not n.has_meta("deco"): return
 	var t: Tile = tiles.get(k); if t == null: return
 	var S: Dictionary = n.get_meta("deco"); var a: float = gone[k][i]
-	if i < t.nt: S.tr.multimesh.set_instance_transform(i, _lay(S.x.tr[i], a, f))
-	elif i < t.nt + t.np: S.pa.multimesh.set_instance_transform(i - t.nt, _lay(S.x.pa[i - t.nt], a, f))
+	if i < t.nt: g.world.lay(S.tr, i, _lay(S.x.tr[i], a, f))
+	elif i < t.nt + S.x.pa.size(): g.world.lay(S.pa, i - t.nt, _lay(S.x.pa[i - t.nt], a, f))
+	elif i < t.nt + t.np: i -= t.nt + S.x.pa.size(); g.world.lay(S.co, i, _lay(S.x.co[i], a, f))
 	else: i -= t.nt + t.np; S.ho.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * .001), S.x.ho[i].origin)); _heap(n, S.x.ho[i], i)
 func drawn(k: Vector2i, n: Node3D) -> void: # world.gd has just drawn this tile again
 	if gone.has(k): tile(k); for i in gone[k]: change(k, i, 1.0, n)
@@ -210,7 +211,8 @@ func _bump(u: Ent, p: Vector3, fx: float, fz: float, dt: float) -> void: # lose 
 	if absf(u.cx - u.bx) + absf(u.cz - u.bz) > 7: u.bx = u.cx; u.bz = u.cz; u.bump = 0.0
 	u.bump += dt; if u.bump > LET: u.bump = 0.0; u.thru = 5.0; stats.let += 1
 func _shove(q: Array, d: Vector3) -> void:
-	var n: Node3D = q[1].n; if not is_instance_valid(n): return
+	if not is_instance_valid(q[1].n): return # the wreck was cleared away meanwhile
+	var n: Node3D = q[1].n
 	var h := Map.gh(n.position); n.position += d; n.position.y += Map.gh(n.position) - h; q[0][0] += d.x; q[0][1] += d.z
 
 # ---------------- steering: AI drivers go around what they would hit ----------------

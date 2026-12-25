@@ -81,6 +81,7 @@ func _box(t: String) -> PanelContainer: var p := PanelContainer.new(); p.add_the
 func toggle_pause() -> void: g.opt.close(); var p := not get_tree().paused; get_tree().paused = p; pause_box.visible = p; save_b.disabled = not g.save.can(); save_b.text = "Save game" if g.S.mode != "hunt" else "Missile hunt cannot be saved"; pause_box.position = (size - pause_box.size) / 2; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if g.state == "play" and not p else Input.MOUSE_MODE_VISIBLE
 func escape() -> void:
 	if tech_box.visible: toggle_tech()
+	elif big and not get_tree().paused: g.guide.open_map(false)
 	elif fort.box.visible: fort.toggle()
 	elif army.box.visible: army.close()
 	else: toggle_pause()
@@ -96,6 +97,8 @@ func _process(dt: float) -> void:
 	sm_t -= dt; if spawn_box.visible and sm_t < 0: sm_t = .4; smap.queue_redraw()
 	tech_t -= dt; if tech_box.visible and tech_t < 0: tech_t = .25; _tech_refresh()
 	if g: fort.tick(dt); army.tick(dt)
+	if big and g and g.state != "play": big = false
+	if big and not get_tree().paused and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	block_fire = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
 func tx(p: Vector2, s: String, sz := 16, c := INK, al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0, ci: CanvasItem = null) -> void:
 	var o: CanvasItem = ci if ci else self
@@ -139,6 +142,7 @@ func draw_map(o: CanvasItem, r: Rect2, cx: float, cz: float, sp: float, names: b
 		for q in g.hunt.tracks: var c: Vector2 = P.call(q.x, q.z); _ring(o, r, c, maxf(9, q.r * k), g.hunt.ORANGE); if r.has_point(c): o.draw_circle(c, 2.5, g.hunt.ORANGE); if names: tx(c + Vector2(0, -maxf(9, q.r * k) - 5), "launch %s ago" % ("%d s" % (g.match_t - q.t0)), 12, g.hunt.ORANGE, HORIZONTAL_ALIGNMENT_CENTER, 160, o)
 		for q in g.hunt.cities: var c: Vector2 = P.call(q.x, q.z); if r.grow(-8).has_point(c): o.draw_rect(Rect2(c - Vector2(6, 6), Vector2(12, 12)), Color(0, 0, 0, .7)); o.draw_rect(Rect2(c - Vector2(4, 4), Vector2(8, 8)), Color(.5, .83, .42) if q.hp > 50 else Color(.9, .76, .3) if q.hp > 0 else Color(.35, .33, .33)); if names: tx(c + Vector2(9, -5), q.n, 12, KH, HORIZONTAL_ALIGNMENT_LEFT, -1, o)
 		for L in g.hunt.tels: if L.e.alive and g.spotted[0].get(L.e, 0.0) >= g.match_t: var c: Vector2 = P.call(L.e.pos.x + Map.ox, L.e.pos.z + Map.oz); if r.has_point(c): o.draw_circle(c, 7, Color.BLACK); o.draw_circle(c, 5.5, g.hunt.ORANGE)
+	g.guide.draw_map(o, r, P)
 	if sel and not g.spawn_sel.is_empty(): o.draw_arc(P.call(g.spawn_sel.x, g.spawn_sel.z), 14, 0, TAU, 32, Color(1, .82, .3), 3, true)
 	if g.player and g.player.alive: var c: Vector2 = P.call(g.player.pos.x + Map.ox, g.player.pos.z + Map.oz); var f := Vector2(sin(g.cam_yaw), cos(g.cam_yaw)); var s := Vector2(-f.y, f.x); o.draw_colored_polygon(PackedVector2Array([c + f * 11, c - f * 7 + s * 7, c - f * 3, c - f * 7 - s * 7]), Color.WHITE)
 	o.draw_rect(r, Color(1, 1, 1, .25), false, 1)
@@ -179,6 +183,7 @@ func draw_leads(o: CanvasItem) -> void: # launch areas, launchers in sight and c
 		if not L.e.alive or g.spotted[0].get(L.e, 0.0) < g.match_t: continue
 		var c := proj(L.e.center()); var s := half(L.e) + 5; var from: Vector3 = g.player.pos if g.state == "play" and g.player != null else g.cam.position
 		if c != Vector2.INF: square(o, c, s, g.hunt.ORANGE, 3.0); tx(c - Vector2(0, s + 6), "LAUNCHER  %s" % km(L.e.pos.distance_to(from)), 15, g.hunt.ORANGE, HORIZONTAL_ALIGNMENT_CENTER, 300, o)
+func _top() -> float: return 120.0 if g.hunt.on() else 96.0 if g.tech.on() else 76.0 # below the score
 func _hunt_bar(mid: Vector2) -> void:
 	draw_style_box(_sb(PANEL), Rect2(mid.x - 230, 12, 460, 56)); tx(Vector2(mid.x - 170, 40), str(g.hunt.left()), 26, g.hunt.ORANGE, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x - 170, 59), "launchers left", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120)
 	tx(Vector2(mid.x + 170, 40), "%d/%d" % [g.hunt.standing(), g.hunt.cities.size()], 26, BLUE, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x + 170, 59), "cities standing", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120); var n: int = g.hunt.cities.size()
@@ -194,7 +199,7 @@ func _draw() -> void:
 	else: draw_style_box(_sb(PANEL), Rect2(mid.x - 230, 12, 460, 56)); tx(Vector2(mid.x - 170, 40), str(maxi(0, g.tickets[0])), 26, BLUE, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x + 170, 40), str(maxi(0, g.tickets[1])), 26, RED, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x - 170, 59), "Blue · %d flags" % nb, 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x + 170, 59), "Red · %d flags" % nr, 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120)
 	for i in g.points.size(): var p: Dictionary = g.points[i]; draw_circle(Vector2(mid.x - 105 + (i / 2) * 15, 32 + (i % 2) * 17), 5.5, g.TEAMCSS[p.owner] if p.owner >= 0 else Color(.6, .6, .6))
 	if g.tech.on() and g.shot == null: tx(Vector2(mid.x, 88), g.tech.status(), 15, KH, HORIZONTAL_ALIGNMENT_CENTER, 900)
-	if msg_t > 0: tx(Vector2(mid.x, S.y * .24), msg_s, 32, Color(msg_c, minf(1, msg_t)), HORIZONTAL_ALIGNMENT_CENTER, 1000)
+	if msg_t > 0: tx(Vector2(mid.x, maxf(S.y * .24, 200)), msg_s, 32, Color(msg_c, minf(1, msg_t)), HORIZONTAL_ALIGNMENT_CENTER, 1000)
 	if g.state == "dead": tx(Vector2(mid.x, mid.y - 20), "Destroyed", 44, RED, HORIZONTAL_ALIGNMENT_CENTER, 600); tx(Vector2(mid.x, mid.y + 14), "by " + killer, 20, INK, HORIZONTAL_ALIGNMENT_CENTER, 600)
 	if not (g.state == "cmd" and g.cmd.big): for i in feeds.size(): var f: Array = feeds[i]; tx(Vector2(S.x - 14, 300 + i * 22), "%s %s %s" % [f[0], f[4], f[2]] if f[1] >= 0 else f[2] + " lost", 15, g.TEAMCSS[f[1]].lightened(.3) if f[1] >= 0 else g.TEAMCSS[f[3]].lightened(.3), HORIZONTAL_ALIGNMENT_RIGHT, 500)
 	if g.state == "cmd":
@@ -209,7 +214,9 @@ func _draw() -> void:
 		near.append(e)
 	marks(self, near, u.pos, mid, [], g.art.marks())
 	draw_leads(self); g.art.draw(self)
-	for p in g.points: var w: Vector3 = g.ppos(p) + Vector3(0, 24, 0); var d: float = w.distance_to(g.cam.position); if d < 25000 and d > 60: var c := proj(w); if c != Vector2.INF: tx(c, "%s  %s" % [p.n, km(d)], 14, g.TEAMCSS[p.owner].lightened(.35) if p.owner >= 0 else INK, HORIZONTAL_ALIGNMENT_CENTER, 300)
+	var to: Array = g.guide.targets(); if g.opt.v.signs and g.shot == null and g.drn.fly == null: g.guide.signs(self, to)
+	if g.opt.v.compass and g.shot == null and g.drn.fly == null: g.guide.compass(self, mid.x, _top(), to)
+	if g.shot == null and g.drn.fly == null: var gl: String = g.guide.line(); if gl != "": tx(Vector2(mid.x, _top() + (62 if g.opt.v.compass else 16)), gl, 15, g.guide.YEL, HORIZONTAL_ALIGNMENT_CENTER, 900)
 	if g.shot == null:
 		draw_circle(mid, 1.6, Color.WHITE); for v in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]: draw_line(mid + v * 7, mid + v * 15, Color(1, 1, 1, .9), 1.8, true)
 		if g.hit_t > 0: for a in 4: var v := Vector2.from_angle(PI / 4 + a * PI / 2); draw_line(mid + v * 9, mid + v * 19, Color.WHITE, 2.5, true)
@@ -249,16 +256,17 @@ func _draw() -> void:
 	tx(Vector2(28, S.y - 28), st, 15, DIM); var n := u.w.size(); if n > 0: draw_style_box(_sb(PANEL), Rect2(S.x - 404, S.y - 26 - n * 26, 390, n * 26 + 12))
 	if u.d.has("orbit"): tx(Vector2(S.x - 26, S.y - 28), "JAMMED, sees nothing" if u.jam > 0 else "shows enemies within " + km(u.d.sight) if not u.d.has("radar") else "shows aircraft within %s, ships within %s" % [km(u.d.radar[0]), km(u.d.radar[1])], 16, RED if u.jam > 0 else INK, HORIZONTAL_ALIGNMENT_RIGHT, 380)
 	for i in n: var w: Dictionary = u.w[i]; var y := S.y - 4 - (n - i) * 26; tx(Vector2(S.x - 392, y), ["LMB", "RMB", g.opt.t("{E}"), g.opt.t("{C}")][i], 13, KH); tx(Vector2(S.x - 350, y), g.art.he(u).n if i == 0 and g.art.ready() else w.n, 16); tx(Vector2(S.x - 26, y), "research it first" if w.k == "drone" and not g.drn.can_use(0, w, u.fac) else ("loading %ds" % ceili(g.drn.RELOAD - u.wt) if u.wt > 0 else "empty, go to a base") if w.base and u.ammo[i] <= 0 else "in the air" if w.k == "drone" and g.drn.busy(u, w) != null else "empty, land to rearm" if g.ops.empty(u, i) else "reloading %.1fs" % u.rel[i] if u.rel[i] > 0 else "next in %ds" % ceili(u.cool[i]) if w.k == "drone" and u.cool[i] > 0 else "%d + %d" % [u.ammo[i], u.res[i] * int(w.mag)] if g.ops.stocked(u, i) and u.res.size() > i and u.res[i] > 0 else "%d/%d" % [u.ammo[i], w.mag] if w.rel > 0 else "%.1fs" % u.cool[i] if u.cool[i] > 0 else "ready", 15, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 140)
-	var ab := [["Z", "Orbital strike", "z"], ["X", "Satellite recon", "x"], ["V", "Cruise salvo", "v"]]
-	for i in 3: var r := Rect2(mid.x - 228 + i * 154, S.y - 62, 148, 48); draw_style_box(_sb(PANEL), r); var cd: float = g.abil[ab[i][2]]; var lk: bool = not g.tech.strike_ok(0, ab[i][2]); tx(r.position + Vector2(74, 21), g.opt.t("{%s}  %s" % [ab[i][0], ab[i][1]]), 14, DIM if cd > 0 or lk else INK, HORIZONTAL_ALIGNMENT_CENTER, 146); tx(r.position + Vector2(74, 39), "not researched" if lk else "%ds" % ceili(cd) if cd > 0 else "ready", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 146)
+	var ab := [["Z", "Orbital strike", "z"], ["X", "Satellite recon", "x"], ["V", "Cruise salvo", "v"], ["P", "Air support", "p"]]
+	for i in 4: var r := Rect2(mid.x - 305 + i * 154, S.y - 62, 148, 48); draw_style_box(_sb(PANEL), r); var cd: float = g.abil[ab[i][2]] if i < 3 else g.sup_.cd; var lk: bool = i < 3 and not g.tech.strike_ok(0, ab[i][2]); tx(r.position + Vector2(74, 21), g.opt.t("{%s}  %s" % [ab[i][0], ab[i][1]]), 14, DIM if cd > 0 or lk else INK, HORIZONTAL_ALIGNMENT_CENTER, 146); tx(r.position + Vector2(74, 39), "not researched" if lk else "%ds" % ceili(cd) if cd > 0 else "ready", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 146)
 	var wp := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); if g.drn.fly != null: _drone_panel(mid); wp = Vector2(g.drn.fly.pos.x + Map.ox, g.drn.fly.pos.z + Map.oz)
 	if u.type == "kam": tx(Vector2(S.x - 392, S.y - 62), "LMB flies to the crosshair · RMB to the nearest enemy base", 14, KH)
-	if big: var s := minf(S.x, S.y) - 60; draw_map(self, Rect2(mid - Vector2(s, s) / 2, Vector2(s, s)), 0, 0, 2 * maxf(Map.hx, Map.hz), true)
+	if big:
+		var r: Rect2 = g.guide.frame(); draw_map(self, r, g.guide.view.x, g.guide.view.y, g.guide.view.z, true); draw_style_box(_sb(PANEL, 6), Rect2(mid.x - 350, r.end.y - 34, 700, 28)); tx(Vector2(mid.x, r.end.y - 14), g.opt.t("Click: marker · right click: remove it · drag: move the map · wheel: zoom · {K} drive there · {M} close"), 14, INK, HORIZONTAL_ALIGNMENT_CENTER, 690)
 	else: draw_map(self, Rect2(S.x - 254, 14, 240, 240), wp.x, wp.y, span, true); tx(Vector2(S.x - 248, 248), km(span) + " wide", 13)
-	if not help: tx(Vector2(16, 30), g.opt.t("{H} controls · {T} missile camera · {M} map · {O} allies · {J} redeploy · Esc pause" + (" · {U} research · {L} base defences" if g.tech.on() else "")), 13, DIM)
+	if not help: tx(Vector2(16, 30), g.opt.t("{H} controls · {T} missile camera · {M} map, marker · {K} autopilot · {O} allies · {J} redeploy · Esc pause" + (" · {U} research · {L} base defences" if g.tech.on() else "")), 13, DIM)
 	else:
-		draw_style_box(_sb(PANEL), Rect2(14, 12, 440, 404)); var i := 0
-		for l in ["{W} {A} {S} {D} move or drive · mouse aims · LMB / RMB / {E} fire", "Infantry: {Shift} sprint, {Space} jump", "Helicopters: {Space} up, {C} down", "Jets fly where you look · {W}/{S} throttle · {Shift} afterburner", "{T} camera on your missile, bomb or shell · {Tab} next · {Y} always", "While following: hold left mouse to steer guided weapons", "{F} flares · {R} reload · wheel zoom · {N} mute", "{O} list of your allies, send them anywhere on the map", "{Z} orbital strike · {X} satellite recon · {V} cruise missile salvo", "{G} get in or out, load or unload · {Q} send allies to crosshair", "Tanks: {B} artillery sight, shoots over hills at spotted enemies", "{M} full map · [ ] minimap zoom · {J} redeploy · F11 fullscreen", "{U} research (Capture points) · Esc pause, save", "Drone team: LMB FPV · RMB fiber FPV · {E} hunter · {C} recon", "Flying a drone: mouse steers · {W}/{S} speed · {T} back to your unit"]: tx(Vector2(28, 38 + i * 24), g.opt.t(l), 15); i += 1
+		draw_style_box(_sb(PANEL), Rect2(14, 12, 440, 428)); var i := 0
+		for l in ["{W} {A} {S} {D} move or drive · mouse aims · LMB / RMB / {E} fire", "Infantry: {Shift} sprint, {Space} jump", "Helicopters: {Space} up, {C} down", "Jets fly where you look · {W}/{S} throttle · {Shift} afterburner", "{T} camera on your missile, bomb or shell · {Tab} next · {Y} always", "While following: hold left mouse to steer guided weapons", "{F} flares · {R} reload · wheel zoom · {N} mute", "{O} list of your allies, send them anywhere on the map", "{Z} orbital strike · {X} satellite recon · {V} cruise missiles · {P} air support", "{G} get in or out, load or unload · {Q} send allies to crosshair", "Tanks: {B} artillery sight, shoots over hills at spotted enemies", "{M} full map, click to put a marker · {K} drives there by itself", "[ ] minimap zoom · {J} change your unit · F11 fullscreen", "{U} research (Capture points) · Esc pause, save", "Drone team: LMB FPV · RMB fiber FPV · {E} hunter · {C} recon", "Flying a drone: mouse steers · {W}/{S} speed · {T} back to your unit"]: tx(Vector2(28, 38 + i * 24), g.opt.t(l), 15); i += 1
 func _shot_panel(mid: Vector2) -> void:
 	if g.hunt.on(): draw_set_transform(Vector2(0, 40))
 	var sh: Dictionary = g.shot; draw_style_box(_sb(PANEL), Rect2(mid.x - 260, 84, 520, 72))

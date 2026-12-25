@@ -33,11 +33,11 @@ function soldier(t,lo,o){const P=pal(t),g=new THREE.Group(),b=grp(g);b.scale.set
  const gun=grp(b,.13,1.36,.22),G=GUN[o.gun];rifle(gun,G,lo);
  if(lo){for(const s of[-1,1])rod(b,[s*.1,.95,0],[s*.13,.02,s*-.14],.1,.07,cl,4);box(b,.42,.62,.27,kit,0,1.22,0);box(b,.44,.1,.29,tm,0,.93,0);rod(b,[-.24,1.46,0],[.1,1.33,.5],.07,.05,cl,4);rod(b,[.25,1.46,0],[.15,1.28,.2],.07,.06,cl,4);cyl(b,.09,.09,.2,face,0,1.63,.02,'y',5);cyl(b,.15,.12,.17,cl,0,1.77,0,'y',6);box(b,.34,.42,.17,dk,0,1.24,-.22);rod(b,[-.27,1.0,-.22],[-.12,1.75,-.27],.05,.05,mt,4);const m=mz(gun,0,0,.75);return{g,pivot:gun,mz:[m,m],camoScale:4,dust:.35};}
  // legs: left foot forward, knees slightly bent
- for(const[s,f]of[[-1,.17],[1,-.15]]){const hip=[s*.095,.94,0],kn=[s*.125,.52,f*.55+.05],an=[s*.13,.12,f];
-  rod(b,an,kn,.055,.078,cl,12);rod(b,kn,hip,.08,.108,cl,12);ball(b,.082,.085,.085,cl,...kn);ball(b,.066,.05,.07,cl,s*.13,.17,f+.005);
+ for(const[s,f]of[[-1,.17],[1,-.15]]){const hip=[s*.095,.94,0],kn=[s*.125,.52,f*.55+.05],an=[s*.13,.12,f],up=[.94,0],rest=Math.atan2(f,.82),ph=s<0?0:Math.PI;let n0=b.children.length;
+  rod(b,an,kn,.055,.078,cl,12);ball(b,.066,.05,.07,cl,s*.13,.17,f+.005);
   tube(b,[[f-.085,.035,.05,.055],[f-.05,.048,.06,.06],[f+.03,.05,.062,.062],[f+.12,.052,.035,.037],[f+.185,.04,.026,.03],[f+.205,.015,.015,.028]].map(q=>[q[0],q[1],q[2],q[3],s*.13]),bt,10);cyl(b,.053,.056,.14,bt,s*.13,.13,f,'y',10);box(b,.1,.02,.3,dk,s*.13,.01,f+.055);
-  if(o.pads){const q=cbox(b,.12,.15,.05,kit,kn[0],kn[1],kn[2]+.07,.018);q.rotation.x=.12;}
-  cbox(b,.045,.15,.13,cl,s*.205,.74,f*.25+.01,.012);}
+  if(o.pads){const q=cbox(b,.12,.15,.05,kit,kn[0],kn[1],kn[2]+.07,.018);q.rotation.x=.12;}legTag(b,n0,up,rest,ph,[kn[1],kn[2]]);n0=b.children.length;
+  rod(b,kn,hip,.08,.108,cl,12);ball(b,.082,.085,.085,cl,...kn);cbox(b,.045,.15,.13,cl,s*.205,.74,f*.25+.01,.012);legTag(b,n0,up,rest,ph);}
  // hips, belt, trunk
  column(b,[[.84,.13,.1],[.92,.18,.125],[1.02,.17,.115],[1.2,.185,.12],[1.38,.205,.125],[1.5,.17,.1],[1.545,.075,.07]],cl,16);cyl(b,.06,.055,.1,face,0,1.57,.005,'y',10);
  column(b,[[.96,.187,.13],[1.01,.187,.13]],dk,16);cbox(b,.05,.04,.02,mt,0,.985,.132,.005);

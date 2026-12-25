@@ -114,6 +114,29 @@ func dry(u: Ent) -> bool: # nothing left but the gun
 		if not empty(u, i): return false
 	return n > 0
 
+func low(u: Ent) -> bool: # time to go home: a fighter keeps its last two air-to-air missiles for the way back
+	if u.is_player or u.type != "jet": return dry(u)
+	var air := 0; var n := 0
+	for i in u.w.size():
+		if not stocked(u, i): continue
+		n += 1
+		if u.w[i].lock == "air": air += left(u, i)
+		elif not empty(u, i): return false
+	return n > 0 and air <= 2
+func hunter(u: Ent) -> Ent: # the enemy fighter that is after a returning aircraft, if its side sees it
+	var b: Ent = null; var bd := 30000.0
+	for e in g.live:
+		if e.team == u.team or e.dom != "jet" or not e.alive or e.gnd or not e.op.is_empty() or g.spotted[u.team].get(e, 0.0) < g.match_t: continue
+		var d: float = e.pos.distance_to(u.pos); if d >= bd or (e.tgt != u and (d > 12000 or e.fwd.dot((u.pos - e.pos) / maxf(1, d)) < .6)): continue
+		if e.w.any(func(w): return w.lock == "air"): bd = d; b = e
+	return b
+const CHASE := 10000.0; const HIGH := 3800.0
+func let_go(u: Ent, e: Ent) -> bool: return u.dom == "jet" and e.type == "jet" and e.op.get("st", "") in ["inb", "final"] and e.pos.distance_squared_to(u.pos) > CHASE * CHASE # AI fighters do not chase one that is leaving far across the map
+func care(u: Ent, e: Ent) -> float: # which aircraft a fighter goes for, below 1: rather this one. It covers friends on their way home, and an enemy that has left the fight matters less
+	if u.dom != "jet" or e.dom != "jet": return 1.0
+	if e.tgt != null and e.tgt.team == u.team and e.tgt.dom == "jet" and not e.tgt.op.is_empty(): return .5
+	return 1.6 if e.op.get("st", "") in ["inb", "final"] else 1.0
+
 # ---------------- ways ----------------
 func _way(u: Ent, P: Array) -> void: # rounds the corners and measures the way
 	var L := PackedVector2Array([P[0]]); var K := []
@@ -204,7 +227,7 @@ func _take(u: Ent, land: bool) -> bool: # is the runway mine?
 func step(u: Ent, dt: float) -> bool: # false: it flies and fights as usual
 	if u.op.is_empty():
 		if retry.get(u, 0.0) > g.match_t: return false
-		if dry(u) or u.hp < u.d.hp * HURT: if home(u): return true
+		if low(u) or u.hp < u.d.hp * HURT: if home(u): return true
 		else: retry[u] = g.match_t + 20
 		return false
 	var o := u.op; var b: Ent = o.b
@@ -270,9 +293,14 @@ func _inbound(u: Ent, dt: float) -> void: # to the start of the approach, and ci
 		if s >= 0: return
 	var c := A
 	if hd < 1500 * turn: var w := Vector3(-to.x, 0, -to.z).normalized().rotated(Vector3.UP, .7) * 1000 * turn; c = A + w
-	var des := (c - u.pos).normalized(); var gr := maxf(maxf(Map.ghw(u.pos), Map.ghw(u.pos + u.vel * 3)), maxf(Map.ghw(u.pos + u.vel * 6), Map.ghw(u.pos + u.vel * 10))); if hd > 4000: des.y = clampf((gr + 500 - u.pos.y) * .002, -.2, .35)
+	var des := (c - u.pos).normalized(); var gr := maxf(maxf(Map.ghw(u.pos), Map.ghw(u.pos + u.vel * 3)), maxf(Map.ghw(u.pos + u.vel * 6), Map.ghw(u.pos + u.vel * 10))); if hd > 4000: des.y = clampf((gr + (HIGH if hd > 30000 and o.get("foe") == null else 500.0) - u.pos.y) * .002, -.2, .35) # high over the front, out of reach of most anti-aircraft vehicles; level or down with a fighter behind it, that is faster
 	if u.pos.y < gr + 180: des.y = maxf(des.y, clampf((gr + 300 - u.pos.y) / 700, .3, 1.2))
-	u.throttle = 1.0 if hd > 15000 and u.type != "awacs" else .6 if hd > 6000 else .25; if u.flares > 0 and u.flare_cd <= 0 and randf() < dt and g.missile_on(u): g.drop_flares(u)
+	u.throttle = 1.0 if hd > 15000 and u.type != "awacs" else .6 if hd > 6000 else .25; if u.flares > 0 and u.flare_cd <= 0 and randf() < dt * 3 and g.missile_on(u): g.drop_flares(u)
+	o.look = o.get("look", 0.0) - dt; if o.look <= 0: o.look = randf_range(.5, .8); o.foe = hunter(u)
+	if o.get("foe") != null and hd > 15000:
+		u.throttle = 1.1 # burner on
+		if u.type == "jet" and not u.is_player and u.hp > u.d.hp * .6 and o.foe.alive and o.foe.pos.distance_to(u.pos) < 20000 and range(u.w.size()).any(func(i): return u.w[i].lock == "air" and g.ready_w(u, i)): # healthy and armed: turns on it
+			u.op = {}; u.tgt = o.foe; u.lk = 0; retry[u] = g.match_t + 12; return
 	g.fly(u, des.normalized(), dt)
 func _final(u: Ent, dt: float) -> void:
 	var o := u.op; var b: Ent = o.b; var T := touch_at(b); var h := ahead(b); var D := _togo(u); var gr := T.y + gy(u); o.t += dt
@@ -433,14 +461,14 @@ func most(t: int, ty: String, ai := false) -> int: # how many of a type a side m
 func full(t: int, ty: String) -> String: # why no more of them, "" when there is room
 	var m := most(t, ty); if m > 999: return ""
 	var w: float = gone[t].get(ty, -1e9) + BACK.get(ty, 0.0) - g.match_t; if w > 0: return "One was lost, the next in %s" % ("%d min" % ceili(w / 60) if w > 90 else "%d s" % ceili(w))
-	return "" if g.ents.filter(func(e): return e.unit and e.alive and e.team == t and e.type == ty and not e.extra).size() < m else "Only %d at a time" % m
+	return "" if g.ents.filter(func(e): return e.unit and e.alive and e.team == t and e.type == ty and not e.extra).size() + g.yard.all(t, ty) < m else "Only %d at a time" % m
 const BACK := {awacs = 300.0, cv = 900.0} # seconds until a side may replace a lost one
 var gone := [{}, {}]
 func lost(e: Ent) -> void: if BACK.has(e.type) and not e.extra: gone[e.team][e.type] = g.match_t
 func want(t: int, ty: String, cnt: Dictionary) -> float: # the AI sees to its first AWACS and carrier once it has an army
 	return 3.0 if BACK.has(ty) and not cnt.has(ty) and most(t, ty, true) > 0 and cnt.values().reduce(func(a, b): return a + b, 0) > g.cap(t) * .5 else 0.0
 func recall(u: Ent) -> void: # a new order: turn round, unless there is nothing left to fight with
-	if u.dom == "jet" and u.op.get("st", "") in ["inb", "final"] and not dry(u) and u.hp > u.d.hp * HURT: u.op = {}
+	if u.dom == "jet" and u.op.get("st", "") in ["inb", "final"] and not low(u) and u.hp > u.d.hp * HURT: u.op = {}
 
 # ---------------- carriers at sea, AWACS ----------------
 const DEEP := -10.0; var bth := {}

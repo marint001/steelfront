@@ -109,7 +109,7 @@ func _fpv(e: Ent, dt: float) -> void:
 	var sp: float = e.wp.spd; var a := e.pos
 	if fly == e:
 		e.throttle = clampf(e.throttle + g.ax(KEY_W, KEY_S) * dt * .8, .25, 1.0 if not g.key(KEY_SHIFT) else 1.25); _move(e, _hand(e), sp * e.throttle, dt)
-		for q in g.live: if q.team != e.team and q.alive and q.pos.distance_squared_to(e.pos) < 10000 and g.seg_d2(a, e.pos, q.center()) < pow(q.r * (.8 if q.unit else 1.0) + .8, 2): detonate(e, q); return
+		for q in g.live: if q.team != e.team and q.alive and q.pos.distance_squared_to(e.pos) < 40000 and g.touches(q, a, e.pos, q.r * (.8 if q.unit else 1.0) + .8): detonate(e, q); return
 		return
 	e.t -= dt
 	if e.t <= 0 and (e.tgt == null or not e.tgt.alive): e.t = .6; e.tgt = _find(e)
@@ -122,7 +122,7 @@ func _fpv(e: Ent, dt: float) -> void:
 		if dh < 60: e.tgt = null; return
 	if dh > 350: _cruise(e, c, sp, dt); return
 	_move(e, c + e.tgt.vel * e.pos.distance_to(c) / maxf(e.speed, 10) - e.pos, sp * 1.1, dt)
-	if g.seg_d2(a, e.pos, c) < pow(e.tgt.r * .7 + 1.5, 2): # the AI pilot misses moving targets more often
+	if g.touches(e.tgt, a, e.pos, e.tgt.r * .7 + 1.5): # the AI pilot misses moving targets more often
 		if randf() < e.d.pk * (.7 if e.tgt.vel.length() > 8 else 1.0): detonate(e, e.tgt)
 		else: e.pos += Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * (e.tgt.r + 5); detonate(e, null)
 func _find(e: Ent) -> Ent:
@@ -158,7 +158,7 @@ func _kam(e: Ent, dt: float) -> void: # flies to px.tpt, which the player can mo
 	if dh > 700: _cruise(e, c, e.wp.spd, dt)
 	else: _move(e, c - e.pos, e.wp.spd * 1.25, dt)
 	if dh > 900: return
-	for q in g.live: if q.team != e.team and q.cls != "air" and q.alive and g.seg_d2(a, e.pos, q.center()) < pow(q.r * .7 + 2, 2): detonate(e, q); return
+	for q in g.live: if q.team != e.team and q.cls != "air" and q.alive and g.touches(q, a, e.pos, q.r * .7 + 2): detonate(e, q); return
 	if g.seg_d2(a, e.pos, c) < 16: detonate(e, null)
 
 # ---------------- the end of a drone ----------------

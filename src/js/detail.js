@@ -46,6 +46,8 @@ function trackPath(C,step){const P=[];for(const[z,y,r]of C)for(let i=0;i<48;i++)
 // what turns when the vehicle drives (moved by the shader, see paint.gdshaderinc): the parts added to p since child n0 are one wheel around the
 // x axis through (x,y,z) with radius r; the parts of a track link slide to the link before it. Turned parts (a spare wheel) are left alone.
 function spinTag(p,n0,x,y,z,r,steer=0){const s={p,x,y,z,r,steer};for(const c of p.children.slice(n0))c.traverse(o=>{o.userData.spin=s;});}
+// a walking leg: everything from child n0 on hangs on the hip (y,z); with a knee it also bends there. rest: how far forward the leg stands in the model, in radians
+function legTag(p,n0,hip,rest,phase,knee){const s={p,x:0,y:hip[0],z:hip[1],leg:true,rest,phase,knee};for(const c of p.children.slice(n0))c.traverse(o=>{o.userData.spin=s;});}
 function linkTag(p,x,L){const len=L.reduce((s,q,i)=>{const b=L[(i+1)%L.length];return s+Math.hypot(b[0]-q[0],b[1]-q[1]);},0);return(l,i)=>{const s={p,x,y:L[i][1],z:L[i][0],a:L[i][2],prev:L[(i+L.length-1)%L.length],step:len/L.length};l.traverse(o=>{o.userData.spin=s;});};}
 const mirror=L=>[...L,...L.slice().reverse().map(q=>[-q[0],q[1],q[2]])]; // left half of an outline -> whole outline
 

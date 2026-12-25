@@ -34,7 +34,7 @@ func _panel() -> void:
 	l_auto = _wrap(h._lab("", 13)); l_auto.custom_minimum_size.y = 36; v.add_child(l_auto)
 	v.add_child(h._lab("Select in the map view", 14)); var ty := _grid(v, 6); _b(ty, "t*", "All", func(): pick_type("*"))
 	for k in g.ORDER: _b(ty, "t" + k, TINY[k], func(): pick_type(k)); bt["t" + k].tooltip_text = SHORT[k]; bt["t" + k].add_theme_font_size_override("font_size", 13)
-	l_sup = h._lab("", 16, h.INK); v.add_child(l_sup); var by := _grid(v, 2); _b(by, "buy", g.opt.t("{I}  Deploy units"), func(): h.army.toggle("new")); bt.buy.tooltip_text = "Choose a unit, then click the flag or base where it should start"
+	l_sup = h._lab("", 16, h.INK); v.add_child(l_sup); var by := _grid(v, 2); _b(by, "buy", g.opt.t("{I}  Deploy units"), func(): h.army.toggle("new")); bt.buy.tooltip_text = "Choose a unit, then click the flag or base where it should start. Building takes 10 to 90 seconds. Units in the reserve start at once and replace losses"
 	_b(by, "reinf", "Auto-reinforce", func(): reinf = not reinf, true); var tw := _grid(v, 3); _b(tw, "army", g.opt.t("{O}  Units"), func(): h.army.toggle()); _b(tw, "tech", g.opt.t("{U}  Research"), func(): h.toggle_tech()); _b(tw, "fort", g.opt.t("{L}  Defences"), func(): h.fort.toggle())
 	v.add_child(h._lab("Strikes and game speed", 14)); var s := _grid(v, 3)
 	for k in ["z", "x", "v"]: _b(s, "s" + k, STR[k], func(): arm(k), true)
@@ -53,7 +53,7 @@ func _refresh() -> void:
 		l_sub.text = "%d%% health · %s%s" % [ceili(u.hp / u.d.hp * 100), s, " · %d on board" % u.cargo.size() if not u.cargo.is_empty() else ""]
 	else: l_sel.text = "%d units" % sel.size(); l_sub.text = " · ".join(g.ORDER.filter(func(k): return by.has(k)).map(func(k): return "%d %s" % [by[k], SHORT[k]]))
 	for k in ["hold", "rel", "home", "unl", "find"]: bt[k].disabled = sel.is_empty()
-	bt.lift.disabled = sel.is_empty(); bt.lift.set_pressed_no_signal(armed == "lift"); bt.pos.disabled = sel.size() != 1; l_auto.text = AUTON[auto][1]; l_sup.text = "Supply %d · units %d/%d" % [int(g.sup[0]), T.team_count(0), g.cap(0)] + (" · +%.1f/s" % g.tech.income(0) if g.tech.on() else "")
+	bt.lift.disabled = sel.is_empty(); bt.lift.set_pressed_no_signal(armed == "lift"); bt.pos.disabled = sel.size() != 1; l_auto.text = AUTON[auto][1]; l_sup.text = "Supply %d · units %d/%d" % [int(g.sup[0]), T.team_count(0), g.cap(0)] + (" (+%d)" % g.yard.coming(0) if g.yard.coming(0) > 0 else "") + (" · +%.1f/s" % g.tech.income(0) if g.tech.on() else "")
 	for i in 3: bt["a%d" % i].set_pressed_no_signal(auto == i)
 	for k in [1, 2, 4]: bt["x%d" % k].set_pressed_no_signal(speed == k and not g.still)
 	bt.still.set_pressed_no_signal(g.still)
@@ -243,23 +243,40 @@ func starts(ty: String) -> Array: # the flags and bases where this unit can star
 func no_buy(ty: String) -> String: # why it cannot be deployed now, "" when it can
 	if g.tech.gen(0, ty) < 0: return g.opt.t("Research it first, {U}")
 	if not g.avail(0, ty): return g.rep.why(0, ty)
-	if T.team_count(0) >= g.cap(0) * 1.25: return "Unit limit reached"
+	if T.team_count(0) + g.yard.coming(0) >= g.cap(0) * 1.25: return "Unit limit reached"
+	if g.yard.held(0, ty, g.fac(0)) > 0: return "" # one stands ready in the reserve
 	if g.sup[0] < g.tech.price(0, ty): return "Needs %d supply" % g.tech.price(0, ty)
 	if g.ops.full(0, ty) != "": return g.ops.full(0, ty)
+	return _air(ty)
+func _air(ty: String) -> String: # the small air forces of the Cold War
 	var cnt := {}
 	for e in g.ents: if e.unit and e.alive and e.team == 0 and not e.extra: cnt[e.type] = cnt.get(e.type, 0) + 1
+	for k in g.tech.AIR: cnt[k] = cnt.get(k, 0) + g.yard.all(0, k)
 	return "" if g.tech.air_ok(0, ty, cnt) else "Only %d combat aircraft until modern ones are researched" % g.tech.air_max(0)
-func buy(ty: String, b := {}) -> Ent: # b: one of starts(ty); without it the one nearest to the camera
-	var bad := Color(1, .69, .66); var no := no_buy(ty); if no != "": h.msg(no, bad); return null
+func no_stock(ty: String) -> String: # why no more of it can be built for the reserve, "" when it can
+	if g.tech.gen(0, ty) < 0: return g.opt.t("Research it first, {U}")
+	if not g.avail(0, ty): return g.rep.why(0, ty)
+	if g.yard.full(0): return "The reserve is full, it holds %d units" % g.yard.room(0)
+	if g.sup[0] < g.tech.price(0, ty): return "Needs %d supply" % g.tech.price(0, ty)
+	return g.ops.full(0, ty) if g.ops.full(0, ty) != "" else _air(ty)
+func reserve(ty: String) -> bool: # one more for the reserve
+	var no := no_stock(ty); if no != "": h.msg(no, Color(1, .69, .66)); return false
+	return g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, {}, true)
+var queued := false # the last buy() started building instead of deploying at once
+func buy(ty: String, b := {}) -> Ent: # b: one of starts(ty); without it the one nearest to the camera. Returns the unit when one was ready in the reserve, else it has to be built first
+	queued = false; var bad := Color(1, .69, .66); var no := no_buy(ty); if no != "": h.msg(no, bad); return null
 	var L := starts(ty); var bd := 1e18
 	if b.is_empty(): for s in L: var q := Vector2(s.x - x, s.z - z).length(); if q < bd: bd = q; b = s
 	if b.is_empty() or not L.any(func(s): return s.n == b.n and s.kind == b.kind): h.msg("%s cannot start there" % g.udef(0, ty).n, bad); return null
+	if not g.yard.quick and g.yard.held(0, ty, g.fac(0)) == 0:
+		queued = g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, b); h.msg("%s for %s, ready in %d s" % [g.udef(0, ty).n, b.n, g.yard.TIME[ty]]); return null
 	var r: Array = g.spawn_pos(ty, 0, b)
 	if r.is_empty(): h.msg("No place to deploy it" if g.udef(0, ty).dom != "jet" else "Every place at the hangars is taken, wait for a takeoff", bad); return null
-	T.pay(0, ty); var u: Ent = g.make_unit(ty, 0, r[0], r[1], false, -1, "", g.ld.chosen(ty)); if u.dom == "jet": g.ops.start(u, r)
+	var q: Dictionary = g.yard.take(0, ty, g.fac(0)); if q.is_empty(): T.pay(0, ty); q = {gen = -1, kit = g.ld.chosen(ty), eye = g.eye_.want}
+	var u: Ent = g.make_unit(ty, 0, r[0], r[1], false, q.gen, g.fac(0), q.kit); if u.dom == "jet": g.ops.start(u, r)
 	if g.still: g.live.append(u) # otherwise it only counts from the next step on
 	if T.seats(u) > 0: T.load_squad(u, T.squad_size(ty))
-	if g.eye_.want: g.eye_.fresh(u)
+	if q.eye: g.eye_.fresh(u)
 	add_sel([u], g.key(KEY_SHIFT)); h.msg("%s deployed at %s" % [u.d.n, b.n]); return u
 
 # ---------------- input ----------------

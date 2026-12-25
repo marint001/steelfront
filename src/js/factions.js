@@ -61,13 +61,13 @@ const FAC={
  cn:{n:'China',adj:'Chinese',short:'China',pal:{body:0x5d6a52,dark:0x3a4236,air:0x858d95,ship:0x9aa2a8},cruise:'CJ-10',ciws:'Type 1130',
   u:{inf:{role:'QBZ-191 + HJ-12, can take flags',w:['qbz','hj12']},tank:{n:'Type 99A',w:['zpt98','qjt'],hp:1550,spd:18},spg:{n:'PLZ-05A',w:['plz','qjt']},aa:{n:'Type 625E',w:['fn16','g25']},
    mlrs:{n:'PHL-16',role:'370mm rockets and ballistic missile',w:['phl','fd480'],hp:700,spd:19},tel:{n:'DF-15 launcher',msl:'fd480'},hmv:{n:'Dongfeng Mengshi',role:'Transport, 4 seats, 12.7mm',w:['qjz']},uh60:{n:'Z-20',w:['z20g']},heli:{n:'Z-10ME',w:['z10g','akd10','r90'],hp:840},
-   jet:{n:'J-20A',role:'Stealth air superiority fighter',w:['pl10','pl15','ls6'],spd:250,maxSpd:345,hp:740},bomber:{n:'H-6K',role:'Heavy bomber',w:['fab250c','ls500'],hp:2300,maxSpd:240},ship:{n:'Type 055 Destroyer',role:'130mm gun, CJ-10, HHQ-9',w:['hpj38','cj10','hhq9'],hp:5400}},
+   jet:{n:'J-20A',stealth:.5,air:30000,role:'Stealth air superiority fighter',w:['pl10','pl15','ls6'],spd:250,maxSpd:345,hp:740},bomber:{n:'H-6K',stealth:1.2,role:'Heavy bomber',w:['fab250c','ls500'],hp:2300,maxSpd:240},ship:{n:'Type 055 Destroyer',role:'130mm gun, CJ-10, HHQ-9',w:['hpj38','cj10','hhq9'],hp:5400}},
   s:{sam:{n:'HQ-9B Battery',w:['hq9']},ciws:{n:'LD-2000 CIWS',s:'CIWS',w:['ld2000']},pd:{n:'HQ-16',s:'HQ-16',w:['hq16']},abm:{n:'HQ-19',s:'HQ-19'}}},
  ru:{n:'Russia',adj:'Russian',short:'Russia',pal:{body:0x46523a,dark:0x2b3326,air:0x67717d,ship:0x7d868c},cruise:'Kalibr',ciws:'Palash',
   u:{inf:{role:'AK-12 + Kornet, can take flags',w:['ak12','kornet']},tank:{n:'T-90M',role:'Main battle tank with gun-launched missile',w:['m2a46','pkt','refl'],hp:1480,spd:16.5},spg:{n:'2S35 Koalitsiya-SV',role:'152mm self-propelled artillery',w:['koal','pkt']},
    aa:{n:'Pantsir-S1',role:'Missile and gun air defense',w:['p57','g2a38'],hp:650,spd:21},mlrs:{n:'Tornado-S / Iskander',role:'300mm rockets and ballistic missile',w:['tornado','isk'],spd:18},tel:{n:'Iskander launcher',msl:'isk'},hmv:{n:'GAZ Tigr',role:'Transport, 4 seats, 12.7mm',w:['kord'],hp:460},
-   uh60:{n:'Mi-8AMTSh',w:['mi8g'],hp:880,spd:70},heli:{n:'Ka-52 Alligator',w:['g2a42','vikhr','s8'],hp:950,spd:84},jet:{n:'Su-57',role:'Stealth multirole fighter',w:['gsh30','r74','kab500'],turnR:1.42,spd:245,maxSpd:340},
-   bomber:{n:'Tu-22M3',role:'Swing-wing bomber',w:['fab500','fab3000'],spd:230,maxSpd:320,turnR:.5,hp:2100},ship:{n:'Admiral Gorshkov',role:'130mm gun, Kalibr, Redut',w:['a192','kalibr','redut'],hp:4500,spd:17}},
+   uh60:{n:'Mi-8AMTSh',w:['mi8g'],hp:880,spd:70},heli:{n:'Ka-52 Alligator',w:['g2a42','vikhr','s8'],hp:950,spd:84},jet:{n:'Su-57',stealth:.6,air:32000,role:'Stealth multirole fighter',w:['gsh30','r74','kab500'],turnR:1.42,spd:245,maxSpd:340},
+   bomber:{n:'Tu-22M3',stealth:1.1,role:'Swing-wing bomber',w:['fab500','fab3000'],spd:230,maxSpd:320,turnR:.5,hp:2100},ship:{n:'Admiral Gorshkov',role:'130mm gun, Kalibr, Redut',w:['a192','kalibr','redut'],hp:4500,spd:17}},
   s:{sam:{n:'S-400 Battery',s:'S-400',w:['s400m']},ciws:{n:'Palma CIWS',s:'CIWS',w:['palma']},pd:{n:'Tor-M2',s:'TOR',w:['tor']},abm:{n:'S-500',s:'S-500'}}},
 };
 S.facB='us';S.facR='ru';S.role='fight';S.init=1;

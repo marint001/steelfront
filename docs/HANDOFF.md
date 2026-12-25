@@ -1,6 +1,6 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24. Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-25 (0.12.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
@@ -10,8 +10,12 @@ Written 2026-12-24. Read this together with `CLAUDE.md`, which has the architect
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.11.0, `dist/SteelFront-Godot-0.11.0.exe` | Playable. All new work goes here |
+| **Godot (main)** | 0.12.0 in the source; the last .exe built is 0.11.0 | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
+
+**The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
+
+0.12.0: all 35 Godot parts passed on 2026-12-25 (from the source, no .exe built yet). `repair` fails now and then, because the base defences sometimes shoot down every bomb the test drops; run it again before looking for a bug.
 
 All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, and all 14 Electron parts. In the Electron smoke test, `transport` fails about one time in six ("passengers still in the fight"), also in the committed version, and `defence` fails about half the time, before 0.3.0 as well: it expects at least one of 20 howitzer shells to be intercepted, and often none is. Godot ran at about 145 fps with 64 units per side and 58 fps with 256 (60 before 0.11.0) on the owner's RTX 4070 laptop. The sound of the missile warning has never been checked by ear.
 
@@ -32,7 +36,10 @@ All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, a
 **Known weak spots**
 
 - The new weapons, tank artillery, wrecks, takeoff and landing, carriers and transport planes were tuned by tests, not by a human player
-- The hit volume of a carrier is one sphere; AI jets are often shot down on the way home
+- Jets on the way home: about half get back (none before 0.12.0). Those that are lost fall to enemy fighters
+- No aircraft jams radars or missiles, no tail gun shoots, and no bomber flies faster than sound. All homing missiles work the same way: there is no difference between radar and infrared, and no laser guidance
+- The autopilot does not steer ships
+- No attack planes (A-10, Su-25), no F-16 or F-15EX, no armed propeller planes. The satellite only reveals enemies, it does not guide missiles
 - Fallen trees and ruined houses come back after loading a save; wrecks do not stop shots; fences and masts are not solid
 - A save does not keep missiles, shells and small drones that are in the air
 - Sounds are synthesized, not recorded
@@ -71,6 +78,33 @@ Answers of 2026-12-24:
 | 23 | Loadouts | Jets, bombers and ships: air to air, air to ground, SEAD, mixed |
 | 24 | Small radars | Cheap ones that only warn: at a base (up to 8), at a flag (up to 4) and one on a ground vehicle, all researched and bought. They show drones and nearby aircraft and give an alert. They do not take defence places |
 | 25 | Transport | Modern APCs next to the trucks, and transport planes that carry tanks and other vehicles between runways |
+
+Answers of 2026-12-25 (0.12.0): build times, about 10 s for soldiers, 30 s for a tank and 60 to 90 s for large planes and ships, with a reserve that replaces losses. Chinese and Russian planes keep their red stars on either side. The owner also works on a second, slightly slower PC (i5-13400F, RTX 3050 with 4 GB): keep an eye on the frame rate.
+
+## Build times and the reserve (`scripts/yard.gd`, test `--test=yard`)
+
+- Supply is paid when the work starts. `TIME` has the seconds per type. The army at the start, squads and the vehicle the player deploys in are there at once. The AI plays by the same rules.
+- The reserve holds 15% of the unit limit, at least 2. A lost unit is replaced at once by the newest one of its type. The deploy page has plus and minus buttons for it; minus gives the supply back.
+
+## Finding the way (`scripts/guide.gd`, test `--test=guide`)
+
+- **Air support** (`support.gd`, key P as one unit): the two nearest free planes or attack helicopters with weapons against ground targets fly to the crosshair. The nearest spotted enemy within 500 m becomes the target, otherwise they search the area. They are real units of the army, so without such aircraft nothing comes. 45 s between calls.
+- **Radar and stealth per aircraft.** Others find an F-35 at 40% of the normal distance, a B-2 at 35%, J-20 50%, Su-57 60%, old bombers at 120 to 130%. Own radar: Su-57 32 km, F-35 and J-20 30 km, F-4 20 km, MiG-21 14 km, J-7 12 km. Within 4 km eyes find every plane. The numbers are chosen for the game.
+- The F-35A model has a slimmer body and its real size, 15.7 m long (it was 18.8 m).
+- M opens a map with a cursor; a click puts the marker, close to a flag or a base it snaps to it. `Map.route` gives the road, drawn on every map. The marker is saved, the autopilot is not.
+- K: ground units drive with the same code as the AI (`g.drive`), helicopters fly 110 m above the ground, a passenger sends the vehicle he rides in, planes keep their own autopilot (`airops.gd`). Without a marker K picks the nearest flag to take. WASD takes over, and it gives up after 25 s without moving.
+- The compass shows the hull (white triangle), flags, the marker and missiles that track the player. Signs: every flag within 25 km, and the nearest three that can be taken also at the edge of the screen. Both can be turned off in Settings, Screen.
+
+## Grass, palms and trees (`scripts/grass.gd`, `world.gd`, tests `--test=grass` and `trees`)
+
+- Grass is made by the graphics card: patches of 16 m share one mesh, the shader puts every blade on the ground and gives it the colour of the field. A small picture around the camera (`_mask`) keeps it off roads and buildings. It is only for the eye; nobody hides in it.
+- Sugar palms stand in rows on the banks between the rice fields, coconut trees near houses and on shores. They can be knocked over like other trees.
+- Trees and palms more than about 650 m away use a light model. Where they stand is worked out on another processor core while you travel.
+
+## Hits on ships, and jets going home (test `--test=hulls`, `airsim`)
+
+- Shells, missiles, bombs and blasts hit the real hull of ships and carriers (`g.touches`, `hull_hit`), tested against the light model.
+- AI fighters keep two air missiles for the way home, climb to 3,800 m, use the afterburner and flares when chased, and healthy ones turn on the pursuer. AI jets fire one air missile at a time at each other.
 
 ## Build order
 
@@ -244,10 +278,14 @@ Asked for by the owner: cheap, small, and only there to see what is coming.
 - An AI unit that pushes against something for 14 s is let through for 5 s, so nobody stays stuck. In simulated matches ground units stood still about as often as before.
 - Cost: about 0.7 ms per frame with 256 units per side.
 
+## Walking soldiers
+
+The legs are tagged in `detail_misc.js` (`legTag` in `detail.js`) and swing in `paint.gdshaderinc`, like wheels; `_legs` in `game.gd` gives the distance walked and the size of the stride. Only the detailed model walks, the light one far away does not.
+
 ## Settings (`scripts/settings.gd`, test `--test=settings`)
 
 - Button in the main menu and the pause screen: graphics (four quality levels and every part by itself), sound, mouse and keys. Kept in `user://settings.cfg`; tests use their own file and the standard values. "High" is exactly the look before there were settings.
-- A PC without a separate graphics card starts on Low the first time. Graphics card time on the owner's RTX 4070 laptop with 64 units per side (`--test=perf --quality=low`): Low about 1.0 ms, High 2.1, Ultra 2.7 to 5.4. The processor needs about 5 ms at every level, so on a PC with a slow processor fewer units help more than lower graphics.
+- A PC without a separate graphics card starts on Low the first time. Graphics card time on the owner's RTX 4070 laptop with 64 units per side (`--test=perf --quality=low`): Low about 1.0 ms, High 2.1, Ultra 2.7 to 5.4. On the second PC (RTX 3050, 0.12.0 with grass and palms): Low 1.7 ms, Medium 4.3, High 6.2, about 140 fps on all three because the processor needs about 7 ms. The processor of the laptop needs about 5 ms at every level, so on a PC with a slow processor fewer units help more than lower graphics.
 - Keys: the code always asks for the standard key; `opt.phys()` / `opt.logic()` translate and `opt.t("{T} next")` writes the chosen key into a text. A key that is already used swaps places. Mouse buttons, digits, Esc, Enter, F11, + - and [ ] are fixed.
 - Windows keeps settings and saves in `%APPDATA%\Godot\app_userdata\Steel Front`.
 

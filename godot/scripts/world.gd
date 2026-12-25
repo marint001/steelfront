@@ -14,10 +14,10 @@ var road_mat: StandardMaterial3D
 var roads := {}
 var deco := {}
 var last := Vector3(1e9, 0, 0)
-var tree_m: Mesh; var palm_m: Mesh; var house_m: Mesh
+var tree_m: Mesh; var palm_m: Mesh; var house_m: Mesh; var coco_m: Mesh; var tree_l: Mesh; var palm_l: Mesh # _l: light versions for far away
 var noise_tex: ImageTexture
 var grain: Texture2D
-var zones: Array = []; var col
+var zones: Array = []; var col; var grass
 var air: Array[Rect2] = [] # airbases and naval bases: finer ground from further away, or it covers runways and quays
 
 func setup() -> void:
@@ -69,11 +69,11 @@ func in_zone(x: float, z: float, m: float) -> bool:
 		if absf(x - q[0]) < q[2] + m and absf(z - q[1]) < q[3] + m: return true
 	return false
 
-func update(cam_w: Vector3, far: float) -> void: # camera in world coordinates
+func update(cam_w: Vector3, far: float, dt := .02) -> void: # camera in world coordinates
 	position = Vector3(-Map.ox, 0, -Map.oz)
 	water.position = Vector3(snappedf(cam_w.x, 500), 0, snappedf(cam_w.z, 500)); wmat.set_shader_parameter("origin", Vector2(Map.ox, Map.oz))
 	if cam_w.distance_to(last) > 25: last = cam_w; _lod(cam_w, far)
-	_roads(cam_w); _deco(cam_w)
+	_roads(cam_w); _deco(cam_w); if grass: grass.update(cam_w, dt)
 func _runway(x: float, z: float, s: float) -> bool: return air.any(func(r): return r.intersects(Rect2(x, z, s, s)))
 func _lod(c: Vector3, far: float) -> void:
 	var alt := maxf(0, c.y - maxf(0, Map.raw(c.x, c.z))) * .7; var n := 0; var st: Array = [[0, 0, 0]]
@@ -134,13 +134,17 @@ func _road_tile(t: Vector2i) -> Node3D:
 func _miter(o: Vector2, d: Vector2, nn: Vector2) -> Vector2:
 	var t := (o.normalized() + d); if t.length() < .3: return nn
 	t = t.normalized(); var n := Vector2(t.y, -t.x); return n * minf(2.0, 1.0 / maxf(.4, n.dot(nn)))
-func _stream(store: Dictionary, c: Vector3, T: float, rad: float, maker: Callable, per_frame: int) -> void:
+func _stream(store: Dictionary, c: Vector3, T: float, rad: float, maker: Callable, per_frame: int, ready_to := Callable()) -> void: # ready_to: whether what the tile needs has been worked out
 	var n := ceili(rad / T); var g := Vector2i(floori(c.x / T), floori(c.z / T)); var want: Array = []
 	for i in range(-n, n + 1): for j in range(-n, n + 1):
 		var t := g + Vector2i(i, j); var d := Vector2(maxf(maxf(t.x * T - c.x, 0), c.x - t.x * T - T), maxf(maxf(t.y * T - c.z, 0), c.z - t.y * T - T)).length()
 		if d <= rad and not store.has(t): want.append([d, t])
 	want.sort_custom(func(a, b): return a[0] < b[0])
-	for k in mini(per_frame, want.size()): store[want[k][1]] = maker.call(want[k][1])
+	var n1 := 0
+	for k in mini(per_frame * 4 if ready_to.is_valid() else per_frame, want.size()):
+		if n1 >= per_frame: break
+		if ready_to.is_valid() and not ready_to.call(want[k][1]): continue
+		store[want[k][1]] = maker.call(want[k][1]); n1 += 1
 	if want.is_empty() and store.size() > (2 * n + 1) * (2 * n + 1) * 1.3:
 		for t in store.keys():
 			if Vector2(t - g).length() * T > rad + T * 2:
@@ -151,8 +155,8 @@ func _roads(c: Vector3) -> void: _stream(roads, c, ROAD_T, 7000, _road_tile, 1)
 # ---------------- trees, palms, houses ----------------
 func _vmat() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.roughness = .95; m.metallic_specular = .15; return m
-func _blob(st: SurfaceTool, c: Vector3, r: float, col: Color, rng: RandomNumberGenerator) -> void:
-	var ring := 5; var seg := 8; var P := []
+func _blob(st: SurfaceTool, c: Vector3, r: float, col: Color, rng: RandomNumberGenerator, ring := 5, seg := 8) -> void:
+	var P := []
 	for i in ring + 1:
 		var row := []
 		for j in seg: var a := PI * i / ring; var b := TAU * (j + .5 * (i % 2)) / seg; row.append(c + Vector3(sin(a) * cos(b), cos(a) * .78, sin(a) * sin(b)) * r * (.84 + .3 * rng.randf()))
@@ -161,11 +165,23 @@ func _blob(st: SurfaceTool, c: Vector3, r: float, col: Color, rng: RandomNumberG
 		var k := (j + 1) % seg
 		for q in [[P[i][j], P[i][k], P[i + 1][j]], [P[i][k], P[i + 1][k], P[i + 1][j]]]:
 			for v in q: var y := clampf((v.y - c.y) / r * .5 + .5, 0, 1); st.set_color(col * lerpf(.5, 1.25, y)); st.set_normal((v - c).normalized()); st.add_vertex(v)
-func _tube(st: SurfaceTool, a: Vector3, b: Vector3, r0: float, r1: float, col: Color) -> void:
-	for j in 6:
-		var u := Vector3(cos(TAU * j / 6), 0, sin(TAU * j / 6)); var v := Vector3(cos(TAU * (j + 1) / 6), 0, sin(TAU * (j + 1) / 6))
+func _tube(st: SurfaceTool, a: Vector3, b: Vector3, r0: float, r1: float, col: Color, n := 6) -> void:
+	for j in n:
+		var u := Vector3(cos(TAU * j / n), 0, sin(TAU * j / n)); var v := Vector3(cos(TAU * (j + 1) / n), 0, sin(TAU * (j + 1) / n))
 		for q in [[a + u * r0, b + u * r1, a + v * r0], [a + v * r0, b + u * r1, b + v * r1]]:
 			for p in q: st.set_color(col); st.set_normal(u); st.add_vertex(p)
+func _fan(st: SurfaceTool, c: Vector3, d: Vector3, r: float, w: float, col: Color) -> void: # a round leaf of a sugar palm on its stalk: d = where it points
+	var s := d.cross(Vector3.UP).normalized(); var n := s.cross(d).normalized(); if n.y < 0: n = -n
+	var o := c + d * r * .3; var L := []
+	for i in 6: var a := (i / 5.0 - .5) * 3.4; L.append(o + (d * cos(a) + s * sin(a)) * r * w * (1.0 if i % 2 else .84) + n * (-.12 if i % 2 else .1) * r)
+	for i in 5: for v in [o, L[i], L[i + 1]]: st.set_color(col * (.72 if v == o else 1.12)); st.set_normal((n + (v - c).normalized() * .8).normalized()); st.add_vertex(v)
+func _frond(st: SurfaceTool, c: Vector3, a: float, up: float, len: float, col: Color) -> void: # a leaf of a coconut tree: it rises and hangs down at the end, both halves fold down
+	var d := Vector3(cos(a), 0, sin(a)); var s := Vector3(-d.z, 0, d.x); var P := []
+	for i in 5: var t := i / 4.0; P.append([c + d * len * t * (1 - .16 * t) + Vector3(0, len * (up * t - (.35 + up * .75) * t * t), 0), [.12, .62, .74, .5, .04][i]])
+	for i in 4: for k in [-1.0, 1.0]:
+		var p0: Vector3 = P[i][0]; var p1: Vector3 = P[i + 1][0]; var q0: Vector3 = p0 + s * k * P[i][1] - Vector3(0, P[i][1] * .55, 0); var q1: Vector3 = p1 + s * k * P[i + 1][1] - Vector3(0, P[i + 1][1] * .55, 0); var n: Vector3 = (Vector3.UP + s * k * .5 + d * .3 * t_(i)).normalized()
+		for v in [p0, p1, q0, q0, p1, q1]: st.set_color(col * (.8 if v == q0 or v == q1 else 1.15)); st.set_normal(n); st.add_vertex(v)
+func t_(i: int) -> float: return i / 4.0
 func _finish(st: SurfaceTool, two_sided := false) -> Mesh:
 	var m := _vmat(); m.cull_mode = BaseMaterial3D.CULL_DISABLED if two_sided else BaseMaterial3D.CULL_BACK
 	# wind every triangle to face its normals: Godot flips the normal of back faces, which would light them from below
@@ -179,12 +195,21 @@ func _make_deco() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 11; var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_tube(st, Vector3.ZERO, Vector3(0, 5, 0), .38, .22, Color(.36, .28, .2))
 	for q in [[0, 6.6, 0, 3.0], [1.7, 5.7, .8, 2.1], [-1.4, 5.9, -1.2, 2.2], [.2, 8.4, -.3, 2.0]]: _blob(st, Vector3(q[0], q[1], q[2]), q[3], Color(.31, .45, .19), rng)
-	tree_m = _finish(st, true); st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); _tube(st, Vector3.ZERO, Vector3(.4, 9, 0), .24, .16, Color(.45, .4, .32))
-	for k in 9:
-		var a := TAU * k / 9; var d := Vector3(cos(a), 0, sin(a)); var s := Vector3(-d.z, 0, d.x) * .38; var c := Vector3(.4, 9, 0); var p := [c, c + d * 1.7 + Vector3(0, .6, 0), c + d * 3.6 + Vector3(0, -.7, 0)]
-		for i in 2:
-			for v in [p[i] - s * (1.0 if i else .3), p[i] + s * (1.0 if i else .3), p[i + 1] + s * (.25 if i else 1.0), p[i] - s * (1.0 if i else .3), p[i + 1] + s * (.25 if i else 1.0), p[i + 1] - s * (.25 if i else 1.0)]: st.set_color(Color(.38, .52, .22)); st.set_normal(Vector3.UP); st.add_vertex(v)
-	palm_m = _finish(st, true); st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tree_m = _finish(st, true); st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); _tube(st, Vector3.ZERO, Vector3(0, 5, 0), .38, .22, Color(.36, .28, .2), 3)
+	for q in [[.1, 6.9, 0, 3.0], [.9, 5.6, .5, 2.4], [-1.2, 5.8, -.9, 2.4]]: _blob(st, Vector3(q[0], q[1], q[2]), q[3], Color(.31, .45, .19), rng, 3, 5)
+	tree_l = _finish(st, true)
+	# the sugar palm of the rice fields: a straight dark trunk, a ball of round leaves, dry ones hanging under it
+	st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var tc := Color(.40, .37, .33); _tube(st, Vector3.ZERO, Vector3(0, .9, 0), .36, .26, tc); _tube(st, Vector3(0, .9, 0), Vector3(.12, 9.6, 0), .26, .2, tc); var top := Vector3(.12, 9.7, 0)
+	for k in 9: var a := TAU * k / 9; _fan(st, top - Vector3(0, .25, 0), Vector3(cos(a), -1.15 - .4 * (k % 2), sin(a)).normalized(), 1.7, .6, Color(.46, .38, .24))
+	for q in [[9, -.25, 2.5, 0.0], [8, .45, 2.5, .35], [5, 1.4, 2.4, .1]]: for k in int(q[0]): var a: float = TAU * k / q[0] + q[3]; _fan(st, top, Vector3(cos(a), q[1], sin(a)).normalized(), q[2], .62, Color(.36, .50, .22) * (.9 + .25 * rng.randf()))
+	palm_m = _finish(st, true)
+	st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); _tube(st, Vector3.ZERO, Vector3(.12, 9.6, 0), .3, .2, tc, 3); _blob(st, top + Vector3(0, .1, 0), 2.7, Color(.33, .46, .2), rng, 3, 6); palm_l = _finish(st, true)
+	# the coconut tree of villages and beaches: a thin leaning trunk, long hanging leaves
+	st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var bend := [Vector3.ZERO, Vector3(.35, 1.6, 0), Vector3(1.0, 4.4, .1), Vector3(1.45, 7.4, .15), Vector3(1.6, 10.2, .15)]
+	for i in 4: _tube(st, bend[i], bend[i + 1], [.33, .22, .18, .16][i], [.22, .18, .16, .13][i], Color(.47, .43, .37) * (.92 + .1 * (i % 2)))
+	for k in 13: _frond(st, bend[4], TAU * k / 13 + .25 * (k % 3), [.75, .38, .12][k % 3], 4.3 - .3 * (k % 2), Color(.33, .47, .17) * (.9 + .25 * rng.randf()))
+	for k in 5: var a := TAU * k / 5; _blob(st, bend[4] + Vector3(cos(a) * .32, -.35, sin(a) * .32), .2, Color(.52, .50, .2) if k % 2 else Color(.36, .46, .18), rng, 2, 5)
+	coco_m = _finish(st, true); st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var quad := func(a, b, c, d, col): var n: Vector3 = (c - a).cross(b - a).normalized(); for v in [a, b, c, a, c, d]: st.set_color(col); st.set_normal(n); st.add_vertex(v)
 	var w := Color.WHITE; var x := .5; var win := Color(.25, .3, .34)
 	for s in [[Vector3(-x, 0, x), Vector3(x, 0, x)], [Vector3(x, 0, x), Vector3(x, 0, -x)], [Vector3(x, 0, -x), Vector3(-x, 0, -x)], [Vector3(-x, 0, -x), Vector3(-x, 0, x)]]:
@@ -197,20 +222,32 @@ func _make_deco() -> void:
 	for sx in [-x, x]:
 		for v in [Vector3(sx, 1, x), Vector3(sx, 1.38, 0), Vector3(sx, 1, -x)]: st.set_color(w); st.set_normal(Vector3(signf(sx), 0, 0)); st.add_vertex(v)
 	house_m = _finish(st, true)
-func _mm(par: Node3D, me: Mesh, xf: Array, cols: Array) -> MultiMeshInstance3D:
+const NEAR := 650.0 # from here to the middle of a tile its trees are the light ones
+func _mm(par: Node3D, me: Mesh, xf: Array, cols: Array, light: Mesh = null) -> MultiMeshInstance3D:
 	if xf.is_empty(): return null
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = me; mm.instance_count = xf.size()
 	for i in xf.size(): mm.set_instance_transform(i, xf[i]); mm.set_instance_color(i, cols[i])
-	var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.visibility_range_end = tree_far; par.add_child(o); return o
+	var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.visibility_range_end = tree_far; par.add_child(o); if light == null: return o
+	var m2 := MultiMesh.new(); m2.transform_format = MultiMesh.TRANSFORM_3D; m2.use_colors = true; m2.mesh = light; m2.instance_count = xf.size(); m2.buffer = mm.buffer; var o2 := MultiMeshInstance3D.new(); o2.multimesh = m2; o2.visibility_range_begin = NEAR; o2.visibility_range_end = tree_far; o.visibility_range_end = minf(NEAR, tree_far); par.add_child(o2); o.set_meta("light", o2); return o
+func lay(o: MultiMeshInstance3D, i: int, X: Transform3D) -> void: # a tree falls over
+	o.multimesh.set_instance_transform(i, X); if o.has_meta("light"): o.get_meta("light").multimesh.set_instance_transform(i, X)
 var tree_far := 3200.0
 func see(d: float) -> void: # from the settings
 	if d == tree_far: return
-	tree_far = d; for t in deco.values(): if is_instance_valid(t): for o in t.get_children(): if o is MultiMeshInstance3D: o.visibility_range_end = d
+	tree_far = d; for t in deco.values(): if is_instance_valid(t): for o in t.get_children(): if o is MultiMeshInstance3D: o.visibility_range_end = minf(NEAR, d) if o.has_meta("light") else d
+var plan := {} # tile: [task, [scenery]], worked out on another processor so that driving and flying stay smooth
+func _planted(t: Vector2i) -> bool:
+	if plan.has(t):
+		if plan[t][0] >= 0 and WorkerThreadPool.is_task_completed(plan[t][0]): WorkerThreadPool.wait_for_task_completion(plan[t][0]); plan[t][0] = -1
+		return plan[t][0] < 0
+	if plan.size() > 40: for k in plan.keys(): if plan[k][0] < 0: plan.erase(k) # places we have left behind
+	var out := [null]; plan[t] = [WorkerThreadPool.add_task(func() -> void: out[0] = scenery(t)), out]; return false
+func _exit_tree() -> void: for k in plan: if plan[k][0] >= 0: WorkerThreadPool.wait_for_task_completion(plan[k][0])
 func _deco_tile(t: Vector2i) -> Node3D:
-	var par := Node3D.new(); par.position = Vector3(t.x * DECO_T, 0, t.y * DECO_T); add_child(par); var q := scenery(t)
-	par.set_meta("deco", {x = q, tr = _mm(par, tree_m, q.tr, q.tc), pa = _mm(par, palm_m, q.pa, q.pc), ho = _mm(par, house_m, q.ho, q.hc)}); col.drawn(t, par); return par
+	var par := Node3D.new(); par.position = Vector3(t.x * DECO_T, 0, t.y * DECO_T); add_child(par); var q: Dictionary = plan[t][1][0] if plan.has(t) else scenery(t); plan.erase(t)
+	par.set_meta("deco", {x = q, tr = _mm(par, tree_m, q.tr, q.tc, tree_l), pa = _mm(par, palm_m, q.pa, q.pc, palm_l), co = _mm(par, coco_m, q.co, q.cc, palm_l), ho = _mm(par, house_m, q.ho, q.hc)}); col.drawn(t, par); return par
 func scenery(t: Vector2i) -> Dictionary: # where the trees, palms and houses of a tile stand, the same every time: drawn here, run into in collide.gd. Also runs on other threads, so it only reads
-	var x0 := t.x * DECO_T; var z0 := t.y * DECO_T; var cx := x0 + 250; var cz := z0 + 250; var tr := []; var tc := []; var pa := []; var pc := []; var ho := []; var hc := []; var out := {tr = tr, tc = tc, pa = pa, pc = pc, ho = ho, hc = hc}
+	var x0 := t.x * DECO_T; var z0 := t.y * DECO_T; var cx := x0 + 250; var cz := z0 + 250; var tr := []; var tc := []; var pa := []; var pc := []; var ho := []; var hc := []; var co := []; var cc := []; var out := {tr = tr, tc = tc, pa = pa, pc = pc, ho = ho, hc = hc, co = co, cc = cc}
 	if Map.raw(cx, cz) < -15: return out
 	var rng := RandomNumberGenerator.new(); rng.seed = hash(t)
 	var f0 := (Map.cover(cx, cz, 0) + Map.cover(x0, z0, 0) + Map.cover(x0 + 500, z0 + 500, 0)) / 3; var u0 := Map.cover(cx, cz, 1)
@@ -229,6 +266,20 @@ func scenery(t: Vector2i) -> Dictionary: # where the trees, palms and houses of 
 		if h < 1.5 or Map.on_road(x, z, 10) or in_zone(x, z, 0) or absf(Map.raw(x + 10, z) - Map.raw(x - 10, z)) > 5: continue
 		var y := 3.5 + rng.randf() * 3 + (5.0 if u0 > .7 and rng.randf() < .25 else 0.0); ho.append(Transform3D(Basis(Vector3.UP, roundi(rng.randf() * 2) * PI / 2 + (rng.randf() - .5) * .2) * Basis.from_scale(Vector3(8 + rng.randf() * 7, y, 7 + rng.randf() * 5)), Vector3(x - x0, h - .4, z - z0)))
 		hc.append([Color(.95, .9, .82), Color(.86, .78, .66), Color(.8, .85, .86), Color(1, .97, .92)][rng.randi() % 4])
+	var r2 := RandomNumberGenerator.new(); r2.seed = hash(t) + 1 # of its own, so that houses and trees stay where they were
+	var palm := func(L: Array, C: Array, x: float, z: float, top: float, s0: float) -> void:
+		var h := Map.height(x, z)
+		if h < 1.4 or h > top or Map.cover(x, z, 0) > .45 or Map.on_road(x, z, 4) or in_zone(x, z, 0) or ho.any(func(H): return absf(H.origin.x - x + x0) < 9.5 and absf(H.origin.z - z + z0) < 9.5): return
+		var s := s0 * (.82 + r2.randf() * .42); L.append(Transform3D(Basis(Vector3.UP, r2.randf() * TAU).scaled(Vector3(s, s * (.9 + r2.randf() * .25), s)), Vector3(x - x0, h - .2, z - z0))); var g := .85 + r2.randf() * .3; C.append(Color(g * (.95 + r2.randf() * .15), g, g * .95))
+	for i in range(ceili(z0 / 115.0), ceili((z0 + DECO_T) / 115.0)): # rows of sugar palms on the banks between the rice fields, see land() in land.gdshaderinc
+		if r2.randf() > .5 * (1 - f0) * (1 - u0 * .6): continue
+		var x := x0 + r2.randf() * 400
+		for k in 3 + r2.randi() % 6: palm.call(pa, pc, x, i * 115.0 + r2.randf_range(-1.6, 1.6), 160, 1.0); x += 9 + r2.randf() * 13
+	for H in ho.duplicate(): if r2.randf() < .55: var a := r2.randf() * TAU; var d := 11 + r2.randf() * 6; palm.call(co, cc, H.origin.x + x0 + cos(a) * d, H.origin.z + z0 + sin(a) * d, 120, .95)
+	if Map.raw(cx, cz) < 25 and (Map.raw(cx, cz) < 1.5 or [Vector2(420, 0), Vector2(-420, 0), Vector2(0, 420), Vector2(0, -420)].any(func(v): return Map.raw(cx + v.x, cz + v.y) < .5)): # beaches and lake shores
+		for k in 46:
+			var x := x0 + r2.randf() * DECO_T; var z := z0 + r2.randf() * DECO_T; if Map.raw(x, z) < 1.2: continue
+			if [Vector2(110, 0), Vector2(-110, 0), Vector2(0, 110), Vector2(0, -110)].any(func(v): return Map.raw(x + v.x, z + v.y) < .3): palm.call(co, cc, x, z, 12, 1.05)
 	return out
 func _deco(c: Vector3) -> void:
-	if c.y - Map.raw(c.x, c.z) < 2600: _stream(deco, c, DECO_T, 2600, _deco_tile, 2)
+	if c.y - Map.raw(c.x, c.z) < 2600: _stream(deco, c, DECO_T, 2600, _deco_tile, 2, _planted)
