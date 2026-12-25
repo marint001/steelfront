@@ -115,7 +115,7 @@ func dry(u: Ent) -> bool: # nothing left but the gun
 	return n > 0
 
 func low(u: Ent) -> bool: # time to go home: a fighter keeps its last two air-to-air missiles for the way back
-	if u.is_player or u.type != "jet": return dry(u)
+	if u.is_player or not g.fgt(u): return dry(u)
 	var air := 0; var n := 0
 	for i in u.w.size():
 		if not stocked(u, i): continue
@@ -131,7 +131,7 @@ func hunter(u: Ent) -> Ent: # the enemy fighter that is after a returning aircra
 		if e.w.any(func(w): return w.lock == "air"): bd = d; b = e
 	return b
 const CHASE := 10000.0; const HIGH := 3800.0
-func let_go(u: Ent, e: Ent) -> bool: return u.dom == "jet" and e.type == "jet" and e.op.get("st", "") in ["inb", "final"] and e.pos.distance_squared_to(u.pos) > CHASE * CHASE # AI fighters do not chase one that is leaving far across the map
+func let_go(u: Ent, e: Ent) -> bool: return u.dom == "jet" and g.fgt(e) and e.op.get("st", "") in ["inb", "final"] and e.pos.distance_squared_to(u.pos) > CHASE * CHASE # AI fighters do not chase one that is leaving far across the map
 func care(u: Ent, e: Ent) -> float: # which aircraft a fighter goes for, below 1: rather this one. It covers friends on their way home, and an enemy that has left the fight matters less
 	if u.dom != "jet" or e.dom != "jet": return 1.0
 	if e.tgt != null and e.tgt.team == u.team and e.tgt.dom == "jet" and not e.tgt.op.is_empty(): return .5
@@ -272,7 +272,7 @@ func _climb(u: Ent, dt: float) -> void:
 	if o.get("rw", false) and (h > 35 or o.t > 5): o.erase("rw")
 	if h > (45.0 if u.is_player and not o.auto else 160.0) or o.t > 25: u.op = {}; u.throttle = .8; if not u.is_player: g.pick_goal(u)
 func glide(u: Ent, des: Vector3, v: float, dt: float, acc := 10.0) -> void: # flies without stalling and without looking at the ground, for takeoff and landing
-	var ph := atan2(u.fwd.x, u.fwd.z); u.fwd = g.turn_to(u.fwd, des, u.d.turnR * dt * .8); u.speed = move_toward(u.speed, v, acc * dt); u.vel = u.fwd * u.speed; u.pos += u.vel * dt; u.yaw = atan2(u.fwd.x, u.fwd.z)
+	var ph := atan2(u.fwd.x, u.fwd.z); u.fwd = g.turn_to(u.fwd, des, g.turn_rate(u) * dt); u.speed = move_toward(u.speed, v, acc * dt); u.vel = u.fwd * u.speed; u.pos += u.vel * dt; u.yaw = atan2(u.fwd.x, u.fwd.z)
 	u.roll = lerpf(u.roll, clampf(-angle_difference(ph, u.yaw) / maxf(dt, .001) * 1.4, -.9, .9), minf(1, dt * 3))
 func home(u: Ent, b: Ent = null) -> bool: # go and land; false when there is nowhere to go
 	if b == null:
@@ -295,11 +295,12 @@ func _inbound(u: Ent, dt: float) -> void: # to the start of the approach, and ci
 	if hd < 1500 * turn: var w := Vector3(-to.x, 0, -to.z).normalized().rotated(Vector3.UP, .7) * 1000 * turn; c = A + w
 	var des := (c - u.pos).normalized(); var gr := maxf(maxf(Map.ghw(u.pos), Map.ghw(u.pos + u.vel * 3)), maxf(Map.ghw(u.pos + u.vel * 6), Map.ghw(u.pos + u.vel * 10))); if hd > 4000: des.y = clampf((gr + (HIGH if hd > 30000 and o.get("foe") == null else 500.0) - u.pos.y) * .002, -.2, .35) # high over the front, out of reach of most anti-aircraft vehicles; level or down with a fighter behind it, that is faster
 	if u.pos.y < gr + 180: des.y = maxf(des.y, clampf((gr + 300 - u.pos.y) / 700, .3, 1.2))
+	if not u.is_player: des = g.clear_of(u, des, gr)
 	u.throttle = 1.0 if hd > 15000 and u.type != "awacs" else .6 if hd > 6000 else .25; if u.flares > 0 and u.flare_cd <= 0 and randf() < dt * 3 and g.missile_on(u): g.drop_flares(u)
 	o.look = o.get("look", 0.0) - dt; if o.look <= 0: o.look = randf_range(.5, .8); o.foe = hunter(u)
 	if o.get("foe") != null and hd > 15000:
 		u.throttle = 1.1 # burner on
-		if u.type == "jet" and not u.is_player and u.hp > u.d.hp * .6 and o.foe.alive and o.foe.pos.distance_to(u.pos) < 20000 and range(u.w.size()).any(func(i): return u.w[i].lock == "air" and g.ready_w(u, i)): # healthy and armed: turns on it
+		if g.fgt(u) and not u.is_player and u.hp > u.d.hp * .6 and o.foe.alive and o.foe.pos.distance_to(u.pos) < 20000 and range(u.w.size()).any(func(i): return u.w[i].lock == "air" and g.ready_w(u, i)): # healthy and armed: turns on it
 			u.op = {}; u.tgt = o.foe; u.lk = 0; retry[u] = g.match_t + 12; return
 	g.fly(u, des.normalized(), dt)
 func _final(u: Ent, dt: float) -> void:

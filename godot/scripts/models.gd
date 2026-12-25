@@ -73,8 +73,9 @@ func weapon(k: String, burning: bool) -> Node3D:
 		if flame == null:
 			var c := CylinderMesh.new(); c.top_radius = .5; c.bottom_radius = .02; c.height = 1; c.radial_segments = 10; c.rings = 1; c.cap_top = false; c.cap_bottom = false; var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_color = Color(1, .62, .25, .8); m.cull_mode = BaseMaterial3D.CULL_DISABLED; m.disable_receive_shadows = true; c.material = m; flame = c
 		var d: float = clampf(S.len * .07, .1, .55) * s
+		var fire := []; h.set_meta("fire", fire) # game.gd puts it out when the motor stops
 		for q in [[1.0, 5.0], [.55, 2.6]]: # a wide orange cone around a short bright one
-			var o := MeshInstance3D.new(); o.mesh = flame; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.rotation.x = PI / 2; o.scale = Vector3(d * q[0] * 1.5, d * q[1], d * q[0] * 1.5); o.position.z = float(S.tail) * s - d * q[1] / 2; o.visibility_range_end = 3000; h.add_child(o)
+			var o := MeshInstance3D.new(); o.mesh = flame; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.rotation.x = PI / 2; o.scale = Vector3(d * q[0] * 1.5, d * q[1], d * q[0] * 1.5); o.position.z = float(S.tail) * s - d * q[1] / 2; o.visibility_range_end = 3000; h.add_child(o); fire.append(o)
 	return h
 # {root, turret, pivot, rotor, tr, dish, mz:[[node, position, direction]], maxE}
 func build(fac: String, type: String, team: int, tan := false) -> Dictionary:

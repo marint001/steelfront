@@ -2,7 +2,7 @@ extends Control
 # Commander mode: you run Blue from above while an AI commander runs Red. g.state is "cmd" while commanding and "play"
 # while you control one unit yourself. auto: 0 strict, 1 balanced, 2 free (your AI commander fills the gaps).
 const AUTON := [["Strict", "Units only do what you order. Without orders they hold and defend themselves."], ["Balanced", "Units follow orders first, then act on their own when finished or badly damaged."], ["Free", "Your AI commander runs the war and its strikes. Your orders still come first."]]
-const SHORT := {inf = "Infantry", tank = "Tanks", spg = "Artillery", aa = "Air def.", mlrs = "Rockets", hmv = "Trucks", apc = "APCs", uh60 = "Airlift", heli = "Attack h.", jet = "Fighters", bomber = "Bombers", ship = "Ships", fpv = "Drones", jam = "Jammers", dradar = "Radars", kam = "Kamikaze", uav = "Spy", uavl = "Large spy", awacs = "AWACS", cv = "Carriers", cargo = "Transports"}
+const SHORT := {inf = "Infantry", tank = "Tanks", spg = "Artillery", aa = "Air def.", mlrs = "Rockets", hmv = "Trucks", apc = "APCs", uh60 = "Airlift", heli = "Attack h.", jet = "Fighters", bomber = "Bombers", ship = "Ships", fpv = "Drones", jam = "Jammers", dradar = "Radars", kam = "Kamikaze", uav = "Spy", uavl = "Large spy", awacs = "AWACS", cv = "Carriers", cargo = "Transports", cas = "Attack pl.", lfgt = "Light f.", hfgt = "Heavy f.", sbomb = "Fast bomb."}
 const STR := {z = "Orbital", x = "Recon", v = "Cruise"}
 const SEL := Color(1, .89, .48)
 var g; var h; var T
@@ -153,7 +153,7 @@ func doing(u: Ent) -> Array: # [text, wait | move | fight]
 	if u.rtb: return ["Returning to base", "move"]
 	if au == 0: return ["Waiting for orders", "wait"]
 	return ["On its own, to " + u.goal_p.n if not u.goal_p.is_empty() else "Acting on its own", "move"]
-const TINY := {inf = "Inf", tank = "Tank", spg = "Arty", aa = "AA", mlrs = "Rkt", hmv = "Trk", apc = "APC", uh60 = "Lift", heli = "Heli", jet = "Jet", bomber = "Bmb", ship = "Ship", fpv = "FPV", jam = "Jam", dradar = "Rad", kam = "Kam", uav = "Spy", uavl = "Spy+", awacs = "AWC", cv = "CV", cargo = "Crg"}
+const TINY := {inf = "Inf", tank = "Tank", spg = "Arty", aa = "AA", mlrs = "Rkt", hmv = "Trk", apc = "APC", uh60 = "Lift", heli = "Heli", jet = "Jet", bomber = "Bmb", ship = "Ship", fpv = "FPV", jam = "Jam", dradar = "Rad", kam = "Kam", uav = "Spy", uavl = "Spy+", awacs = "AWC", cv = "CV", cargo = "Crg", cas = "Atk", lfgt = "LtF", hfgt = "HvF", sbomb = "FBm"}
 func selectable(e: Ent) -> bool: return e.unit and e.dom != "drone" and e.team == 0 and e.alive and e.in_v == null and not e.is_player
 func seen(e: Ent) -> bool: return e.team == 1 and e.alive and (not e.unit or g.spotted[0].get(e, 0.0) >= g.match_t)
 func add_sel(L: Array, keep: bool) -> void:

@@ -11,24 +11,30 @@ for (const f in M.FAC) {
 }
 by('rod', 'us', 'Orbital strike (Z), every side');
 const num = (n, d = 0) => +(+n).toFixed(d), km = m => m >= 1000 ? `${num(m / 1000, 1)} km` : `${m} m`, who = k => Object.entries(used[k] || {}).map(([f, s]) => `${L[f]}: ${[...s].join(', ')}`).join('; ');
-const vel = w => w.k === 'bomb' ? BOMB : w.spd, gs = w => w.turn ? Math.round(w.turn * vel(w) / 9.81) : 0;
-const aim = w => w.arm ? 'Homes on radars' : w.lock === 'air' ? 'Locks aircraft' : w.lock === 'ground' ? (w.anti ? 'Locks ships and buildings' : 'Locks ground targets') : w.guide === 'point' ? (w.anti ? 'Flies to the point you aim at, ships and buildings' : 'Flies to the point you aim at') : w.indirect ? 'Arcs over hills' : 'Unguided';
+const vel = w => w.k === 'bomb' ? BOMB : w.spd, degs = w => Math.max(1, Math.round(w.gl * 562 / vel(w)));
+const aim = w => w.arm ? 'Homes on radars' : w.lock === 'air' ? (w.ir ? 'Heat (infrared)' : 'Radar') : w.lock === 'ground' ? (w.anti ? 'Locks ships and buildings' : 'Locks ground targets') : w.guide === 'point' ? (w.anti ? 'Flies to the point you aim at, ships and buildings' : 'Flies to the point you aim at') : w.indirect ? 'Arcs over hills' : 'Unguided';
 const G = [
   ['Air-to-air and surface-to-air missiles', w => w.k === 'missile' && w.lock === 'air', 1], ['Anti-tank, air-to-ground and anti-ship missiles', w => w.k === 'missile' && w.lock === 'ground', 1],
   ['Cruise missiles, ballistic missiles and guided rockets', w => w.k === 'missile' && !w.lock, 1], ['Bombs', w => w.k === 'bomb', 1], ['Drones', w => w.k === 'drone', 0], ['Tank guns and artillery', w => w.k === 'shell', 0], ['Unguided rockets', w => w.k === 'rocket', 0], ['Machine guns and cannons', w => w.k === 'bullet', 0], ['Orbital strike', w => w.k === 'rod', 0]];
+// A table that also lines up as plain text: every column as wide as its longest cell, numbers to the right
+const table = (head, rows) => { const T = [head, ...rows].map(r => r.map(String)), n = head.map((_, i) => Math.max(...T.map(r => r[i].length))), right = head.map((_, i) => rows.every(r => /^([\d–]|glides|none|all the way)/.test(String(r[i]))) && rows.some(r => /^\d/.test(String(r[i])))); const line = r => '| ' + r.map((c, i) => right[i] ? c.padStart(n[i]) : c.padEnd(n[i])).join(' | ') + ' |'; return [line(T[0]), '|' + n.map((k, i) => right[i] ? '-'.repeat(k + 1) + ':' : '-'.repeat(k + 2)).join('|') + '|', ...T.slice(1).map(line)]; };
 const out = []; let left = Object.keys(W).filter(k => used[k]);
 for (const [title, is, turns] of G) {
   const K = left.filter(k => is(W[k])); left = left.filter(k => !K.includes(k)); if (!K.length) continue; K.sort((a, b) => (W[b].rng || 0) - (W[a].rng || 0) || W[b].dmg - W[a].dmg);
-  const bomb = title === 'Bombs'; out.push(`### ${title}`, '', turns ? `| Weapon | Range | ${bomb ? '' : 'Top speed | '}Damage | Blast radius | Turn rate | Turn in G | Aiming | Magazine, reload | Used by |` : '| Weapon | Range | Speed | Damage | Blast radius | Aiming | Magazine, reload | Used by |', turns ? `|---|---|---|---|---|---|---|---|---${bomb ? '' : '|---'}|` : '|---|---|---|---|---|---|---|---|');
+  out.push(`### ${title}`, ''); const bomb = title === 'Bombs', arty = title.startsWith('Cruise'), head = ['Weapon', 'Range', ...(bomb ? [] : [turns ? 'Top speed' : 'Speed']), 'Damage', 'Blast radius', ...(turns ? ['Max turn', 'Turn rate', ...(bomb ? [] : ['Motor burns'])] : []), 'Aiming', 'Magazine', 'Reload', 'Used by'], rows = [];
   for (const k of K) {
-    const w = W[k], sp = w.spd ? `${num(w.spd * 3.6)} km/h` : '–', mag = `${w.mag || 1}${w.rel ? `, ${num(w.rel, 1)} s` : w.rof ? `, one every ${num(w.rof, 1)} s` : ''}`, bl = w.splash ? `${w.splash} m` : '–';
-    const c = turns ? [w.n, w.rng ? km(w.rng) : '–', ...(bomb ? [] : [sp]), w.dmg, bl, w.turn && (w.lock || w.guide) ? `${Math.round(w.turn * 57.3)}°/s` : '–', w.turn && (w.lock || w.guide) ? `${gs(w)} G` : 'falls free', aim(w), mag, who(k)] : [w.n, w.rng ? km(w.rng) : '–', sp, w.dmg, bl, w.k === 'drone' ? (/fiber/i.test(k) ? 'Flown by hand on a cable' : k.startsWith('kam') ? 'Flies to the point you aim at' : 'Flown by hand') : aim(w), mag, who(k)];
-    out.push('| ' + c.join(' | ') + ' |');
+    const w = W[k], sp = w.spd ? `${num(w.spd * 3.6)} km/h` : '–', steer = w.gl > 0, drone = w.k === 'drone';
+    rows.push([w.n, w.rng ? km(w.rng) : '–', ...(bomb ? [] : [sp]), w.dmg, w.splash ? `${w.splash} m` : '–', ...(turns ? [steer ? `${w.gl} G` : 'none', steer ? `${degs(w)}°/s` : '–', ...(bomb ? [] : [w.glide ? 'glides' : w.burn ? `${w.burn} s` : 'all the way'])] : []),
+      drone ? (/fiber/i.test(k) ? 'Flown by hand on a cable' : k.startsWith('kam') ? 'Flies to the point you aim at' : 'Flown by hand') : arty && !steer ? 'Unguided, spreads out' : aim(w), w.mag || 1, w.rel ? `${num(w.rel, 1)} s` : w.rof ? `${num(w.rof, 1)} s` : '–', who(k)]);
   }
+  out.push(...table(head, rows));
   out.push('');
 }
 if (left.length) throw new Error('no table for ' + left);
-out.push('### Aircraft', '', '| Aircraft | Country | Health | Top speed | Turn rate | Turn in G | Own radar sees aircraft | Others see it |', '|---|---|---|---|---|---|---|---|');
-for (const f in M.FAC) for (const g of ['def', 'odef']) for (const t of ['jet', 'bomber']) { const d = M.FAC[f][g][t]; if (d) out.push(`| ${d.n} | ${L[f]} | ${d.hp} | ${num((d.maxSpd || d.spd) * 3.6)} km/h | ${Math.round(d.turnR * 57.3)}°/s | ${Math.round(d.turnR * d.spd / 9.81)} G | ${km(d.air || 25000)} | from ${Math.round((d.stealth || 1) * 100)}% of the normal distance |`); }
+const air = []; for (const f in M.FAC) for (const t of ['jet', 'lfgt', 'hfgt', 'cas', 'bomber', 'sbomb', 'awacs', 'cargo']) for (const g of ['def', 'odef']) { const d = M.FAC[f][g][t]; if (d) air.push([d.n, L[f], g === 'def' ? 'Modern' : 'Cold War', d.hp, `${num((d.maxSpd ? d.maxSpd * (t === 'awacs' || t === 'cargo' ? 1 : 1.15) : d.spd) * 3.6)} km/h`, d.g ? `${d.g} G` : '–', d.g ? `${Math.round(d.g * 562 / (d.spd * .72))}°/s` : '–', km(d.air || 25000), `${Math.round((d.stealth || 1) * 100)}%`, d.ew ? `${Math.round(d.ew * 100)}%` : '–', d.tail ? 'yes' : '–']); }
+out.push('### Aircraft', '', '"Seen from" is the distance at which others notice it: 40% means only at 40% of the normal distance. "Jams" is the chance to break the lock of a radar missile.', '', ...table(['Aircraft', 'Country', 'Time', 'Health', 'Top speed', 'Max turn', 'Turn rate', 'Own radar', 'Seen from', 'Jams', 'Tail gun'], air));
 const file = path.join(root, 'README.md'); let t = fs.readFileSync(file, 'utf8'); const nl = t.includes('\r\n') ? '\r\n' : '\n', a = '<!-- weapons:start, made by tools/spec_tables.mjs -->', b = '<!-- weapons:end -->', i = t.indexOf(a), j = t.indexOf(b); if (i < 0 || j < 0) throw new Error('marks missing in README.md');
-fs.writeFileSync(file, t.slice(0, i + a.length) + nl + nl + out.join(nl) + nl + nl + t.slice(j)); console.log(`${Object.keys(W).filter(k => used[k]).length} weapons, not used by anybody: ${Object.keys(W).filter(k => !used[k]).join(' ')}`);
+// the tables written by hand line up too
+const tidy = s => s.replace(/(^\|.*\|$\n?)+/gm, m => { const L = m.trimEnd().split('\n').map(l => l.slice(1, -1).split('|').map(c => c.trim())), n = L[0].map((_, i) => Math.max(...L.filter((r, k) => k !== 1).map(r => (r[i] || '').length))); return L.map((r, k) => k === 1 ? '|' + n.map(q => '-'.repeat(q + 2)).join('|') + '|' : '| ' + r.map((c, i) => c.padEnd(n[i])).join(' | ') + ' |').join('\n') + (m.endsWith('\n') ? '\n' : ''); });
+const clean = s => tidy(s.replace(/\r\n/g, '\n')).replace(/\n/g, nl);
+fs.writeFileSync(file, clean(t.slice(0, i)) + a + nl + nl + out.join(nl) + nl + nl + clean(t.slice(j))); console.log(`${Object.keys(W).filter(k => used[k]).length} weapons, not used by anybody: ${Object.keys(W).filter(k => !used[k]).join(' ')}`);

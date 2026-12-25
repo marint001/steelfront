@@ -78,14 +78,14 @@ func _launch(L: Dictionary) -> void:
 	C.sort_custom(func(a, b): return Vector2(a.x, a.z).distance_to(at) < Vector2(b.x, b.z).distance_to(at)); var c: Dictionary = C[0] if randf() < .5 else C[randi() % C.size()]
 	var w: Dictionary = g.W[e.d.msl].duplicate(); w.loftMax = 26000.0; var z: Array = e.m.mz[0]; e.node.position = e.pos; e.node.basis = Basis(Quaternion(Vector3.UP, e.up)) * Basis(Vector3.UP, e.yaw); e.m.pivot.rotation.x = -e.erect; var mp: Vector3 = z[0].global_transform * z[1]
 	var to: Vector3 = Map.local(c.x + randf_range(-350, 350), c.z + randf_range(-350, 350)); to.y = Map.ghw(to); var d := to.distance_to(mp)
-	var p: Dictionary = g._proj(w, e, 1, mp, g.art.tube(z) * 80, "missile", d * 1.6 / w.spd + 90); p.trail = true; p.turn = w.turn; p.mx = w.spd; p.spd = 80.0; p.loft = w.loft; p.tpt = to; p.city = c; fired += 1; p.born = g.match_t; p.eta = eta(p)
+	var p: Dictionary = g._proj(w, e, 1, mp, g.art.tube(z) * 80, "missile", d * 1.6 / w.spd + 90); p.trail = true; p.spd = 80.0; p.tpt = to; g.art.launch(p, g.art.tube(z)); p.city = c; fired += 1; p.born = g.match_t; p.eta = eta(p)
 	g.fx.boom(e.pos, 5); g.fx.sfx("launch", mp)
 	for k in 14: g.fx.emit(0, e.pos + Vector3(0, 1, 0), g.fx.rv(9) + Vector3(0, 2, 0), 5, 2, 9, Color(.85, .83, .78, .6), 1.4, .5)
 	# the flash is seen from space; a radar or an aircraft in range narrows the area down
 	var near: bool = g.live.any(func(u): return u.team == 0 and (u.type == "radar" or u.dom == "jet" or u.dom == "sea") and u.pos.distance_to(e.pos) < 60000)
 	var r := 1800.0 if near else 3500.0; var a := randf() * TAU; var o := at + Vector2(cos(a), sin(a)) * r * sqrt(randf()) * .85
 	tracks.append({x = o.x, z = o.y, r = r, t0 = g.match_t, city = c.n}); g.hud.msg("LAUNCH DETECTED · %s in %d s" % [c.n, eta(p)], ORANGE); g.fx.beep(950)
-func eta(p: Dictionary) -> int: return ceili(p.pos.distance_to(p.tpt) * 1.12 / p.mx)
+func eta(p: Dictionary) -> int: return maxi(1, ceili(p.tof - p.age))
 func inbound(c: Dictionary) -> int: # seconds until the next missile, or -1
 	var b := -1
 	for p in g.projs: if p.city == c and not p.dead: var s := eta(p); if b < 0 or s < b: b = s

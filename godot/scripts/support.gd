@@ -13,7 +13,7 @@ func armed(u: Ent, t: Ent) -> bool: # something left that hurts what is on the g
 		if t == null or g.can_hit(w, t): return true
 	return false
 func idle(u: Ent, t: Ent) -> bool:
-	if not u.unit or not u.alive or u.team != 0 or u.is_player or u.extra or not u.type in ["jet", "bomber", "heli"] or not u.ord.is_empty() or u.hp < u.d.hp * .5: return false
+	if not u.unit or not u.alive or u.team != 0 or u.is_player or u.extra or not (g.fgt(u) or g.bmr(u) or u.type == "heli") or not u.ord.is_empty() or u.hp < u.d.hp * .5: return false
 	return armed(u, t) and not (u.dom == "jet" and u.op.get("st", "") in ["inb", "final", "in", "serve"])
 func target(p: Vector3) -> Ent: # only what Blue has spotted
 	var b: Ent = null; var bd := NEAR

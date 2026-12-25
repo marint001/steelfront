@@ -43,7 +43,12 @@ await page.evaluate(() => {
     if (!best) return null; const p = new THREE.Vector3(best[1], best[2], best[3]); (best[0] === 'turret' ? m.turret : m.g).worldToLocal(p); return [best[0], ...p.toArray().map(v => +v.toFixed(3))]; };
   const detail = {};
   // Godot-only weapons and loadouts, and a model for every missile, bomb and shell
-  Object.assign(W, ARMS.w, FORT.w, LOADS.w); for (const f in LOADS.sets) for (const t in LOADS.sets[f]) for (const s in LOADS.sets[f][t]) for (const q of LOADS.sets[f][t][s]) if (!W[q[0]]) throw new Error('loadout ' + [f, t, s] + ' has no weapon ' + q[0]); for (const f in ARMS.units) for (const t in ARMS.units[f]) FAC[f].def[t] = { ...FAC[f].def[t], w: ARMS.units[f][t] };
+  Object.assign(W, ARMS.w, FORT.w, LOADS.w, WINGS.w); for (const f in WINGS.sets) Object.assign(LOADS.sets[f], WINGS.sets[f]);
+  // Godot-only changes to units of the Electron game, real G limits and rocket motors (src/js/wings.js, src/js/motors.js)
+  for (const f in FAC) for (const k in { ...WINGS.over[f], ...PLANE_G[f] }) { const old = k.endsWith('_old'), b = k.replace('_old', ''), set = { ...(WINGS.over[f][k] || {}), ...(PLANE_G[f][k] && { g: PLANE_G[f][k] }) }, F = old ? FAC[f].odef : FAC[f].def; if (DR.def[b]) { DR.u[f][k] = { ...DR.u[f][k], ...set }; } else F[b] = { ...F[b], ...set }; }
+  for (const k in W) { const w = W[k], m = MOTORS[w.key || k]; if ((w.k === 'missile' || w.guide && w.k === 'bomb') && !m) throw new Error('no motor for ' + k + ' in motors.js'); if (m) { const o = (m[2] || '').split(' '); Object.assign(w, { gl: m[0], burn: m[1], ...(o.includes('t') && { tvc: true }), ...(o.includes('g') && { glide: true }), ...(w.lock === 'air' && (o.includes('ir') ? { ir: true } : { rad: true })) }); } }
+  for (const k in SPIN) if (!W[k]) throw new Error('SPIN in motors.js has no weapon ' + k); for (const k in W) { const s = SPIN[W[k].key || k]; if (s) W[k].spin = s; }
+  for (const f in LOADS.sets) for (const t in LOADS.sets[f]) for (const s in LOADS.sets[f][t]) for (const q of LOADS.sets[f][t][s]) if (!W[q[0]]) throw new Error('loadout ' + [f, t, s] + ' has no weapon ' + q[0]); for (const f in ARMS.units) for (const t in ARMS.units[f]) FAC[f].def[t] = { ...FAC[f].def[t], w: ARMS.units[f][t] };
   for (const k in ARMS.look) W[k].look = ARMS.look[k]; for (const k in W) if (['missile', 'rocket', 'bomb', 'rod'].includes(W[k].k) && !DETAIL.wpn[W[k].look || k]) throw new Error('no model for weapon ' + k);
   detail.wpn = {}; for (const k in DETAIL.wpn) { const o = DETAIL.wpn[k](false), len = new THREE.Box3().setFromObject(o.g).getSize(new THREE.Vector3()).z; detail.wpn[k] = { ...conv2((t, lo) => DETAIL.wpn[k](lo)), camo: DETAIL.camo.us, scale: 1, dust: 0, tail: o.tail, len }; }
   const models = {}, fac = {}, BOX = {};

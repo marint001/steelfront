@@ -18,6 +18,7 @@ const TREE := {
 	jet1 = [125, 240, ["uh601"]], bomber1 = [180, 300, ["jet1"]], ship1 = [170, 300, []],
 	inf2 = [110, 300, ["tank1"]], hmv2 = [70, 240, ["tank1"]], aa2 = [140, 300, ["tank1"]], tank2 = [225, 450, ["tank1"]], spg2 = [195, 360, ["spg1"]],
 	mlrs2 = [280, 540, ["mlrs1", "spg2"]], uh602 = [140, 300, ["uh601"]], heli2 = [250, 450, ["heli1", "uh602"]], jet2 = [365, 600, ["jet1", "aa2"]],
+	cas1 = [95, 210, ["uh601"]], cas2 = [230, 390, ["cas1", "aa2"]], lfgt2 = [270, 480, ["jet1", "aa2"]], hfgt2 = [410, 600, ["lfgt2"]], sbomb2 = [480, 660, ["bomber1", "lfgt2"]],
 	bomber2 = [450, 660, ["bomber1", "jet2"]], ship2 = [420, 600, ["ship1"]],
 	quad = [40, 120, []], fpv2 = [85, 180, ["quad"]], fiber = [110, 210, ["fpv2"]], hunter = [80, 180, ["fpv2"]], jam2 = [80, 180, ["quad"]], dradar2 = [80, 180, ["jam2"]],
 	kam2 = [160, 270, ["fpv2"]], uav2 = [100, 210, ["quad"]], uavl2 = [240, 360, ["uav2"]], awacs2 = [220, 360, ["jet1", "rad2"]], cv2 = [500, 660, ["ship1", "jet1"]],
@@ -59,9 +60,9 @@ func maker(t: int, ty: String) -> String: # the country a side that has all of t
 func gen(t: int, ty: String, f := "") -> int: # -1 locked, 0 Cold War, 1 modern
 	if not on() or has(t, ty + "2", f): return 1
 	return 0 if has(t, ty + "1", f) else -1
-const AIR := ["heli", "jet", "bomber"]
+const AIR := ["heli", "jet", "bomber", "cas", "lfgt", "hfgt", "sbomb"]
 func air_max(t: int) -> int: # Cold War air forces are small, until modern jets or attack helicopters are researched
-	return 9999 if not on() or any(t, "jet2") or any(t, "heli2") else maxi(1, roundi(limit(t) / 8.0))
+	return 9999 if not on() or any(t, "jet2") or any(t, "lfgt2") or any(t, "heli2") else maxi(1, roundi(limit(t) / 8.0))
 func air_ok(t: int, ty: String, cnt: Dictionary) -> bool: return not ty in AIR or AIR.reduce(func(n, k): return n + cnt.get(k, 0), 0) < air_max(t)
 func strike_ok(t: int, id: String, f := "") -> bool: return not on() or has(t, id, f)
 func price(t: int, ty: String, f := "") -> int: return int(Map.meta.COST_OLD[ty] if gen(t, ty, f) == 0 else Map.meta.COST[ty])

@@ -1,6 +1,6 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-25 (0.12.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-25 (0.13.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
@@ -10,12 +10,12 @@ Written 2026-12-24, last changed 2026-12-25 (0.12.0). Read this together with `C
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.12.0 in the source; the last .exe built is 0.11.0 | Playable. All new work goes here |
+| **Godot (main)** | 0.13.0 in the source; the last .exe built is 0.11.0 | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
 
-0.12.0: all 35 Godot parts passed on 2026-12-25 (from the source, no .exe built yet). `repair` fails now and then, because the base defences sometimes shoot down every bomb the test drops; run it again before looking for a bug.
+0.13.0: all 38 Godot parts passed on 2026-12-25 (from the source, no .exe built yet). `grass` and `perf` measure milliseconds, so run them alone: `grass` fails when other parts run beside it. Frame time on the second PC (RTX 3050): 16.7 ms median, about 6 ms of it on the graphics card. `repair` fails now and then, because the base defences sometimes shoot down every bomb the test drops; run it again before looking for a bug.
 
 All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, and all 14 Electron parts. In the Electron smoke test, `transport` fails about one time in six ("passengers still in the fight"), also in the committed version, and `defence` fails about half the time, before 0.3.0 as well: it expects at least one of 20 howitzer shells to be intercepted, and often none is. Godot ran at about 145 fps with 64 units per side and 58 fps with 256 (60 before 0.11.0) on the owner's RTX 4070 laptop. The sound of the missile warning has never been checked by ear.
 
@@ -24,7 +24,7 @@ All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, a
 - The real Thailand–Cambodia border, 542 × 540 km, 29 flags, 5 bases per side, real roads
 - Two roles: fight as one unit, or command the army against an AI commander
 - Three modes: Capture points, Destroy infrastructure, Missile hunt
-- US, Chinese and Russian arsenals, 11 unit types each, or all three mixed on one side (the default); transports; C-RAM, CIWS and SAM point defences
+- US, Chinese and Russian arsenals, up to 25 unit types each, or all three mixed on one side (the default); transports; C-RAM, CIWS and SAM point defences
 - Missile camera with steering, incoming-missile triangle and beeps
 - Fog of war with last-seen contacts and local satellite recon
 - Progression in Capture points, with Cold War equipment, research, growing unit limits and personal points
@@ -37,9 +37,10 @@ All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, a
 
 - The new weapons, tank artillery, wrecks, takeoff and landing, carriers and transport planes were tuned by tests, not by a human player
 - Jets on the way home: about half get back (none before 0.12.0). Those that are lost fall to enemy fighters
-- No aircraft jams radars or missiles, no tail gun shoots, and no bomber flies faster than sound. All homing missiles work the same way: there is no difference between radar and infrared, and no laser guidance
+- AI jets close to the ground climb before they turn (`clear_of` in `game.gd`, also used in `airops.gd`): with realistic wide turns they flew into hills without it
+- Jamming only breaks the lock of radar missiles; it does not blind radars. There is no laser guidance
 - The autopilot does not steer ships
-- No attack planes (A-10, Su-25), no F-16 or F-15EX, no armed propeller planes. The satellite only reveals enemies, it does not guide missiles
+- The new planes are above the triangle target up close (24,000 to 36,000); their shapes come from memory. The wings of the B-1B, Tu-160 and Su-17 do not swing. The satellite only reveals enemies, it does not guide missiles
 - Fallen trees and ruined houses come back after loading a save; wrecks do not stop shots; fences and masts are not solid
 - A save does not keep missiles, shells and small drones that are in the air
 - Sounds are synthesized, not recorded
@@ -81,6 +82,18 @@ Answers of 2026-12-24:
 
 Answers of 2026-12-25 (0.12.0): build times, about 10 s for soldiers, 30 s for a tank and 60 to 90 s for large planes and ships, with a reserve that replaces losses. Chinese and Russian planes keep their red stars on either side. The owner also works on a second, slightly slower PC (i5-13400F, RTX 3050 with 4 GB): keep an eye on the frame rate.
 
+Air update (0.13.0): the owner asked for realistic missiles: "please dont make the missile turn or motor burn unrealistic" (SM-2: 25 to 35 G at Mach 3.5 is 12 to 14 degrees per second). Keep it that way.
+
+## The air war and rockets (0.13.0; `scripts/airwar.gd`, `arty.gd`, `src/js/wings.js`, `motors.js`; tests `--test=missiles`, `rockets`, `airwar`)
+
+- **Missiles:** launched at 45 m/s plus the speed of the plane, full speed when the motor stops, then drag (thinner air above), gravity and hard turns slow them down. Turn rate = G x 9.81 / speed, less below 80% of full speed. Thrust vectoring and vertical launch turn them quickly while they are still slow. The proximity fuse works 5 m from the hit sphere. Long shots from the ground climb first. `--test=missiles` prints for every missile how many of four hit at 25, 50 and 85% of its range, and against a target that turns away with 7 G.
+- **Rocket artillery:** `art.solve` finds elevation and drag so that the rocket lands on the aim point, `art.fly` flies it. Below the range of the lowest elevation it adds drag, like the brake rings on real rockets. Unguided ones get an error (`scatter`, 25 to 100% of it with distance, wider along the line of fire); guided ones correct on the way down. Launchers of Missile hunt use the same, with a longer burn when the city is far.
+- **Flame and spin:** the flame is part of the model (`fire` meta, `models.gd`) and goes out with `p.trail`, so it always stops together with the smoke. Rockets that spin in reality turn around their long axis (`SPIN` in `motors.js`, turns a second, slower than real so that the eye can follow).
+- **Turning radars:** a model part named `dish` turns (`sync` in `game.gd`: 6 turns a minute on radar aircraft, 13 on ships, 20 on vehicles; base radars 11, not while `out`). One per model. Test: "search radars turn" in `--test=watch`.
+- **Artillery sight (B):** works for everything with `art.gun(u, i)`: howitzers, rocket launchers, tanks (HE round), ship guns and cruise missiles. The marker of the map is the target, an enemy right under the crosshair goes first.
+- **Planes** turn with their real G (`PLANE_G`, 9 for modern fighters) and lose speed in hard turns; the AI pulls out of a dive in time for its speed and turn rate.
+- **Defence of planes:** flares 78% against heat seekers, chaff 40% against radar missiles, jamming once per radar missile at 6 km with the chance `ew` of the plane. Tail guns (`tail`): B-52D, H-6, Tu-16 and Tu-22M3.
+
 ## Build times and the reserve (`scripts/yard.gd`, test `--test=yard`)
 
 - Supply is paid when the work starts. `TIME` has the seconds per type. The army at the start, squads and the vehicle the player deploys in are there at once. The AI plays by the same rules.
@@ -118,7 +131,8 @@ Answers of 2026-12-25 (0.12.0): build times, about 10 s for soldiers, 30 s for a
 8. **Pause, list of units, deploy page, big map, Mac builds: built** (0.10.0), see below.
 9. **Loadouts, research per country, research centres, taxi and takeoff, AWACS, carriers: built** (0.11.0), see "Weapons", "How progression works" and "Takeoff and landing".
 10. **Small radars, modern APCs, squares around units, transport planes, finer planes: built** (0.11.0), see "Small radars", "Commanding", "Transport planes" and "Detailed models".
-11. Recorded sounds.
+11. **Air update: new planes, realistic missiles, jamming, tail guns, artillery on a marker: built** (0.13.0), see "The air war and rockets".
+12. Recorded sounds.
 
 ## How progression works
 

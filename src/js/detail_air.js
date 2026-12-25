@@ -581,7 +581,7 @@ function avFun(g,M,hw,zr,zf,y0,y1,o={}){const B=avBlk(g,M.sk,hw,zr,zf,y0,y1,{cf:
 // lattice mast
 function avLat(g,m,x,z,y0,y1,w0,w1,n,lz=0){const P=(k,a,b)=>{const w=w0+(w1-w0)*k;return[x+a*w,y0+(y1-y0)*k,z+b*w+lz*k];};const C=[[1,1],[1,-1],[-1,-1],[-1,1]];if(avLO){avBar(g,[x,y0,z],[x,y1,z+lz],(w0+w1)*.4,m);return;}for(const[a,b]of C)avBar(g,P(0,a,b),P(1,a,b),.06,m);for(let i=0;i<n;i++)for(let c=0;c<4;c++){const A=C[c],B=C[(c+1)%4];avBar(g,P(i/n,...A),P((i+1)/n,...B),.028,m);avBar(g,P(i/n,...B),P((i+1)/n,...A),.028,m);avBar(g,P((i+1)/n,...A),P((i+1)/n,...B),.03,m);}}
 // open grid radar aerial, slightly hollow
-function avGrid(g,m,x,y,z,w,h,o={}){const q=grp(g,x,y,z);q.rotation.y=o.yaw||0;if(avLO){box(q,w,h,.12,m,0,h/2+.2,0);return;}const X=a=>a*w/2,Z=a=>a*a*w*.09;for(let i=0;i<=6;i++){const a=i/3-1;avBar(q,[X(a),.2,Z(a)],[X(a),.2+h,Z(a)+.05],.022,m);}for(let j=0;j<=5;j++)for(let i=0;i<4;i++){const a=i/2-1,b=a+.5;avBar(q,[X(a),.2+h*j/5,Z(a)],[X(b),.2+h*j/5,Z(b)],.02,m);}avBar(q,[0,.1,-.05],[0,.2+h*.5,w*.4],.03,m);avBar(q,[0,.2+h*.5,w*.4],[0,.3+h*.5,w*.4],.09,m);cyl(q,.14,.18,.3,m,0,.05,0,'y',10);}
+function avGrid(g,m,x,y,z,w,h,o={}){const q=grp(g,x,y,z);q.rotation.y=o.yaw||0;if(avLO){box(q,w,h,.12,m,0,h/2+.2,0);return q;}const X=a=>a*w/2,Z=a=>a*a*w*.09;for(let i=0;i<=6;i++){const a=i/3-1;avBar(q,[X(a),.2,Z(a)],[X(a),.2+h,Z(a)+.05],.022,m);}for(let j=0;j<=5;j++)for(let i=0;i<4;i++){const a=i/2-1,b=a+.5;avBar(q,[X(a),.2+h*j/5,Z(a)],[X(b),.2+h*j/5,Z(b)],.02,m);}avBar(q,[0,.1,-.05],[0,.2+h*.5,w*.4],.03,m);avBar(q,[0,.2+h*.5,w*.4],[0,.3+h*.5,w*.4],.09,m);cyl(q,.14,.18,.3,m,0,.05,0,'y',10);return q;}
 // dish that lights up targets for missiles
 function avIll(g,M,x,y,z,r,dir=1){const q=grp(g,x,y,z);if(dir<0)q.rotation.y=Math.PI;cyl(q,r*.45,r*.55,r*1.1,M.sk,0,r*.5,0,'y',avN(12,5));avC(q,r*.9,r*.7,r*.8,M.sk,0,r*1.35,-.1,.05);const e=grp(q,0,r*1.4,r*.2);e.rotation.x=-.25;avDish(e,[[.05,0],[r*.6,.08],[r,.3],[r*.97,.34],[r*.55,.14],[0,.06]],M.wh,0,0,0,18);if(!avLO)avBar(e,[0,0,.05],[0,0,r*.95],.04,M.dk);}
 const avWhip=(g,M,L)=>{if(!avLO)for(const[x,y,z,h]of L)for(const s of x?[-1,1]:[1])avBar(g,[s*x,y,z],[s*(x+h*.12),y+h,z-.1*h],.02,M.dk);};
@@ -634,7 +634,7 @@ DETAIL.ru.ship=(t,lo)=>{const M=avShipI(t,lo,{sk:0x7f8a91,deck:0x6b3f33}),g=M.ro
  const A=avBlk(g,sk,5.3,-1.5,13.6,3.2,6.8,{cf:2.8,cr:.3,i:.7,rf:.9}),B=avBlk(g,sk,4.5,2.4,12.6,6.8,9.8,{cf:2.6,cr:1.4,i:.5,rf:.7,rr:.4});avWin(g,M,B,9.05,.6,3.0);
  // tall pointed tower with four large radar faces and a rotating radar on top
  const K=avBlk(g,sk,3.3,2.6,9.4,9.8,16.8,{cf:2.0,cr:2.0,i:1.5,rf:1.6,rr:1.6});for(const s of[-1,1])for(const d of[1,-1]){const y=12.6,c=2.0;avFace(g,M.ln,2.4,2.8,.06,s*(K.hw(y)-c/2+.03),y,(d>0?K.zf(y)-c/2:K.zr(y)+c/2)+d*.03,s*(d>0?1:3)*Math.PI/4,.22);avFace(g,dm('skin',0x98a2a7),2.16,2.56,.1,s*(K.hw(y)-c/2+.03),y,(d>0?K.zf(y)-c/2:K.zr(y)+c/2)+d*.03,s*(d>0?1:3)*Math.PI/4,.22);}
- cyl(g,.8,.7,1.2,sk,0,17.2,6,'y',avN(16,6));{const q=grp(g,0,18.7,6);q.rotation.x=-.2;avC(q,3.4,1.5,.35,M.ln2,0,0,.1,.1);if(hi)for(let i=0;i<5;i++)box(q,3.3,.04,.42,M.dk,0,-.6+i*.3,.1);}if(hi)cyl(g,.16,.2,.8,M.dk,0,17.9,5.8,'y',10);
+ cyl(g,.8,.7,1.2,sk,0,17.2,6,'y',avN(16,6));const dish=grp(g,0,18.7,6);{const q=grp(dish,0,0,0);q.rotation.x=-.2;avC(q,3.4,1.5,.35,M.ln2,0,0,.1,.1);if(hi)for(let i=0;i<5;i++)box(q,3.3,.04,.42,M.dk,0,-.6+i*.3,.1);}if(hi)cyl(g,.16,.2,.8,M.dk,0,17.9,5.8,'y',10);
  {const w=grp(g,0,0,0);avBar(w,[0,16.6,4.2],[0,22.4,3.6],.13,sk,1);if(hi){for(const[y,l]of[[18.4,2.0],[20.2,1.5]]){avBar(w,[-l,y,4],[l,y,4],.07,sk);for(const s of[-1,1])avBar(w,[s*l,y,4],[s*l,y+.8,4],.035,M.dk);}avBar(w,[0,22.3,3.6],[0,23.2,3.5],.03,M.dk);}}
  for(const s of[-1,1])avFace(g,M.tm,7.5,.7,.05,s*(A.hw(6.0)+.03),6.0,4.6,s*Math.PI/2,A.ps);avWall(g,M,A,[['d',8.6,4.0],['d',.2,4.0],['v',3,4.8,1.8,1],['p',7,5.0],['p',6,5.0]]);avWall(g,M,B,[['d',5.4,7.6]]);
  const D=avBlk(g,sk,4.8,-14,-1.4,3.2,6.4,{cf:.1,cr:.1,i:.6,rf:.1});avFun(g,M,3.0,-12.4,-4.4,6.4,11.4,{i:.8,rf:1.4,rr:.6,n:3});if(hi)for(const s of[-1,1]){avFace(g,M.dk,3.6,1.5,.05,s*(D.hw(4.6)+.02),4.6,-5.6,s*Math.PI/2,D.ps);for(let i=0;i<5;i++)avFace(g,sk,.1,1.5,.1,s*(D.hw(4.6)+.02),4.6,-7.1+i*.75,s*Math.PI/2,D.ps);avFace(g,M.ln2,2.4,1.3,.06,s*(D.hw(4.6)+.02),4.6,-10.8,s*Math.PI/2,D.ps);}
@@ -645,7 +645,7 @@ DETAIL.ru.ship=(t,lo)=>{const M=avShipI(t,lo,{sk:0x7f8a91,deck:0x6b3f33}),g=M.ro
  for(const s of[-1,1]){const q=grp(g,s*4.0,6.6,-20);cyl(q,.6,.7,.6,sk,0,.3,0,'y',avN(14,6));avC(q,.7,1.3,.8,sk,0,1.2,0,.1);avDomeS(q,M.dk,.28,0,2.05,0);for(const a of[-1,1]){avBar(q,[a*.62,1.2,-.4],[a*.62,1.24,1.7],.14,M.mt,1);if(hi)for(const b of[0,1])avBar(q,[a*.62,1.62+b*.3,-.7],[a*.62,1.62+b*.3,1.1],.13,M.ln2,1);}avC(g,1.5,.06,1.5,M.tm,s*2.0,6.63,-23.6);}
  avIll(g,M,0,9.8,10.9,.55);avPad(g,M,H,-43.4,-26.8);avRafts(g,M,4.3,6.4,-2.2,3);avRafts(g,M,2.6,6.6,-18.6,3);if(hi)for(const s of[-1,1]){avDomeS(g,M.wh,.5,s*3.4,7.3,.6,.4);avDomeS(g,M.wh,.4,s*2.8,10.5,3.2,.3);avC(g,.9,.9,.9,sk,s*3.4,7.0,-13,.1);}
  avWhip(g,M,[[3.6,9.8,3.4,3.6],[4.3,6.6,-25.4,4.5],[2.2,11.4,-5.4,2.4]]);
- const G=avGun(g,M,0,4,28,.4,1.6,7.2,{kind:'st',w:1.45,pts:[[-2.0,-.2],[-1.9,.5],[-1.3,1.9],[-.2,1.9],[2.2,.5],[2.1,-.2]]});return{g,turret:G.turret,pivot:G.pivot,mz:[G.m,mz(g,0,4.5,20),mz(g,0,4.5,-14)],maxE:.8,dust:0};};
+ const G=avGun(g,M,0,4,28,.4,1.6,7.2,{kind:'st',w:1.45,pts:[[-2.0,-.2],[-1.9,.5],[-1.3,1.9],[-.2,1.9],[2.2,.5],[2.1,-.2]]});return{g,dish,turret:G.turret,pivot:G.pivot,mz:[G.m,mz(g,0,4.5,20),mz(g,0,4.5,-14)],maxE:.8,dust:0};};
 // ---------------- Cold War ships ----------------
 // twin rail launcher with missiles
 function avRails(g,M,x,y,z,dir,o={}){const q=grp(g,x,y,z);if(dir<0)q.rotation.y=Math.PI;cyl(q,.75,.85,.5,M.sk,0,.05,0,'y',avN(18,7));avC(q,.5,1.1,.7,M.sk,0,.7,0,.08);const e=grp(q,0,1.35,0);e.rotation.x=-(o.el||.12);const S=o.one?[0]:[-.62,.62];for(const s of S){avC(e,.16,.2,3.0,M.dk,s,0,.4);avMs(e,M,.2,o.l||4.2,s,-.34,.6,M.wh,{f:[[-.4,2.6,.6],[.05,2,.7]],nose:M.dk});}if(!o.one)avC(e,1.4,.24,.5,M.sk,0,0,-.1,.06);}
@@ -670,13 +670,13 @@ DETAIL.us.ship_old=(t,lo)=>{const M=avShipI(t,lo,{deck:0x4a5057}),g=M.root,hi=M.
  // funnels, launcher box for Harpoon between them, second mast with the 3D radar on the aft funnel
  avPipe(g,M,0,5.6,-3.2,1.85,5.6,.14,0,1.45);const D=avBlk(g,sk,4.1,-20.6,-1,3.0,5.6,{cf:.1,cr:.1,i:.05,rr:.05});avPipe(g,M,0,5.4,-14.2,1.75,4.9,.14,0,1.4);
  {const q=grp(g,0,6.9,-8.4);cyl(q,.9,1.0,.7,sk,0,-1.0,0,'y',avN(16,6));q.rotation.x=-.12;for(let a=0;a<4;a++){avC(q,.62,1.5,2.6,sk,-1.02+a*.68,0,0,.06);if(hi)for(const y of[-.36,.36])avC(q,.5,.6,.06,M.ln2,-1.02+a*.68,y,1.32,.02);}}
- avLat(g,sk,0,-17.6,5.4,13.6,.7,.35,5);{const q=grp(g,0,13.7,-17.6);q.rotation.x=-.2;avC(q,3.0,2.4,.18,M.dk,0,1.4,.1,.03);if(hi)for(let i=0;i<7;i++)box(q,2.9,.05,.26,M.ln2,0,.4+i*.34,.1);cyl(q,.3,.35,.5,sk,0,.0,0,'y',12);}
+ avLat(g,sk,0,-17.6,5.4,13.6,.7,.35,5);const dish=grp(g,0,13.7,-17.6);{const q=grp(dish,0,0,0);q.rotation.x=-.2;avC(q,3.0,2.4,.18,M.dk,0,1.4,.1,.03);if(hi)for(let i=0;i<7;i++)box(q,2.9,.05,.26,M.ln2,0,.4+i*.34,.1);cyl(q,.3,.35,.5,sk,0,.0,0,'y',12);}
  avWall(g,M,D,[['d',-2.4,3.75],['v',-5,4.4,1.8,.9],['v',-11,4.4,1.8,.9],['d',-17.6,3.75],['p',-15,4.5],['p',-14,4.5]]);for(const s of[-1,1]){avTorp(g,M,s*4.55,3.05,-6.4,3,2.8);avRhib(g,M,s*4.6,4.6,-12.2);}
  // missile directors, aft gun, Tartar launcher on its drum
  const E=avBlk(g,sk,3.2,-24.4,-19.6,3.0,6.2,{cf:.1,cr:.1,i:.05});avIll(g,M,0,6.2,-20.8,1.0,-1);avIll(g,M,0,7.2,-23.2,.95,-1);avC(g,1.6,1.1,1.6,sk,0,6.7,-23.2,.06);avWall(g,M,E,[['d',-22,3.75]]);
  {const q=grp(g,0,0,-26-2);q.rotation.y=Math.PI;const G2=avGun(q,M,0,3.45,0,.7,1.75,6.4,{w:1.45,h:1.9,r:.12});G2.pivot.rotation.x=-.05;}cyl(g,2.0,2.1,1.0,sk,0,3.5,-36,'y',avN(26,9));avRails(g,M,0,4.1,-36,-1,{one:1,el:.35,l:3.6});avRafts(g,M,3.95,5.62,-1.8,3);avRafts(g,M,3.95,5.62,-16,3);
  avC(g,1.5,.06,2.4,M.tm,0,3.12,-40.6);avWhip(g,M,[[2.8,10.3,6.4,3.4],[3.6,5.6,-19.4,4],[1.2,10.6,-3.6,2]]);
- const G=avGun(g,M,0,3.4,24,.7,1.8,6.7,{w:1.45,h:1.9,r:.12});cyl(g,1.5,1.6,.6,sk,0,3.3,24,'y',avN(24,8));return{g,turret:G.turret,pivot:G.pivot,mz:[G.m,mz(g,0,7.5,-8.4),mz(g,0,6,-35)],maxE:.8,dust:.1};};
+ const G=avGun(g,M,0,3.4,24,.7,1.8,6.7,{w:1.45,h:1.9,r:.12});cyl(g,1.5,1.6,.6,sk,0,3.3,24,'y',avN(24,8));return{g,dish,turret:G.turret,pivot:G.pivot,mz:[G.m,mz(g,0,7.5,-8.4),mz(g,0,6,-35)],maxE:.8,dust:.1};};
 DETAIL.cn.ship_old=(t,lo)=>{const M=avShipI(t,lo,{deck:0x4c5a52}),g=M.root,hi=M.hi,sk=M.sk,H=avHull(g,M,avS0(5.1,-45.6,48),{rake:3.8});H.rail(-45,46);H.band(33,35.2,1.0,M.tm,-.3);
  const A=avBlk(g,sk,4.2,4.4,16.6,3.0,5.6,{cf:1.2,cr:.1,i:.05,rf:.15}),B=avBlk(g,sk,3.6,5.6,15.2,5.6,7.7,{cf:1.2,cr:.1,i:.06,rf:.15}),C=avBlk(g,sk,3.0,7.6,14.4,7.7,9.6,{cf:1.0,cr:.1,i:.08,rf:.15});avWin(g,M,C,8.9,.6,2.4);
  for(const s of[-1,1]){avFace(g,M.tm,7.5,.6,.05,s*(B.hw(7.1)+.03),7.1,10,s*Math.PI/2,0);avC(g,1.2,.1,1.8,M.deck,s*3.5,7.75,12.4);if(hi){for(const z of[11.6,12.4,13.2])avBar(g,[s*4.05,7.75,z],[s*4.05,8.5,z],.03,sk);avBar(g,[s*4.05,8.5,11.6],[s*4.05,8.5,13.2],.03,sk);}}
@@ -684,7 +684,7 @@ DETAIL.cn.ship_old=(t,lo)=>{const M=avShipI(t,lo,{deck:0x4c5a52}),g=M.root,hi=M.
  // gun director, lattice mast with search radars
  cyl(g,.7,.8,.6,sk,0,9.8,12.2,'y',avN(16,6));avC(g,2.4,1.1,1.5,sk,0,10.7,12.2,.12);{const e=grp(g,0,11.3,12.9);avDish(e,[[.05,0],[.45,.06],[.75,.26],[.7,.3],[.4,.12],[0,.06]],M.wh,0,0,0,16);}
  avLat(g,sk,0,7.4,7.6,18.6,1.0,.4,7);avGrid(g,M.dk,0,18.7,7.4,4.2,1.5);cyl(g,.35,.4,.4,sk,0,18.7,7.4,'y',avN(10,5));avYards(g,M,0,7.4,[[16.0,2.9],[13.6,2.2]]);if(hi){avBar(g,[0,18.6,6.8],[0,22.4,6.6],.05,M.dk);avC(g,1.8,.14,.2,M.wh,0,14.4,8.5);avBar(g,[0,14.2,7.6],[0,14.3,8.5],.07,sk);avDomeS(g,M.wh,.32,.9,16.4,7.4);avDomeS(g,M.wh,.32,-.9,16.4,7.4);}else avBar(g,[0,18.6,6.8],[0,22.4,6.6],.09,M.dk);
- const D=avBlk(g,sk,3.6,-3.2,4.4,3.0,5.2,{cf:.1,cr:.1,i:.05}),E=avBlk(g,sk,3.6,-22.0,-10.2,3.0,5.2,{cf:.1,cr:.1,i:.05});avPipe(g,M,0,5.0,1.6,1.7,5.2,.15,0,1.45);avPipe(g,M,0,5.0,-16.6,1.7,5.2,.15,0,1.45);avLat(g,sk,0,-12.2,5.2,13,.6,.3,5);avGrid(g,M.dk,0,13.0,-12.2,2.6,1.1);
+ const D=avBlk(g,sk,3.6,-3.2,4.4,3.0,5.2,{cf:.1,cr:.1,i:.05}),E=avBlk(g,sk,3.6,-22.0,-10.2,3.0,5.2,{cf:.1,cr:.1,i:.05});avPipe(g,M,0,5.0,1.6,1.7,5.2,.15,0,1.45);avPipe(g,M,0,5.0,-16.6,1.7,5.2,.15,0,1.45);avLat(g,sk,0,-12.2,5.2,13,.6,.3,5);const dish=avGrid(g,M.dk,0,13.0,-12.2,2.6,1.1);
  avWall(g,M,D,[['d',3.4,3.75],['v',.6,4.2,1.8,.9]]);avWall(g,M,E,[['d',-11.2,3.75],['v',-15,4.2,1.8,.9],['v',-18,4.2,1.8,.9],['p',-20.6,4.3]]);
  // two swivelling triple missile boxes
  for(const[z,yaw]of[[-6.7,0],[-26,Math.PI]]){cyl(g,1.9,2.0,.5,M.dk,0,3.25,z,'y',avN(24,8));const q=avTubes(g,M,0,4.75,z,yaw,.24,3,1,.98,6.4,M.sk);avC(q,5.8,.3,3.4,sk,0,-1.05,0,.05);if(hi)for(const s of[-1,1])avBar(q,[s*3.1,-1,-1.4],[s*3.1,-1,1.4],.05,M.dk);}
@@ -693,7 +693,7 @@ DETAIL.cn.ship_old=(t,lo)=>{const M=avShipI(t,lo,{deck:0x4c5a52}),g=M.root,hi=M.
  {const q=grp(g,0,0,-39);q.rotation.y=Math.PI;const G2=avGun(q,M,0,3.4,0,.7,1.9,5.6,{w:1.6,h:1.8,n:2,sp:.8,r:.1});G2.pivot.rotation.x=-.05;}
  for(const s of[-1,1]){avAAgun(g,M,s*3.1,5.2,3.4,1);avAAgun(g,M,s*2.9,5.2,-20.8,-1);avRhib(g,M,s*4.4,4.6,-14.5);}avRafts(g,M,3.4,5.2,-1.2,2);avRafts(g,M,3.4,5.6,7,2);
  avC(g,1.5,.06,2.2,M.tm,0,3.12,-43.4);avWhip(g,M,[[2.6,9.6,8.4,3.4],[3.2,5.2,-21.4,4],[1.2,10.2,1,2]]);
- const G=avGun(g,M,0,3.4,24,.7,1.9,7.0,{w:1.6,h:1.8,n:2,sp:.8,r:.1});cyl(g,1.6,1.7,.6,sk,0,3.3,24,'y',avN(24,8));return{g,turret:G.turret,pivot:G.pivot,mz:[G.m,mz(g,0,6,-3),mz(g,0,5.6,-31)],maxE:.8,dust:.1};};
+ const G=avGun(g,M,0,3.4,24,.7,1.9,7.0,{w:1.6,h:1.8,n:2,sp:.8,r:.1});cyl(g,1.6,1.7,.6,sk,0,3.3,24,'y',avN(24,8));return{g,dish,turret:G.turret,pivot:G.pivot,mz:[G.m,mz(g,0,6,-3),mz(g,0,5.6,-31)],maxE:.8,dust:.1};};
 DETAIL.ru.ship_old=(t,lo)=>{const M=avShipI(t,lo,{deck:0x6a3e33}),g=M.root,hi=M.hi,sk=M.sk,H=avHull(g,M,avS0(5.2,-47,50),{rake:4});H.rail(-46.5,48);H.band(35.5,37.7,1.0,M.tm,-.3);
  const A=avBlk(g,sk,4.4,-20,16.4,3.0,5.4,{cf:1.0,cr:.1,i:.05,rf:.15}),B=avBlk(g,sk,3.7,5.6,15.0,5.4,7.6,{cf:1.0,cr:.1,i:.08,rf:.2}),C=avBlk(g,sk,3.0,7.4,14.0,7.6,9.5,{cf:1.0,cr:.1,i:.1,rf:.2});avWin(g,M,C,8.85,.6,2.6);
  for(const s of[-1,1])avFace(g,M.tm,7.5,.6,.05,s*(B.hw(6.9)+.03),6.9,10,s*Math.PI/2,B.ps);
@@ -701,7 +701,7 @@ DETAIL.ru.ship_old=(t,lo)=>{const M=avShipI(t,lo,{deck:0x6a3e33}),g=M.root,hi=M.
  // four funnels in pairs, leaning outwards
  for(const s of[-1,1]){avPipe(g,M,s*2.0,5.2,-.4,1.25,4.9,.14,s*.2,1.3);avPipe(g,M,s*2.0,5.2,-14.6,1.25,4.9,.14,s*.2,1.3);}
  // two lattice masts with big search radars, missile directors in front of and behind them
- avLat(g,sk,0,6.4,7.4,16.8,1.1,.45,6);avGrid(g,M.dk,0,16.9,6.4,3.8,1.6);cyl(g,.35,.4,.4,sk,0,16.9,6.4,'y',avN(10,5));avYards(g,M,0,6.4,[[14.2,2.7],[11.8,2.2]]);avLat(g,sk,0,-7.4,5.2,15.4,1.0,.45,6);avGrid(g,M.dk,0,15.5,-7.4,4.6,1.4,{yaw:Math.PI});cyl(g,.35,.4,.4,sk,0,15.5,-7.4,'y',avN(10,5));avYards(g,M,0,-7.4,[[12.6,2.4]]);avBar(g,[0,16.8,5.8],[0,21.3,5.6],avN(.05,.09),M.dk);
+ avLat(g,sk,0,6.4,7.4,16.8,1.1,.45,6);avGrid(g,M.dk,0,16.9,6.4,3.8,1.6);cyl(g,.35,.4,.4,sk,0,16.9,6.4,'y',avN(10,5));avYards(g,M,0,6.4,[[14.2,2.7],[11.8,2.2]]);avLat(g,sk,0,-7.4,5.2,15.4,1.0,.45,6);const dish=avGrid(g,M.dk,0,15.5,-7.4,4.6,1.4,{yaw:Math.PI});cyl(g,.35,.4,.4,sk,0,15.5,-7.4,'y',avN(10,5));avYards(g,M,0,-7.4,[[12.6,2.4]]);avBar(g,[0,16.8,5.8],[0,21.3,5.6],avN(.05,.09),M.dk);
  for(const[y,z,d]of[[9.5,11.4,1],[5.4,-18.4,-1]]){const q=grp(g,0,y,z);if(d<0)q.rotation.y=Math.PI;cyl(q,.8,.9,.6,sk,0,.2,0,'y',avN(16,6));avC(q,2.2,1.0,1.1,sk,0,.95,0,.12);for(const[x,yy,r]of[[-.7,1.0,.55],[.7,1.0,.55],[0,2.0,.5]]){const e=grp(q,x,yy,.6);avDish(e,[[.05,0],[r*.6,.06],[r,.24],[r*.95,.28],[r*.55,.12],[0,.05]],M.wh,0,0,0,16);}if(hi)avBar(q,[0,1.2,.2],[0,2,.5],.12,sk);}
  // launchers fore and aft on their drums, aft twin gun
  for(const[z,d]of[[20,1],[-28,-1]]){cyl(g,1.7,1.9,1.9,sk,0,4.1,z,'y',avN(24,8));avRails(g,M,0,5.2,z,d,{el:.14,l:4.2});}
@@ -709,7 +709,7 @@ DETAIL.ru.ship_old=(t,lo)=>{const M=avShipI(t,lo,{deck:0x6a3e33}),g=M.root,hi=M.
  // Termit missile boxes at the stern quarters, torpedo tubes, light guns, rocket launchers
  for(const s of[-1,1]){for(const z of[-24.2,-31.4]){const q=avTubes(g,M,s*4.0,4.6,z,Math.PI-s*.06,.2,1,1,.78,5.4,M.sk);if(hi)avC(q,1.0,.9,1.0,sk,0,-1.05,.6,.05);}avAAgun(g,M,s*3.6,5.4,-11.2,s);avRhib(g,M,s*4.55,4.7,2.6);cyl(g,.5,.5,.5,sk,s*2.6,5.7,15.0,'y',avN(12,5));if(hi)for(let i=0;i<6;i++){const a=i*Math.PI/3;avBar(g,[s*2.6+Math.cos(a)*.3,6.2+Math.sin(a)*.3,14.4],[s*2.6+Math.cos(a)*.3,6.45+Math.sin(a)*.3,15.8],.1,M.dk,1);}}
  avTorp(g,M,0,5.4,-3.8,5,4.2);avRafts(g,M,4.1,5.42,-4.6,4);avPad(g,M,H,-46.4,-41);avC(g,1.5,.06,2.0,M.tm,0,5.44,-17+.6);avWhip(g,M,[[2.6,9.5,8,3.4],[3.8,5.4,-19.4,4]]);
- const G=avGun(g,M,0,3.4,28,.7,1.4,5.3,{w:1.35,h:1.5,n:2,sp:.55,r:.075});cyl(g,1.4,1.5,.6,sk,0,3.3,28,'y',avN(24,8));return{g,turret:G.turret,pivot:G.pivot,mz:[G.m,mz(g,4.2,6,-26),mz(g,0,7.4,20)],maxE:.8,dust:.1};};
+ const G=avGun(g,M,0,3.4,28,.7,1.4,5.3,{w:1.35,h:1.5,n:2,sp:.55,r:.075});cyl(g,1.4,1.5,.6,sk,0,3.3,28,'y',avN(24,8));return{g,dish,turret:G.turret,pivot:G.pivot,mz:[G.m,mz(g,4.2,6,-26),mz(g,0,7.4,20)],maxE:.8,dust:.1};};
 // ---------------- drones ----------------
 function avUav(t,lo,f){const M=avI(t,lo,{fine:1,thin:0,sk:f==='us'?0x8a9196:f==='cn'?0x9ba19c:0x868f92}),g=M.root,hi=M.hi,sk=M.sk;
  if(f==='ru'){// Orlan-10: high wing on a pole, engine in the nose, single tail boom

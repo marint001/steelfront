@@ -18,7 +18,7 @@ func mouse(p: Vector2, b: int, down: bool) -> void:
 func move(p: Vector2, rel: Vector2) -> void:
 	var e := InputEventMouseMotion.new(); e.position = p; e.global_position = p; e.relative = rel; e.button_mask = MOUSE_BUTTON_MASK_LEFT; get_viewport().push_input(e, true)
 func raised(u: Ent) -> void: # a rocket launcher with its tubes already up
-	u.up_t = 5.0; u.lay = g.art.want(u); u.lay_yaw = angle_difference(u.yaw, u.aim_yaw)
+	u.up_t = 5.0; u.up_el = g.art.FLAT; u.lay = g.art.want(u); u.lay_yaw = angle_difference(u.yaw, u.aim_yaw)
 func at(n: String) -> Dictionary: return g.spawn_points(0).filter(func(p): return p.n == n)[0]
 func run(game) -> void:
 	g = game; var part := "all"; g.S.prog = false; g.save.enabled = false # full army unless a part asks for progression; never touch the real saves
@@ -60,9 +60,12 @@ func run(game) -> void:
 	if part in ["all", "wrecks"]: await wrecks()
 	if part in ["all", "repair"]: await repair()
 	if part in ["all", "settings"]: await settings()
+	if part in ["all", "missiles"]: await missiles()
+	if part in ["all", "rockets"]: await rockets()
+	if part in ["all", "airwar"]: await airwar()
 	if part in ["all", "arty"]: await arty()
 	if part in ["all", "arms"]: await arms()
-	if part in ["all", "watch"]: await watch()
+	if part in ["all", "watch"]: dishes(); await watch()
 	if part in ["all", "loads"]: await loads()
 	if part in ["all", "loads2"]: await loads2()
 	if part in ["all", "loads3"]: await loads3()
@@ -87,7 +90,7 @@ func core() -> void:
 		for i in u.w.size(): u.cool[i] = 0.0; raised(u); g.fire(u, i, u.pos + Vector3(sin(u.yaw), 0, cos(u.yaw)) * 900, null)
 		await frames(5); g.redeploy(); await frames(2)
 	# must keep: triangle, text and beep while a missile tracks the player
-	g.deploy("jet"); g.ops.lift(g.player); await frames(20); var e: Ent = g.make_unit("aa", 1, g.player.pos + g.player.fwd * 2600 - Vector3(0, 300, 0), 0); e.pos = g.col.open(e.pos, 30, true); e.pos.y = Map.gh(e.pos); g.sync(e, 0); g.fire(e, 0, g.player.pos, g.player); await frames(20)
+	g.deploy("jet"); g.ops.lift(g.player); await frames(20); var e: Ent = g.make_unit("aa", 1, g.player.pos + g.player.fwd * 2600 - Vector3(0, 300, 0), 0); e.pos = g.col.open(e.pos, 30, true); e.pos.y = Map.gh(e.pos); g.sync(e, 0); g.fire(e, 0, g.player.pos, g.player); g.projs[-1].duel = true; await frames(20) # no luck with jamming here
 	ok("missile warning", g.projs.any(func(p): return p.tgt == g.player) and g.miss_w > 0); await snap("missile"); g.redeploy(); await frames(2)
 	g.spawn_sel = at("Aranyaprathet"); g.deploy("mlrs"); await frames(20); raised(g.player); g.fire(g.player, 0, g.player.pos + Vector3(4000, 0, 300), null); g.cycle_shot(); await frames(70); ok("shot camera", g.shot != null); await snap("shotcam")
 	for i in 1500:
@@ -288,15 +291,119 @@ func loads3() -> void:
 		g._origin(sp[0], sp[1]); var k: Array = D.table("ship", f, 1).ship[1]; var b: Ent = g.make_unit("ship", 1, Vector3.ZERO, 0.0, false, 0, "us"); b.extra = true; b.ord = g.tr.order_at(sp[0], sp[1]); b.ord.done = true; b.w = []; b.hp = 1500; var bm: Ent = g.make_unit("bomber", 0, Vector3(0, 700, -22000), 0.0, false, 1, f, "ship"); bm.extra = true; ok("%s bomber picks the ship" % f, D.goal(bm) != Vector3.INF); var T := 0.0
 		while T < 150 and b.alive and bm.alive: g.scan(0, b.pos.x + Map.ox, b.pos.z + Map.oz, 20.0); await sim(1); T += 1
 		ok("%s bomber with %s sinks a ship" % [f, bm.w[0].key], not b.alive, "%.0f s, hp %.0f, %d km, ammo %s, target %s" % [T, b.hp, bm.pos.distance_to(b.pos) / 1000, bm.ammo, bm.tgt.type if bm.tgt != null else "none"]); ok("%s ship missile only for ships" % f, g.can_hit(g.W[k[0]], b) and not g.can_hit(g.W[k[0]], tk)); quiet()
+const SAMS := ["sm2", "hhq9", "redut", "essm", "hhq10", "kinzhal_n", "sm1", "hhq7", "volna", "pac3", "hq9", "s400m", "amraam", "hq16", "tor", "p57", "hawk", "hq2", "s75", "stinger", "fn16"]
+func missiles() -> void: # real G limits and motors: which missiles still hit, at which distance, and against a pilot who turns away hard
+	g.S.size = 1; g.S.role = "fight"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); await frames(5); quiet(); var c0 := at("Aranyaprathet"); g._origin(c0.x, c0.z); g.projs.clear(); g.grid.clear(); var weak := []; var fast := []
+	for k in g.W:
+		var w: Dictionary = g.W[k]; if w.k != "missile" or w.lock == "" or w.gl <= 0: continue
+		var airw: bool = w.lock == "air"; var sam: bool = k in SAMS; var L := "%-10s %2d G, %4.1f s, %5.1f km:" % [k, w.gl, w.burn, w.rng / 1000]; var easy := 0
+		for hard in ([0, 1] if airw else [0]):
+			for fr in [.25, .5, .85]:
+				var hits := 0; var vm := 0.0; var tt := 0.0; var gm := 0.0
+				for side in 4: # the target comes closer, crosses, flies away, crosses
+					var t: Ent = g.make_unit("jet" if airw else "tank", 1, Vector3(0, 4000, 0), side * PI / 2, false, 1, "ru"); t.extra = true; t.hp = 1e7
+					var d: float = w.rng * fr; var from := Vector3(0, 4000, d); var v := Vector3(0, 0, -295); var gy := 0.0
+					if not airw: t.pos = Vector3(0, Map.gh(Vector3.ZERO), 0); from = Vector3(0, t.pos.y + d * .3, d); v = Vector3(0, 0, -200)
+					elif sam: gy = Map.gh(Vector3(0, 0, d)); var h := clampf(d * .25, 400, 4000); t.pos.y = gy + h; from = Vector3(0, gy + 15, sqrt(d * d - h * h)); v = (t.pos - from).normalized() * 45 if not w.vls else Vector3(0, 45, 0)
+					var fd := Vector3(sin(side * PI / 2), 0, cos(side * PI / 2)); t.vel = fd * (240 if airw else 12); var p: Dictionary = g._proj(w, null, 0, from, v, "missile", maxf(14, w.rng / w.spd * 2.4 + w.burn)); p.tgt = t; p.mx = w.spd; p.spd = v.length(); p.loft = w.loft; p.tip = w.tvc or w.vls or sam; p.duel = true; p.trail = true; g.grid.clear(); var h0 := t.hp; var T := 0.0
+					while T < 200:
+						var dt := .02; T += dt; var near: bool = t.pos.distance_to(p.pos) < 5000
+						if hard and near: # 7 G away from the missile
+							var ax: Vector3 = (p.pos - t.pos).cross(t.vel).normalized(); t.vel = t.vel.rotated(ax if ax.length() > .5 else Vector3.UP, 7 * 9.81 / 240 * dt)
+						t.pos += t.vel * dt; if not airw: t.pos.y = Map.gh(t.pos)
+						var v0: Vector3 = p.vel
+						if not g._step_proj(p, dt): break
+						gm = maxf(gm, v0.angle_to(p.vel) / dt * p.spd / 9.81 if p.spd > p.mx * .85 else 0.0)
+					if t.hp < h0: hits += 1; vm += p.spd; tt += T
+					g._free_proj(p); t.alive = false; t.node.queue_free(); g.projs.clear()
+				if not hard and fr < .8: easy += hits
+				if gm > w.gl * 1.15 + 1: fast.append("%s %.0f G" % [k, gm])
+				L += "  %s%d/4" % ["| hard " if hard and fr == .25 else "", hits] + ("" if hits == 0 else " %.0f m/s %.0f s" % [vm / hits, tt / hits])
+		print("SIM " + L); if easy < 6: weak.append("%s %d of 8" % [k, easy])
+		await frames(1)
+	ok("missiles reach a target that flies straight", weak.is_empty(), str(weak)); ok("no missile pulls more than its limit", fast.is_empty(), str(fast))
+func dishes() -> void: # search radars that turn in reality turn here too; flat panels stand still
+	var bad := []; var n := 0
+	for q in [["us", "dradar", 1], ["cn", "dradar", 1], ["ru", "dradar", 1], ["cn", "aa", 1], ["ru", "aa", 1], ["us", "awacs", 1], ["cn", "awacs", 1], ["ru", "awacs", 1], ["ru", "ship", 1], ["us", "ship", 0], ["cn", "ship", 0], ["ru", "ship", 0], ["us", "cv", 1]]:
+		var u: Ent = g.make_unit(q[1], 0, Vector3(300, 0, 300), .3, false, q[2], q[0]); u.extra = true; u.pos.y = 900.0 if u.dom == "jet" else 0.0
+		if not u.m.has("dish"): bad.append("%s %s has none" % [q[0], q[1]])
+		else:
+			var a: Vector3 = u.m.dish.basis.x; g.sync(u, .3); var turned: float = a.angle_to(u.m.dish.basis.x); n += 1; if turned < .1 or absf(u.m.dish.basis.y.normalized().dot(Vector3.UP) - 1) > .01: bad.append("%s %s turned %.2f" % [q[0], q[1], turned])
+		u.alive = false; u.node.queue_free()
+	ok("search radars turn", bad.is_empty(), "%d kinds %s" % [n, bad])
+func rockets() -> void: # rocket artillery: flies an arc, lands around the aim point, spreads more when it is unguided. Then the sight with a marker on the map
+	g.S.size = 1; g.S.role = "fight"; g.S.mode = "capture"; g.S.fb = "ru"; g.S.fr = "us"; g.hud.menu.hide(); g.start(); await frames(5); quiet(); var A = g.art; var bad := []
+	for q in [["ru", 0, 0], ["cn", 0, 0], ["us", 0, 0], ["us", 1, 0], ["ru", 1, 0], ["cn", 1, 0], ["us", 1, 1], ["cn", 1, 1], ["ru", 1, 1]]:
+		g.spawn_sel = at("Aranyaprathet"); var m: Ent = g.make_unit("mlrs", 0, Vector3(200, 0, 0), 0, false, q[1], q[0]); m.extra = true; var w: Dictionary = m.w[q[2]]; m.pos.y = Map.gh(m.pos)
+		for fr in [.09, .2, .5, .95]:
+			var ap: Vector3 = m.pos + Vector3(.6, 0, -.8) * w.rng * fr; ap.y = maxf(0, Map.ghw(ap)); var n := 0; var err := 0.0; var most := 0.0; var top := 0.0; var T := 0.0; var el := 0.0; var shots_ := 4 if w.gl > 0 else 8
+			for i in shots_:
+				m.up_el = A.elev(m, w, ap); g.aim_at(m, ap); m.up_t = 5.0; m.lay = A.want(m); m.lay_yaw = angle_difference(m.yaw, m.aim_yaw); m.cool[q[2]] = 0; m.rel[q[2]] = 0; m.ammo[q[2]] = 9; el = m.lay
+				if not g.fire(m, q[2], ap, null): continue
+				var p: Dictionary = g.projs[-1]; g.grid.clear(); var t := 0.0; var pos: Vector3 = p.pos
+				while t < 500:
+					pos = p.pos; t += .03; top = maxf(top, pos.y)
+					if not g._step_proj(p, .03): break
+				T += t / shots_; var e := Vector2(p.pos.x - ap.x, p.pos.z - ap.z).length(); err += e / shots_; most = maxf(most, e); n += 1; g._free_proj(p); g.projs.clear()
+			print("SIM %-24s %5.1f km, tubes %2d deg: %d shots, %3.0f s, top %4.1f km, off %4.0f m on average, %4.0f at most" % [w.n, w.rng * fr / 1000, rad_to_deg(el), n, T, top / 1000, err, most])
+			if n < shots_ or most > (w.scatter * 1.15 + 25 if w.scatter > 0 else 25.0): bad.append("%s at %.0f%%: %d shots, %.0f m" % [w.n, fr * 100, n, most])
+			await frames(1)
+		m.alive = false; m.node.queue_free()
+	for k in ["grad", "m26", "gmlrs", "hydra"]: # flame and smoke stop with the motor, unguided rockets spin
+		var w: Dictionary = g.W[k]; var p: Dictionary = g._proj(w, null, 0, Vector3(0, 3000, 0), Vector3(0, 0, 400), "missile", 60); p.trail = true; p.tpt = Vector3(0, 0, 9000); if w.k == "missile": g.art.launch(p, Vector3(0, .3, 1).normalized())
+		var fires: Array = p.node.get_meta("fire"); var burn: float = w.burn if w.k == "missile" else g.ROCKET_BURN; g.grid.clear(); var lit := []; var turned := 0.0; var up: Vector3 = p.node.basis.y
+		for i in 300:
+			if not g._step_proj(p, .02): break
+			g._proj_fx(p, .02); if i > 0: turned += up.angle_to(p.node.basis.y); up = p.node.basis.y; lit.append(fires.all(func(o): return o.visible))
+		var n := int(burn / .02); ok("%s: the flame dies with the motor" % w.n, not fires.is_empty() and lit[n - 5] and not lit[n + 5] and not lit[-1], "motor %.1f s" % burn); ok("%s: spin" % w.n, absf(turned / TAU / (lit.size() * .02) - w.spin) < .4, "%.1f turns a second" % (turned / TAU / (lit.size() * .02))); g._free_proj(p); g.projs.clear()
+	ok("rockets land where they should", bad.is_empty(), str(bad))
+	for q in ["spg", "mlrs", "tank"]:
+		g.spawn_sel = at("Aranyaprathet"); g.deploy(q); quiet(); await frames(10); var u: Ent = g.player; u.hp = 1e6; u.speed = 0; var d: float = 5000.0; var foe := post("mlrs", 1, u.pos + Vector3(-d, 0, 800)); foe.w = []; foe.hp = 1e6
+		if A.on: A.toggle()
+		A.toggle(); g.guide.mark = {}; await sim(.2); ok(q + ": nothing to shoot at without a marker", A.on and A.pt == Vector3.INF and not A.shoot(0)); g.guide.mark = {x = foe.pos.x + Map.ox, z = foe.pos.z + Map.oz, n = "Marker"}
+		await sim(8); ok(q + ": the gun is on the marker", A.pt != Vector3.INF and Vector2(A.pt.x - foe.pos.x, A.pt.z - foe.pos.z).length() < 3 and absf(angle_difference(u.aim_yaw, atan2(foe.pos.x - u.pos.x, foe.pos.z - u.pos.z))) < .02, "lands in %.0f s" % A.tof); g.cam_yaw = u.aim_yaw; await snap("marker_" + q)
+		var fired := 0; var near := []
+		for i in 160:
+			if g.ready_w(u, 0) and A.shoot(0): fired += 1; var p: Dictionary = g.projs[-1]; near.append(p)
+			await sim(.1); if fired >= 4: break
+		var tl: float = A.tof; await sim(tl + 8); near = near.map(func(p): return roundi(Vector2(p.pos.x + Map.ox - g.guide.mark.x, p.pos.z + Map.oz - g.guide.mark.z).length())); ok(q + ": rounds land around the marker", fired > 0 and not near.is_empty() and near.min() < 170, "%d shots, metres off %s, damage %.0f" % [fired, near, 1e6 - foe.hp]); ok(q + ": the flight time shown is right", tl > 3, "%.0f s" % tl)
+		foe.alive = false; foe.node.queue_free(); g.redeploy()
+	g.guide.clear(); if A.on: A.toggle()
+	if A.on: A.on = false
+func airwar() -> void: # new planes, flares, jamming, tail guns, supersonic flight: scripts/airwar.gd
+	g.S.size = 1; g.S.role = "fight"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); await frames(5); var A = g.war
+	for f in ["us", "cn", "ru"]:
+		for ty in ["cas", "lfgt", "hfgt", "sbomb"]:
+			g.S.fb = f; g.spawn_sel = at("Sa Kaeo"); quiet(); g.deploy(ty); await frames(12); var u: Ent = g.player
+			if u == null: ok("%s %s deploys" % [f, ty], false); continue
+			g.ops.lift(u); u.pos.y += 900; u.speed = u.d.spd; await frames(5); g.cam_yaw = u.yaw + 2.3; g.cam_pitch = -.25; g.zoom = .8; await frames(6); await snap("wing_%s_%s" % [f, ty]); var top := 0.0
+			for i in 60 * 8: u.throttle = 1.01; g.fly(u, Vector3(u.fwd.x, .02, u.fwd.z).normalized(), .05); top = maxf(top, u.speed)
+			var r: float = rad_to_deg(g.turn_rate(u)); ok("%s %s" % [f, u.d.n], u.alive and u.w.size() >= 3 and (top > 340 or u.d.maxSpd < 340), "top %.0f m/s, %.1f deg/s at %d m/s = %.1f G" % [top, r, u.speed, deg_to_rad(r) * u.speed / 9.81]); g.redeploy(); await frames(2)
+	g.S.fb = "us"; quiet()
+	# one radar missile and one heat seeker against flares and jamming
+	var t: Ent = g.make_unit("hfgt", 0, Vector3(0, 3000, 0), 0, false, 1, "us"); t.extra = true; t.vel = t.fwd * 250; var n := {jam_r = 0, jam_h = 0, fl_r = 0, fl_h = 0}
+	for i in 400:
+		for k in [["aim120", "r"], ["aim9", "h"]]:
+			var p: Dictionary = g._proj(g.W[k[0]], null, 1, t.pos + Vector3(0, 0, 1500), Vector3(0, 0, -900), "missile", 10); p.tgt = t; g.projs = [p]; A.jam(p); if p.tgt == null: n["jam_" + k[1]] += 1
+			p.tgt = t; t.flares = 9; g.drop_flares(t); if p.tgt == null: n["fl_" + k[1]] += 1
+			g._free_proj(p); g.projs = []
+	ok("jamming only works against radar missiles", n.jam_h == 0 and absf(n.jam_r / 400.0 - t.d.ew) < .1, str(n)); ok("flares work best against heat seekers", absf(n.fl_h / 400.0 - A.FLARE) < .08 and absf(n.fl_r / 400.0 - A.CHAFF) < .1); t.alive = false; t.node.queue_free()
+	# a bomber with a tail gun and a fighter behind it
+	var b: Ent = g.make_unit("bomber", 0, Vector3(0, 3000, 0), 0, false, 0, "us"); b.extra = true; var e: Ent = g.make_unit("jet", 1, Vector3(0, 3000, 0) - b.fwd * 600, 0, false, 0, "ru"); e.extra = true; e.w = []; e.hp = 1e5; var fr := 0
+	for i in 600:
+		b.pos = Vector3(0, 3000, 0); e.pos = b.pos - b.fwd * 600 + Vector3(0, 20, 0); b.vel = b.fwd * 200; e.vel = b.vel * 1.0; g.live.assign([b, e]); var k0: int = g.projs.size(); A.update(.05); fr += maxi(0, g.projs.size() - k0); g.grid.clear(); g.grid[Vector2i(floori(e.pos.x / 800), floori(e.pos.z / 800))] = [e]
+	ok("the tail gun fires at a fighter behind", fr > 20, "%d shots" % fr); g.projs.clear(); A.clear(); fr = 0; e.pos = b.pos + b.fwd * 600; for i in 100: g.live.assign([b, e]); A.update(.05); fr += g.projs.size()
+	ok("but not forwards", fr == 0); for x in [b, e]: x.alive = false; x.node.queue_free()
+	g.S.prog = true; g.start(); await frames(5); ok("research has the new planes", ["cas1", "cas2", "lfgt2", "hfgt2", "sbomb2"].all(func(k): return g.tech.TREE.has(k))); g.S.prog = false
 func arty() -> void: # launchers fire along their tubes, tanks shell what a scout has spotted: scripts/arty.gd
 	g.S.size = 1; g.S.role = "fight"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); await frames(5); var bad := []; var A = g.art
 	g.spawn_sel = at("Aranyaprathet"); g.deploy("mlrs"); quiet(); await frames(10); var u: Ent = g.player; u.speed = 0; u.up_t = 0; u.lay = 0.0
 	ok("lowered launcher does not fire", not g.fire(u, 0, u.pos + Vector3(9000, 0, 0), null)); await sim(4); await snap("arty_mlrs")
 	for f in ["us", "cn", "ru"]: for gen in 2: for i in 2:
 		var m: Ent = g.make_unit("mlrs", 0, u.pos + Vector3(60, 0, 0), .4, false, gen, f); if i >= m.w.size(): continue
-		m.pos.y = Map.gh(m.pos); m.aim_yaw = 1.2; for k in 120: g.sync(m, .05); m.up_t = 5.0
+		m.pos.y = Map.gh(m.pos); m.aim_yaw = 1.2; m.up_t = 5.0; m.up_el = A.elev(m, m.w[i], m.pos + Vector3(9000, 0, 3000)); for k in 120: g.sync(m, .05); m.up_t = 5.0
 		var n: int = g.projs.size(); if not g.fire(m, i, m.pos + Vector3(9000, 0, 3000), null): bad.append("%s %d no shot" % [f, i]); continue
-		var p: Dictionary = g.projs[n]; var z: Array = m.m.mz[i]; var an: float = p.vel.angle_to(A.tube(z)); if an > .02 or p.pos.distance_to(z[0].global_transform * z[1]) > .1 or p.vel.normalized().y < .5: bad.append("%s %d %d off by %.2f" % [f, gen, i, an])
+		var p: Dictionary = g.projs[n]; var z: Array = m.m.mz[i]; var an: float = p.vel.angle_to(A.tube(z)); if an > .02 or p.pos.distance_to(z[0].global_transform * z[1]) > .1 or p.vel.normalized().y < .2: bad.append("%s %d %d off by %.2f" % [f, gen, i, an])
 		if gen == 1 and i == 0: g.cam.position = m.pos + Vector3(14, 6, 14); g._step_proj(p, .02); g.set_process(false); g.cam.look_at(m.pos + Vector3(3, 5, 1)); await snap("arty_tubes_" + f); g.set_process(true)
 	ok("rockets leave along the tubes", bad.is_empty(), ", ".join(bad)); g.redeploy()
 	g.spawn_sel = at("Aranyaprathet"); g.deploy("tank"); quiet(); await frames(10); u = g.player; u.hp = 1e6; var w: Dictionary = A.he(u)
@@ -310,8 +417,8 @@ func arty() -> void: # launchers fire along their tubes, tanks shell what a scou
 		if not foe.alive: break
 	ok("shells land on the target", shots > 0 and near < 25 and (foe.hp < hp0 or not foe.alive), "%d shots, closest %.0f m, damage %.0f" % [shots, near, hp0 - foe.hp]); A.toggle()
 	if foe.alive: g.kill(foe, null)
-	var ai := post("tank", 0, u.pos + Vector3(30, 0, 0)); var t2 := post("mlrs", 1, u.pos + Vector3(3000, 0, 2500)); t2.w = []; t2.hp = 1e5; g.live.append_array([ai, t2]); g.spotted[0][t2] = 1e9; var h2 := t2.hp; for k in 24: g.spotted[0][t2] = 1e9; await sim(4)
-	ok("a halted AI tank shells too", t2.hp < h2, "%.0f damage in 96 s, far %s speed %.1f cool %.1f tgt %s lay %.2f lk %.1f reach %s d %.0f" % [h2 - t2.hp, ai.far.type if ai.far else "none", ai.speed, ai.cool[0], ai.tgt.type if ai.tgt else "none", ai.aim_pitch, ai.lk, A.reach(ai, t2), ai.pos.distance_to(t2.pos)]); await snap("arty_end")
+	var ai := post("tank", 0, u.pos + Vector3(30, 0, 0)); var t2 := post("mlrs", 1, u.pos + Vector3(3000, 0, 2500)); t2.w = []; t2.hp = 1e5; g.live.append_array([ai, t2]); g.spotted[0][t2] = 1e9; var h2 := t2.hp; for k in 75: if t2.hp == h2: g.spotted[0][t2] = 1e9; await sim(4) # its first shells land far off: up to five minutes
+	ok("a halted AI tank shells too", t2.hp < h2, "%.0f damage, far %s speed %.1f cool %.1f tgt %s lay %.2f lk %.1f reach %s d %.0f" % [h2 - t2.hp, ai.far.type if ai.far else "none", ai.speed, ai.cool[0], ai.tgt.type if ai.tgt else "none", ai.aim_pitch, ai.lk, A.reach(ai, t2), ai.pos.distance_to(t2.pos)]); await snap("arty_end")
 func wrecks() -> void: # turning wheels and tracks, burnt vehicles, crashing aircraft, sinking ships, ruins
 	g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.hud.menu.hide(); g.start(); quiet(); stage()
 	var P: Dictionary = g.points.filter(func(q): return q.n == "Khlong Hat")[0]; g._origin(P.x + 70, P.z + 120); g.cam.position = Vector3(0, Map.gh(Vector3.ZERO) + 8, 0); await ground(); var cam: Camera3D = g.cam
@@ -699,7 +806,7 @@ func old(f: String) -> void: # every Cold War unit of one arsenal: deploy, fire,
 	ok("old units " + f, bad.is_empty(), str(bad)); g.S.prog = false; bad = []
 	for ty in g.ORDER.filter(func(k): return not g.FAC[f].odef.has(k)): # drone units of this arsenal
 		g.deploy(ty); await frames(12); var u: Ent = g.player; g.cam_yaw = u.yaw + 2.3; g.cam_pitch = -.3; g.zoom = .75; await frames(6); await snap("front_%s_%s" % [f, ty])
-		raised(u)
+		raised(u); if u.dom == "jet" and u.gnd: g.ops.lift(u)
 		if not u.alive or (not u.w.is_empty() and not g.fire(u, 0, u.pos + Vector3(900, 0, 0), null)): bad.append(ty)
 		await frames(3); g.redeploy(); await frames(1)
 	ok("drone units " + f, bad.is_empty(), str(bad)); g.S.fb = "us"; g.S.fr = "ru"; g.S.prog = false
@@ -831,9 +938,10 @@ func forts() -> void: # base defences: research, placing, limits, upgrades, flag
 	if shots != "": await see.call("fort_gun", a.pos, Vector3(6, 4, 8))
 	ok("the gun shoots at aircraft", not foe.alive or foe.hp < hp0, "%.0f of %.0f, elevation %.2f" % [foe.hp, hp0, a.aim_pitch]); if foe.alive: g.kill(foe, null)
 	var mp: Vector2 = F.spot(0, "msl", base); ok("place for a missile battery", mp != Vector2.INF); g.sup[0] = 500.0; F.start(0, "msl", mp.x, mp.y); await sim(92); var b: Ent = F.built(base)[-1]; ok("missile battery", b.type == "msl" and b.site == base)
-	var jet: Ent = g.make_unit("jet", 1, b.pos + Vector3(9000, 1500, 0), 0, false, 1, "us"); jet.extra = true; jet.flares = 0; hp0 = jet.hp; a.hp = 1e6; b.hp = 1e6; var fired := 0
+	var jet: Ent = g.make_unit("jet", 1, b.pos + Vector3(9000, 1500, 0), 0, false, 1, "us"); jet.extra = true; jet.flares = 0; jet.d = jet.d.duplicate(); jet.d.ew = 0.0; jet.d.minSpd = .1; jet.d.maxSpd = .1; hp0 = jet.hp; a.hp = 1e6; b.hp = 1e6; var fired := 0
 	for i in 1600:
-		jet.pos = b.pos + Vector3(9000, 1500, 0); jet.vel = Vector3.ZERO; g.spotted[0][jet] = 1e9; g.step(.05); fired = maxi(fired, g.projs.filter(func(p): return p.owner == b).size()); if not jet.alive or jet.hp < hp0: break
+		jet.pos = b.pos + Vector3(9000, 1500, 0); jet.vel = Vector3.ZERO; g.spotted[0][jet] = 1e9; g.step(.05); fired = maxi(fired, g.projs.filter(func(p): return p.owner == b).size())
+		if not jet.alive or jet.hp < hp0: break
 	if shots != "": await see.call("fort_msl", b.pos, Vector3(10, 6, 12))
 	ok("the battery hits a jet at 9 km", fired > 0 and (not jet.alive or jet.hp < hp0), "%d fired" % fired); if jet.alive: g.kill(jet, null)
 	# upgrade in place; nothing the jet fired may still be on its way
@@ -1035,7 +1143,7 @@ func collide() -> void: # houses, trees, base buildings and wrecks stop what run
 			for i in e.w.size():
 				var away: Vector3 = e.pos + Vector3(randf_range(-1, 1), .6, randf_range(-1, 1)).normalized() * minf(1500, e.w[i].rng * .8); g.projs.clear(); e.cool[i] = 0; e.rel[i] = 0; e.ammo[i] = 3; var b := post("jet", 1 - t2, away); b.pos = away; g.aim_at(e, away)
 				if not g.fire(e, i, away, b if e.w[i].lock != "" else null): b.alive = false; b.node.queue_free(); continue
-				o = g.projs[-1]; var from: Vector3 = o.pos; ups += 1; for j in 60: if o.gone: break
+				o = g.projs[-1]; var from: Vector3 = o.pos; ups += 1; for j in 120: if o.gone: break
 				else: g.upd_projs(.02)
 				if o.pos.distance_to(from) < 150 and b.hp == b.d.hp: bad.append("%s %s %s" % [S.n, e.type, e.w[i].key]); 
 				b.alive = false; b.node.queue_free()

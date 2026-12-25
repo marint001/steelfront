@@ -43,9 +43,9 @@ func _menu() -> void:
 	var c := _lab("Elevation: Mapzen Terrain Tiles (SRTM, ETOPO1 and others). Borders and lakes: Natural Earth. Towns: GeoNames, CC BY 4.0. Roads: © OpenStreetMap contributors, ODbL. The conflict shown is fictional.", 12); c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(c)
 func _spawn() -> void:
 	spawn_box = PanelContainer.new(); spawn_box.add_theme_stylebox_override("panel", _sb(Color(.035, .05, .04, .9), 12, 18)); add_child(spawn_box); spawn_box.hide(); var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 18); spawn_box.add_child(h)
-	smap = Control.new(); smap.custom_minimum_size = Vector2(660, 660); smap.clip_contents = true; smap.size_flags_vertical = SIZE_SHRINK_CENTER; h.add_child(smap); smap.draw.connect(func(): draw_map(smap, Rect2(Vector2.ZERO, smap.size), sv.x, sv.z, sv.span, true, true)); smap.gui_input.connect(_smap_in); var v := VBoxContainer.new(); v.custom_minimum_size.x = 764; h.add_child(v)
-	var top := HBoxContainer.new(); v.add_child(top); var tl := _lab("Choose your deployment", 34, INK); tl.size_flags_horizontal = SIZE_EXPAND_FILL; top.add_child(tl); tech_b = _btn(g.opt.t("Research  {U}"), toggle_tech); top.add_child(tech_b); fort_b = _btn(g.opt.t("Defences  {L}"), func(): fort.toggle()); top.add_child(fort_b); spawn_l = _lab("", 20, Color(1, .82, .3)); v.add_child(spawn_l); country(v, show_spawn); unit_grid = GridContainer.new(); unit_grid.columns = 3; v.add_child(unit_grid); kit_row = GridContainer.new(); kit_row.columns = 3; v.add_child(kit_row); var n := _lab("Click a blue flag or base on the map, then a unit. Scroll to zoom the map. Jets start at the hangars of the nearest airbase and ships at the nearest port.", 14); n.custom_minimum_size.x = 764; n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(n)
-	spawn_n = _lab("", 15, Color(1, .75, .4)); spawn_n.custom_minimum_size.x = 764; spawn_n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(spawn_n)
+	smap = Control.new(); smap.custom_minimum_size = Vector2(660, 660); smap.clip_contents = true; smap.size_flags_vertical = SIZE_SHRINK_CENTER; h.add_child(smap); smap.draw.connect(func(): draw_map(smap, Rect2(Vector2.ZERO, smap.size), sv.x, sv.z, sv.span, true, true)); smap.gui_input.connect(_smap_in); var v := VBoxContainer.new(); v.custom_minimum_size.x = 844; h.add_child(v)
+	var top := HBoxContainer.new(); v.add_child(top); var tl := _lab("Choose your deployment", 34, INK); tl.size_flags_horizontal = SIZE_EXPAND_FILL; top.add_child(tl); tech_b = _btn(g.opt.t("Research  {U}"), toggle_tech); top.add_child(tech_b); fort_b = _btn(g.opt.t("Defences  {L}"), func(): fort.toggle()); top.add_child(fort_b); spawn_l = _lab("", 20, Color(1, .82, .3)); v.add_child(spawn_l); country(v, show_spawn); unit_grid = GridContainer.new(); unit_grid.columns = 4; v.add_child(unit_grid); kit_row = GridContainer.new(); kit_row.columns = 4; v.add_child(kit_row); var n := _lab("Click a blue flag or base on the map, then a unit. Scroll to zoom the map. Jets start at the hangars of the nearest airbase and ships at the nearest port.", 14); n.custom_minimum_size.x = 844; n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(n)
+	spawn_n = _lab("", 15, Color(1, .75, .4)); spawn_n.custom_minimum_size.x = 844; spawn_n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(spawn_n)
 func _smap_in(e: InputEvent) -> void:
 	if not (e is InputEventMouseButton and e.pressed): return
 	var u: Vector2 = e.position / smap.size - Vector2(.5, .5); var wx: float = sv.x + u.x * sv.span; var wz: float = sv.z + u.y * sv.span; var f := 2 * maxf(Map.hx, Map.hz)
@@ -59,18 +59,18 @@ func show_spawn() -> void:
 	_pickers(); spawn_box.show(); spawn_l.text = ({flag = "Flag: ", cv = "Carrier: "}.get(g.spawn_sel.get("kind", ""), "Base: ")) + g.spawn_sel.get("n", "none"); for c in unit_grid.get_children(): c.queue_free()
 	for i in g.ORDER.size():
 		var ty: String = g.ORDER[i]; var d: Dictionary = g.udef(0, ty); var b := _btn("%s  %s\n%s" % ["1234567890-"[i] if i < 11 else " ", d.n, d.role if not g.tech.on() else "Research it first" if g.tech.gen(0, ty) < 0 else "%d points · %s" % [g.tech.fee(ty), d.role] if g.tech.personal() and g.tech.fee(ty) > 0 else d.role], func(): g.deploy(ty); if g.state == "play": spawn_box.hide()); b.disabled = not g.avail(0, ty) or not g.tech.can_pay(ty) or not g.rep.supplies(0, ty, g.spawn_sel); if g.tech.gen(0, ty) >= 0 and not g.rep.supplies(0, ty, g.spawn_sel): b.text = "%s  %s\n%s" % ["1234567890-"[i] if i < 11 else " ", d.n, g.rep.why(0, ty, g.spawn_sel)]
-		b.tooltip_text = d.role; b.custom_minimum_size = Vector2(252, 62); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_theme_font_size_override("font_size", 14); b.clip_text = true; unit_grid.add_child(b)
+		b.tooltip_text = d.role; b.custom_minimum_size = Vector2(208, 58); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_theme_font_size_override("font_size", 14); b.clip_text = true; unit_grid.add_child(b)
 	_kit_row(); smap.queue_redraw(); await get_tree().process_frame; await get_tree().process_frame; spawn_box.reset_size(); spawn_box.position = (size - spawn_box.size) / 2
 func _kit_row() -> void: # loadouts of the jets, bombers and ships the player takes over
 	for c in kit_row.get_children(): kit_row.remove_child(c); c.queue_free()
 	for ty in g.ld.KINDS:
 		var O: Array = g.ld.mine(ty); if O.is_empty() or not g.avail(0, ty): continue
-		var b := OptionButton.new(); b.focus_mode = FOCUS_NONE; b.custom_minimum_size = Vector2(252, 38); b.clip_text = true; b.add_theme_font_size_override("font_size", 14); kit_row.add_child(b)
+		var b := OptionButton.new(); b.fit_to_longest_item = false; b.focus_mode = FOCUS_NONE; b.custom_minimum_size = Vector2(208, 38); b.clip_text = true; b.add_theme_font_size_override("font_size", 14); kit_row.add_child(b)
 		for q in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(q, _sb(Color(1, 1, 1, .08 if q == "normal" else .2), 7, 9))
 		for k in O: b.add_item("%s: %s" % [g.ld.KINDS[ty], g.ld.title(k)]); b.set_item_tooltip(b.item_count - 1, g.ld.text(ty, k))
 		b.selected = O.find(g.ld.chosen(ty)); b.tooltip_text = g.ld.text(ty, g.ld.chosen(ty))
 		b.item_selected.connect(func(i): g.ld.sel[ty] = O[i]; b.tooltip_text = g.ld.text(ty, O[i]))
-	if g.eye_.known(0): var c := _btn("", func(): g.eye_.want = not g.eye_.want; _kit_row()); c.text = "Vehicles: %s" % ("with small radar" + (" (+1 point)" if g.tech.personal() else "") if g.eye_.want else "no small radar"); c.toggle_mode = true; c.set_pressed_no_signal(g.eye_.want); c.custom_minimum_size = Vector2(252, 38); c.add_theme_font_size_override("font_size", 14); c.tooltip_text = "Warns of drones within 3 km and aircraft within 8 km"; kit_row.add_child(c)
+	if g.eye_.known(0): var c := _btn("", func(): g.eye_.want = not g.eye_.want; _kit_row()); c.clip_text = true; c.text = "Vehicles: %s" % ("with small radar" + (" (+1 point)" if g.tech.personal() else "") if g.eye_.want else "no small radar"); c.toggle_mode = true; c.set_pressed_no_signal(g.eye_.want); c.custom_minimum_size = Vector2(208, 38); c.add_theme_font_size_override("font_size", 14); c.tooltip_text = "Warns of drones within 3 km and aircraft within 8 km"; kit_row.add_child(c)
 func _boxes() -> void:
 	pause_box = _box("Paused"); pause_box.get_child(0).add_child(_btn("Resume", toggle_pause, true)); save_b = _btn("Save game", func(): msg("Game saved" if g.save.write("save") else "Saving failed", INK); toggle_pause()); pause_box.get_child(0).add_child(save_b); pause_box.get_child(0).add_child(_btn("Settings", func(): g.opt.open())); pause_box.get_child(0).add_child(_btn("Main menu", func(): g.save.autosave(); toggle_pause(); to_menu())); pause_box.get_child(0).add_child(_btn("Quit", func(): g.save.autosave(); get_tree().quit())); saves_box = _box("Saved games"); end_box = _box("Victory"); end_l = end_box.get_child(0).get_child(0); end_box.get_child(0).add_child(_btn("Main menu", to_menu, true))
 	lic_box = _box("Licences"); var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(900, 560); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; var parts := PackedStringArray()
@@ -222,7 +222,7 @@ func _draw() -> void:
 		if g.hit_t > 0: for a in 4: var v := Vector2.from_angle(PI / 4 + a * PI / 2); draw_line(mid + v * 9, mid + v * 19, Color.WHITE, 2.5, true)
 		if g.lock_c: var c := proj(g.lock_c.center()); if c != Vector2.INF: var s := maxf(24, half(g.lock_c) + 5); draw_rect(Rect2(c - Vector2(s, s), Vector2(s, s) * 2), RED if g.lock_ok else Color(1, .82, .3), false, 2.5)
 		if u.dom == "jet" and g.drn.fly == null: var c := proj(u.pos + u.fwd * 600); if c != Vector2.INF: draw_arc(c, 8, 0, TAU, 20, Color(.6, .95, .6), 2, true)
-		if u.dom == "jet" and u.w.any(func(w): return w.k == "bomb" and (w.guide == "" or u.type == "bomber")): var p := u.pos; var v := u.vel; for i in 400: v.y -= .98; p += v * .1; if p.y < Map.ghw(p): var c := proj(p); if c != Vector2.INF: draw_arc(c, 11, 0, TAU, 24, KH, 2.5, true); break
+		if u.dom == "jet" and u.w.any(func(w): return w.k == "bomb" and (w.guide == "" or g.bmr(u))): var p := u.pos; var v := u.vel; for i in 400: v.y -= .98; p += v * .1; if p.y < Map.ghw(p): var c := proj(p); if c != Vector2.INF: draw_arc(c, 11, 0, TAU, 24, KH, 2.5, true); break
 	else:
 		_shot_panel(mid)
 	# a triangle on every missile that is tracking the player
@@ -248,14 +248,15 @@ func _draw() -> void:
 	if g.dmg_t > 0: draw_rect(Rect2(Vector2.ZERO, S), Color(1, .1, .05, g.dmg_t * .6), false, 40)
 	# unit, weapons, abilities
 	draw_style_box(_sb(PANEL), Rect2(14, S.y - 100, 380, 86)); tx(Vector2(28, S.y - 72), u.d.n, 21); var hp: float = u.hp / u.d.hp; draw_rect(Rect2(28, S.y - 62, 352, 8), Color(1, 1, 1, .15)); draw_rect(Rect2(28, S.y - 62, 352 * hp, 8), Color(.5, .83, .42) if hp > .5 else Color(.9, .76, .3) if hp > .25 else RED)
-	var st := "Speed %d km/h" % (absf(u.speed if u.dom == "sea" or (u.dom == "ground" and u.type != "inf") else u.vel.length()) * 3.6); if u.cls == "air": st += "    Alt %d m    Flares %d" % [u.pos.y - Map.ghw(u.pos), u.flares]
+	var st := "Speed %d km/h" % (absf(u.speed if u.dom == "sea" or (u.dom == "ground" and u.type != "inf") else u.vel.length()) * 3.6); if u.vel.length() > 340: st += "  Mach %.1f" % (u.vel.length() / 340)
+	if u.cls == "air": st += "    Alt %d m    Flares %d" % [u.pos.y - Map.ghw(u.pos), u.flares]
 	if u.dom == "jet": st += "    Thr %d%%" % (u.throttle * 100)
 	if u.type == "cargo": st += "    Load %d/%d" % [g.haul.used(u), g.haul.hold(u)]
 	if g.tr.seats(u) > 0: st += "    On board %d/%d" % [u.cargo.size(), g.tr.seats(u)]
 	if u.in_v != null: st = "Riding in " + u.in_v.d.n
 	tx(Vector2(28, S.y - 28), st, 15, DIM); var n := u.w.size(); if n > 0: draw_style_box(_sb(PANEL), Rect2(S.x - 404, S.y - 26 - n * 26, 390, n * 26 + 12))
 	if u.d.has("orbit"): tx(Vector2(S.x - 26, S.y - 28), "JAMMED, sees nothing" if u.jam > 0 else "shows enemies within " + km(u.d.sight) if not u.d.has("radar") else "shows aircraft within %s, ships within %s" % [km(u.d.radar[0]), km(u.d.radar[1])], 16, RED if u.jam > 0 else INK, HORIZONTAL_ALIGNMENT_RIGHT, 380)
-	for i in n: var w: Dictionary = u.w[i]; var y := S.y - 4 - (n - i) * 26; tx(Vector2(S.x - 392, y), ["LMB", "RMB", g.opt.t("{E}"), g.opt.t("{C}")][i], 13, KH); tx(Vector2(S.x - 350, y), g.art.he(u).n if i == 0 and g.art.ready() else w.n, 16); tx(Vector2(S.x - 26, y), "research it first" if w.k == "drone" and not g.drn.can_use(0, w, u.fac) else ("loading %ds" % ceili(g.drn.RELOAD - u.wt) if u.wt > 0 else "empty, go to a base") if w.base and u.ammo[i] <= 0 else "in the air" if w.k == "drone" and g.drn.busy(u, w) != null else "empty, land to rearm" if g.ops.empty(u, i) else "reloading %.1fs" % u.rel[i] if u.rel[i] > 0 else "next in %ds" % ceili(u.cool[i]) if w.k == "drone" and u.cool[i] > 0 else "%d + %d" % [u.ammo[i], u.res[i] * int(w.mag)] if g.ops.stocked(u, i) and u.res.size() > i and u.res[i] > 0 else "%d/%d" % [u.ammo[i], w.mag] if w.rel > 0 else "%.1fs" % u.cool[i] if u.cool[i] > 0 else "ready", 15, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 140)
+	for i in n: var w: Dictionary = u.w[i]; var y := S.y - 4 - (n - i) * 26; tx(Vector2(S.x - 392, y), ["LMB", "RMB", g.opt.t("{E}"), g.opt.t("{C}")][i], 13, KH); tx(Vector2(S.x - 350, y), g.art.gun(u, i).n if g.art.ready(i) else w.n, 16); tx(Vector2(S.x - 26, y), "research it first" if w.k == "drone" and not g.drn.can_use(0, w, u.fac) else ("loading %ds" % ceili(g.drn.RELOAD - u.wt) if u.wt > 0 else "empty, go to a base") if w.base and u.ammo[i] <= 0 else "in the air" if w.k == "drone" and g.drn.busy(u, w) != null else "empty, land to rearm" if g.ops.empty(u, i) else "reloading %.1fs" % u.rel[i] if u.rel[i] > 0 else "next in %ds" % ceili(u.cool[i]) if w.k == "drone" and u.cool[i] > 0 else "%d + %d" % [u.ammo[i], u.res[i] * int(w.mag)] if g.ops.stocked(u, i) and u.res.size() > i and u.res[i] > 0 else "%d/%d" % [u.ammo[i], w.mag] if w.rel > 0 else "%.1fs" % u.cool[i] if u.cool[i] > 0 else "ready", 15, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 140)
 	var ab := [["Z", "Orbital strike", "z"], ["X", "Satellite recon", "x"], ["V", "Cruise salvo", "v"], ["P", "Air support", "p"]]
 	for i in 4: var r := Rect2(mid.x - 305 + i * 154, S.y - 62, 148, 48); draw_style_box(_sb(PANEL), r); var cd: float = g.abil[ab[i][2]] if i < 3 else g.sup_.cd; var lk: bool = i < 3 and not g.tech.strike_ok(0, ab[i][2]); tx(r.position + Vector2(74, 21), g.opt.t("{%s}  %s" % [ab[i][0], ab[i][1]]), 14, DIM if cd > 0 or lk else INK, HORIZONTAL_ALIGNMENT_CENTER, 146); tx(r.position + Vector2(74, 39), "not researched" if lk else "%ds" % ceili(cd) if cd > 0 else "ready", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 146)
 	var wp := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); if g.drn.fly != null: _drone_panel(mid); wp = Vector2(g.drn.fly.pos.x + Map.ox, g.drn.fly.pos.z + Map.oz)
@@ -288,12 +289,12 @@ func _drone_panel(mid: Vector2) -> void: # picture and instruments of the drone 
 func _tech() -> void:
 	tech_box = _box("Research"); var v: VBoxContainer = tech_box.get_child(0); v.custom_minimum_size.x = 960; v.add_theme_constant_override("separation", 5); v.get_child(0).add_theme_font_size_override("font_size", 30)
 	var h := HBoxContainer.new(); v.add_child(h); tech_l = _lab("", 16, INK); tech_l.size_flags_horizontal = SIZE_EXPAND_FILL; h.add_child(tech_l); tech_a = _btn("Choose for me", func(): g.tech.auto[0] = not g.tech.auto[0]; tech_t = 0); tech_a.toggle_mode = true; h.add_child(tech_a); tech_c = _btn(g.opt.t("Close  {U}"), toggle_tech, true); h.add_child(tech_c); country(v, func(): tech_t = 0)
-	var cols := HBoxContainer.new(); cols.add_theme_constant_override("separation", 18); v.add_child(cols); var gr := GridContainer.new(); gr.columns = 3; cols.add_child(gr); var dc := VBoxContainer.new(); cols.add_child(dc); dc.add_child(_lab("Drones", 14)); var fc := VBoxContainer.new(); cols.add_child(fc); fc.add_child(_lab("Base defences", 14))
-	for id in g.tech.WORKS: _tech_btn(fc, id, 316)
-	for id in ["quad", "fpv2", "fiber", "hunter", "jam2", "dradar2", "kam2", "uav2", "uavl2"]: _tech_btn(dc, id, 316)
-	fc.add_child(_lab("Radar aircraft and carriers", 14)); for id in ["awacs2", "cv2"]: _tech_btn(fc, id, 316)
+	var cols := HBoxContainer.new(); cols.add_theme_constant_override("separation", 18); v.add_child(cols); var gr := GridContainer.new(); gr.columns = 3; gr.add_theme_constant_override("v_separation", 2); cols.add_child(gr); var dc := VBoxContainer.new(); cols.add_child(dc); dc.add_child(_lab("Drones", 14)); var fc := VBoxContainer.new(); cols.add_child(fc); fc.add_child(_lab("Base defences", 14))
+	for id in g.tech.WORKS: if id != "rds2": _tech_btn(fc, id, 316)
+	for id in ["quad", "fpv2", "fiber", "hunter", "jam2", "dradar2", "kam2", "uav2", "uavl2", "rds2"]: _tech_btn(dc, id, 316)
+	fc.add_child(_lab("More aircraft and carriers", 14)); for id in ["lfgt2", "hfgt2", "sbomb2", "awacs2", "cv2"]: _tech_btn(fc, id, 316)
 	for t in ["", "Cold War", "Modern"]: gr.add_child(_lab(t, 14))
-	for ty in g.ORDER.slice(0, 11) + ["apc", "cargo"]:
+	for ty in g.ORDER.slice(0, 11) + ["cas", "apc", "cargo"]:
 		var l := _lab(g.cmd.SHORT[ty], 15); l.custom_minimum_size.x = 84; gr.add_child(l)
 		for e in ["1", "2"]:
 			if g.tech.TREE.has(ty + e): _tech_btn(gr, ty + e, 316)
@@ -302,9 +303,9 @@ func _tech() -> void:
 	for id in ["x", "v", "z"]: _tech_btn(dc, id, 316)
 	tech_n = _lab("", 14); v.add_child(tech_n)
 func _tech_btn(par: Control, id: String, w: float) -> void:
-	var b := _btn("", func(): g.tech.toggle(id); tech_t = 0); b.custom_minimum_size = Vector2(w, 40); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true; b.add_theme_font_size_override("font_size", 13); par.add_child(b); tb[id] = b
+	var b := _btn("", func(): g.tech.toggle(id); tech_t = 0); par.add_theme_constant_override("v_separation" if par is GridContainer else "separation", 2); b.custom_minimum_size = Vector2(w, 38); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true; b.add_theme_font_size_override("font_size", 13); par.add_child(b); tb[id] = b
 	for s in ["normal", "hover", "pressed", "disabled"]: var q := _sb(Color(1, 1, 1, .2 if s == "hover" else .08), 6, 7); q.content_margin_top = 1; q.content_margin_bottom = 1; b.add_theme_stylebox_override(s, q)
-	b.add_theme_constant_override("line_spacing", -3)
+	b.add_theme_constant_override("line_spacing", -4)
 func _tech_refresh() -> void:
 	var T = g.tech; tech_l.text = "Supply %d of %d, +%.1f per second   ·   unit limit %d of %d%s" % [g.sup[0], T.storage(), T.income(0), T.limit(0), g.S.size, "" if T.air_max(0) > 999 else "   ·   combat aircraft: %d, more with modern ones" % T.air_max(0)]; tech_a.set_pressed_no_signal(T.auto[0])
 	var A: Array = T.active(0); var first: String = T.next(0); var most: int = 1 + g.fort.items().lab.most; var free: int = T.slots(0) - T.run[0].size(); var all: int = g.fort.labs(0, true); var W: Array = T.queue[0].filter(func(p): return T.run[0].has(p) and not A.has(p))

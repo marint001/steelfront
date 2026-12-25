@@ -117,6 +117,7 @@ func _click(p: Vector2) -> void: # a click close to a flag or a base means that 
 	for q in g.points + g.sites[0] + g.sites[1]: var d := w.distance_to(Vector2(q.x, q.z)); if d < bd: bd = d; b = q
 	put(b.x, b.z)
 func draw_map(o: CanvasItem, r: Rect2, P: Callable) -> void: # route and marker, on every map
+	g.art.draw_map(o, r, P)
 	if mark.is_empty(): return
 	var c: Vector2 = P.call(mark.x, mark.z)
 	if g.player != null and g.player.alive:

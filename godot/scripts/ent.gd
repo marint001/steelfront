@@ -8,7 +8,7 @@ var gnd := false; var op := {}; var res: Array[int] = [] # aircraft: on the grou
 var radar := false; var built := false; var see := 8000.0 # base defences and radars, see forts.gd
 var speed := 0.0; var throttle := .6; var flares := 0; var flare_cd := 0.0; var aim_yaw := 0.0; var aim_pitch := 0.0; var roll := 0.0; var pitch := 0.0; var vy := 0.0; var up := Vector3.UP
 var way := 0.0; var turned := 0.0; var steer := 0.0; var yaw0 := 0.0 # wheels and tracks: metres driven, radians turned
-var lay := 0.0; var lay_yaw := 0.0; var up_t := 0.0; var far: Ent = null; var shell := false; var corr := 0 # raised launcher; tank artillery, see arty.gd
+var lay := 0.0; var lay_yaw := 0.0; var up_t := 0.0; var up_el := .85; var far: Ent = null; var shell := false; var corr := 0 # raised launcher; tank artillery, see arty.gd
 var hits: Array = []; var quiet := 0.0; var out := false; var shut := false # buildings: hits not yet mended, seconds since the last one, does not work, runway or quay closed; see repairs.gd
 var t := 0.0; var gt := 0.0; var tgt: Ent = null; var lk := 0.0; var los := true; var goal := Vector3.INF; var goal_p: Dictionary = {}
 var path := PackedFloat64Array(); var pi := 0; var routed := false; var side := 1.0; var stuck := 0.0; var last := Vector3.ZERO

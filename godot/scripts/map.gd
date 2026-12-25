@@ -41,11 +41,11 @@ func _ready() -> void:
 	for i in 65536: nb[i] = rng.randi() & 255
 	for k in meta.W: # every weapon field exists, so w.xxx is always safe
 		var w: Dictionary = meta.W[k]
-		for f in ["splash", "g", "rel", "turn", "loft", "loftMax", "lockT", "spd", "rof", "spread", "dmg", "scatter", "prep"]:
+		for f in ["splash", "g", "rel", "turn", "loft", "loftMax", "lockT", "spd", "rof", "spread", "dmg", "scatter", "prep", "gl", "burn", "spin"]:
 			if not w.has(f): w[f] = 0.0
 		for f in ["lock", "guide", "snd", "drone", "grp", "tech", "look"]:
 			if not w.has(f): w[f] = ""
-		for f in ["indirect", "strat", "vls", "ballistic", "airOnly", "base", "anti", "arm"]: w[f] = bool(w.get(f, false))
+		for f in ["indirect", "strat", "vls", "ballistic", "airOnly", "base", "anti", "arm", "tvc", "glide", "ir", "rad"]: w[f] = bool(w.get(f, false))
 		if not w.has("rng"): w.rng = 1000.0
 		if not w.has("mag"): w.mag = 1
 		w.key = k
