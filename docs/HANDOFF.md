@@ -1,6 +1,6 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-25 (0.13.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-25 (0.15.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
@@ -10,12 +10,14 @@ Written 2026-12-24, last changed 2026-12-25 (0.13.0). Read this together with `C
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.13.0 in the source; the last .exe built is 0.11.0 | Playable. All new work goes here |
+| **Godot (main)** | 0.15.0, `dist/SteelFront-Godot-0.15.0.exe` | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
 
-0.13.0: all 38 Godot parts passed on 2026-12-25 (from the source, no .exe built yet). `grass` and `perf` measure milliseconds, so run them alone: `grass` fails when other parts run beside it. Frame time on the second PC (RTX 3050): 16.7 ms median, about 6 ms of it on the graphics card. `repair` fails now and then, because the base defences sometimes shoot down every bomb the test drops; run it again before looking for a bug.
+0.15.0: all 45 Godot parts passed on 2026-12-25 (43 together, `grass` and `perf` alone), run from the source. Before that run, `forts` failed half of the time because of a real fault in the AI (see `forts.no_room` below).
+
+0.14.0: 41 of 42 Godot parts passed on 2026-12-25 (from the source, no .exe built yet); `guide` failed once under load (the autopilot helicopter was 37 m from its marker when time ran out) and passed three times when run again. `grass` and `perf` measure milliseconds, so run them alone: `grass` fails when other parts run beside it. Frame time on the second PC (RTX 3050): 16.7 ms median, about 6 ms of it on the graphics card. `repair` fails now and then, because the base defences sometimes shoot down every bomb the test drops; run it again before looking for a bug.
 
 All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, and all 14 Electron parts. In the Electron smoke test, `transport` fails about one time in six ("passengers still in the fight"), also in the committed version, and `defence` fails about half the time, before 0.3.0 as well: it expects at least one of 20 howitzer shells to be intercepted, and often none is. Godot ran at about 145 fps with 64 units per side and 58 fps with 256 (60 before 0.11.0) on the owner's RTX 4070 laptop. The sound of the missile warning has never been checked by ear.
 
@@ -24,13 +26,15 @@ All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, a
 - The real Thailand–Cambodia border, 542 × 540 km, 29 flags, 5 bases per side, real roads
 - Two roles: fight as one unit, or command the army against an AI commander
 - Three modes: Capture points, Destroy infrastructure, Missile hunt
-- US, Chinese and Russian arsenals, up to 25 unit types each, or all three mixed on one side (the default); transports; C-RAM, CIWS and SAM point defences
+- US, Chinese and Russian arsenals, up to 30 unit types each, or all three mixed on one side (the default); transports; C-RAM, CIWS and SAM point defences
 - Missile camera with steering, incoming-missile triangle and beeps
 - Fog of war with last-seen contacts and local satellite recon
 - Progression in Capture points, with Cold War equipment, research, growing unit limits and personal points
 - Drones: quadcopters, FPV, fiber FPV, hunters, kamikaze trucks, spy drones, jammers and drone radars
 - Aircraft that taxi, take off, land and rearm; radar aircraft (AWACS), aircraft carriers with destroyers as escort (button "Escort", right click on an own ship, or Q as a ship), and transport planes that land or drop vehicles and soldiers by parachute
 - Research per country, research centres, loadouts, small radars, modern APCs
+- Snipers with a scope, scouts with binoculars, jet kamikaze drones, ballistic missiles that dodge, launchers of Thailand and Cambodia
+- Rivers, bridges that can be destroyed, defended and are rebuilt, supply roads; maps that zoom in to 100 m like a satellite picture
 - Saved games: one manual save and two autosaves (not in Missile hunt)
 
 **Known weak spots**
@@ -94,6 +98,27 @@ Air update (0.13.0): the owner asked for realistic missiles: "please dont make t
 - **Planes** turn with their real G (`PLANE_G`, 9 for modern fighters) and lose speed in hard turns; the AI pulls out of a dive in time for its speed and turn rate.
 - **Defence of planes:** flares 78% against heat seekers, chaff 40% against radar missiles, jamming once per radar missile at 6 km with the chance `ew` of the plane. Tail guns (`tail`): B-52D, H-6, Tu-16 and Tu-22M3.
 
+## Rivers, bridges and close maps (0.15.0; `scripts/bridges.gd`, `sat.gd`, `tools/build_rivers.mjs`, `carve_rivers.mjs`; tests `--test=rivers`, `maps`)
+
+- **Data:** OpenStreetMap rivers with more than 60 km of river above them, 12 km within 40 km of a flag (with fewer, most flags had no river on their supply road). 267 rivers, 9,970 km, 189 bridges. Channels are at least 150 m wide because the height grid has a point every 100 m; narrower ones would have gaps. Bases, flags, road junctions and roads along a river stay dry.
+- **Water:** each river has its own level that falls downstream, drawn as a sheet that reaches into the banks (`river.gdshader`). Ships stay at sea: the sea is y = 0, rivers lie higher.
+- **Bridges:** strength 3,200 and more, 420 s to rebuild after 45 s without a hit. Both sides can break any bridge. The road search adds 4 km for a broken one. Crossing without a bridge: vehicles 1.3 m/s, soldiers 35%.
+- **Supply:** the share of a flag falls with the detour from the nearest working base (20 km = nothing). 16 of 26 flags depend on at least one bridge; it takes 1 to 4 to halve a flag. The search runs one part per frame (5 ms).
+- **Defences at bridges:** like at a flag (2 places, within 350 m), for bridges on the side's own supply roads (`bri.posts`).
+- **Close maps:** below 60 km wide the ground is drawn with the colours of the terrain shader into a small picture per map; models are photographed from above once. Enemies nobody has spotted are never drawn.
+- **AI and defences:** a place where nothing fits (steep ground at a bridge near Koh Kong) is left alone for 15 minutes (`forts.no_room`); before, the AI tried that one place for ever and stopped improving the others.
+- **Sea (`tools/build_sea.mjs`, `tools/sea.mjs`, `--test=sea`):** 216 km of sea in the south, out to the maritime boundaries of Thailand and Cambodia (Maritime Boundaries Geodatabase; the area both claim is drawn as in that source, not decided by us). The Thai part of the Gulf west of 101.3 E is not on the map. Koh Rong, Koh Rong Samloem, Koh Tang, Poulo Wai and other islands are part of the battlefield; the mainland still ends 100 km from the border. The rows are added in the south and the origin stays, so roads, rivers and saves are unchanged. `Map.hz` is the distance to the northern edge, `Map.hs` to the southern one: use `Map.full`, `Map.mid` and `Map.hold` for map views. `Map.meta.SEA` holds places at sea; the AI uses only the first `SEA_N`, near the front.
+- **Open:** flags on islands (the owner asked on 2026-12-25 whether one or two would make the sea useful; suggested: Koh Chang or Koh Kut, Koh Kong island, Koh Rong), river boats, sea drones, ships under bridges (asked by the owner on 2026-12-25); a sandbox mode (the owner asked whether there is one).
+
+## Snipers, scouts, jet drones and local launchers (0.14.0; `scripts/scope.gd`, `src/js/special.js`; tests `--test=special`, `special2`)
+
+- **Scope:** RMB held = first-person view, so the other weapons of these units are on LMB, E and C (`scp.buttons`, `scp.names`). The rifle is zeroed: the bullet lands where the cross points, moving targets still need a lead.
+- **Hiding:** `hide` shortens the distance from which a sniper (0.3) or scout (0.45) is spotted, until 5 seconds after a shot (`Ent.loud`). AI snipers stop to shoot within 1 km; in the test they kill a standing rifleman at 700 m within 30 seconds about 8 times out of 12.
+- **Scouts:** see 2.5 times further on the ground (`eyes`); within 4.5 km of the target they bring the spread of artillery down to 55%, for both sides and for the player.
+- **Jet drones** follow the rules of the kamikaze trucks (guns and missiles stop them, jammers do not). Three per truck.
+- **Dodging:** `jink` in G. While an interceptor is within about 4 seconds the missile weaves, above 1.5 km only, and its fins bring it back on course (about 15 m off at the end). Measured with 40 missiles: a THAAD needs 55 interceptors for 38 Iskanders, 47 for 40 ATACMS; a Patriot 97 for 25 Iskanders, 85 for 31 ATACMS.
+- **Local launchers:** Thailand DTI-1G and D11A, Cambodia PHL-03 and RM-70, whatever arsenals the sides use. With progression they come with the modern rocket launcher (`mlrs2`) of any country.
+
 ## Build times and the reserve (`scripts/yard.gd`, test `--test=yard`)
 
 - Supply is paid when the work starts. `TIME` has the seconds per type. The army at the start, squads and the vehicle the player deploys in are there at once. The AI plays by the same rules.
@@ -132,7 +157,8 @@ Air update (0.13.0): the owner asked for realistic missiles: "please dont make t
 9. **Loadouts, research per country, research centres, taxi and takeoff, AWACS, carriers: built** (0.11.0), see "Weapons", "How progression works" and "Takeoff and landing".
 10. **Small radars, modern APCs, squares around units, transport planes, finer planes: built** (0.11.0), see "Small radars", "Commanding", "Transport planes" and "Detailed models".
 11. **Air update: new planes, realistic missiles, jamming, tail guns, artillery on a marker: built** (0.13.0), see "The air war and rockets".
-12. Recorded sounds.
+12. **Snipers, scouts, jet drones, dodging ballistic missiles, launchers of Thailand and Cambodia: built** (0.14.0), see "Snipers, scouts, jet drones and local launchers".
+13. Recorded sounds.
 
 ## How progression works
 
@@ -188,7 +214,7 @@ Balance, measured with `--test=dronesim`: one drone team against one tank for 3 
 | Drone radar with hunters | 92% | 89% |
 | Radar and anti-aircraft vehicle | not measured | 93% |
 
-Ten kamikaze drones per base: about 30% get through the defences (14 to 18 of 50 in three runs).
+Kamikaze drones against a base (0.15.0, 6 runs of 5 bases each, launched from 25 km at the same moment): five propeller drones per base, 3% get through; five jet drones, 28%; one jet drone alone, 10% (3 of 30); eight jet drones, 55% (3 runs on 0.14.0). Without reloading 23%, without failing fuses 24%, both within chance: what counts is how many arrive at once. `--case=k --jet --only --each=5 --noreload --nofail`.
 
 ## Detailed models
 

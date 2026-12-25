@@ -25,7 +25,7 @@ func add(e: Ent) -> void:
 		var L := ruin(e); smoke(e.pos + Vector3(0, 3, 0), 150.0)
 		if g.foot.has(e.type): for i in mini(6, L.size()): smoke(e.node.global_transform * Vector3(L[i].x, 2, L[i].z), 120.0) # fires all over the base
 		return
-	if e.type == "inf" or (e.gnd and g.ops.on_ship(e)): e.node.queue_free(); return # from a carrier it goes overboard
+	if e.kin == "inf" or (e.gnd and g.ops.on_ship(e)): e.node.queue_free(); return # from a carrier it goes overboard
 	var n: Node3D = e.node; n.visible = true
 	match e.cls:
 		"air":

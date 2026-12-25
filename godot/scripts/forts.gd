@@ -55,11 +55,12 @@ func site_at(tm: int, ty: String, x: float, z: float) -> Dictionary:
 	var b := {}; var bd := REACH
 	for S in g.sites[tm]: var d := Vector2(S.x - x, S.z - z).length(); if d < bd and stands(S): bd = d; b = S
 	if b.is_empty() and items()[ty].has("flag"): for P in g.points: if P.owner == tm and Vector2(P.x - x, P.z - z).length() < POST: return post(tm, P)
+	if b.is_empty() and items()[ty].has("flag"): for P in g.bri.held(tm): if Vector2(P.x - x, P.z - z).length() < POST: return post(tm, P)
 	return b
 func why(tm: int, ty: String, x: float, z: float, sure := false, f := "") -> String: # what is wrong with this place, "" when nothing is. sure: wait until the houses there are known
 	if not known(tm, ty, f): return "Research it first"
 	var S := site_at(tm, ty, x, z)
-	if S.is_empty(): return "Too far from your bases and flags" if items()[ty].has("flag") else "Only within 2 km of a base"
+	if S.is_empty(): return "Too far from your bases, flags and bridges" if items()[ty].has("flag") else "Only within 2 km of a base"
 	if items()[ty].has("most"):
 		if labs(tm, true) >= items()[ty].most: return "You have %d research centres already, the most there can be" % items()[ty].most
 	elif items()[ty].has("cap"):
@@ -70,6 +71,7 @@ func why(tm: int, ty: String, x: float, z: float, sure := false, f := "") -> Str
 	if lo < 1.0: return "Too close to the water"
 	if hi - lo > STEEP: return "The ground is too steep"
 	if not Map.in_bounds(Map.local(x, z)): return "Outside the battlefield"
+	if Map.river(x, z) > Map.height(x, z) - .5: return "Not in the river"
 	if Map.on_road(x, z, r + 3): return "Too close to a road"
 	if S.has("post") and Vector2(S.x - x, S.z - z).length() < 22: return "Too close to the flag"
 	var p := Map.local(x, z, h)
@@ -151,6 +153,8 @@ func _build_lab(tm: int) -> void: # at the base furthest from the enemy that has
 	var I := range(L.size()); I.sort_custom(func(a, b): return far[a] > far[b])
 	for i in I: var s := spot(tm, "lab", L[i]); if s != Vector2.INF and start(tm, "lab", s.x, s.y, null, g.any_fac(tm)): return
 	no_lab[tm] = t + 300 # no room now, do not wait for it
+var no_room := {} # places where the AI found no room, and until when it leaves them alone
+func spot_key(tm: int, S: Dictionary, ty: String) -> String: return "%d %s %s %s" % [tm, S.n, S.has("post"), ty]
 func think(tm: int) -> void:
 	if saves(tm): _build_lab(tm)
 	var P: Dictionary = plan[tm]
@@ -162,10 +166,12 @@ func think(tm: int) -> void:
 	if P.old != null: ok = start(tm, P.ty, 0, 0, P.old, maker(tm, P.ty, P.old.fac))
 	else: var f: String = maker(tm, P.ty); var s := spot(tm, P.ty, P.S, f); ok = s != Vector2.INF and start(tm, P.ty, s.x, s.y, null, f)
 	if ok: fund[tm] -= c
+	elif P.old == null: no_room[spot_key(tm, P.S, P.ty)] = t + 900
 	plan[tm] = {}
 func _plan(tm: int) -> Dictionary:
 	var b := {}; var bs := 0.0; var L: Array = g.sites[tm].filter(stands)
 	for F in g.points: if F.owner == tm: L.append(post(tm, F))
+	for F in g.bri.held(tm): L.append(post(tm, F))
 	for S in L:
 		var flag: bool = S.has("post"); var d := sqrt(g._near_flag(S.x, S.z, func(f): return f.owner != tm)[1]); if flag and d > 70000: continue
 		var n := {}; for e in built(S): if e.type != "lab": var k: String = items()[e.type].g; n[k] = n.get(k, 0) + 1
@@ -174,7 +180,7 @@ func _plan(tm: int) -> Dictionary:
 		for ty in items():
 			if ty == "lab" or maker(tm, ty) == "" or (flag and not items()[ty].has("flag")): continue
 			var k: String = items()[ty].g; var c: int = n.get(k, 0); var w: int = 1 if flag else WANT[k] + (1 if k in ["gun", "msl"] and S.get("heat", 0.0) > 1 else 0); var s: float = v * NEW.get(ty, 1.0) * randf_range(.7, 1.3) * ({abm = .6, jam = .6, eye = .5}.get(k, 1.0))
-			if not full_of(S, ty) and c < w and s / (1 + c) > bs: bs = s / (1 + c); b = {ty = ty, S = S, old = null, until = t + 120}
+			if not full_of(S, ty) and c < w and s / (1 + c) > bs and no_room.get(spot_key(tm, S, ty), 0.0) <= t: bs = s / (1 + c); b = {ty = ty, S = S, old = null, until = t + 120}
 			for e in built(S): if s * .8 > bs and e.type in items()[ty].get("up", []) and job_of(e) == null: bs = s * .8; b = {ty = ty, S = S, old = e, until = t + 120}
 	return b
 func spot(tm: int, ty: String, S: Dictionary, f := "") -> Vector2: # a free place near the buildings, guns closest
@@ -194,7 +200,7 @@ func pack() -> Dictionary:
 	return {built = L, jobs = J, fund = fund.duplicate(), auto = auto.duplicate(), full = full}
 func _place(tm: int, n: String, flag: bool) -> Dictionary:
 	if not flag: return g.sites[tm].filter(func(s): return s.n == n)[0]
-	if not posts[tm].has(n): posts[tm][n] = post(tm, g.points.filter(func(p): return p.n == n)[0])
+	if not posts[tm].has(n): posts[tm][n] = post(tm, g.bri.post(n) if g.bri.post(n) != null else g.points.filter(func(p): return p.n == n)[0])
 	return posts[tm][n]
 func unpack(d: Dictionary) -> void:
 	for q in d.built: var e := put(q[0], q[1], q[5], q[6], q[7], q[2], _place(q[1], q[3], q[4])); g.col.fell(q[5], q[6], e.r + 2); e.hp = q[8]; g.rep.unpack(e, q[9])

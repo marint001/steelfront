@@ -28,7 +28,7 @@ func toggle() -> void:
 	else: S = {}
 	if g.state == "play": Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if box.visible else Input.MOUSE_MODE_CAPTURED
 	elif g.state == "spawn": h.show_spawn()
-func _all() -> Array: return g.sites[0].filter(g.fort.stands) + g.points.filter(func(p): return p.owner == 0).map(func(p): return g.fort.post(0, p)) # bases first
+func _all() -> Array: return g.sites[0].filter(g.fort.stands) + (g.points.filter(func(p): return p.owner == 0) + g.bri.held(0)).map(func(p): return g.fort.post(0, p)) # bases first
 func _first() -> Dictionary: # where the player is, or the last place they looked at
 	var L := _all(); var b := {}; var bd := 1e18; var p := Vector2(g.player.pos.x + Map.ox, g.player.pos.z + Map.oz) if g.player != null and g.player.alive else Vector2(g.cmd.x, g.cmd.z) if g.state == "cmd" else Vector2(g.spawn_sel.get("x", 0.0), g.spawn_sel.get("z", 0.0))
 	for s in L: var d: float = p.distance_squared_to(Vector2(s.x, s.z)) * (1.0 if not s.has("post") else 4.0); if d < bd: bd = d; b = s
@@ -73,7 +73,7 @@ func _refresh() -> void:
 		sig = s2
 		for q in list.get_children(): list.remove_child(q); q.queue_free()
 		for s in L:
-			var b: Button = h._btn("%s %d/%d" % [s.n, F.used(s), F.most(s)], show.bind(s), s.n == S.n and s.has("post") == S.has("post")); b.custom_minimum_size = Vector2(124, 25); b.clip_text = true; b.tooltip_text = "%s: %s" % ["Flag" if s.has("post") else "Base", s.n]; b.add_theme_font_size_override("font_size", 12); list.add_child(b)
+			var b: Button = h._btn("%s %d/%d" % [s.n, F.used(s), F.most(s)], show.bind(s), s.n == S.n and s.has("post") == S.has("post")); b.custom_minimum_size = Vector2(124, 25); b.clip_text = true; b.tooltip_text = "%s: %s" % ["Bridge" if s.has("post") and s.post.has("id") else "Flag" if s.has("post") else "Base", s.n]; b.add_theme_font_size_override("font_size", 12); list.add_child(b)
 			for q in ["normal", "hover", "pressed"]: var sb: StyleBoxFlat = b.get_theme_stylebox(q).duplicate(); sb.set_content_margin_all(3); b.add_theme_stylebox_override(q, sb)
 	for ty in btn:
 		var I: Dictionary = F.items()[ty]; var d: Dictionary = g.FAC[g.fac(0)].sdef[ty]; var b: Button = btn[ty]; var kn: bool = F.known(0, ty); var here: bool = not S.has("post") or I.has("flag"); var pr: int = F.price(ty); var no: String = g.opt.t("research it first, {U}") if not kn else "not at a flag" if not here else ""
@@ -86,7 +86,7 @@ func _refresh() -> void:
 		_act("Take down (+%d)" % F.worth(e), func(): F.sell(e); pick = null)
 	elif pick is Dictionary: var j: Dictionary = pick; sel_l.text = "Building %s · %s left" % [g.FAC[j.f].sdef[j.ty].n, h._mins(j.left)]; _act("Cancel, money back", func(): F.cancel(j); pick = null)
 	else: sel_l.text = ""
-	hint.text = "Click on the map to build it. Right-click to stop." if armed != "" else "Pick a defence and click on the map, or click a blue mark to replace it or take it down. Defences are not units and cost no tickets. A flag that falls takes its defences with it."
+	hint.text = "Click on the map to build it. Right-click to stop." if armed != "" else "Pick a defence and click on the map, or click a blue mark to replace it or take it down. Defences are not units and cost no tickets. A flag or bridge that is lost takes its defences with it."
 func _act(s: String, f: Callable) -> void: var b: Button = h._btn(s, func(): f.call(); t = 0); b.add_theme_font_size_override("font_size", 14); acts.add_child(b)
 
 # ---------------- map ----------------
@@ -117,7 +117,7 @@ func _poly(e: Ent, R: Array, col: Color) -> void: # [x0, z0, x1, z1] in model co
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, map.size); map.draw_rect(r, Color(.06, .09, .11))
 	if S.is_empty() or ground == null: return
-	var F = g.fort; var k := map.size.x / span; map.draw_texture_rect(ground, r, false); h.draw_roads(map, r, c.x, c.y, span, maxf(2, 8 * k)); var flag: bool = S.has("post"); var tags := []
+	var F = g.fort; var k := map.size.x / span; map.draw_texture_rect(ground, r, false); h.draw_roads(map, r, c.x, c.y, span, maxf(2, 8 * k)); g.bri.draw_map(h, map, r, at, k, span, false); var flag: bool = S.has("post"); var tags := []
 	map.draw_arc(at(S.x, S.z), (F.POST if flag else F.REACH) * k, 0, TAU, 96, Color(1, 1, 1, .35), 1.5, true)
 	for T in g.sites: for s in T: for e in s.structs:
 		if not r.grow(2000 * k).has_point(at(e.pos.x + Map.ox, e.pos.z + Map.oz)) or e.built: continue

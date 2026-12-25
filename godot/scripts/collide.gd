@@ -157,7 +157,7 @@ func _wrecks() -> void:
 func _size(u: Ent) -> void: # half width, how far the round ends are from the middle, and does it knock trees over
 	var k := "%s/%s/%d" % [u.fac, u.type, u.gen]
 	if not dims.has(k):
-		var a: AABB = u.m.root.mesh.get_aabb() if u.m.root is MeshInstance3D and u.m.root.mesh != null else AABB(Vector3(-1.7, 0, -3.5), Vector3(3.4, 2, 7)); var w := clampf(a.size.x / 2, .5, 2.0); dims[k] = [.5, 0.0, false] if u.type == "inf" else [w, maxf(0.0, minf(a.size.z / 2, 6.0) - w), u.m.get("tracked", false) or u.type in ["tank", "spg", "mlrs", "tel", "kam"]]
+		var a: AABB = u.m.root.mesh.get_aabb() if u.m.root is MeshInstance3D and u.m.root.mesh != null else AABB(Vector3(-1.7, 0, -3.5), Vector3(3.4, 2, 7)); var w := clampf(a.size.x / 2, .5, 2.0); dims[k] = [.5, 0.0, false] if u.kin == "inf" else [w, maxf(0.0, minf(a.size.z / 2, 6.0) - w), u.m.get("tracked", false) or u.kin in ["tank", "spg", "mlrs", "tel", "kam"]]
 	u.hw = dims[k][0]; u.hl = dims[k][1]; u.heavy = dims[k][2]
 func ground(u: Ent, dt: float) -> void: # called after a move, when u.ct has run out: pushes the unit out of whatever it drove into
 	var near: bool = u.is_player or g.near_cam(u.pos, 1500); var road := u.pi > 0 and u.pi < u.path.size(); dt = maxf(dt, u.cd - u.ct); u.cd = 0.0 if near else .15 if road else .1; u.ct = u.cd # far from the camera a look now and then is enough
@@ -282,7 +282,7 @@ func room(p: Vector3, r: float, air := false) -> bool: # room for a unit; aircra
 	return true
 func open(p: Vector3, r: float, air := false) -> Vector3: # the nearest free place, or p itself when there is none
 	if p == Vector3.INF or room(p, r, air): return p
-	for i in range(1, 90): var a := i * 2.4; var q := p + Vector3(cos(a), 0, sin(a)) * (4.0 + i * 1.3); if Map.gh(q) > 1 and room(q, r, air): q.y = p.y - Map.gh(p) + Map.gh(q); return q
+	for i in range(1, 90): var a := i * 2.4; var q := p + Vector3(cos(a), 0, sin(a)) * (4.0 + i * 1.3); if Map.gh(q) > 1 and not Map.wet(q) and room(q, r, air): q.y = p.y - Map.gh(p) + Map.gh(q); return q
 	return p
 func goal(u: Ent) -> void: # nobody drives or lands inside a building
 	if u.goal != Vector3.INF and u.dom != "sea": u.goal = open(u.goal, 14.0 if u.dom == "heli" else 3.5, u.dom == "heli")

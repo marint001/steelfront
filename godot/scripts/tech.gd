@@ -21,7 +21,8 @@ const TREE := {
 	cas1 = [95, 210, ["uh601"]], cas2 = [230, 390, ["cas1", "aa2"]], lfgt2 = [270, 480, ["jet1", "aa2"]], hfgt2 = [410, 600, ["lfgt2"]], sbomb2 = [480, 660, ["bomber1", "lfgt2"]],
 	bomber2 = [450, 660, ["bomber1", "jet2"]], ship2 = [420, 600, ["ship1"]],
 	quad = [40, 120, []], fpv2 = [85, 180, ["quad"]], fiber = [110, 210, ["fpv2"]], hunter = [80, 180, ["fpv2"]], jam2 = [80, 180, ["quad"]], dradar2 = [80, 180, ["jam2"]],
-	kam2 = [160, 270, ["fpv2"]], uav2 = [100, 210, ["quad"]], uavl2 = [240, 360, ["uav2"]], awacs2 = [220, 360, ["jet1", "rad2"]], cv2 = [500, 660, ["ship1", "jet1"]],
+	snip1 = [45, 120, []], scout1 = [35, 100, []], snip2 = [90, 210, ["snip1", "inf2"]], scout2 = [80, 210, ["scout1", "inf2"]],
+	kam2 = [160, 270, ["fpv2"]], kamj2 = [200, 330, ["kam2"]], uav2 = [100, 210, ["quad"]], uavl2 = [240, 360, ["uav2"]], awacs2 = [220, 360, ["jet1", "rad2"]], cv2 = [500, 660, ["ship1", "jet1"]],
 	gun1 = [40, 120, []], msl1 = [90, 210, ["gun1"]], rad2 = [110, 240, ["msl1"]], gun2 = [150, 300, ["msl1"]], msl2 = [160, 300, ["msl1", "rad2"]], bat2 = [260, 420, ["msl2"]], abm2 = [300, 480, ["bat2"]], jms2 = [90, 180, ["jam2"]], rds2 = [45, 120, ["quad"]], apc2 = [90, 240, ["hmv2"]], cargo1 = [110, 240, ["uh601"]], cargo2 = [230, 420, ["cargo1", "uh602"]],
 	x = [85, 180, []], v = [225, 360, ["ship1"]], z = [560, 750, ["mlrs2", "x"]]}
 const LOW := .75; const HIGH := 1.3; const SPREAD := 1.5 # stronger equipment costs more to research: strength ^ SPREAD, between LOW and HIGH times the cost above. Strengths: Map.meta.POWER, made by tools/arsenal.mjs
@@ -58,6 +59,8 @@ func maker(t: int, ty: String) -> String: # the country a side that has all of t
 
 # ---------------- what a side may use ----------------
 func gen(t: int, ty: String, f := "") -> int: # -1 locked, 0 Cold War, 1 modern
+	var c: String = g.FAC.us.def.get(ty, {}).get("side", "") # launchers of Thailand and Cambodia: only for the army that fights for that country, with the modern rocket launcher of any arsenal
+	if c != "": return -1 if c != g.side(t) or (on() and not any(t, "mlrs2")) else 1
 	if not on() or has(t, ty + "2", f): return 1
 	return 0 if has(t, ty + "1", f) else -1
 const AIR := ["heli", "jet", "bomber", "cas", "lfgt", "hfgt", "sbomb"]
@@ -72,7 +75,7 @@ func limit(t: int) -> int:
 	if b + f == 0: return 0
 	return maxi(1, roundi(g.S.start * b / float(g.sites[t].size()) + (g.S.size - g.S.start) * clampf((f - HOME) / GROW, 0, 1)))
 func flags(t: int) -> int: return g.points.filter(func(p): return p.owner == t).size()
-func income(t: int) -> float: return k() * (.3 + .04 * flags(t))
+func income(t: int) -> float: return k() * (.3 + .04 * g.bri.flow(t))
 func storage() -> float: return 600.0 * k()
 func bleed() -> float: return 10.0 if on() else 5.0 # seconds between ticket losses: these matches last two hours or more
 func start_owner(p: Dictionary) -> int: # the HOME flags nearest to each side's own bases

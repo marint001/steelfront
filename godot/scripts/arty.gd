@@ -2,6 +2,7 @@ extends RefCounted
 # Rocket launchers raise their tubes before they fire and their rockets fly a real arc. Tanks can shoot over hills like a howitzer at anything a friend has spotted.
 # The artillery sight (B) lays the gun of the player on the marker of the map or on a spotted enemy.
 const RAISE := .85; const FLAT := .3; const LAY := .34; const TURN := .8 # launcher elevation (radians), raising and turning speed (radians a second)
+const DODGE := 1500.0 # metres above the target; lower down a ballistic missile flies straight at it
 const NEAR := 700.0 # metres; closer than this a tank shoots directly
 const KH := Color(.94, .9, .55)
 var g; var on := false; var tgt: Ent = null; var pt := Vector3.INF; var hint := 0.0; var sel := 0; var tof := 0.0; var old_ := [] # the player's artillery sight
@@ -66,7 +67,7 @@ func shoot(i := 0) -> bool:
 	var w := gun(u, i); var d := u.pos.distance_to(pt); lay(u, pt)
 	if d > w.rng: return say("Out of range: %s away, %s reaches %s" % [g.hud.km(d), w.n, g.hud.km(w.rng)])
 	if d < NEAR: return say("Too close for indirect fire")
-	if u.type == "mlrs" and not laid(u): u.up_t = 5.0; return say("Raising the launcher") if absf(u.lay - want(u)) > .1 else false
+	if u.kin == "mlrs" and not laid(u): u.up_t = 5.0; return say("Raising the launcher") if absf(u.lay - want(u)) > .1 else false
 	return g.fire(u, i, pt, null, w if u.type == "tank" else {})
 
 # ---------------- rockets that fly an arc: the motor burns for a few seconds, then they fall like a thrown stone ----------------
@@ -129,6 +130,7 @@ func fly(p: Dictionary, dt: float) -> void:
 		p.vel /= 1 + p.vel.length() * p.k * air(p.pos.y) * dt
 		if p.vel.y < 0: # coming down. Guided ones steer to the aim point with their fins; for the others this only takes out rounding, the spread is already in tpt
 			var hgt: float = maxf(0, p.pos.y - p.tpt.y); var t: float = maxf(.4, (p.vel.y + sqrt(p.vel.y * p.vel.y + 2 * g.GRAV * hgt)) / g.GRAV); var e := Vector3(p.tpt.x - p.pos.x - p.vel.x * t, 0, p.tpt.z - p.pos.z - p.vel.z * t); p.vel += (e * 2.4 / (t * t)).limit_length((maxf(w.gl, 2.0) if w.gl > 0 else 2.0) * g.GRAV) * dt
+			if p.jk > g.match_t and hgt > DODGE and t > 3: p.vel += Vector3(-p.vel.z, 0, p.vel.x).normalized() * (w.jink * g.GRAV * sin(p.age * TAU / 2.4) * dt) # weaves while an interceptor is close; the fins bring it back on course
 	p.vel.y -= g.GRAV * dt; p.spd = p.vel.length()
 
 # ---------------- AI tanks: only while they stand still and have nothing to shoot at directly ----------------
@@ -142,7 +144,7 @@ func think(u: Ent) -> void:
 func _pick(u: Ent) -> Ent:
 	var b: Ent = null; var bd: float = he(u).rng
 	for e in g.spotted[u.team]:
-		if e.cls == "soft" and e.type == "inf" or not reach(u, e): continue
+		if e.cls == "soft" and e.kin == "inf" or not reach(u, e): continue
 		var d: float = e.pos.distance_to(u.pos) * randf_range(.8, 1.2) * (1.0 if e.speed < 3 else 2.0); if d < bd: bd = d; b = e
 	return b
 func waits(u: Ent) -> bool: return u.shell and u.far != null and u.ord.get("tgt") == u.far and reach(u, u.far) # told to shell this target: stay here

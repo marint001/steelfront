@@ -6,6 +6,7 @@
 //   burn  seconds the motor runs. After that it coasts, slows down and leaves no smoke. 0 = an engine that runs all the way (cruise missiles)
 //   t     thrust vectoring: turns hard while the motor burns, also when still slow. Everything launched straight up does that for the first moments
 //   g     glides, no motor
+//   j15   weaves with up to 15 G on its way down when an interceptor comes close (DF-15 and Iskander; ATACMS flies straight on)
 //   ir    finds heat: flares work well, jammers do not. Other missiles against aircraft use radar: chaff works less often, jammers can break their lock
 const MOTORS={
  // against aircraft
@@ -18,7 +19,8 @@ const MOTORS={
  agm65:[14,4],agm65d:[14,4],kh29:[12,4],kh38:[14,5],harm:[20,8],ld10:[20,8],kh58:[16,10],shrike:[12,3],sdb2:[6,0,'g'],tl20:[6,0,'g'],ls250:[5,0,'g'],
  harp:[8,0],hy2:[5,0],p15:[5,0],lrasm:[8,0],yj83:[8,0],mst:[8,0],yj18:[8,0],k54:[8,0],yj12:[13,0],kh32:[13,0],toma:[9,0],cj10:[9,0],kalibr:[9,0],
  // rocket artillery flies a real arc
- grad:[0,2],r122c:[0,2],m26:[0,3],gmlrs:[12,4],tornado:[12,5],phl:[12,5],atacms:[20,12],fd480:[20,12],isk:[25,14],
+ grad:[0,2],r122c:[0,2],m26:[0,3],gmlrs:[12,4],tornado:[12,5],phl:[12,5],atacms:[20,12],fd480:[20,12,'j10'],isk:[25,14,'j15'],
+ dti302:[12,6],acc160:[10,3],extra306:[12,6],phl300:[8,5],rm122:[0,2],
  // guided bombs
  jdam:[5,0],gbu32:[5,0],ls6:[5,0],kab500:[5,0],ls500:[4,0],kab1500:[4,0],gbu57:[3,0],fab3000:[3,0]};
 // planes: G at and above corner speed (about 70% of cruise); slower planes pull less
@@ -28,4 +30,4 @@ const PLANE_G={us:{jet:9,jet_old:7.3,bomber:2.2,bomber_old:2,cas:7.3,cas_old:6,l
 
 // turns a second around the long axis, clockwise seen from behind. The real ones spin 5 to 35 times a second; faster than about 6 looks like standing still or turning backwards on a screen
 // Unguided rockets spin to fly straight, small rolling-airframe missiles steer with one pair of fins while they roll. Everything not listed flies steady (GMLRS, ATACMS and all large missiles)
-const SPIN={grad:5,r122c:5,m26:4,tornado:2,phl:1.5,hydra:6,s8:6,s5:6,r57:6,r90:6,stinger:4,fn16:4,hhq10:4,kornet:3,refl:3,vikhr:3,hj8:3};
+const SPIN={grad:5,r122c:5,rm122:5,phl300:2,m26:4,tornado:2,phl:1.5,hydra:6,s8:6,s5:6,r57:6,r90:6,stinger:4,fn16:4,hhq10:4,kornet:3,refl:3,vikhr:3,hj8:3};

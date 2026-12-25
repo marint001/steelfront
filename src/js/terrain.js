@@ -135,7 +135,7 @@ function paintMap(canvas,x0,z0,px,n){const g=canvas.getContext('2d'),id=g.create
   const cc=code&7,cr=cellCode(wx+px,wz)&7,cd=cellCode(wx,wz+px)&7;
   if(h>=0&&(cc===1||cc===2)&&((cr===1||cr===2)&&cr!==cc||(cd===1||cd===2)&&cd!==cc)){id.data[i]=255;id.data[i+1]=214;id.data[i+2]=70;}}
  g.putImageData(id,0,0);}
-function buildMapImage(){mapImg=document.createElement('canvas');const n=Math.max(LW,LH);mapImg.width=mapImg.height=n;const px=Math.max(2*HX,2*HZ)/n;paintMap(mapImg,-HX,-HZ,px,n);drawRoads(mapImg.getContext('2d'),x=>(x+HX)/px,z=>(z+HZ)/px,-HX,HX,-HZ,HZ,1,.7);}
+function buildMapImage(){mapImg=document.createElement('canvas');const n=Math.max(LW,LH);mapImg.width=mapImg.height=n;const px=Math.max(2*HX,HZ+HS)/n;paintMap(mapImg,-HX,-HZ,px,n);{const g=mapImg.getContext('2d'),w=Math.floor(2*HX/px),h=Math.floor((HZ+HS)/px);g.fillStyle='#0f171c';g.fillRect(w,0,n-w,n);g.fillRect(0,h,n,n-h);}drawRoads(mapImg.getContext('2d'),x=>(x+HX)/px,z=>(z+HZ)/px,-HX,HX,-HZ,HS,1,.7);}
 function updLocalMap(x,z){const L=LOCAL,half=L.px*L.n/2;if(L.img&&Math.abs(x-L.x)<half*.4&&Math.abs(z-L.z)<half*.4)return;
  if(!L.img){L.img=document.createElement('canvas');L.img.width=L.img.height=L.n;}
  L.x=Math.round(x/L.px)*L.px;L.z=Math.round(z/L.px)*L.px;paintMap(L.img,L.x-half,L.z-half,L.px,L.n);}

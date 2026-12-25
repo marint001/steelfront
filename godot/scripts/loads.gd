@@ -45,5 +45,5 @@ func goal(u: Ent) -> Vector3: # where a SEAD flight or an anti-ship bomber goes 
 	if u.kit == "sead" and u.dom == "jet":
 		for e in g.live: if not e.unit and e.team != u.team and emits(e): var d: float = e.pos.distance_to(u.pos) * randf_range(.7, 1.4); if d < bd: bd = d; best = e.pos
 	elif u.kit == "ship" and g.bmr(u):
-		var L: Array = Map.meta.SEA; for i in 12: var q: Array = L[randi() % L.size()]; var p := Map.local(q[0], q[1]); var d := p.distance_to(u.pos) * randf_range(.7, 1.4); if d < bd and d > 3000: bd = d; best = p
+		var L: Array = Map.meta.SEA; for i in 12: var q: Array = L[randi() % int(Map.meta.SEA_N)]; var p := Map.local(q[0], q[1]); var d := p.distance_to(u.pos) * randf_range(.7, 1.4); if d < bd and d > 3000: bd = d; best = p
 	return best

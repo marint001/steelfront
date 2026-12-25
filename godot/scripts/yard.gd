@@ -3,7 +3,7 @@ extends RefCounted
 # A unit from the reserve is there at once: when one of the same type is lost it takes its place by itself, and a commander can deploy it by hand.
 # Only what replaces and reinforces the army goes through here: the army at the start of a match, soldiers that come with a transport and the vehicle
 # the player deploys in (paid with points) are there at once. Both sides play by the same rules.
-const TIME := {inf = 10.0, hmv = 15.0, fpv = 15.0, apc = 20.0, aa = 25.0, jam = 25.0, dradar = 25.0, tank = 30.0, spg = 30.0, kam = 30.0, uav = 30.0, mlrs = 35.0, uh60 = 35.0, heli = 45.0, jet = 45.0, cas = 40.0, lfgt = 40.0, hfgt = 55.0, sbomb = 80.0, cargo = 60.0, uavl = 60.0, bomber = 75.0, ship = 80.0, awacs = 90.0, cv = 90.0}
+const TIME := {inf = 10.0, hmv = 15.0, fpv = 15.0, apc = 20.0, aa = 25.0, jam = 25.0, dradar = 25.0, tank = 30.0, spg = 30.0, kam = 30.0, uav = 30.0, mlrs = 35.0, uh60 = 35.0, heli = 45.0, jet = 45.0, cas = 40.0, lfgt = 40.0, hfgt = 55.0, sbomb = 80.0, cargo = 60.0, uavl = 60.0, bomber = 75.0, ship = 80.0, awacs = 90.0, cv = 90.0, snip = 15.0, scout = 12.0, kamj = 40.0, dti = 45.0, d11a = 45.0, phl3 = 40.0, rm70 = 30.0}
 const SHARE := .15     # the reserve holds this part of the unit limit, at least 2
 var g
 var jobs := [[], []]   # {ty, f, gen, kit, eye, paid, left, hold (for the reserve), n, kind, x, z}: n is the place a commander chose, x and z where it is in world metres
@@ -46,7 +46,7 @@ func lost(e: Ent) -> void: # one of the army is gone: the reserve sends the same
 func keep(t: int) -> void: # the AI builds a reserve while its army is complete and supply is left over
 	if not g.tr.use_supply() or g.tech.saving(t) or full(t) or (t == 0 and g.tr.commanding() and g.cmd.auto < 2): return
 	var best := ""; var bd := 0.0
-	for ty in g.ORDER:
+	for ty in g.ALL:
 		if g.ops.most(t, ty) < 999 or not g.avail(t, ty, g.tech.maker(t, ty)): continue
 		var d: float = Map.meta.MIX[ty] * room(t) - held(t, ty) - making(t, ty) + randf() * .8; if d > bd: bd = d; best = ty
 	if best == "": return

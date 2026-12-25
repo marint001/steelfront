@@ -8,8 +8,8 @@ func keys_changed() -> void: # buttons that show a key
 	tech_b.text = g.opt.t("Research  {U}"); tech_c.text = g.opt.t("Close  {U}"); fort_b.text = g.opt.t("Defences  {L}"); fort.keys_changed(); g.cmd.keys_changed()
 func km(m: float) -> String: return "%d m" % roundi(m) if m < 1000 else "%.1f km" % (m / 1000) if m < 10000 else "%d km" % roundi(m / 1000)
 func setup(game) -> void:
-	g = game; set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; font = load("res://data/font.woff2"); var im := Image.new(); im.load_png_from_buffer(FileAccess.get_file_as_bytes("res://data/map.bin")); map_tex = ImageTexture.create_from_image(im); sv.span = 2 * maxf(Map.hx, Map.hz)
-	var th := Theme.new(); th.default_font = font; th.default_font_size = 18; theme = th; _menu(); _spawn(); _boxes(); _tech(); fort = load("res://scripts/fort_view.gd").new(); fort.setup(self); army = load("res://scripts/army_view.gd").new(); army.setup(self); process_mode = PROCESS_MODE_ALWAYS
+	g = game; set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; font = load("res://data/font.woff2"); var im := Image.new(); im.load_png_from_buffer(FileAccess.get_file_as_bytes("res://data/map.bin")); _paint_rivers(im); map_tex = ImageTexture.create_from_image(im); sv.span = 2 * maxf(Map.hx, Map.hz)
+	var th := Theme.new(); th.default_font = font; th.default_font_size = 18; theme = th; mm = Control.new(); mm.clip_contents = true; mm.mouse_filter = MOUSE_FILTER_IGNORE; mm.hide(); mm.draw.connect(func(): draw_map(mm, Rect2(Vector2.ZERO, mm.size), mm_c.x, mm_c.y, mm_s, true)); add_child(mm); _menu(); _spawn(); _boxes(); _tech(); fort = load("res://scripts/fort_view.gd").new(); fort.setup(self); army = load("res://scripts/army_view.gd").new(); army.setup(self); process_mode = PROCESS_MODE_ALWAYS
 func _sb(c: Color, r := 8, pad := 12) -> StyleBoxFlat: var s := StyleBoxFlat.new(); s.bg_color = c; s.set_corner_radius_all(r); s.set_content_margin_all(pad); s.border_color = Color(1, 1, 1, .14); s.set_border_width_all(1); return s
 func _btn(t: String, f: Callable, hot := false) -> Button:
 	var b := Button.new(); b.text = t; b.focus_mode = FOCUS_NONE; b.add_theme_stylebox_override("normal", _sb(KH if hot else Color(1, 1, 1, .08), 7, 9)); b.add_theme_stylebox_override("hover", _sb(KH.lightened(.2) if hot else Color(1, 1, 1, .2), 7, 9)); b.add_theme_stylebox_override("pressed", _sb(KH, 7, 9)); b.add_theme_stylebox_override("disabled", _sb(Color(1, 1, 1, .03), 7, 9))
@@ -40,22 +40,31 @@ func _menu() -> void:
 	_seg(v, "Your role", "role", [["fight", "Fight as one unit"], ["command", "Command the army"]]); var two := func() -> Array: var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 26); v.add_child(r); var a := VBoxContainer.new(); var b := VBoxContainer.new(); r.add_child(a); r.add_child(b); return [a, b]
 	var ar: Array = two.call(); _seg(ar[0], "Your arsenal", "fb", fc); _seg(ar[1], "Enemy arsenal", "fr", fc); _seg(v, "Game mode", "mode", [["capture", "Capture points"], ["destroy", "Destroy infrastructure"], ["hunt", "Missile hunt"]]); var sd: Array = two.call(); _seg(sd[0], "Your side of the border", "side", [["th", "Thai"], ["kh", "Cambodian"]]); _seg(sd[1], "Difficulty", "diff", [[0, "Recruit"], [1, "Regular"], [2, "Veteran"]]); _seg(v, "Capture points starts with", "prog", [[true, "Small force, Cold War equipment"], [false, "Full modern army"]]); _slide(v, "Units per side at the start, with a small force", "start", [1, 2, 3, 5, 8, 10, 15, 20, 30, 40, 60, 80, 100]); _slide(v, "Most units per side (above 128 needs a fast PC)", "size", [1, 2, 4, 8, 16, 24, 32, 48, 64, 80, 96, 128, 160, 192, 256]);
 	var h := HBoxContainer.new(); h.add_child(_btn("  Start  ", func(): menu.hide(); g.start(), true)); h.add_child(_btn("Load game", show_saves)); h.add_child(_btn("Settings", func(): g.opt.open())); h.add_child(_btn("Licences", func(): lic_box.show())); h.add_child(_btn("Quit", func(): get_tree().quit())); v.add_child(h)
-	var c := _lab("Elevation: Mapzen Terrain Tiles (SRTM, ETOPO1 and others). Borders and lakes: Natural Earth. Towns: GeoNames, CC BY 4.0. Roads: © OpenStreetMap contributors, ODbL. The conflict shown is fictional.", 12); c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(c)
+	var c := _lab("Elevation: Mapzen Terrain Tiles (SRTM, ETOPO1 and others). Borders and lakes: Natural Earth. Sea areas: Flanders Marine Institute, marineregions.org, CC BY 4.0. Towns: GeoNames, CC BY 4.0. Roads and rivers: © OpenStreetMap contributors, ODbL. The conflict shown is fictional.", 12); c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(c)
 func _spawn() -> void:
 	spawn_box = PanelContainer.new(); spawn_box.add_theme_stylebox_override("panel", _sb(Color(.035, .05, .04, .9), 12, 18)); add_child(spawn_box); spawn_box.hide(); var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 18); spawn_box.add_child(h)
 	smap = Control.new(); smap.custom_minimum_size = Vector2(660, 660); smap.clip_contents = true; smap.size_flags_vertical = SIZE_SHRINK_CENTER; h.add_child(smap); smap.draw.connect(func(): draw_map(smap, Rect2(Vector2.ZERO, smap.size), sv.x, sv.z, sv.span, true, true)); smap.gui_input.connect(_smap_in); var v := VBoxContainer.new(); v.custom_minimum_size.x = 844; h.add_child(v)
 	var top := HBoxContainer.new(); v.add_child(top); var tl := _lab("Choose your deployment", 34, INK); tl.size_flags_horizontal = SIZE_EXPAND_FILL; top.add_child(tl); tech_b = _btn(g.opt.t("Research  {U}"), toggle_tech); top.add_child(tech_b); fort_b = _btn(g.opt.t("Defences  {L}"), func(): fort.toggle()); top.add_child(fort_b); spawn_l = _lab("", 20, Color(1, .82, .3)); v.add_child(spawn_l); country(v, show_spawn); unit_grid = GridContainer.new(); unit_grid.columns = 4; v.add_child(unit_grid); kit_row = GridContainer.new(); kit_row.columns = 4; v.add_child(kit_row); var n := _lab("Click a blue flag or base on the map, then a unit. Scroll to zoom the map. Jets start at the hangars of the nearest airbase and ships at the nearest port.", 14); n.custom_minimum_size.x = 844; n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(n)
 	spawn_n = _lab("", 15, Color(1, .75, .4)); spawn_n.custom_minimum_size.x = 844; spawn_n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(spawn_n)
+func _paint_rivers(im: Image) -> void: # onto the picture of the whole country
+	im.convert(Image.FORMAT_RGB8); var k := im.get_width() / Map.full; var s := im.get_size(); var c := Color(.26, .48, .62)
+	for r in Map.riv:
+		var p: PackedFloat64Array = r.p; var last := Vector2i(-9, -9)
+		for i in range(0, p.size(), 4):
+			var q := Vector2i(floori((p[i] + Map.hx) * k), floori((p[i + 1] + Map.hz) * k)); if q == last or q.x < 0 or q.y < 0 or q.x >= s.x - 1 or q.y >= s.y - 1: continue
+			var n := maxi(absi(q.x - last.x), absi(q.y - last.y)) if last.x >= 0 else 1
+			for j in range(1, n + 1): var v := q if n == 1 else Vector2i((Vector2(last).lerp(Vector2(q), float(j) / n)).round()); im.set_pixelv(v, im.get_pixelv(v).lerp(c, .8)); if p[i + 2] > 150: im.set_pixelv(v + Vector2i(1, 0), c); im.set_pixelv(v + Vector2i(0, 1), c)
+			last = q
 func _smap_in(e: InputEvent) -> void:
 	if not (e is InputEventMouseButton and e.pressed): return
-	var u: Vector2 = e.position / smap.size - Vector2(.5, .5); var wx: float = sv.x + u.x * sv.span; var wz: float = sv.z + u.y * sv.span; var f := 2 * maxf(Map.hx, Map.hz)
+	var u: Vector2 = e.position / smap.size - Vector2(.5, .5); var wx: float = sv.x + u.x * sv.span; var wz: float = sv.z + u.y * sv.span; var f: float = Map.full
 	if e.button_index == MOUSE_BUTTON_LEFT:
 		var bd: float = pow(24 * sv.span / smap.size.x, 2)
 		for p in g.spawn_points(0): var d: float = pow(p.x - wx, 2) + pow(p.z - wz, 2); if d < bd: bd = d; g.spawn_sel = p
 		show_spawn()
-	elif e.button_index == MOUSE_BUTTON_WHEEL_UP or e.button_index == MOUSE_BUTTON_WHEEL_DOWN: var n := clampf(sv.span * (.8 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.25), f / 14, f); var q: float = n / sv.span; var m := (f - n) / 2; sv.x = clampf(wx + (sv.x - wx) * q, -m, m); sv.z = clampf(wz + (sv.z - wz) * q, -m, m); sv.span = n; smap.queue_redraw()
+	elif e.button_index == MOUSE_BUTTON_WHEEL_UP or e.button_index == MOUSE_BUTTON_WHEEL_DOWN: var n: float = g.sat.zoom(sv.span, e.button_index == MOUSE_BUTTON_WHEEL_UP, f); var q: float = n / sv.span; var c := Map.hold(Vector2(wx + (sv.x - wx) * q, wz + (sv.z - wz) * q), n, n); sv.x = c.x; sv.z = c.y; sv.span = n; smap.queue_redraw()
 func show_spawn() -> void:
-	spawn_n.visible = g.S.mode == "hunt" or g.tech.personal(); tech_b.visible = g.tech.on(); fort_b.visible = g.fort.on(); spawn_n.text = "You have %d points. Vehicles and aircraft cost points, infantry is free. You earn points by destroying enemies and by taking flags yourself." % int(g.tech.pts) if g.S.mode != "hunt" else "%d hidden launchers are firing at your cities. You lose if 3 cities fall. Every launch marks a search area in orange: get there and find the launcher before it moves. Helicopters and jets search best." % g.hunt.left()
+	spawn_n.visible = g.S.mode == "hunt" or g.tech.personal(); tech_b.visible = g.tech.on(); fort_b.visible = g.fort.on(); spawn_n.text = "You have %d points. Vehicles and aircraft cost points, riflemen are free. You earn points by destroying enemies and by taking flags yourself." % int(g.tech.pts) if g.S.mode != "hunt" else "%d hidden launchers are firing at your cities. You lose if 3 cities fall. Every launch marks a search area in orange: get there and find the launcher before it moves. Helicopters and jets search best." % g.hunt.left()
 	_pickers(); spawn_box.show(); spawn_l.text = ({flag = "Flag: ", cv = "Carrier: "}.get(g.spawn_sel.get("kind", ""), "Base: ")) + g.spawn_sel.get("n", "none"); for c in unit_grid.get_children(): c.queue_free()
 	for i in g.ORDER.size():
 		var ty: String = g.ORDER[i]; var d: Dictionary = g.udef(0, ty); var b := _btn("%s  %s\n%s" % ["1234567890-"[i] if i < 11 else " ", d.n, d.role if not g.tech.on() else "Research it first" if g.tech.gen(0, ty) < 0 else "%d points · %s" % [g.tech.fee(ty), d.role] if g.tech.personal() and g.tech.fee(ty) > 0 else d.role], func(): g.deploy(ty); if g.state == "play": spawn_box.hide()); b.disabled = not g.avail(0, ty) or not g.tech.can_pay(ty) or not g.rep.supplies(0, ty, g.spawn_sel); if g.tech.gen(0, ty) >= 0 and not g.rep.supplies(0, ty, g.spawn_sel): b.text = "%s  %s\n%s" % ["1234567890-"[i] if i < 11 else " ", d.n, g.rep.why(0, ty, g.spawn_sel)]
@@ -109,32 +118,57 @@ func proj(p: Vector3) -> Vector2: # INF when it is not on the screen; far-off po
 	var q: Vector2 = g.cam.unproject_position(p); return q if Rect2(Vector2.ZERO, size).grow(200).has_point(q) else Vector2.INF
 func draw_roads(o: CanvasItem, r: Rect2, cx: float, cz: float, sp: float, w := 2.0) -> void:
 	var k := r.size.x / sp; var P := func(x: float, z: float) -> Vector2: return r.position + Vector2((x - cx) * k, (z - cz) * k) + r.size / 2
-	var seen := {}; var clip := 0.0 if w == 2 else 500.0
+	var seen := {}; var close := k > .25
 	for i in range(floori((cx - sp / 2) / 500), ceili((cx + sp / 2) / 500)): for j in range(floori((cz - sp * r.size.y / r.size.x / 2) / 500), ceili((cz + sp * r.size.y / r.size.x / 2) / 500)): var l = Map.rhash.get(Vector2i(i, j)); if l != null: for q in range(0, l.size(), 2): seen[l[q] * 4096 + l[q + 1]] = 1
-	for id in seen: var E: Dictionary = Map.re[id / 4096]; var i: int = (id % 4096) * 2; var p0: Vector2 = P.call(E.p[i], E.p[i + 1]); var p1: Vector2 = P.call(E.p[i + 2], E.p[i + 3]); if r.grow(clip).has_point(p0) and r.grow(clip).has_point(p1): o.draw_line(p0, p1, Color(1, .9, .65, .8) if E.cls == 0 else Color(.93, .92, .86, .5), w if E.cls == 0 else w * .6, true)
+	for pass_ in (2 if close else 1): for id in seen:
+		var E: Dictionary = Map.re[id / 4096]; var i: int = (id % 4096) * 2; if close and E.has("br") and E.br.has(i / 2): continue # a bridge
+		var q := cut_line(r.grow(8), P.call(E.p[i], E.p[i + 1]), P.call(E.p[i + 2], E.p[i + 3])); if q.is_empty(): continue
+		if close: var W: float = maxf(w * 1.6, Map.ROADW[E.cls] * k); o.draw_line(q[0], q[1], Color(.47, .42, .33) if pass_ == 0 else Color(.23, .23, .235), W if pass_ == 0 else W * .78, true); o.draw_circle(q[1], (W if pass_ == 0 else W * .78) / 2, Color(.47, .42, .33) if pass_ == 0 else Color(.23, .23, .235))
+		else: o.draw_line(q[0], q[1], Color(1, .9, .65, .8) if E.cls == 0 else Color(.93, .92, .86, .5), w if E.cls == 0 else w * .6, true)
+func cut_line(r: Rect2, a: Vector2, b: Vector2) -> PackedVector2Array: # the part of a line inside a rectangle
+	var t0 := 0.0; var t1 := 1.0; var d := b - a; var e := r.end
+	for i in 2:
+		if absf(d[i]) < 1e-6:
+			if a[i] < r.position[i] or a[i] > e[i]: return PackedVector2Array()
+			continue
+		var p := (r.position[i] - a[i]) / d[i]; var q := (e[i] - a[i]) / d[i]; t0 = maxf(t0, minf(p, q)); t1 = minf(t1, maxf(p, q))
+	return PackedVector2Array([a + d * t0, a + d * t1]) if t0 < t1 else PackedVector2Array()
 func _land(o: CanvasItem, r: Rect2, tex: Texture2D, cx: float, cz: float, k: float, corner: Vector2, full: float, c: Color) -> void: # the part of a picture of the whole map that lies in r
 	var all := Rect2(r.position + r.size / 2 + (corner - Vector2(cx, cz)) * k, Vector2.ONE * full * k); var q := all.intersection(r); if q.has_area(): o.draw_texture_rect_region(tex, q, Rect2((q.position - all.position) / all.size * tex.get_size(), q.size / all.size * tex.get_size()), c)
 func draw_map(o: CanvasItem, r: Rect2, cx: float, cz: float, sp: float, names: bool, sel := false) -> void: # centre and span in world metres
-	var k := r.size.x / sp; var full := 2 * maxf(Map.hx, Map.hz); o.draw_rect(r, Color(.06, .09, .11)); _land(o, r, map_tex, cx, cz, k, Vector2(-Map.hx, -Map.hz), full, Color.WHITE)
+	var k := r.size.x / sp; o.draw_rect(r, Color(.06, .09, .11)); var sat: bool = sp < g.sat.FROM; if sat: o.draw_texture_rect(g.sat.ground(o, r.size, cx, cz, sp), Rect2(r.position, r.size.ceil()), false)
+	else: _land(o, r, map_tex, cx, cz, k, Vector2(-Map.hx, -Map.hz), Map.full, Color.WHITE)
 	var P := func(x: float, z: float) -> Vector2: return r.position + Vector2((x - cx) * k, (z - cz) * k) + r.size / 2
 	if sp < 60000: draw_roads(o, r, cx, cz, sp)
+	g.bri.draw_map(self, o, r, P, k, sp, names)
 	if not g.demo: # fog of war, satellite pass, lost contacts
-		_land(o, r, g.fog.tex, cx, cz, k, Vector2.ONE * -g.fog.full / 2, g.fog.n * g.fog.CELL, Color(1, 1, 1, .5))
+		_land(o, r, g.fog.tex, cx, cz, k, g.fog.corner, g.fog.n * g.fog.CELL, Color(1, 1, 1, .5))
 		if g.recon[0].t > 0: _ring(o, r, P.call(g.recon[0].x, g.recon[0].z), g.recon[0].r * k, Color(.5, .9, 1, .9))
 		for e in g.fog.contacts:
 			if g.spotted[0].get(e, 0.0) >= g.match_t: continue
 			var q: Array = g.fog.contacts[e]; var c: Vector2 = P.call(q[0], q[1]); if r.has_point(c): o.draw_arc(c, 3.6, 0, TAU, 10, Color(1, .5, .45, .85 * (1 - (g.match_t - q[2]) / g.fog.KEEP)), 1.4, true)
 	for t in 2: for s in g.sites[t]:
-		for e in s.structs: if e.alive and not e.aux: var q: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if r.has_point(q): o.draw_rect(Rect2(q - Vector2(4, 4), Vector2(8, 8)), g.TEAMCSS[t]); o.draw_rect(Rect2(q - Vector2(4, 4), Vector2(8, 8)), Color.BLACK, false, 1); if not g.rep.works(e, true): o.draw_line(q - Vector2(6, 6), q + Vector2(6, 6), Color(1, .8, .2), 2.5, true); o.draw_line(q + Vector2(-6, 6), q + Vector2(6, -6), Color(1, .8, .2), 2.5, true)
+		for e in s.structs: # photographs of the buildings; defences of the enemy only once somebody has seen them
+			if not sat or not e.alive or e.aux and t == 1 and not g.demo and g.spotted[0].get(e, 0.0) < g.match_t: continue
+			var q: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if r.grow((1500.0 if g.foot.has(e.type) else 60.0) * k).has_point(q): g.sat.stamp(o, e, q, k, 22.0)
+		for e in s.structs:
+			if not e.alive or e.aux or k >= .12: continue
+			var q: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if not r.has_point(q): continue
+			if g.foot.has(e.type): g.sat.sign_(o, e.type, q, g.TEAMCSS[t].darkened(.25))
+			else: o.draw_rect(Rect2(q - Vector2(4, 4), Vector2(8, 8)), g.TEAMCSS[t]); o.draw_rect(Rect2(q - Vector2(4, 4), Vector2(8, 8)), Color.BLACK, false, 1)
+		for e in s.structs: if e.alive and not e.aux: var q: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if r.has_point(q): if k >= .12 and names: tx(q + Vector2(0, -20), e.d.n, 12, g.TEAMCSS[t].lightened(.45), HORIZONTAL_ALIGNMENT_CENTER, 220, o)
+		for e in s.structs: if e.alive and not e.aux: var q: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if r.has_point(q): if not g.rep.works(e, true): o.draw_line(q - Vector2(6, 6), q + Vector2(6, 6), Color(1, .8, .2), 2.5, true); o.draw_line(q + Vector2(-6, 6), q + Vector2(6, -6), Color(1, .8, .2), 2.5, true)
 		var c: Vector2 = P.call(s.x, s.z); if names and r.grow(-10).has_point(c): tx(c + Vector2(9, 5), s.n, 13, g.TEAMCSS[t].lightened(.4), HORIZONTAL_ALIGNMENT_LEFT, -1, o)
 	if sp < 60000 and not g.demo: for S in g.fort.places(0): for e in g.fort.built(S): var c: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if r.has_point(c): o.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -5), c + Vector2(5, 0), c + Vector2(0, 5), c + Vector2(-5, 0)]), g.TEAMCSS[0].lightened(.3) if not e.out else Color(1, .8, .2))
 	for p in g.points:
 		var c: Vector2 = P.call(p.x, p.z); if not r.has_point(c): continue
+		if 42 * k > 12: o.draw_arc(c, 42 * k, 0, TAU, 48, g.TEAMCSS[p.owner] if p.owner >= 0 else Color(.85, .85, .85), 2.5, true)
 		o.draw_circle(c, 8, Color.WHITE); o.draw_circle(c, 6, g.TEAMCSS[p.owner] if p.owner >= 0 else Color(.8, .8, .8)); if names: tx(c + Vector2(11, 5), p.n, 13, INK, HORIZONTAL_ALIGNMENT_LEFT, -1, o)
 	for e in g.live:
 		if not e.unit or not e.alive or e.is_player or (e.team == 1 and g.spotted[0].get(e, 0.0) < g.match_t): continue
 		var c: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if not r.has_point(c): continue
 		var col: Color = g.TEAMCSS[e.team].lightened(.25)
+		if sat and e.dom != "drone" and g.sat.stamp(o, e, c, k): o.draw_arc(c, maxf(9, e.r * k * 1.15), 0, TAU, 28, col, 1.5, true); continue
 		if e.dom == "drone": o.draw_rect(Rect2(c - Vector2(1.5, 1.5), Vector2(3, 3)), col); continue
 		if e.cls == "air": o.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -6), c + Vector2(5, 5), c + Vector2(-5, 5)]), col)
 		else: o.draw_circle(c, 4.5 if e.cls == "ship" else 3.2, Color.BLACK); o.draw_circle(c, 3.5 if e.cls == "ship" else 2.4, col)
@@ -144,6 +178,7 @@ func draw_map(o: CanvasItem, r: Rect2, cx: float, cz: float, sp: float, names: b
 		for L in g.hunt.tels: if L.e.alive and g.spotted[0].get(L.e, 0.0) >= g.match_t: var c: Vector2 = P.call(L.e.pos.x + Map.ox, L.e.pos.z + Map.oz); if r.has_point(c): o.draw_circle(c, 7, Color.BLACK); o.draw_circle(c, 5.5, g.hunt.ORANGE)
 	g.guide.draw_map(o, r, P)
 	if sel and not g.spawn_sel.is_empty(): o.draw_arc(P.call(g.spawn_sel.x, g.spawn_sel.z), 14, 0, TAU, 32, Color(1, .82, .3), 3, true)
+	if sat and g.player and g.player.alive and k > .8: g.sat.stamp(o, g.player if g.player.in_v == null else g.player.in_v, P.call(g.player.pos.x + Map.ox, g.player.pos.z + Map.oz), k)
 	if g.player and g.player.alive: var c: Vector2 = P.call(g.player.pos.x + Map.ox, g.player.pos.z + Map.oz); var f := Vector2(sin(g.cam_yaw), cos(g.cam_yaw)); var s := Vector2(-f.y, f.x); o.draw_colored_polygon(PackedVector2Array([c + f * 11, c - f * 7 + s * 7, c - f * 3, c - f * 7 - s * 7]), Color.WHITE)
 	o.draw_rect(r, Color(1, 1, 1, .25), false, 1)
 func _ring(o: CanvasItem, r: Rect2, c: Vector2, rad: float, col: Color) -> void: # a circle that stays inside the map
@@ -193,6 +228,7 @@ func _hunt_bar(mid: Vector2) -> void:
 		tx(Vector2(x + 10, 91), c.n.left(16), 13, INK if c.hp > 0 else DIM); draw_rect(Rect2(x + 10, 98, 72, 6), Color(1, 1, 1, .15)); draw_rect(Rect2(x + 10, 98, 72 * c.hp / 100, 6), Color(.5, .83, .42) if c.hp > 50 else RED)
 		tx(Vector2(x + 117, 105), "%d s" % s if s >= 0 else "%d%%" % c.hp if c.hp > 0 else "lost", 13, Color(1, .6, .5) if s >= 0 or c.hp <= 0 else DIM, HORIZONTAL_ALIGNMENT_RIGHT, 40)
 func _draw() -> void:
+	if mm != null: mm.hide()
 	if g == null or g.state == "menu": return
 	var S := size; var mid := S / 2; var u: Ent = g.player; var nb: int = g.points.filter(func(p): return p.owner == 0).size(); var nr: int = g.points.filter(func(p): return p.owner == 1).size()
 	if g.hunt.on(): _hunt_bar(mid)
@@ -214,11 +250,12 @@ func _draw() -> void:
 		near.append(e)
 	marks(self, near, u.pos, mid, [], g.art.marks())
 	draw_leads(self); g.art.draw(self)
+	if g.scp.on: g.scp.draw(self)
 	var to: Array = g.guide.targets(); if g.opt.v.signs and g.shot == null and g.drn.fly == null: g.guide.signs(self, to)
 	if g.opt.v.compass and g.shot == null and g.drn.fly == null: g.guide.compass(self, mid.x, _top(), to)
 	if g.shot == null and g.drn.fly == null: var gl: String = g.guide.line(); if gl != "": tx(Vector2(mid.x, _top() + (62 if g.opt.v.compass else 16)), gl, 15, g.guide.YEL, HORIZONTAL_ALIGNMENT_CENTER, 900)
 	if g.shot == null:
-		draw_circle(mid, 1.6, Color.WHITE); for v in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]: draw_line(mid + v * 7, mid + v * 15, Color(1, 1, 1, .9), 1.8, true)
+		var x0 := Color(1, 1, 1, 0.0 if g.scp.on else .9); draw_circle(mid, 1.6, x0); for v in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]: draw_line(mid + v * 7, mid + v * 15, x0, 1.8, true)
 		if g.hit_t > 0: for a in 4: var v := Vector2.from_angle(PI / 4 + a * PI / 2); draw_line(mid + v * 9, mid + v * 19, Color.WHITE, 2.5, true)
 		if g.lock_c: var c := proj(g.lock_c.center()); if c != Vector2.INF: var s := maxf(24, half(g.lock_c) + 5); draw_rect(Rect2(c - Vector2(s, s), Vector2(s, s) * 2), RED if g.lock_ok else Color(1, .82, .3), false, 2.5)
 		if u.dom == "jet" and g.drn.fly == null: var c := proj(u.pos + u.fwd * 600); if c != Vector2.INF: draw_arc(c, 8, 0, TAU, 20, Color(.6, .95, .6), 2, true)
@@ -248,7 +285,7 @@ func _draw() -> void:
 	if g.dmg_t > 0: draw_rect(Rect2(Vector2.ZERO, S), Color(1, .1, .05, g.dmg_t * .6), false, 40)
 	# unit, weapons, abilities
 	draw_style_box(_sb(PANEL), Rect2(14, S.y - 100, 380, 86)); tx(Vector2(28, S.y - 72), u.d.n, 21); var hp: float = u.hp / u.d.hp; draw_rect(Rect2(28, S.y - 62, 352, 8), Color(1, 1, 1, .15)); draw_rect(Rect2(28, S.y - 62, 352 * hp, 8), Color(.5, .83, .42) if hp > .5 else Color(.9, .76, .3) if hp > .25 else RED)
-	var st := "Speed %d km/h" % (absf(u.speed if u.dom == "sea" or (u.dom == "ground" and u.type != "inf") else u.vel.length()) * 3.6); if u.vel.length() > 340: st += "  Mach %.1f" % (u.vel.length() / 340)
+	var st := "Speed %d km/h" % (absf(u.speed if u.dom == "sea" or (u.dom == "ground" and u.kin != "inf") else u.vel.length()) * 3.6); if u.vel.length() > 340: st += "  Mach %.1f" % (u.vel.length() / 340)
 	if u.cls == "air": st += "    Alt %d m    Flares %d" % [u.pos.y - Map.ghw(u.pos), u.flares]
 	if u.dom == "jet": st += "    Thr %d%%" % (u.throttle * 100)
 	if u.type == "cargo": st += "    Load %d/%d" % [g.haul.used(u), g.haul.hold(u)]
@@ -256,23 +293,26 @@ func _draw() -> void:
 	if u.in_v != null: st = "Riding in " + u.in_v.d.n
 	tx(Vector2(28, S.y - 28), st, 15, DIM); var n := u.w.size(); if n > 0: draw_style_box(_sb(PANEL), Rect2(S.x - 404, S.y - 26 - n * 26, 390, n * 26 + 12))
 	if u.d.has("orbit"): tx(Vector2(S.x - 26, S.y - 28), "JAMMED, sees nothing" if u.jam > 0 else "shows enemies within " + km(u.d.sight) if not u.d.has("radar") else "shows aircraft within %s, ships within %s" % [km(u.d.radar[0]), km(u.d.radar[1])], 16, RED if u.jam > 0 else INK, HORIZONTAL_ALIGNMENT_RIGHT, 380)
-	for i in n: var w: Dictionary = u.w[i]; var y := S.y - 4 - (n - i) * 26; tx(Vector2(S.x - 392, y), ["LMB", "RMB", g.opt.t("{E}"), g.opt.t("{C}")][i], 13, KH); tx(Vector2(S.x - 350, y), g.art.gun(u, i).n if g.art.ready(i) else w.n, 16); tx(Vector2(S.x - 26, y), "research it first" if w.k == "drone" and not g.drn.can_use(0, w, u.fac) else ("loading %ds" % ceili(g.drn.RELOAD - u.wt) if u.wt > 0 else "empty, go to a base") if w.base and u.ammo[i] <= 0 else "in the air" if w.k == "drone" and g.drn.busy(u, w) != null else "empty, land to rearm" if g.ops.empty(u, i) else "reloading %.1fs" % u.rel[i] if u.rel[i] > 0 else "next in %ds" % ceili(u.cool[i]) if w.k == "drone" and u.cool[i] > 0 else "%d + %d" % [u.ammo[i], u.res[i] * int(w.mag)] if g.ops.stocked(u, i) and u.res.size() > i and u.res[i] > 0 else "%d/%d" % [u.ammo[i], w.mag] if w.rel > 0 else "%.1fs" % u.cool[i] if u.cool[i] > 0 else "ready", 15, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 140)
+	for i in n: var w: Dictionary = u.w[i]; var y := S.y - 4 - (n - i) * 26; tx(Vector2(S.x - 392, y), g.scp.names(u)[i], 13, KH); tx(Vector2(S.x - 350, y), g.art.gun(u, i).n if g.art.ready(i) else w.n, 16); tx(Vector2(S.x - 26, y), "research it first" if w.k == "drone" and not g.drn.can_use(0, w, u.fac) else ("loading %ds" % ceili(g.drn.RELOAD - u.wt) if u.wt > 0 else "empty, go to a base") if w.base and u.ammo[i] <= 0 else "in the air" if w.k == "drone" and g.drn.busy(u, w) != null else "empty, land to rearm" if g.ops.empty(u, i) else "reloading %.1fs" % u.rel[i] if u.rel[i] > 0 else "next in %ds" % ceili(u.cool[i]) if w.k == "drone" and u.cool[i] > 0 else "%d + %d" % [u.ammo[i], u.res[i] * int(w.mag)] if g.ops.stocked(u, i) and u.res.size() > i and u.res[i] > 0 else "%d/%d" % [u.ammo[i], w.mag] if w.rel > 0 else "%.1fs" % u.cool[i] if u.cool[i] > 0 else "ready", 15, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 140)
 	var ab := [["Z", "Orbital strike", "z"], ["X", "Satellite recon", "x"], ["V", "Cruise salvo", "v"], ["P", "Air support", "p"]]
 	for i in 4: var r := Rect2(mid.x - 305 + i * 154, S.y - 62, 148, 48); draw_style_box(_sb(PANEL), r); var cd: float = g.abil[ab[i][2]] if i < 3 else g.sup_.cd; var lk: bool = i < 3 and not g.tech.strike_ok(0, ab[i][2]); tx(r.position + Vector2(74, 21), g.opt.t("{%s}  %s" % [ab[i][0], ab[i][1]]), 14, DIM if cd > 0 or lk else INK, HORIZONTAL_ALIGNMENT_CENTER, 146); tx(r.position + Vector2(74, 39), "not researched" if lk else "%ds" % ceili(cd) if cd > 0 else "ready", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 146)
 	var wp := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); if g.drn.fly != null: _drone_panel(mid); wp = Vector2(g.drn.fly.pos.x + Map.ox, g.drn.fly.pos.z + Map.oz)
-	if u.type == "kam": tx(Vector2(S.x - 392, S.y - 62), "LMB flies to the crosshair · RMB to the nearest enemy base", 14, KH)
+	if u.kin == "kam": tx(Vector2(S.x - 392, S.y - 62), "LMB flies to the crosshair · RMB to the nearest enemy base", 14, KH)
+	if u.d.has("scope") and u.in_v == null: tx(Vector2(S.x - 26, S.y - 36 - n * 26), "Hold RMB: %s, wheel changes the magnification" % ("binoculars" if u.d.has("eyes") else "scope"), 14, KH, HORIZONTAL_ALIGNMENT_RIGHT, 390)
 	if big:
-		var r: Rect2 = g.guide.frame(); draw_map(self, r, g.guide.view.x, g.guide.view.y, g.guide.view.z, true); draw_style_box(_sb(PANEL, 6), Rect2(mid.x - 350, r.end.y - 34, 700, 28)); tx(Vector2(mid.x, r.end.y - 14), g.opt.t("Click: marker · right click: remove it · drag: move the map · wheel: zoom · {K} drive there · {M} close"), 14, INK, HORIZONTAL_ALIGNMENT_CENTER, 690)
-	else: draw_map(self, Rect2(S.x - 254, 14, 240, 240), wp.x, wp.y, span, true); tx(Vector2(S.x - 248, 248), km(span) + " wide", 13)
+		var r: Rect2 = g.guide.frame(); _show_map(r, Vector2(g.guide.view.x, g.guide.view.y), g.guide.view.z); var foot := 9.0; draw_style_box(_sb(PANEL, 6), Rect2(mid.x - 350, r.end.y + foot - 7, 700, 28)); tx(Vector2(mid.x, r.end.y + foot + 13), km(g.guide.view.z) + g.opt.t(" wide · click: marker · right click: remove it · drag: move the map · wheel: zoom · {K} drive there · {M} close"), 14, INK, HORIZONTAL_ALIGNMENT_CENTER, 690)
+	else: _show_map(Rect2(S.x - 254, 14, 240, 240), wp, span); tx(Vector2(S.x - 248, 248), km(span) + " wide", 13)
 	if not help: tx(Vector2(16, 30), g.opt.t("{H} controls · {T} missile camera · {M} map, marker · {K} autopilot · {O} allies · {J} redeploy · Esc pause" + (" · {U} research · {L} base defences" if g.tech.on() else "")), 13, DIM)
 	else:
 		draw_style_box(_sb(PANEL), Rect2(14, 12, 500, 456)); var i := 0
-		for l in ["{W} {A} {S} {D} move or drive · mouse aims · LMB / RMB / {E} fire", "Infantry: {Shift} sprint, {Space} jump", "Helicopters: {Space} up, {C} down", "Jets fly where you look · {W}/{S} throttle · {Shift} afterburner", "{T} camera on your missile, bomb or shell · {Tab} next · {Y} always", "While following: hold left mouse to steer guided weapons", "Lock: keep the crosshair on the enemy, fire when the square is red", "Bombs: the yellow circle shows where they would land", "{F} flares · {R} reload · wheel zoom · {N} mute", "{O} list of your allies, send them anywhere on the map", "{Z} orbital strike · {X} satellite recon · {V} cruise missiles · {P} air support", "{G} get in or out, load or unload · {Q} send allies to crosshair, at sea: escort me", "{B} artillery sight: fires at your map marker or a spotted enemy", "{M} full map, click to put a marker · {K} drives there by itself", "[ ] minimap zoom · {J} change your unit · F11 fullscreen", "{U} research (Capture points) · Esc pause, save", "Drone team: LMB FPV · RMB fiber FPV · {E} hunter · {C} recon", "Flying a drone: mouse steers · {W}/{S} speed · {T} back to your unit"]: tx(Vector2(28, 38 + i * 24), g.opt.t(l), 15); i += 1
+		for l in ["{W} {A} {S} {D} move or drive · mouse aims · LMB / RMB / {E} fire", "Infantry: {Shift} sprint, {Space} jump · sniper, scout: RMB scope", "Helicopters: {Space} up, {C} down", "Jets fly where you look · {W}/{S} throttle · {Shift} afterburner", "{T} camera on your missile, bomb or shell · {Tab} next · {Y} always", "While following: hold left mouse to steer guided weapons", "Lock: keep the crosshair on the enemy, fire when the square is red", "Bombs: the yellow circle shows where they would land", "{F} flares · {R} reload · wheel zoom · {N} mute", "{O} list of your allies, send them anywhere on the map", "{Z} orbital strike · {X} satellite recon · {V} cruise missiles · {P} air support", "{G} get in or out, load or unload · {Q} send allies to crosshair, at sea: escort me", "{B} artillery sight: fires at your map marker or a spotted enemy", "{M} full map, click to put a marker · {K} drives there by itself", "[ ] minimap zoom · {J} change your unit · F11 fullscreen", "{U} research (Capture points) · Esc pause, save", "Drone team: LMB FPV · RMB fiber FPV · {E} hunter · {C} recon", "Flying a drone: mouse steers · {W}/{S} speed · {T} back to your unit"]: tx(Vector2(28, 38 + i * 24), g.opt.t(l), 15); i += 1
+var mm: Control; var mm_c := Vector2.ZERO; var mm_s := 0.0
+func _show_map(r: Rect2, c: Vector2, sp: float) -> void: mm.position = r.position; mm.size = r.size; mm_c = c; mm_s = sp; mm.show(); mm.queue_redraw()
 func _shot_panel(mid: Vector2) -> void:
 	if g.hunt.on(): draw_set_transform(Vector2(0, 40))
 	var sh: Dictionary = g.shot; draw_style_box(_sb(PANEL), Rect2(mid.x - 260, 84, 520, 72))
 	if sh.at != Vector3.INF: tx(Vector2(mid.x, 128), sh.txt, 22, Color(.62, .96, .62) if sh.good else Color(1, .7, .66), HORIZONTAL_ALIGNMENT_CENTER, 510)
-	else: var p: Dictionary = sh.p; var t: Vector3 = p.tgt.pos if p.tgt else p.tpt; tx(Vector2(mid.x, 110), p.w.n, 21, INK, HORIZONTAL_ALIGNMENT_CENTER, 510); tx(Vector2(mid.x, 130), "%d km/h · alt %d m%s" % [p.vel.length() * 3.6, p.pos.y - Map.ghw(p.pos), " · %s to target" % km(p.pos.distance_to(t)) if t != Vector3.INF else ""], 15, INK, HORIZONTAL_ALIGNMENT_CENTER, 510); tx(Vector2(mid.x, 149), g.opt.t("{T} return · {Tab} next shot · hold left mouse to steer guided weapons"), 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 510)
+	else: var p: Dictionary = sh.p; var t: Vector3 = p.tgt.pos if p.tgt else p.tpt; tx(Vector2(mid.x, 110), p.w.n, 21, INK, HORIZONTAL_ALIGNMENT_CENTER, 510); tx(Vector2(mid.x, 130), "%d km/h · alt %d m%s" % [p.vel.length() * 3.6, p.pos.y - Map.ghw(p.pos), (" · %s to target" % km(p.pos.distance_to(t)) if t != Vector3.INF else "") + (" · DODGING" if p.get("jk", -1.0) > g.match_t else "")], 15, INK, HORIZONTAL_ALIGNMENT_CENTER, 510); tx(Vector2(mid.x, 149), g.opt.t("{T} return · {Tab} next shot · hold left mouse to steer guided weapons"), 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 510)
 	draw_set_transform(Vector2.ZERO)
 
 func _drone_panel(mid: Vector2) -> void: # picture and instruments of the drone the player flies
@@ -291,10 +331,10 @@ func _tech() -> void:
 	var h := HBoxContainer.new(); v.add_child(h); tech_l = _lab("", 16, INK); tech_l.size_flags_horizontal = SIZE_EXPAND_FILL; h.add_child(tech_l); tech_a = _btn("Choose for me", func(): g.tech.auto[0] = not g.tech.auto[0]; tech_t = 0); tech_a.toggle_mode = true; h.add_child(tech_a); tech_c = _btn(g.opt.t("Close  {U}"), toggle_tech, true); h.add_child(tech_c); country(v, func(): tech_t = 0)
 	var cols := HBoxContainer.new(); cols.add_theme_constant_override("separation", 18); v.add_child(cols); var gr := GridContainer.new(); gr.columns = 3; gr.add_theme_constant_override("v_separation", 2); cols.add_child(gr); var dc := VBoxContainer.new(); cols.add_child(dc); dc.add_child(_lab("Drones", 14)); var fc := VBoxContainer.new(); cols.add_child(fc); fc.add_child(_lab("Base defences", 14))
 	for id in g.tech.WORKS: if id != "rds2": _tech_btn(fc, id, 316)
-	for id in ["quad", "fpv2", "fiber", "hunter", "jam2", "dradar2", "kam2", "uav2", "uavl2", "rds2"]: _tech_btn(dc, id, 316)
+	for id in ["quad", "fpv2", "fiber", "hunter", "jam2", "dradar2", "kam2", "kamj2", "uav2", "uavl2", "rds2"]: _tech_btn(dc, id, 316)
 	fc.add_child(_lab("More aircraft and carriers", 14)); for id in ["lfgt2", "hfgt2", "sbomb2", "awacs2", "cv2"]: _tech_btn(fc, id, 316)
 	for t in ["", "Cold War", "Modern"]: gr.add_child(_lab(t, 14))
-	for ty in g.ORDER.slice(0, 11) + ["cas", "apc", "cargo"]:
+	for ty in g.ORDER.slice(0, 11) + ["cas", "apc", "cargo", "snip", "scout"]:
 		var l := _lab(g.cmd.SHORT[ty], 15); l.custom_minimum_size.x = 84; gr.add_child(l)
 		for e in ["1", "2"]:
 			if g.tech.TREE.has(ty + e): _tech_btn(gr, ty + e, 316)
@@ -303,9 +343,9 @@ func _tech() -> void:
 	for id in ["x", "v", "z"]: _tech_btn(dc, id, 316)
 	tech_n = _lab("", 14); v.add_child(tech_n)
 func _tech_btn(par: Control, id: String, w: float) -> void:
-	var b := _btn("", func(): g.tech.toggle(id); tech_t = 0); par.add_theme_constant_override("v_separation" if par is GridContainer else "separation", 2); b.custom_minimum_size = Vector2(w, 38); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true; b.add_theme_font_size_override("font_size", 13); par.add_child(b); tb[id] = b
-	for s in ["normal", "hover", "pressed", "disabled"]: var q := _sb(Color(1, 1, 1, .2 if s == "hover" else .08), 6, 7); q.content_margin_top = 1; q.content_margin_bottom = 1; b.add_theme_stylebox_override(s, q)
-	b.add_theme_constant_override("line_spacing", -4)
+	var b := _btn("", func(): g.tech.toggle(id); tech_t = 0); par.add_theme_constant_override("v_separation" if par is GridContainer else "separation", 2); b.custom_minimum_size = Vector2(w, 35); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true; b.add_theme_font_size_override("font_size", 13); par.add_child(b); tb[id] = b
+	for s in ["normal", "hover", "pressed", "disabled"]: var q := _sb(Color(1, 1, 1, .2 if s == "hover" else .08), 6, 7); q.content_margin_top = 0; q.content_margin_bottom = 0; b.add_theme_stylebox_override(s, q)
+	b.add_theme_constant_override("line_spacing", -6)
 func _tech_refresh() -> void:
 	var T = g.tech; tech_l.text = "Supply %d of %d, +%.1f per second   ·   unit limit %d of %d%s" % [g.sup[0], T.storage(), T.income(0), T.limit(0), g.S.size, "" if T.air_max(0) > 999 else "   ·   combat aircraft: %d, more with modern ones" % T.air_max(0)]; tech_a.set_pressed_no_signal(T.auto[0])
 	var A: Array = T.active(0); var first: String = T.next(0); var most: int = 1 + g.fort.items().lab.most; var free: int = T.slots(0) - T.run[0].size(); var all: int = g.fort.labs(0, true); var W: Array = T.queue[0].filter(func(p): return T.run[0].has(p) and not A.has(p))

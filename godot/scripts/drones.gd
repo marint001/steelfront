@@ -9,7 +9,7 @@ extends RefCounted
 const GUNNERS := ["aa", "dradar", "jam"] # vehicles that look for drones; others only shoot at close ones
 const RADAR := 9000.0
 const LOUD := 8000.0   # jammers and radars transmit, so the enemy finds them from this far
-const FUSE_MISS := .5  # share of missiles that fail against a kamikaze drone
+var FUSE_MISS := .5  # share of missiles that fail against a kamikaze drone
 const RELOAD := 45.0   # seconds at a base to load a kamikaze truck
 var g; var list: Array[Ent] = []; var fly: Ent = null; var t := 0.0; var jams := [[], []]; var radars := [[], []]; var warn := 0.0
 var stats := {} # type: [launched, hits, jammed, shot or hunted], both sides together
@@ -64,7 +64,7 @@ func prey(u: Ent, r: float) -> Ent: # nearest detected enemy drone nobody hunts 
 # ---------------- jamming and radar ----------------
 func update(dt: float) -> void:
 	t -= dt; warn = maxf(0, warn - dt); list = list.filter(func(e): return e.alive)
-	for u in g.live: if u.type == "kam": _reload(u, dt)
+	for u in g.live: if u.kin == "kam": _reload(u, dt)
 	if t > 0: return
 	t = .25
 	for i in 2: jams[i] = g.live.filter(func(e): return (e.type == "jam" or (e.type == "jmst" and not e.out)) and e.team == i); radars[i] = g.live.filter(func(e): return (e.type == "dradar" or (e.type == "rdn" and not e.out)) and e.team == i)
@@ -76,12 +76,12 @@ func jam_known(tm: int, p: Vector3) -> bool: # does this side know that radio dr
 	return jams[1 - tm].any(func(q): return q.alive and (not q.unit or known(q, tm)) and q.pos.distance_to(p) < Map.meta.JAM.r)
 func cued(tm: int, p: Vector3) -> bool: return g.eye_.near(tm, p) or radars[tm].any(func(q): return q.alive and q.pos.distance_to(p) < RADAR)
 
-func spread(u: Ent) -> float: return {aa = 15.0, inf = 4.0}.get(u.type, 13.0) * (.8 if cued(u.team, u.pos) else 1.0) # how much worse guns shoot at a drone
+func spread(u: Ent) -> float: return {aa = 15.0, inf = 4.0}.get(u.kin, 13.0) * (.8 if cued(u.team, u.pos) else 1.0) # how much worse guns shoot at a drone
 
 # ---------------- flight ----------------
 func step(e: Ent, dt: float) -> void:
 	e.bat -= dt; var w := e.wp; var d := e.d; var own := e.own
-	if e.type != "d_kam":
+	if small(e):
 		if own == null or not own.alive: lose(e, "operator lost"); return
 		if e.pos.distance_to(own.pos) > w.rng * 1.15: lose(e, "cable ran out" if e.type == "d_fiber" else "out of radio range"); return
 	if e.bat <= 0: lose(e, "battery empty"); return
@@ -91,7 +91,7 @@ func step(e: Ent, dt: float) -> void:
 	match e.type:
 		"d_quad": _quad(e, dt)
 		"d_hunt": _hunt(e, dt)
-		"d_kam": _kam(e, dt)
+		"d_kam", "d_kamj": _kam(e, dt)
 		_: _fpv(e, dt)
 	if not e.alive: return
 	if g.col.drone(e, dt): return
@@ -103,7 +103,7 @@ func step(e: Ent, dt: float) -> void:
 func _move(e: Ent, des: Vector3, sp: float, dt: float) -> void:
 	e.fwd = g.turn_to(e.fwd, des.normalized() if des.length_squared() > .01 else e.fwd, e.d.turn * dt); e.speed += (sp - e.speed) * minf(1, dt * 1.6); e.vel = e.fwd * e.speed; e.pos += e.vel * dt; e.yaw = atan2(e.fwd.x, e.fwd.z)
 func _cruise(e: Ent, to: Vector3, sp: float, dt: float) -> void: # level flight over the terrain towards a point
-	var gr := maxf(maxf(Map.ghw(e.pos), Map.ghw(e.pos + e.vel * 1.5)), Map.ghw(e.pos + e.vel * 4)); var h := Vector3(to.x - e.pos.x, 0, to.z - e.pos.z).normalized(); h.y = clampf((gr + e.d.alt - e.pos.y) * .025, -.4, .25 if e.type == "d_kam" else .8); _move(e, h, sp, dt)
+	var gr := maxf(maxf(Map.ghw(e.pos), Map.ghw(e.pos + e.vel * 1.5)), Map.ghw(e.pos + e.vel * 4)); var h := Vector3(to.x - e.pos.x, 0, to.z - e.pos.z).normalized(); h.y = clampf((gr + e.d.alt - e.pos.y) * .025, -.4, .8 if small(e) else .25); _move(e, h, sp, dt)
 func _hand(e: Ent) -> Vector3: return Vector3(sin(g.cam_yaw) * cos(g.cam_pitch), sin(g.cam_pitch), cos(g.cam_yaw) * cos(g.cam_pitch))
 func _fpv(e: Ent, dt: float) -> void:
 	var sp: float = e.wp.spd; var a := e.pos
@@ -181,7 +181,7 @@ func _end(e: Ent, tx: String, good: bool) -> void:
 		fly = null; var f := Vector3(e.fwd.x, 0, e.fwd.z).normalized(); var cp := e.pos - f * 32 + Vector3(0, 16, 0); cp.y = maxf(cp.y, Map.ghw(cp) + 5)
 		if g.state == "play": g.shot = {p = e.px, oy = 0.0, op = 0.0, d = 14.0, hold = 2.6, at = e.pos, cp = cp, txt = tx, good = good, dir = e.fwd}; g.cam.position = cp
 		if g.player != null: g.cam_yaw = g.player.yaw; g.cam_pitch = -.12
-	elif u != null and u.is_player and e.type != "d_kam" and tx.find("got its") < 0: g.hud.msg(tx, Color(.62, .96, .62) if good else Color(1, .7, .66))
+	elif u != null and u.is_player and small(e) and tx.find("got its") < 0: g.hud.msg(tx, Color(.62, .96, .62) if good else Color(1, .7, .66))
 	elif u != null and u.is_player and good: g.hud.msg("Enemy drone destroyed", Color(.62, .96, .62))
 
 # ---------------- AI operators ----------------
@@ -193,7 +193,7 @@ func operate(u: Ent) -> void: # quadcopters and hunters; attack drones are chose
 			var p := prey(u, w.rng)
 			if p != null: g.fire(u, i, p.pos, p)
 		elif w.grp == "quad":
-			if u.type == "inf" and list.any(func(e): return e.team == u.team and e.type == "d_quad" and e.pos.distance_to(u.pos) < 5000): continue
+			if u.kin == "inf" and list.any(func(e): return e.team == u.team and e.type == "d_quad" and e.pos.distance_to(u.pos) < 5000): continue
 			if u.tgt == null and g._near_flag(u.pos.x + Map.ox, u.pos.z + Map.oz, func(f): return f.owner != u.team)[1] > 1.0e8: continue
 			g.fire(u, i, u.goal if u.goal != Vector3.INF else u.pos, null)
 func flying(u: Ent) -> bool: return list.any(func(e): return e.alive and e.own == u and e.wp.grp == "attack")
@@ -201,13 +201,13 @@ func strategic(u: Ent) -> Ent: # what a kamikaze truck aims at: bases in reach, 
 	if u.tgt != null and u.tgt.alive: return u.tgt
 	var L := []; var r: float = u.w[0].rng * .9
 	for e in g.live:
-		if e.team == u.team or e.cls == "air" or (e.unit and (not known(e, u.team) or not e.type in ["spg", "mlrs", "aa", "jam", "dradar"])): continue
+		if e.team == u.team or e.cls == "air" or (e.unit and (not known(e, u.team) or not e.kin in ["spg", "mlrs", "aa", "jam", "dradar"])): continue
 		var d: float = e.pos.distance_to(u.pos)
 		if d < r: L.append([d * randf_range(.7, 1.6), e])
 	if L.is_empty(): return null
 	L.sort_custom(func(a, b): return a[0] < b[0]); return L[0][1]
 func goal(u: Ent) -> Vector3: # support vehicles stay with the army, the truck fires from the edge of a base
-	if u.type == "kam":
+	if u.kin == "kam":
 		var b: Dictionary = g.tr.home_base(u)
 		if b.is_empty(): return u.pos
 		if u.ammo[0] <= 0: return g.tr.repair_point(u, b)
@@ -226,7 +226,7 @@ func goal(u: Ent) -> Vector3: # support vehicles stay with the army, the truck f
 		if L.is_empty(): return g.ppos(g.points[randi() % g.points.size()])
 		L.sort_custom(func(a, b): return a[0] < b[0]); return L[0][1]
 	var F := []
-	for e in g.live: if e.team == u.team and e.type in ["tank", "inf", "spg"]: var d: float = e.pos.distance_to(u.pos); if d < 30000: F.append([d * randf_range(.5, 1.5), e])
+	for e in g.live: if e.team == u.team and e.kin in ["tank", "inf", "spg"]: var d: float = e.pos.distance_to(u.pos); if d < 30000: F.append([d * randf_range(.5, 1.5), e])
 	if not F.is_empty(): F.sort_custom(func(a, b): return a[0] < b[0]); var q: Vector3 = F[0][1].pos; return q + Vector3(randf_range(-60, 60), 0, randf_range(-60, 60))
 	var P: Dictionary = g._front_flag(u.team)
 	return u.pos if P.is_empty() else g.ppos(P)

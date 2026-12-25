@@ -6,12 +6,20 @@ Single-player 3D military sandbox. Blue Force (you, with or without AI allies) f
 
 Double-click `SteelFront-0.4.0-portable.exe`. Windows may show a SmartScreen warning because the exe is unsigned: click **More info → Run anyway**.
 
-The Godot version, `SteelFront-Godot-0.13.0.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
+The Godot version, `SteelFront-Godot-0.15.0.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
 
 - **Progression in Capture points.** You start with a few units and Cold War equipment, on a map where most flags are neutral. Press U to choose what your side researches with its supply: tanks, helicopters, jets, ships, their modern replacements, and the strikes. More flags mean more supply and a higher unit limit; lost flags and bases lower the limit, but you keep the technology. All aircraft need research, and combat aircraft stay few until you have modern jets or attack helicopters. When you fight as one unit you also pay for vehicles with points, earned by destroying enemies and taking flags. You choose the army sizes in the menu, from 1 to 256 units per side.
+- **Rivers and bridges.** About 270 real rivers cross the map, with 189 bridges where main roads meet them. Two or three heavy bombs bring a bridge down; engineers rebuild it in about 7 minutes once the shelling stops. Without a bridge vehicles and soldiers still get across, but very slowly.
+- **Supply roads.** A flag only brings supply while trucks can reach it from a base of its side. When bridges are down they take a detour and less arrives; with no way left the flag is cut off, brings nothing, and no vehicles can start there. On the map, blue bridges carry your supplies and orange ones the enemy's. You can place defences at your own bridges (L), and enemy bombers come for them.
+- **More sea.** The sea now reaches the maritime boundaries of Thailand and Cambodia, about 215 km further south, with Koh Rong and the smaller Cambodian islands.
+- **Maps like a satellite picture.** Every map zooms in to 100 m: fields, houses, trees, rivers, runways, quays and buildings, and your units as seen from above. Further out, airports and sea ports have their own signs.
 - **Finding your way.** A compass at the top of the screen, signs with the real name, owner and distance over the capture points, and a marker you put on the map (M, then click) with the route to it. Press K and your vehicle or helicopter goes there by itself, by road, while you look around and shoot.
 - **Fifteen more planes.** Attack planes (A-10, Su-25, Q-5, and the propeller-driven A-1 Skyraider), light fighters (F-16, J-10, MiG-29), heavy fighters (F-15EX, J-16, Su-35) and supersonic bombers (B-1B, Tu-160, JH-7A).
 - **Missiles that fly like real ones.** The motor burns for a few seconds, then the missile coasts and slows down. It can only turn as hard as real missiles do, so a hard turn at the right moment saves you. Unguided rockets fly an arc, spin and spread out. Flame and smoke stop when the motor stops.
+- **Snipers and scouts.** Hold the right mouse button to look through the scope or the binoculars, the wheel changes the magnification. The enemy sees a sniper only from close by until he fires. A scout sees 2.5 times further than other soldiers, carries a quadcopter (E), and artillery is about twice as accurate when he is within 4.5 km of its target.
+- **Jet kamikaze drones.** Geran-3, CS-500 and Barracuda-500: two to three times as fast as the ones with a propeller, so guns have less time to stop them. A truck carries three.
+- **Ballistic missiles that dodge.** The Iskander and the Chinese 750 mm missile weave when an interceptor comes close, and more of them get through. ATACMS flies straight on.
+- **Rocket launchers of Thailand and Cambodia.** The army that defends Thailand also has the DTI-1G and the D11A, the one that defends Cambodia the PHL-03 and the RM-70.
 - **Electronic warfare and tail guns.** Modern planes can jam radar missiles, flares fool heat seekers, and old bombers shoot back at fighters behind them.
 - **Air support.** Press P and the nearest free planes or attack helicopters of your side attack what is at your crosshair.
 - **Radar and stealth.** An F-35, J-20, Su-57 or B-2 is found much later than an old plane, and every fighter has its own radar range (see the aircraft table below).
@@ -46,6 +54,7 @@ F11 toggles fullscreen. H shows controls in-game. The Godot version has a settin
 | Aim / look                                                                      | Mouse                                                                                                                 |
 | Fire weapons 1 / 2 / 3                                                          | Left click / Right click / E                                                                                          |
 | Lock a target                                                                   | Keep the crosshair on the enemy; fire when the square turns red                                                       |
+| Sniper scope, scout binoculars (Godot)                                          | Hold right click, wheel changes the magnification; the scout starts his quadcopter with E                             |
 | Drop unguided bombs (Godot)                                                     | The yellow circle on the ground shows where they would land                                                           |
 | Infantry sprint, jump                                                           | Shift, Space                                                                                                          |
 | Helicopter up / down                                                            | Space / C                                                                                                             |
@@ -55,7 +64,7 @@ F11 toggles fullscreen. H shows controls in-game. The Godot version has a settin
 | Orbital strike / Satellite recon / Cruise missile salvo / Order allies          | Z / X / V / Q                                                                                                         |
 | Call destroyers to escort your ship (Godot)                                     | Q while you are a ship                                                                                                |
 | Full map, minimap zoom, change your unit, mute, pause                           | M, [ and ], J, N, Esc                                                                                                 |
-| Put a marker on the map (Godot)                                                 | M, then click; right click removes it, drag moves the map, wheel zooms                                                |
+| Put a marker on the map (Godot)                                                 | M, then click; right click removes it, drag moves the map, wheel zooms, down to 100 m                                                |
 | Drive or fly to the marker by itself (Godot)                                    | K; any of WASD takes over. Without a marker it goes to the nearest flag you can take                                  |
 | Missile camera: follow your missile, bomb or shell; next one; follow every shot | T, Tab, Y                                                                                                             |
 | Steer a point-guided missile while following it                                 | Hold left mouse and move                                                                                              |
@@ -180,20 +189,25 @@ These are the numbers the game uses, not official data. How to read them:
 
 ### Cruise missiles, ballistic missiles and guided rockets
 
-| Weapon                   |  Range | Top speed | Damage | Blast radius | Max turn | Turn rate | Motor burns | Aiming                        | Magazine | Reload | Used by                      |
-|--------------------------|-------:|----------:|-------:|-------------:|---------:|----------:|------------:|-------------------------------|---------:|-------:|------------------------------|
-| Tomahawk cruise missile  | 300 km | 2160 km/h |   2500 |         38 m |      9 G |      8°/s | all the way | Flies to the point you aim at |        4 |   55 s | US: Arleigh Burke DDG        |
-| CJ-10 cruise missile     | 300 km | 2160 km/h |   2500 |         38 m |      9 G |      8°/s | all the way | Flies to the point you aim at |        4 |   55 s | China: Type 055 Destroyer    |
-| Kalibr cruise missile    | 300 km | 2160 km/h |   2500 |         38 m |      9 G |      8°/s | all the way | Flies to the point you aim at |        4 |   55 s | Russia: Admiral Gorshkov     |
-| 750mm ballistic missile  | 150 km | 4680 km/h |   2500 |         40 m |     20 G |      9°/s |        12 s | Flies to the point you aim at |        1 |   48 s | China: PHL-16                |
-| Iskander-M missile       | 150 km | 5400 km/h |   2400 |         40 m |     25 G |      9°/s |        14 s | Flies to the point you aim at |        1 |   46 s | Russia: Tornado-S / Iskander |
-| ATACMS ballistic missile | 120 km | 4680 km/h |   2200 |         40 m |     20 G |      9°/s |        12 s | Flies to the point you aim at |        1 |   40 s | US: M142 HIMARS              |
-| 370mm guided rockets     |  60 km | 3960 km/h |    900 |         28 m |     12 G |      6°/s |         5 s | Flies to the point you aim at |        4 |   18 s | China: PHL-16                |
-| 300mm Tornado-S rockets  |  50 km | 3600 km/h |    720 |         26 m |     12 G |      7°/s |         5 s | Flies to the point you aim at |       12 |   24 s | Russia: Tornado-S / Iskander |
-| GMLRS rockets            |  40 km | 2880 km/h |    650 |         24 m |     12 G |      8°/s |         4 s | Flies to the point you aim at |        6 |   14 s | US: M142 HIMARS              |
-| M26 rockets              |  30 km | 2880 km/h |    420 |         26 m |     none |         – |         3 s | Unguided, spreads out         |       12 |   26 s | US: M270 MLRS                |
-| 122mm Grad rockets       |  20 km | 2880 km/h |    260 |         20 m |     none |         – |         2 s | Unguided, spreads out         |       40 |   40 s | Russia: BM-21 Grad           |
-| 122mm Type 81 rockets    |  18 km | 2880 km/h |    260 |         20 m |     none |         – |         2 s | Unguided, spreads out         |       40 |   40 s | China: Type 81 Rocket Truck  |
+| Weapon                       |  Range | Top speed | Damage | Blast radius | Max turn | Turn rate | Motor burns | Aiming                                             | Magazine | Reload | Used by                      |
+|------------------------------|-------:|----------:|-------:|-------------:|---------:|----------:|------------:|----------------------------------------------------|---------:|-------:|------------------------------|
+| Tomahawk cruise missile      | 300 km | 2160 km/h |   2500 |         38 m |      9 G |      8°/s | all the way | Flies to the point you aim at                      |        4 |   55 s | US: Arleigh Burke DDG        |
+| CJ-10 cruise missile         | 300 km | 2160 km/h |   2500 |         38 m |      9 G |      8°/s | all the way | Flies to the point you aim at                      |        4 |   55 s | China: Type 055 Destroyer    |
+| Kalibr cruise missile        | 300 km | 2160 km/h |   2500 |         38 m |      9 G |      8°/s | all the way | Flies to the point you aim at                      |        4 |   55 s | Russia: Admiral Gorshkov     |
+| 750mm ballistic missile      | 150 km | 4680 km/h |   2500 |         40 m |     20 G |      9°/s |        12 s | Flies to the point you aim at, dodges interceptors |        1 |   48 s | China: PHL-16                |
+| Iskander-M missile           | 150 km | 5400 km/h |   2400 |         40 m |     25 G |      9°/s |        14 s | Flies to the point you aim at, dodges interceptors |        1 |   46 s | Russia: Tornado-S / Iskander |
+| DTI-1G 302mm guided rocket   | 150 km | 4680 km/h |   1500 |         34 m |     12 G |      5°/s |         6 s | Flies to the point you aim at                      |        4 |   75 s | Thailand: DTI-1G             |
+| EXTRA 306mm guided rockets   | 150 km | 4680 km/h |   1250 |         30 m |     12 G |      5°/s |         6 s | Flies to the point you aim at                      |        4 |   65 s | Thailand: D11A               |
+| ATACMS ballistic missile     | 120 km | 4680 km/h |   2200 |         40 m |     20 G |      9°/s |        12 s | Flies to the point you aim at                      |        1 |   40 s | US: M142 HIMARS              |
+| 300mm PHL-03 rockets         | 110 km | 3780 km/h |    780 |         28 m |      8 G |      4°/s |         5 s | Flies to the point you aim at                      |       12 |   42 s | Cambodia: PHL-03             |
+| 370mm guided rockets         |  60 km | 3960 km/h |    900 |         28 m |     12 G |      6°/s |         5 s | Flies to the point you aim at                      |        4 |   18 s | China: PHL-16                |
+| 300mm Tornado-S rockets      |  50 km | 3600 km/h |    720 |         26 m |     12 G |      7°/s |         5 s | Flies to the point you aim at                      |       12 |   24 s | Russia: Tornado-S / Iskander |
+| GMLRS rockets                |  40 km | 2880 km/h |    650 |         24 m |     12 G |      8°/s |         4 s | Flies to the point you aim at                      |        6 |   14 s | US: M142 HIMARS              |
+| Accular 160mm guided rockets |  40 km | 2880 km/h |    480 |         19 m |     10 G |      7°/s |         3 s | Flies to the point you aim at                      |       10 |   26 s | Thailand: D11A               |
+| M26 rockets                  |  30 km | 2880 km/h |    420 |         26 m |     none |         – |         3 s | Unguided, spreads out                              |       12 |   26 s | US: M270 MLRS                |
+| 122mm Grad rockets           |  20 km | 2880 km/h |    260 |         20 m |     none |         – |         2 s | Unguided, spreads out                              |       40 |   40 s | Russia: BM-21 Grad           |
+| 122mm RM-70 rockets          |  20 km | 2880 km/h |    260 |         20 m |     none |         – |         2 s | Unguided, spreads out                              |       40 |   22 s | Cambodia: RM-70              |
+| 122mm Type 81 rockets        |  18 km | 2880 km/h |    260 |         20 m |     none |         – |         2 s | Unguided, spreads out                              |       40 |   40 s | China: Type 81 Rocket Truck  |
 
 ### Bombs
 
@@ -218,15 +232,18 @@ These are the numbers the game uses, not official data. How to read them:
 
 ### Drones
 
-| Weapon                 |  Range |    Speed | Damage | Blast radius | Aiming                        | Magazine | Reload | Used by                                                                                                                              |
-|------------------------|-------:|---------:|-------:|-------------:|-------------------------------|---------:|-------:|--------------------------------------------------------------------------------------------------------------------------------------|
-| LUCAS kamikaze drone   | 150 km | 270 km/h |    700 |         16 m | Flies to the point you aim at |        5 |   45 s | US: LUCAS Drone Truck                                                                                                                |
-| ASN-301 kamikaze drone | 150 km | 270 km/h |    700 |         16 m | Flies to the point you aim at |        5 |   45 s | China: ASN-301 Drone Truck                                                                                                           |
-| Geran-2 kamikaze drone | 150 km | 270 km/h |    700 |         16 m | Flies to the point you aim at |        5 |   45 s | Russia: Geran-2 Drone Truck                                                                                                          |
-| FPV drone              |   7 km | 137 km/h |    700 |          4 m | Flown by hand                 |        6 |   60 s | US: Drone Team; China: Drone Team; Russia: Drone Team                                                                                |
-| Recon quadcopter       |   6 km |  65 km/h |      0 |            – | Flown by hand                 |        2 |  120 s | US: Rifleman, Drone Team, Rifleman, M16; China: Rifleman, Drone Team, Rifleman, Type 56; Russia: Rifleman, Drone Team, Rifleman, AKM |
-| Fiber FPV drone        |   5 km | 112 km/h |    650 |          4 m | Flown by hand on a cable      |        3 |   90 s | US: Drone Team; China: Drone Team; Russia: Drone Team                                                                                |
-| Hunter drone           |   4 km | 252 km/h |      0 |            – | Flown by hand                 |        4 |   45 s | US: Drone Team, M-LIDS Drone Radar; China: Drone Team, Drone Radar Truck; Russia: Drone Team, Garmoshka Drone Radar                  |
+| Weapon                  |  Range |    Speed | Damage | Blast radius | Aiming                        | Magazine | Reload | Used by                                                                                                                                                                                           |
+|-------------------------|-------:|---------:|-------:|-------------:|-------------------------------|---------:|-------:|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Geran-3 jet drone       | 150 km | 540 km/h |    760 |         16 m | Flies to the point you aim at |        3 |   45 s | Russia: Geran-3 Drone Truck                                                                                                                                                                       |
+| LUCAS kamikaze drone    | 150 km | 270 km/h |    700 |         16 m | Flies to the point you aim at |        5 |   45 s | US: LUCAS Drone Truck                                                                                                                                                                             |
+| ASN-301 kamikaze drone  | 150 km | 270 km/h |    700 |         16 m | Flies to the point you aim at |        5 |   45 s | China: ASN-301 Drone Truck                                                                                                                                                                        |
+| Geran-2 kamikaze drone  | 150 km | 270 km/h |    700 |         16 m | Flies to the point you aim at |        5 |   45 s | Russia: Geran-2 Drone Truck                                                                                                                                                                       |
+| CS-500 jet drone        | 150 km | 594 km/h |    680 |         15 m | Flies to the point you aim at |        3 |   45 s | China: CS-500 Drone Truck                                                                                                                                                                         |
+| Barracuda-500 jet drone | 150 km | 720 km/h |    620 |         15 m | Flies to the point you aim at |        3 |   45 s | US: Barracuda-500 Launcher                                                                                                                                                                        |
+| FPV drone               |   7 km | 137 km/h |    700 |          4 m | Flown by hand                 |        6 |   60 s | US: Drone Team; China: Drone Team; Russia: Drone Team                                                                                                                                             |
+| Recon quadcopter        |   6 km |  65 km/h |      0 |            – | Flown by hand                 |        2 |  120 s | US: Rifleman, Drone Team, Scout, Rifleman, M16, Scout, M16; China: Rifleman, Drone Team, Scout, Rifleman, Type 56, Scout, Type 56; Russia: Rifleman, Drone Team, Scout, Rifleman, AKM, Scout, AKM |
+| Fiber FPV drone         |   5 km | 112 km/h |    650 |          4 m | Flown by hand on a cable      |        3 |   90 s | US: Drone Team; China: Drone Team; Russia: Drone Team                                                                                                                                             |
+| Hunter drone            |   4 km | 252 km/h |      0 |            – | Flown by hand                 |        4 |   45 s | US: Drone Team, M-LIDS Drone Radar; China: Drone Team, Drone Radar Truck; Russia: Drone Team, Garmoshka Drone Radar                                                                               |
 
 ### Tank guns and artillery
 
@@ -294,6 +311,7 @@ These are the numbers the game uses, not official data. How to read them:
 | Kord 12.7mm           | 1.5 km | 3240 km/h |     24 |            – | Unguided |      100 |    5 s | Russia: GAZ Tigr, R-330Zh Zhitel Jammer, Garmoshka Drone Radar               |
 | Type 54 12.7mm        | 1.5 km | 3240 km/h |     24 |            – | Unguided |      100 |    5 s | China: Type 63 APC                                                           |
 | 20mm M61 cannon       | 1.4 km | 3960 km/h |     38 |          2 m | Unguided |      180 |    8 s | US: F-16C Fighting Falcon, F-15EX Eagle II, F-4E Phantom II                  |
+| M2010 sniper rifle    | 1.3 km | 3240 km/h |    150 |            – | Unguided |        5 |  3.4 s | US: Sniper                                                                   |
 | Two 30mm NR-30        | 1.3 km | 3960 km/h |     70 |          2 m | Unguided |       80 |   10 s | Russia: Su-17M3 Fitter                                                       |
 | 30mm Type 30-1 cannon | 1.3 km | 3960 km/h |     60 |          2 m | Unguided |       60 |    8 s | China: J-7 II                                                                |
 | Two 23mm cannons      | 1.3 km | 3960 km/h |     44 |          2 m | Unguided |      120 |    9 s | China: Q-5L Fantan, J-10C, Q-5 Fantan                                        |
@@ -301,6 +319,8 @@ These are the numbers the game uses, not official data. How to read them:
 | 23mm gun pods         | 1.3 km | 2880 km/h |     28 |          2 m | Unguided |      100 |    5 s | China: Z-9W                                                                  |
 | 20mm M197 cannon      | 1.3 km | 2880 km/h |     26 |          2 m | Unguided |      100 |    5 s | US: AH-1 Cobra                                                               |
 | 12.7mm YakB gun       | 1.3 km | 2880 km/h |     18 |          2 m | Unguided |      200 |    5 s | Russia: Mi-24D Hind                                                          |
+| QBU-202 sniper rifle  | 1.3 km | 3168 km/h |    155 |            – | Unguided |        5 |  3.4 s | China: Sniper                                                                |
+| SV-98M sniper rifle   | 1.2 km | 3132 km/h |    155 |            – | Unguided |       10 |    4 s | Russia: Sniper                                                               |
 | Four 20mm M3 cannons  | 1.2 km | 3960 km/h |     40 |          2 m | Unguided |      200 |    9 s | US: A-1H Skyraider                                                           |
 | 12.7mm door gun       |   1 km | 3060 km/h |     18 |            – | Unguided |      200 |    6 s | China: Z-5                                                                   |
 | 12.7mm belly gun      |   1 km | 3060 km/h |     18 |            – | Unguided |      200 |    6 s | Russia: Mi-4                                                                 |
@@ -308,15 +328,18 @@ These are the numbers the game uses, not official data. How to read them:
 | 7.62mm door guns      |   1 km | 3060 km/h |     14 |            – | Unguided |      200 |    6 s | China: Z-20                                                                  |
 | PKT door guns         |   1 km | 3060 km/h |     14 |            – | Unguided |      200 |    6 s | Russia: Mi-8AMTSh                                                            |
 | M60 door guns         |   1 km | 3060 km/h |     14 |            – | Unguided |      200 |    6 s | US: UH-1H Huey                                                               |
+| SVD Dragunov          |  900 m | 2988 km/h |     95 |            – | Unguided |       10 |  2.6 s | Russia: Sniper, SVD                                                          |
 | M240 coax MG          |  900 m | 2880 km/h |     14 |            – | Unguided |      100 |    4 s | US: M1A2 Abrams, M109A7 Paladin, M60A3 Patton, M109A3                        |
 | 5.8mm coax MG         |  900 m | 2880 km/h |     14 |            – | Unguided |      100 |    4 s | China: Type 99A, PLZ-05A, Type 69-II, Type 83 SPG                            |
 | PKTM coax MG          |  900 m | 2880 km/h |     14 |            – | Unguided |      100 |    4 s | Russia: T-90M, 2S35 Koalitsiya-SV, T-62, 2S3 Akatsiya                        |
-| AK-12 rifle           |  500 m | 2520 km/h |     20 |            – | Unguided |       30 |  2.2 s | Russia: Rifleman                                                             |
-| M4 Carbine            |  500 m | 2520 km/h |     18 |            – | Unguided |       30 |  2.2 s | US: Rifleman                                                                 |
-| QBZ-191 rifle         |  500 m | 2520 km/h |     18 |            – | Unguided |       30 |  2.2 s | China: Rifleman                                                              |
-| M16A1 rifle           |  450 m | 2520 km/h |     16 |            – | Unguided |       20 |  2.2 s | US: Rifleman, M16                                                            |
-| Type 56 rifle         |  400 m | 2520 km/h |     20 |            – | Unguided |       30 |  2.2 s | China: Rifleman, Type 56                                                     |
-| AKM rifle             |  400 m | 2520 km/h |     20 |            – | Unguided |       30 |  2.2 s | Russia: Rifleman, AKM                                                        |
+| M21 sniper rifle      |  850 m | 3060 km/h |     95 |            – | Unguided |       20 |    3 s | US: Sniper, M21                                                              |
+| Type 79 sniper rifle  |  850 m | 2988 km/h |     95 |            – | Unguided |       10 |  2.8 s | China: Sniper, Type 79                                                       |
+| AK-12 rifle           |  500 m | 2520 km/h |     20 |            – | Unguided |       30 |  2.2 s | Russia: Rifleman, Scout                                                      |
+| M4 Carbine            |  500 m | 2520 km/h |     18 |            – | Unguided |       30 |  2.2 s | US: Rifleman, Scout                                                          |
+| QBZ-191 rifle         |  500 m | 2520 km/h |     18 |            – | Unguided |       30 |  2.2 s | China: Rifleman, Scout                                                       |
+| M16A1 rifle           |  450 m | 2520 km/h |     16 |            – | Unguided |       20 |  2.2 s | US: Rifleman, M16, Scout, M16                                                |
+| Type 56 rifle         |  400 m | 2520 km/h |     20 |            – | Unguided |       30 |  2.2 s | China: Rifleman, Type 56, Scout, Type 56                                     |
+| AKM rifle             |  400 m | 2520 km/h |     20 |            – | Unguided |       30 |  2.2 s | Russia: Rifleman, AKM, Scout, AKM                                            |
 
 ### Orbital strike
 
@@ -385,4 +408,4 @@ See `CLAUDE.md` for the architecture and next steps.
 
 ## Data credits
 
-Elevation: Mapzen Terrain Tiles (SRTM, ETOPO1 and others). Borders and lakes: Natural Earth. Towns: GeoNames (CC BY 4.0). Roads: © OpenStreetMap contributors (ODbL). The conflict shown is fictional.
+Elevation: Mapzen Terrain Tiles (SRTM, ETOPO1 and others). Borders and lakes: Natural Earth. Sea areas: Flanders Marine Institute (2023), Maritime Boundaries Geodatabase v12, marineregions.org (CC BY 4.0). Towns: GeoNames (CC BY 4.0). Roads and rivers: © OpenStreetMap contributors (ODbL). The conflict shown is fictional.

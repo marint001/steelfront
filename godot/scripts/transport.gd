@@ -17,7 +17,7 @@ func leave(u: Ent, k := 0, n := 1) -> bool:
 	for i in 8:
 		var a: float = v.yaw + PI + ((float(k) / (n - 1) - .5) * 2.6 if n > 1 else 0.0) + i * .8
 		var p: Vector3 = v.pos + Vector3(sin(a), 0, cos(a)) * (v.r + 3 + (4.0 if i > 3 else 0.0))
-		p.y = Map.gh(p)
+		p.y = Map.stand(p)
 		if p.y <= .3 or (i < 7 and not g.col.room(p, .8)): continue
 		v.cargo.erase(u); u.in_v = null; u.pos = p; u.last = p; u.yaw = v.yaw; u.vy = 0; u.speed = 0; u.goal = Vector3.INF; u.gt = 0; g.sync(u, 0)
 		return true
@@ -122,13 +122,13 @@ func player_board() -> void:
 			if can_unload(u): say("%d soldiers dismounted" % unload_all(u))
 			else: say("Too high to unload, land first", true)
 			return
-		var n := 0; var near: Array = g.live.filter(func(e): return e.team == u.team and e.type == "inf" and e.in_v == null and e.pos.distance_to(u.pos) < 70)
+		var n := 0; var near: Array = g.live.filter(func(e): return e.team == u.team and e.kin == "inf" and e.in_v == null and e.pos.distance_to(u.pos) < 70)
 		near.sort_custom(func(a, b): return a.pos.distance_squared_to(u.pos) < b.pos.distance_squared_to(u.pos))
 		for e in near: if board(e, u): n += 1
 		if n > 0: say(g.opt.t("%d soldiers on board, {G} to unload") % n)
 		else: say("No friendly infantry within 70 m", true)
 		return
-	if u.type != "inf": return
+	if u.kin != "inf": return
 	var b: Ent = null; var bd := 20.0
 	for e in g.live:
 		if e.team != u.team: continue
@@ -178,7 +178,7 @@ func think(u: Ent) -> void:
 			if o.done < 0 and Vector2(q.x, q.z).length() < near: o.done = g.match_t
 			if o.ret and o.done >= 0 and u.hp >= u.d.hp * .95: u.ord = o.prev; rethink(u)
 			elif o.done >= 0 and not o.ret and au > 0 and g.match_t - o.done > (25 if au == 2 and commanding() else 120) and not u.cargo.any(func(c): return c.is_player): u.ord = {}; rethink(u)
-	if not commanding() or au == 0 or u.type == "inf" or u.dom == "jet" or u.no_ret or u.hp >= u.d.hp * .35 or (not u.ord.is_empty() and u.ord.ret): return
+	if not commanding() or au == 0 or u.kin == "inf" or u.dom == "jet" or u.no_ret or u.hp >= u.d.hp * .35 or (not u.ord.is_empty() and u.ord.ret): return
 	var b := home_base(u)
 	if b.is_empty(): return
 	if u.dom == "ground" and Map.local(b.x, b.z).distance_to(u.pos) > 45000: u.no_ret = true; return

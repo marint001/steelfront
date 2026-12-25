@@ -497,7 +497,7 @@ func cruise(u: Ent) -> Vector3: # where a carrier goes by itself: deep water on 
 	var p: Ent = g.near_st(u.team, "port", u.pos)
 	if u.hp < u.d.hp * .6 and p != null and berth(p) != Vector2.INF: return Vector3(p.pos.x + berth(p).x, 0, p.pos.z + berth(p).y)
 	for i in 60:
-		var q: Array = Map.meta.SEA[randi() % Map.meta.SEA.size()]; var w := Map.local(q[0], q[1]); var d := w.distance_to(u.pos)
+		var q: Array = Map.meta.SEA[randi() % int(Map.meta.SEA_N)]; var w := Map.local(q[0], q[1]); var d := w.distance_to(u.pos)
 		if d < 3000 or d > 40000 or not deep(w): continue
 		if i < 45 and int(q[2]) != (0 if g.side(u.team) == "th" else 1): continue
 		if g.sites[1 - u.team].any(func(s): return Vector2(s.x - q[0], s.z - q[1]).length() < 30000): continue

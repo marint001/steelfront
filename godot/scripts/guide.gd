@@ -21,6 +21,7 @@ func put(x: float, z: float) -> void:
 	var n := "Marker"; var bd := 1500.0
 	for p in g.points: var d := Vector2(p.x - x, p.z - z).length(); if d < bd: bd = d; n = p.n
 	for s in g.sites[0] + g.sites[1]: var d := Vector2(s.x - x, s.z - z).length(); if d < bd: bd = d; n = s.n
+	for B in Map.br: if g.bri.mid(B).distance_to(Vector2(x, z)) < maxf(120, B.L * .7): n = g.bri.name_of(B); bd = 0.0
 	if n != "Marker" and bd > 60: n = "near " + n
 	mark = {x = x, z = z, n = n}; route(); if on: _begin()
 func drop() -> void: clear()
@@ -92,7 +93,7 @@ func open_map(yes: bool) -> void:
 	g.hud.big = yes; drag = Vector2.INF; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if yes else Input.MOUSE_MODE_CAPTURED
 	if yes and g.player != null: var p := here(); view.x = p.x; view.y = p.y; _hold()
 func frame() -> Rect2: var S: Vector2 = g.hud.size; var s := minf(S.x, S.y) - 60; return Rect2((S - Vector2(s, s)) / 2, Vector2(s, s))
-func _hold() -> void: var f := 2 * maxf(Map.hx, Map.hz); view.z = clampf(view.z, 6000, f); var m := (f - view.z) / 2; view.x = clampf(view.x, -m, m); view.y = clampf(view.y, -m, m)
+func _hold() -> void: view.z = clampf(view.z, g.sat.LEAST, Map.full); var c := Map.hold(Vector2(view.x, view.y), view.z, view.z); view.x = c.x; view.y = c.y
 func ground_at(p: Vector2) -> Vector2: var r := frame(); return Vector2(view.x, view.y) + (p - r.get_center()) * view.z / r.size.x
 func map_input(e: InputEvent) -> bool: # true: it was for the map
 	if e is InputEventMouseMotion:
@@ -110,10 +111,10 @@ func map_input(e: InputEvent) -> bool: # true: it was for the map
 	elif not e.pressed: return true
 	elif e.button_index == MOUSE_BUTTON_RIGHT: drop()
 	elif inside and (e.button_index == MOUSE_BUTTON_WHEEL_UP or e.button_index == MOUSE_BUTTON_WHEEL_DOWN):
-		var p := ground_at(e.position); view.z *= .8 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.25; _hold(); var q := ground_at(e.position); view.x += p.x - q.x; view.y += p.y - q.y; _hold()
+		var p := ground_at(e.position); view.z = g.sat.zoom(view.z, e.button_index == MOUSE_BUTTON_WHEEL_UP, 1e9); _hold(); var q := ground_at(e.position); view.x += p.x - q.x; view.y += p.y - q.y; _hold()
 	return true
 func _click(p: Vector2) -> void: # a click close to a flag or a base means that place
-	var w := ground_at(p); var bd := 14 * view.z / frame().size.x; var b := {x = clampf(w.x, -Map.hx, Map.hx), z = clampf(w.y, -Map.hz, Map.hz)}
+	var w := ground_at(p); var bd := 14 * view.z / frame().size.x; var b := {x = clampf(w.x, -Map.hx, Map.hx), z = clampf(w.y, -Map.hz, Map.hs)}
 	for q in g.points + g.sites[0] + g.sites[1]: var d := w.distance_to(Vector2(q.x, q.z)); if d < bd: bd = d; b = q
 	put(b.x, b.z)
 func draw_map(o: CanvasItem, r: Rect2, P: Callable) -> void: # route and marker, on every map
@@ -152,7 +153,7 @@ func compass(h, mid: float, y: float, A: Array) -> void:
 		i += 5
 	h.draw_rect(Rect2(mid - 21, y + 3, 42, 22), Color(0, 0, 0, .55)); h.tx(Vector2(mid, y + 20), "%03d" % (roundi(b) % 360), 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 60); h.draw_line(Vector2(mid, y + 26), Vector2(mid, y + 34), Color.WHITE, 2)
 	var put_ := func(dir: Vector2, edge: bool) -> float: var x := angle_difference(deg_to_rad(b), deg_to_rad(bearing(dir.x, dir.y))) * 180 / PI * k; return mid + clampf(x, -w / 2, w / 2) if edge or absf(x) <= w / 2 else INF
-	var u: Ent = g.player; if u.dom != "jet" and u.type != "inf": var x: float = put_.call(Vector2(sin(u.yaw), cos(u.yaw)), false); if x != INF: h.draw_colored_polygon(PackedVector2Array([Vector2(x, y + 36), Vector2(x + 5, y + 43), Vector2(x - 5, y + 43)]), Color(1, 1, 1, .85)) # where the hull points
+	var u: Ent = g.player; if u.dom != "jet" and u.kin != "inf": var x: float = put_.call(Vector2(sin(u.yaw), cos(u.yaw)), false); if x != INF: h.draw_colored_polygon(PackedVector2Array([Vector2(x, y + 36), Vector2(x + 5, y + 43), Vector2(x - 5, y + 43)]), Color(1, 1, 1, .85)) # where the hull points
 	for q in A: var x: float = put_.call(q[0], false); if x != INF: h.draw_circle(Vector2(x, y + 35), 5, Color(0, 0, 0, .8)); h.draw_circle(Vector2(x, y + 35), 3.8, q[2])
 	for p in g.projs: if p.tgt == u: var c: Vector3 = p.pos - u.pos; var x: float = put_.call(Vector2(c.x, c.z), true); h.draw_colored_polygon(PackedVector2Array([Vector2(x, y + 36), Vector2(x + 7, y + 24), Vector2(x - 7, y + 24)]), Color(1, .23, .19))
 	if not mark.is_empty(): diamond(h, Vector2(put_.call(Vector2(mark.x, mark.z) - here(), true), y + 35), 7)

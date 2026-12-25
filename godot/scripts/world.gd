@@ -3,7 +3,7 @@ extends Node3D
 const N := 32
 const ROAD_T := 2000.0
 const DECO_T := 500.0
-var R := 0.0
+var R := 0.0; var C0 := 0.0 # side of the square of terrain, and its north-western corner
 var max_k := 10
 var tiles: Array[MeshInstance3D] = []
 var grid: ArrayMesh
@@ -12,6 +12,8 @@ var wmat: ShaderMaterial
 var water: MeshInstance3D
 var road_mat: StandardMaterial3D
 var roads := {}
+var rivers := {}
+var rmat: ShaderMaterial
 var deco := {}
 var last := Vector3(1e9, 0, 0)
 var tree_m: Mesh; var palm_m: Mesh; var house_m: Mesh; var coco_m: Mesh; var tree_l: Mesh; var palm_l: Mesh # _l: light versions for far away
@@ -21,7 +23,7 @@ var zones: Array = []; var col; var grass
 var air: Array[Rect2] = [] # airbases and naval bases: finer ground from further away, or it covers runways and quays
 
 func setup() -> void:
-	R = maxf(2 * Map.hx, 2 * Map.hz); max_k = roundi(log(R / 520.0) / log(2.0))
+	R = maxf(2 * Map.hx, 2 * Map.hz); max_k = roundi(log(R / 520.0) / log(2.0)); C0 = -R / 2; while C0 + R < maxf(Map.hx, Map.hs): R *= 2; max_k += 1 # twice as large and one level more: the pieces stay the same size
 	var ni := Image.create_from_data(256, 256, false, Image.FORMAT_R8, Map.nb); noise_tex = ImageTexture.create_from_image(ni)
 	var fn := FastNoiseLite.new(); fn.frequency = .035; fn.fractal_octaves = 5; fn.seed = 3
 	var gi := fn.get_seamless_image(512, 512); gi.generate_mipmaps(); grain = ImageTexture.create_from_image(gi)
@@ -39,6 +41,7 @@ func setup() -> void:
 	_make_grid()
 	wmat = ShaderMaterial.new(); wmat.shader = load("res://shaders/water.gdshader"); wmat.set_shader_parameter("grain", grain)
 	water = MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(200000, 200000); pm.subdivide_width = 40; pm.subdivide_depth = 40; water.mesh = pm; water.material_override = wmat; water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(water)
+	rmat = ShaderMaterial.new(); rmat.shader = load("res://shaders/river.gdshader"); rmat.set_shader_parameter("grain", grain)
 	_make_road_mat(); _make_deco()
 	for s in Map.meta.SITES:
 		for site in Map.meta.SITES[s]:
@@ -73,13 +76,13 @@ func update(cam_w: Vector3, far: float, dt := .02) -> void: # camera in world co
 	position = Vector3(-Map.ox, 0, -Map.oz)
 	water.position = Vector3(snappedf(cam_w.x, 500), 0, snappedf(cam_w.z, 500)); wmat.set_shader_parameter("origin", Vector2(Map.ox, Map.oz))
 	if cam_w.distance_to(last) > 25: last = cam_w; _lod(cam_w, far)
-	_roads(cam_w); _deco(cam_w); if grass: grass.update(cam_w, dt)
+	_roads(cam_w); rmat.set_shader_parameter("origin", Vector2(Map.ox, Map.oz)); _stream(rivers, cam_w, RIVER_T, far * .8, _river_tile, 1); _deco(cam_w); if grass: grass.update(cam_w, dt)
 func _runway(x: float, z: float, s: float) -> bool: return air.any(func(r): return r.intersects(Rect2(x, z, s, s)))
 func _lod(c: Vector3, far: float) -> void:
 	var alt := maxf(0, c.y - maxf(0, Map.raw(c.x, c.z))) * .7; var n := 0; var st: Array = [[0, 0, 0]]
 	while not st.is_empty():
-		var t: Array = st.pop_back(); var k: int = t[0]; var s := R / (1 << k); var x0: float = -R / 2 + t[1] * s; var z0: float = -R / 2 + t[2] * s
-		if x0 > Map.hx or z0 > Map.hz: continue
+		var t: Array = st.pop_back(); var k: int = t[0]; var s := R / (1 << k); var x0: float = C0 + t[1] * s; var z0: float = C0 + t[2] * s
+		if x0 > Map.hx or z0 > Map.hs: continue
 		var dx := maxf(maxf(x0 - c.x, 0), c.x - x0 - s); var dz := maxf(maxf(z0 - c.z, 0), c.z - z0 - s); var d := Vector3(dx, alt, dz).length()
 		if d > far: continue
 		if k < max_k and (d < s * 2.6 or (d < 16000 and s > 1500 and _runway(x0, z0, s)) or (d < s * 12 and _runway(x0, z0, s))):
@@ -101,8 +104,8 @@ func _make_road_mat() -> void:
 		im.set_pixel(x, y, c)
 	im.generate_mipmaps(); road_mat = StandardMaterial3D.new(); road_mat.albedo_texture = ImageTexture.create_from_image(im); road_mat.roughness = .9; road_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 func _mesh_h(x: float, z: float) -> float: # height of the finest terrain triangles
-	var st := R / (1 << max_k) / N; var fx := (x + R / 2) / st; var fz := (z + R / 2) / st; var ix := floorf(fx); var iz := floorf(fz); var tx := fx - ix; var tz := fz - iz
-	var X := -R / 2 + ix * st; var Z := -R / 2 + iz * st; var h1 := Map.height(X + st, Z); var h2 := Map.height(X, Z + st)
+	var st := R / (1 << max_k) / N; var fx := (x - C0) / st; var fz := (z - C0) / st; var ix := floorf(fx); var iz := floorf(fz); var tx := fx - ix; var tz := fz - iz
+	var X := C0 + ix * st; var Z := C0 + iz * st; var h1 := Map.height(X + st, Z); var h2 := Map.height(X, Z + st)
 	if tx + tz <= 1: var h0 := Map.height(X, Z); return h0 + (h1 - h0) * tx + (h2 - h0) * tz
 	var h3 := Map.height(X + st, Z + st); return h3 + (h2 - h3) * (1 - tx) + (h1 - h3) * (1 - tz)
 func _road_tile(t: Vector2i) -> Node3D:
@@ -115,7 +118,7 @@ func _road_tile(t: Vector2i) -> Node3D:
 			if seen.has(id): continue
 			seen[id] = 1
 			var E: Dictionary = Map.re[l[q]]; var i: int = l[q + 1]; var p: PackedFloat64Array = E.p; var a := Vector2(p[i * 2], p[i * 2 + 1]); var b := Vector2(p[i * 2 + 2], p[i * 2 + 3]); var L := a.distance_to(b)
-			if L < .5: continue
+			if L < .5 or E.has("br") and E.br.has(i): continue # bridges.gd draws those
 			var d := (b - a) / L; var w: float = Map.ROADW[E.cls] * .5; var n := ceili(L / 14.0); var m := p.size() / 2; var nn := Vector2(d.y, -d.x); var na := nn; var nb_ := nn
 			if i > 0: na = _miter(a - Vector2(p[i * 2 - 2], p[i * 2 - 1]), d, nn)
 			if i < m - 2: nb_ = _miter(Vector2(p[i * 2 + 4], p[i * 2 + 5]) - b, d, nn)
@@ -131,6 +134,27 @@ func _road_tile(t: Vector2i) -> Node3D:
 	if idx.is_empty(): return null
 	var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = pos; arr[Mesh.ARRAY_NORMAL] = nor; arr[Mesh.ARRAY_TEX_UV] = uv; arr[Mesh.ARRAY_INDEX] = idx
 	var me := ArrayMesh.new(); me.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr); var o := MeshInstance3D.new(); o.mesh = me; road_mat.cull_mode = BaseMaterial3D.CULL_DISABLED; o.material_override = road_mat; o.position = Vector3(x0, 0, z0); o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(o); return o
+const RIVER_T := 16000.0
+func _river_tile(t: Vector2i) -> Node3D: # the water of rivers: a sheet at its own height that reaches into the banks. Where a river is as low as the sea, the sea is its water
+	var x0 := t.x * RIVER_T; var z0 := t.y * RIVER_T; var box := Rect2(x0, z0, RIVER_T, RIVER_T); var pos := PackedVector3Array(); var uv := PackedVector2Array(); var nor := PackedVector3Array(); var idx := PackedInt32Array()
+	for q in river_parts(box):
+		var e := pos.size()
+		for i in 2: for sd in [1.0, -1.0]: var n: Vector2 = q[3 + i]; pos.append(Vector3(q[i].x - x0, q[5 + i], q[i].y - z0)); nor.append(Vector3(n.x * sd, 0, n.y * sd)); uv.append(Vector2(q[7 + i], q[9]))
+		idx.append_array([e, e + 2, e + 1, e + 2, e + 3, e + 1])
+	if idx.is_empty(): return null
+	var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = pos; arr[Mesh.ARRAY_NORMAL] = nor; arr[Mesh.ARRAY_TEX_UV] = uv; arr[Mesh.ARRAY_INDEX] = idx
+	var me := ArrayMesh.new(); me.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr); var o := MeshInstance3D.new(); o.mesh = me; o.material_override = rmat; o.position = Vector3(x0, 0, z0); o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.extra_cull_margin = 900; add_child(o); return o
+func river_parts(box: Rect2, sea := false) -> Array: # stretches of river that begin in the box: [from, to, -, side at from, side at to, level, level, half width, half width, river]
+	var seen := {}; var L := []
+	for i in range(floori(box.position.x / 500), floori(box.end.x / 500) + 1): for j in range(floori(box.position.y / 500), floori(box.end.y / 500) + 1):
+		var l = Map.vhash.get(Vector2i(i, j)); if l != null: for q in range(0, l.size(), 2): seen[l[q] * 65536 + l[q + 1]] = 1
+	for id in seen:
+		var r: int = id / 65536; var p: PackedFloat64Array = Map.riv[r].p; var k: int = (id % 65536) * 4; var a := Vector2(p[k], p[k + 1]); var b := Vector2(p[k + 4], p[k + 5]); if not box.has_point(a) or a.is_equal_approx(b) or not sea and p[k + 3] < .2 and p[k + 7] < .2: continue
+		var d := (b - a).normalized(); var n := Vector2(d.y, -d.x); var na := n; var nb_ := n
+		if k > 0: na = _miter(a - Vector2(p[k - 4], p[k - 3]), d, n)
+		if k + 8 < p.size(): var e := (Vector2(p[k + 8], p[k + 9]) - b).normalized(); nb_ = _miter(b - a, e, Vector2(e.y, -e.x))
+		L.append([a, b, 0, na, nb_, p[k + 3], p[k + 7], p[k + 2], p[k + 6], r])
+	return L
 func _miter(o: Vector2, d: Vector2, nn: Vector2) -> Vector2:
 	var t := (o.normalized() + d); if t.length() < .3: return nn
 	t = t.normalized(); var n := Vector2(t.y, -t.x); return n * minf(2.0, 1.0 / maxf(.4, n.dot(nn)))
@@ -255,21 +279,21 @@ func scenery(t: Vector2i) -> Dictionary: # where the trees, palms and houses of 
 		var x := x0 + rng.randf() * DECO_T; var z := z0 + rng.randf() * DECO_T
 		if rng.randf() > Map.cover(x, z, 0) + .06 or Map.cover(x, z, 1) > .45: continue
 		var h := Map.height(x, z)
-		if h < 2.5 or Map.on_road(x, z, 6) or in_zone(x, z, 5): continue
+		if h < 2.5 or Map.river(x, z) > h - .5 or Map.on_road(x, z, 6) or in_zone(x, z, 5): continue
 		var s := .8 + rng.randf() * .8; tr.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * (.9 + rng.randf() * .4), s)), Vector3(x - x0, h - .3, z - z0))); var g := .75 + rng.randf() * .5; tc.append(Color(g * (.9 + rng.randf() * .3), g, g * .9))
 	for k in 14:
 		var x := x0 + rng.randf() * DECO_T; var z := z0 + rng.randf() * DECO_T; var h := Map.height(x, z)
-		if h < 2 or h > 160 or rng.randf() < .5 or Map.cover(x, z, 0) > .3 or Map.on_road(x, z, 3) or in_zone(x, z, 0): continue
+		if h < 2 or h > 160 or rng.randf() < .5 or Map.cover(x, z, 0) > .3 or Map.river(x, z) > h - .4 or Map.on_road(x, z, 3) or in_zone(x, z, 0): continue
 		var s := .8 + rng.randf() * .5; pa.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x - x0, h - .2, z - z0))); pc.append(Color.WHITE)
 	for k in roundi(u0 * 80) + (8 if hash(t * 7) % 9 == 0 else 0):
 		var x := x0 + rng.randf() * DECO_T; var z := z0 + rng.randf() * DECO_T; var h := Map.height(x, z)
-		if h < 1.5 or Map.on_road(x, z, 10) or in_zone(x, z, 0) or absf(Map.raw(x + 10, z) - Map.raw(x - 10, z)) > 5: continue
+		if h < 1.5 or Map.river(x, z) > h - .8 or Map.on_road(x, z, 10) or in_zone(x, z, 0) or absf(Map.raw(x + 10, z) - Map.raw(x - 10, z)) > 5: continue
 		var y := 3.5 + rng.randf() * 3 + (5.0 if u0 > .7 and rng.randf() < .25 else 0.0); ho.append(Transform3D(Basis(Vector3.UP, roundi(rng.randf() * 2) * PI / 2 + (rng.randf() - .5) * .2) * Basis.from_scale(Vector3(8 + rng.randf() * 7, y, 7 + rng.randf() * 5)), Vector3(x - x0, h - .4, z - z0)))
 		hc.append([Color(.95, .9, .82), Color(.86, .78, .66), Color(.8, .85, .86), Color(1, .97, .92)][rng.randi() % 4])
 	var r2 := RandomNumberGenerator.new(); r2.seed = hash(t) + 1 # of its own, so that houses and trees stay where they were
 	var palm := func(L: Array, C: Array, x: float, z: float, top: float, s0: float) -> void:
 		var h := Map.height(x, z)
-		if h < 1.4 or h > top or Map.cover(x, z, 0) > .45 or Map.on_road(x, z, 4) or in_zone(x, z, 0) or ho.any(func(H): return absf(H.origin.x - x + x0) < 9.5 and absf(H.origin.z - z + z0) < 9.5): return
+		if h < 1.4 or h > top or Map.cover(x, z, 0) > .45 or Map.river(x, z) > h - .4 or Map.on_road(x, z, 4) or in_zone(x, z, 0) or ho.any(func(H): return absf(H.origin.x - x + x0) < 9.5 and absf(H.origin.z - z + z0) < 9.5): return
 		var s := s0 * (.82 + r2.randf() * .42); L.append(Transform3D(Basis(Vector3.UP, r2.randf() * TAU).scaled(Vector3(s, s * (.9 + r2.randf() * .25), s)), Vector3(x - x0, h - .2, z - z0))); var g := .85 + r2.randf() * .3; C.append(Color(g * (.95 + r2.randf() * .15), g, g * .95))
 	for i in range(ceili(z0 / 115.0), ceili((z0 + DECO_T) / 115.0)): # rows of sugar palms on the banks between the rice fields, see land() in land.gdshaderinc
 		if r2.randf() > .5 * (1 - f0) * (1 - u0 * .6): continue

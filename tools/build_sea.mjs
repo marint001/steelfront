@@ -1,0 +1,73 @@
+// The sea of Thailand and Cambodia out to their maritime boundaries -> src/data/sea.js. Usage: node tools/build_sea.mjs   (downloads once, cache in tools/.cache)
+// src/data/map.js ends 100 km from the land border. This adds rows of the same grid to the south, so nothing that is already on the map moves. Only the Godot version uses it.
+// Sea areas: Flanders Marine Institute (2023), Maritime Boundaries Geodatabase, version 12 (CC BY 4.0), marineregions.org. Depths and islands: Mapzen Terrain Tiles. Countries: Natural Earth.
+import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import { fileURLToPath } from 'node:url';
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url))), cache = path.join(root, 'tools/.cache');
+const win = {}; new Function('window', fs.readFileSync(path.join(root, 'src/data/map.js'), 'utf8'))(win); const M = win.SF_MAP.meta;
+const ADD = 216000;    // metres of sea added: down to 14 km past the end of the Cambodian waters
+const BLEND = 8000;    // the old map and the new rows melt into each other over these metres
+const BACK = 74000;    // islands that become part of the battlefield are drawn afresh this far inside the old map, where they were too far out to be sharp
+const EDGE = 8000;     // nobody sails closer than this to the edge of the map
+const Z = 11, W = M.w, OLD = M.h, R0 = OLD - 1 - BACK / M.cell, H = OLD + ADD / M.cell, N = H - R0, LW = M.lw, LH = M.lh + ADD / M.lcell, F = M.lcell / M.cell;
+fs.mkdirSync(cache, { recursive: true });
+async function get(url, name) {
+  const f = path.join(cache, name); if (fs.existsSync(f)) return fs.readFileSync(f);
+  for (let n = 0; ; n++) try { const r = await fetch(url, { headers: { 'User-Agent': 'steelfront-mapbuilder/1.0' }, signal: AbortSignal.timeout(90000) }); if (!r.ok) throw new Error('HTTP ' + r.status); const b = Buffer.from(await r.arrayBuffer()); fs.writeFileSync(f, b); return b; } catch (e) { if (n > 3) throw new Error(url + ': ' + e.message); await new Promise(q => setTimeout(q, 2000 * (n + 1))); }
+}
+function png(b) { // 8 bit RGB or RGBA, not interlaced
+  let at = 8, w, h, c; const L = []; while (at < b.length) { const n = b.readUInt32BE(at), t = b.toString('latin1', at + 4, at + 8), d = b.subarray(at + 8, at + 8 + n); if (t === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); c = { 2: 3, 6: 4 }[d[9]]; if (d[8] !== 8 || !c || d[12]) throw new Error('unknown kind of PNG'); } if (t === 'IDAT') L.push(d); at += 12 + n; }
+  const r = zlib.inflateSync(Buffer.concat(L)), s = w * c, o = new Uint8Array(s * h);
+  for (let y = 0; y < h; y++) { const k = r[y * (s + 1)], p = y * (s + 1) + 1; for (let x = 0; x < s; x++) { const a = x >= c ? o[y * s + x - c] : 0, u = y ? o[(y - 1) * s + x] : 0, q = y && x >= c ? o[(y - 1) * s + x - c] : 0; let v = 0; if (k === 1) v = a; else if (k === 2) v = u; else if (k === 3) v = (a + u) >> 1; else if (k === 4) { const e = a + u - q, pa = Math.abs(e - a), pb = Math.abs(e - u), pc = Math.abs(e - q); v = pa <= pb && pa <= pc ? a : pb <= pc ? u : q; } o[y * s + x] = r[p + x] + v; } }
+  return { w, h, c, o };
+}
+const lonAt = x => M.lon0 + x / M.mx, latAt = z => M.lat0 - z / M.mz, z0 = -M.halfZ + R0 * M.cell;
+// ---- heights ----
+const n2 = 2 ** Z, mx = lon => (lon + 180) / 360 * n2, my = lat => { const r = lat * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n2; };
+const X0 = Math.floor(mx(lonAt(-M.halfX))), X1 = Math.floor(mx(lonAt(M.halfX))), Y0 = Math.floor(my(latAt(z0))), Y1 = Math.floor(my(latAt(z0 + (N - 1) * M.cell))), TW = (X1 - X0 + 1) * 256, TH = (Y1 - Y0 + 1) * 256;
+let mos = new Float32Array(TW * TH); const jobs = []; for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) jobs.push([x, y]); console.log(`${jobs.length} terrain tiles`);
+await Promise.all([...Array(12)].map(async () => { for (let j; (j = jobs.pop());) { const [x, y] = j, t = png(await get(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${Z}/${x}/${y}.png`, `t${Z}_${x}_${y}.png`)); for (let v = 0; v < 256; v++) for (let u = 0; u < 256; u++) { const i = (v * t.w + u) * t.c; mos[((y - Y0) * 256 + v) * TW + (x - X0) * 256 + u] = t.o[i] * 256 + t.o[i + 1] + t.o[i + 2] / 256 - 32768; } } }));
+function blur(a, w, h, s) { const r = Math.ceil(s * 3), k = []; let q = 0; for (let i = -r; i <= r; i++) q += k[i + r] = Math.exp(-i * i / 2 / s / s); for (const [dx, dy] of [[1, 0], [0, 1]]) { const b = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = 0; for (let i = -r; i <= r; i++) v += k[i + r] * a[Math.min(h - 1, Math.max(0, y + i * dy)) * w + Math.min(w - 1, Math.max(0, x + i * dx))]; b[y * w + x] = v / q; } a = b; } return a; }
+mos = blur(mos, TW, TH, .55); let hgt = new Float32Array(W * N);
+for (let z = 0; z < N; z++) { const py = my(latAt(z0 + z * M.cell)) * 256 - Y0 * 256 - .5, iy = Math.min(TH - 2, Math.max(0, Math.floor(py))), fy = py - iy; for (let x = 0; x < W; x++) { const px = mx(lonAt(-M.halfX + x * M.cell)) * 256 - X0 * 256 - .5, ix = Math.min(TW - 2, Math.max(0, Math.floor(px))), fx = px - ix, i = iy * TW + ix; hgt[z * W + x] = (mos[i] * (1 - fx) + mos[i + 1] * fx) * (1 - fy) + (mos[i + TW] * (1 - fx) + mos[i + TW + 1] * fx) * fy; } }
+mos = null;
+// ---- polygons on a grid: v where the point lies inside ----
+const polys = g => g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
+function fill(out, w, h, cell, top, P, v) { for (const poly of P) { const S = Array.from({ length: h }, () => null); for (const ring of poly) for (let i = 1; i < ring.length; i++) { let [ax, az] = [(ring[i - 1][0] - M.lon0) * M.mx, (M.lat0 - ring[i - 1][1]) * M.mz], [bx, bz] = [(ring[i][0] - M.lon0) * M.mx, (M.lat0 - ring[i][1]) * M.mz]; if (az > bz) [ax, az, bx, bz] = [bx, bz, ax, az]; for (let y = Math.max(0, Math.ceil((az - top) / cell)); y < h && top + y * cell < bz; y++) (S[y] ||= []).push(ax + (bx - ax) * (top + y * cell - az) / (bz - az)); } S.forEach((s, y) => { if (!s) return; s.sort((a, b) => a - b); for (let i = 0; i + 1 < s.length; i += 2) for (let x = Math.max(0, Math.ceil((s[i] + M.halfX) / cell)); x < w && x * cell - M.halfX < s[i + 1]; x++) out[y * w + x] = v; }); } return out; }
+const ne = JSON.parse(await get('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson', 'ne_countries.json')), lab = new Uint8Array(W * N);
+for (const [a, v] of [['THA', 1], ['KHM', 2], ['LAO', 3], ['VNM', 4]]) for (const f of ne.features) if (f.properties.ADM0_A3 === a) fill(lab, W, N, M.cell, z0, polys(f.geometry), v);
+const eez = async (iso, v, out) => { const q = new URLSearchParams({ service: 'WFS', version: '1.0.0', request: 'GetFeature', typeName: 'MarineRegions:eez', outputFormat: 'application/json', CQL_FILTER: `iso_sov1='${iso}'` }); for (const f of JSON.parse(await get('https://geo.vliz.be/geoserver/MarineRegions/wfs?' + q, `eez_${iso}.json`)).features) fill(out, LW, LH, M.lcell, -M.halfZ + M.lcell / 2, polys(f.geometry), v); };
+const ez = new Uint8Array(LW * LH); await eez('VNM', 4, ez); await eez('THA', 1, ez); await eez('KHM', 2, ez);
+// ---- sea: low ground joined to the open sea; the rest is dry ----
+const flood = (ok, w, h, start, f) => { const seen = new Uint8Array(w * h); for (const s of start) { if (seen[s] || !ok(s)) continue; const q = [s]; seen[s] = 1; const all = []; while (q.length) { const i = q.pop(); all.push(i); const x = i % w; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < w * h && !seen[j] && ok(j)) { seen[j] = 1; q.push(j); } } f(all); } };
+const every = function* (n) { for (let i = 0; i < n; i++) yield i; }, sea = new Uint8Array(W * N);
+flood(i => hgt[i] <= 0, W, N, every(W * N), A => { if (A.length > 2000 && A.some(i => !lab[i])) for (const i of A) sea[i] = 1; });
+// around the islands the data has thin rings of false sand (traces of sea charts): low strips less than 500 m wide and low specks become water, everything above 5 m stays
+{ const step = (a, grow) => { const b = new Uint8Array(a); for (let z = 1; z < N - 1; z++) for (let x = 1; x < W - 1; x++) { const i = z * W + x; if (a[i] === (grow ? 1 : 0)) continue; for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) if (a[i + v * W + u] === (grow ? 1 : 0)) b[i] = grow ? 1 : 0; } return b; };
+  let a = new Uint8Array(W * N).map((_, i) => sea[i] ? 0 : 1); a = step(step(step(step(a, 0), 0), 1), 1); const high = step(new Uint8Array(W * N).map((_, i) => hgt[i] > 5 ? 1 : 0), 1); let n = 0; for (let i = 0; i < W * N; i++) if (!sea[i] && !a[i] && !high[i]) { sea[i] = 1; n++; }
+  flood(i => !sea[i], W, N, every(W * N), A => { if (A.length < 150 && !A.some(i => hgt[i] > 5)) { for (const i of A) sea[i] = 1; n += A.length; } }); console.log(`${n} points of false sand became water`); }
+// how far every point of the sea is from land, in cells (two passes, exact enough)
+const far = new Float32Array(W * N).map((_, i) => sea[i] ? 1e4 : 0); const go = (i, x, y, L) => { for (const [a, b, c] of L) if (x + a >= 0 && x + a < W && y + b >= 0 && y + b < N) far[i] = Math.min(far[i], far[i + b * W + a] + c); };
+for (let y = 0; y < N; y++) for (let x = 0; x < W; x++) go(y * W + x, x, y, [[-1, 0, 1], [0, -1, 1], [-1, -1, 1.414], [1, -1, 1.414]]); for (let y = N - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) go(y * W + x, x, y, [[1, 0, 1], [0, 1, 1], [1, 1, 1.414], [-1, 1, 1.414]]);
+const wetten = (h, i) => sea[i] ? Math.max(-95, Math.min(h, -1.2 - far[i] * M.cell * .006)) : Math.max(h, .9); for (let i = 0; i < W * N; i++) hgt[i] = wetten(hgt[i], i);
+// ---- labels: 1 Thailand, 2 Cambodia, 4 Vietnam, 8 = water, 16 = part of the battlefield ----
+const old = zlib.inflateSync(Buffer.from(win.SF_MAP.code, 'base64')), code = new Uint8Array(LW * LH); code.set(old); const top = Math.ceil(R0 / F), wet = (x, z) => sea[(z * F - R0) * W + x * F], fresh = new Uint8Array(LW * LH);
+const inside = (x, z) => { const e = EDGE / M.lcell; return x >= e && x < LW - e && z < LH - e; };
+for (let z = 0; z < LH; z++) for (let x = 0; x < LW; x++) { const i = z * LW + x; if (z >= M.lh) { const w = wet(x, z); code[i] = w ? 8 | ez[i] : lab[(z * F - R0) * W + x * F]; } if ((code[i] & 24) === 8 && (ez[i] === 1 || ez[i] === 2) && inside(x, z)) code[i] = ez[i] | 24; }
+// islands of both countries in these waters belong to the battlefield too
+flood(i => !(code[i] & 8), LW, LH, every(LW * LH), A => { if (A.length > 1500 || A.some(i => code[i] & 16) || A.some(i => Math.floor(i / LW) <= top || !inside(i % LW, Math.floor(i / LW)))) return; const n = [0, 0, 0, 0, 0, 0, 0, 0]; for (const i of A) { for (const j of [i - 1, i + 1, i - LW, i + LW]) if (code[j] & 8) n[code[j] & 16 ? code[j] & 7 : 0]++; const l = code[i] & 7; if (l === 4) n[0] += 1e6; } const t = n[1] > n[2] ? 1 : 2; if (n[t] <= n[0]) return; for (const i of A) { code[i] = t | 16; fresh[i] = 1; } const c = A[A.length >> 1]; console.log(`island of ${(A.length * .25).toFixed(1)} km2, ${t === 1 ? 'Thailand' : 'Cambodia'}, near ${latAt(-M.halfZ + Math.floor(c / LW) * M.lcell).toFixed(2)} N ${lonAt(-M.halfX + c % LW * M.lcell).toFixed(2)} E`); });
+// ---- join with the old rows ----
+const raw = zlib.inflateSync(Buffer.from(win.SF_MAP.h, 'base64')), d = new Int16Array(raw.buffer, raw.byteOffset, W * OLD), S = 4, bw = Math.ceil(W / S), bn = Math.ceil(N / S); let mask = new Float32Array(bw * bn);
+for (let z = 0; z < bn; z++) for (let x = 0; x < bw; x++) { const lx = Math.min(LW - 1, Math.floor(x * S / F)), lz = Math.min(LH - 1, Math.floor((z * S + R0) / F)); if (fresh[lz * LW + lx]) for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) if (x + a >= 0 && x + a < bw && z + b >= 0 && z + b < bn) mask[(z + b) * bw + x + a] = 1; }
+mask = blur(mask, bw, bn, 1.5); const soft = blur(hgt, W, N, 4), q = new Int16Array(W * N), near = (x, z) => mask[Math.min(bn - 1, Math.floor(z / S)) * bw + Math.min(bw - 1, Math.floor(x / S))];
+for (let z = 0; z < N; z++) { let a = 0; for (let x = 0; x < W; x++) { const i = z * W + x, m = near(x, z), out = !(code[Math.min(LH - 1, Math.floor((z + R0) / F)) * LW + Math.min(LW - 1, Math.floor(x / F))] & 16); let h = out && !sea[i] ? hgt[i] * m + soft[i] * (1 - m) : hgt[i];
+  if (z + R0 < OLD) { a += d[(z + R0) * W + x]; const t = Math.max(m, Math.min(1, Math.max(0, 1 - (OLD - 1 - z - R0) * M.cell / BLEND))), o = a * M.hq; h = o + (h - o) * t; if (h > -1.2 && h < .9) h = (t > .5 ? sea[i] : o < 0) ? -1.2 : .9; } else h = wetten(h, i); q[i] = Math.round(h / M.hq); } }
+const D = q.slice(); for (let z = 0; z < N; z++) for (let x = W - 1; x > 0; x--) D[z * W + x] = q[z * W + x] - q[z * W + x - 1];
+// kilometres to the land border, only used for colours
+const dist = new Uint8Array(LW * LH).fill(255); dist.set(zlib.inflateSync(Buffer.from(win.SF_MAP.dist, 'base64')));
+const pack = b => zlib.deflateSync(Buffer.from(b.buffer, b.byteOffset, b.byteLength), { level: 9 }).toString('base64');
+fs.writeFileSync(path.join(root, 'src/data/sea.js'), '// Generated by tools/build_sea.mjs. Do not edit by hand.\n// Sea areas: Flanders Marine Institute (2023), Maritime Boundaries Geodatabase v12, marineregions.org (CC BY 4.0). Heights: Mapzen Terrain Tiles. Countries: Natural Earth.\n' + `window.SF_SEA={h:${H},lh:${LH},from:${R0},rows:"${pack(D)}",code:"${pack(code)}",dist:"${pack(dist)}"};\n`);
+console.log(`map ${W} x ${H}, ${(fs.statSync(path.join(root, 'src/data/sea.js')).size / 1e6).toFixed(1)} MB`);
+// a picture to check by eye
+const pv = Buffer.alloc((LW * 3 + 1) * LH); for (let z = 0; z < LH; z++) for (let x = 0; x < LW; x++) { const c = code[z * LW + x], k = c & 16 ? 1 : .45, C = c & 8 ? [[90, 120, 150], [70, 140, 210], [60, 190, 190], 0, [120, 90, 160]][c & 7] || [90, 120, 150] : [[150, 150, 150], [120, 170, 90], [200, 180, 90], [150, 150, 150], [170, 120, 120]][c & 7] || [150, 150, 150]; for (let i = 0; i < 3; i++) pv[z * (LW * 3 + 1) + 1 + x * 3 + i] = (z >= M.lh || !(old[z * LW + x] & 16) ? 1 : .85) * C[i] * k; }
+const crc = b => { let c = ~0; for (const v of b) { c ^= v; for (let i = 0; i < 8; i++) c = c >>> 1 ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; }, chunk = (t, b) => { const o = Buffer.alloc(12 + b.length); o.writeUInt32BE(b.length); o.write(t, 4, 'latin1'); b.copy(o, 8); o.writeUInt32BE(crc(o.subarray(4, 8 + b.length)), 8 + b.length); return o; }, hd = Buffer.alloc(13); hd.writeUInt32BE(LW); hd.writeUInt32BE(LH, 4); hd[8] = 8; hd[9] = 2;
+fs.writeFileSync(path.join(cache, 'sea.png'), Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', hd), chunk('IDAT', zlib.deflateSync(pv)), chunk('IEND', Buffer.alloc(0))])); console.log('picture: tools/.cache/sea.png');

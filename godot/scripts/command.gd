@@ -2,7 +2,7 @@ extends Control
 # Commander mode: you run Blue from above while an AI commander runs Red. g.state is "cmd" while commanding and "play"
 # while you control one unit yourself. auto: 0 strict, 1 balanced, 2 free (your AI commander fills the gaps).
 const AUTON := [["Strict", "Units only do what you order. Without orders they hold and defend themselves."], ["Balanced", "Units follow orders first, then act on their own when finished or badly damaged."], ["Free", "Your AI commander runs the war and its strikes. Your orders still come first."]]
-const SHORT := {inf = "Infantry", tank = "Tanks", spg = "Artillery", aa = "Air def.", mlrs = "Rockets", hmv = "Trucks", apc = "APCs", uh60 = "Airlift", heli = "Attack h.", jet = "Fighters", bomber = "Bombers", ship = "Ships", fpv = "Drones", jam = "Jammers", dradar = "Radars", kam = "Kamikaze", uav = "Spy", uavl = "Large spy", awacs = "AWACS", cv = "Carriers", cargo = "Transports", cas = "Attack pl.", lfgt = "Light f.", hfgt = "Heavy f.", sbomb = "Fast bomb."}
+const SHORT := {inf = "Infantry", tank = "Tanks", spg = "Artillery", aa = "Air def.", mlrs = "Rockets", hmv = "Trucks", apc = "APCs", uh60 = "Airlift", heli = "Attack h.", jet = "Fighters", bomber = "Bombers", ship = "Ships", fpv = "Drones", jam = "Jammers", dradar = "Radars", kam = "Kamikaze", uav = "Spy", uavl = "Large spy", awacs = "AWACS", cv = "Carriers", cargo = "Transports", cas = "Attack pl.", lfgt = "Light f.", hfgt = "Heavy f.", sbomb = "Fast bomb.", snip = "Snipers", scout = "Scouts", kamj = "Jet drones", dti = "DTI-1G", d11a = "D11A", phl3 = "PHL-03", rm70 = "RM-70"}
 const STR := {z = "Orbital", x = "Recon", v = "Cruise"}
 const SEL := Color(1, .89, .48)
 var g; var h; var T
@@ -33,7 +33,7 @@ func _panel() -> void:
 	for i in 3: _b(a, "a%d" % i, AUTON[i][0], func(): set_auto(i), true)
 	l_auto = _wrap(h._lab("", 13)); l_auto.custom_minimum_size.y = 36; v.add_child(l_auto)
 	v.add_child(h._lab("Select in the map view", 14)); var ty := _grid(v, 6); _b(ty, "t*", "All", func(): pick_type("*"))
-	for k in g.ORDER: _b(ty, "t" + k, TINY[k], func(): pick_type(k)); bt["t" + k].tooltip_text = SHORT[k]; bt["t" + k].add_theme_font_size_override("font_size", 13)
+	for k in g.ALL: _b(ty, "t" + k, TINY[k], func(): pick_type(k)); bt["t" + k].tooltip_text = SHORT[k]; bt["t" + k].add_theme_font_size_override("font_size", 13)
 	l_sup = h._lab("", 16, h.INK); v.add_child(l_sup); var by := _grid(v, 2); _b(by, "buy", g.opt.t("{I}  Deploy units"), func(): h.army.toggle("new")); bt.buy.tooltip_text = "Choose a unit, then click the flag or base where it should start. Building takes 10 to 90 seconds. Units in the reserve start at once and replace losses"
 	_b(by, "reinf", "Auto-reinforce", func(): reinf = not reinf, true); var tw := _grid(v, 3); _b(tw, "army", g.opt.t("{O}  Units"), func(): h.army.toggle()); _b(tw, "tech", g.opt.t("{U}  Research"), func(): h.toggle_tech()); _b(tw, "fort", g.opt.t("{L}  Defences"), func(): h.fort.toggle())
 	v.add_child(h._lab("Strikes and game speed", 14)); var s := _grid(v, 3)
@@ -58,8 +58,8 @@ func _refresh() -> void:
 	for k in [1, 2, 4]: bt["x%d" % k].set_pressed_no_signal(speed == k and not g.still)
 	bt.still.set_pressed_no_signal(g.still)
 	bt.reinf.set_pressed_no_signal(reinf); bt.tech.visible = g.tech.on(); bt.fort.visible = g.fort.on(); bt["t*"].text = "All %d" % tot
-	for k in g.ORDER:
-		bt["t" + k].text = "%s %d" % [TINY[k], cnt[k]] if cnt.has(k) else TINY[k]; bt["t" + k].disabled = not cnt.has(k)
+	for k in g.ALL:
+		bt["t" + k].visible = g.ORDER.has(k); bt["t" + k].text = "%s %d" % [TINY[k], cnt[k]] if cnt.has(k) else TINY[k]; bt["t" + k].disabled = not cnt.has(k)
 	for k in STR: bt["s" + k].text = "%s  %s%s" % [g.opt.t("{%s}" % k.to_upper()), STR[k], "  %ds" % ceili(g.abil[k]) if g.abil[k] > 0 else ""]; bt["s" + k].disabled = not g.tech.strike_ok(0, k); bt["s" + k].set_pressed_no_signal(armed == k)
 
 # ---------------- entering, leaving, direct control ----------------
@@ -74,7 +74,7 @@ func enter(first: bool) -> void:
 		if n > bn: bn = n; P = p
 	yaw = g._face(0, g.ppos(P)); vspan = 90000.0; vc = Vector2(P.x, P.z); look(P.x, P.z, 600)
 func look(wx: float, wz: float, dist := 0.0) -> void:
-	x = clampf(wx, 200 - Map.hx, Map.hx - 200); z = clampf(wz, 200 - Map.hz, Map.hz - 200); y = maxf(0, Map.height(x, z))
+	x = clampf(wx, 200 - Map.hx, Map.hx - 200); z = clampf(wz, 200 - Map.hz, Map.hs - 200); y = maxf(0, Map.height(x, z))
 	if dist > 0: d = dist
 	if absf(x - vc.x) > vspan * .45 or absf(z - vc.y) > vh() * .45: vc = Vector2(x, z); _clamp_view()
 func possess(u: Ent) -> void:
@@ -90,7 +90,7 @@ func unpossess() -> void:
 func camera(dt: float) -> void:
 	if not Input.is_key_pressed(KEY_CTRL) and dt > 0:
 		var v: float = d * 1.1 * (2.6 if g.key(KEY_SHIFT) else 1.0) * dt; var f: float = clampf(g.ax(KEY_W, KEY_S) + g.ax(KEY_UP, KEY_DOWN), -1, 1); var r: float = clampf(g.ax(KEY_D, KEY_A) + g.ax(KEY_RIGHT, KEY_LEFT), -1, 1); yaw += g.ax(KEY_Q, KEY_E) * 1.4 * dt
-		x = clampf(x + (sin(yaw) * f - cos(yaw) * r) * v, 200 - Map.hx, Map.hx - 200); z = clampf(z + (cos(yaw) * f + sin(yaw) * r) * v, 200 - Map.hz, Map.hz - 200)
+		x = clampf(x + (sin(yaw) * f - cos(yaw) * r) * v, 200 - Map.hx, Map.hx - 200); z = clampf(z + (cos(yaw) * f + sin(yaw) * r) * v, 200 - Map.hz, Map.hs - 200)
 	y = lerpf(y, maxf(0, Map.height(x, z)), minf(1, dt * 4)); var c: Vector3 = Map.local(x, z, y)
 	if Vector2(c.x, c.z).length() > 4000: g._origin(x, z); c = Vector3(0, y, 0)
 	var p: Vector3 = c - Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * d; p.y = maxf(p.y, Map.ghw(p) + 8); g.cam.position = p; g.cam_dir = (c - p).normalized()
@@ -108,7 +108,7 @@ func dest(u: Ent) -> Vector2: # where it is going in world metres, INF when it s
 func way(u: Ent, D: Vector2) -> PackedVector2Array: # from the unit to D, along the road it takes
 	var a := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); var L := PackedVector2Array([a]); var R := PackedFloat64Array(); var from := 0
 	if u.dom == "ground" and u.routed: R = u.path; from = u.pi
-	elif u.dom == "ground" and g.still and (u.type != "inf" or a.distance_to(D) > 2000): # it looks for its road when the battle goes on; show it already
+	elif u.dom == "ground" and g.still and (u.kin != "inf" or a.distance_to(D) > 2000): # it looks for its road when the battle goes on; show it already
 		if not routes.has(u) or routes[u][0] != D: routes[u] = [D, Map.route(a.x, a.y, D.x, D.y)]
 		R = routes[u][1]
 	for i in range(from, R.size() - 1, 2): L.append(Vector2(R[i], R[i + 1]))
@@ -154,7 +154,7 @@ func doing(u: Ent) -> Array: # [text, wait | move | fight]
 	if u.rtb: return ["Returning to base", "move"]
 	if au == 0: return ["Waiting for orders", "wait"]
 	return ["On its own, to " + u.goal_p.n if not u.goal_p.is_empty() else "Acting on its own", "move"]
-const TINY := {inf = "Inf", tank = "Tank", spg = "Arty", aa = "AA", mlrs = "Rkt", hmv = "Trk", apc = "APC", uh60 = "Lift", heli = "Heli", jet = "Jet", bomber = "Bmb", ship = "Ship", fpv = "FPV", jam = "Jam", dradar = "Rad", kam = "Kam", uav = "Spy", uavl = "Spy+", awacs = "AWC", cv = "CV", cargo = "Crg", cas = "Atk", lfgt = "LtF", hfgt = "HvF", sbomb = "FBm"}
+const TINY := {inf = "Inf", tank = "Tank", spg = "Arty", aa = "AA", mlrs = "Rkt", hmv = "Trk", apc = "APC", uh60 = "Lift", heli = "Heli", jet = "Jet", bomber = "Bmb", ship = "Ship", fpv = "FPV", jam = "Jam", dradar = "Rad", kam = "Kam", uav = "Spy", uavl = "Spy+", awacs = "AWC", cv = "CV", cargo = "Crg", cas = "Atk", lfgt = "LtF", hfgt = "HvF", sbomb = "FBm", snip = "Snp", scout = "Sct", kamj = "KmJ", dti = "DTI", d11a = "D11", phl3 = "PHL", rm70 = "RM70"}
 func selectable(e: Ent) -> bool: return e.unit and e.dom != "drone" and e.team == 0 and e.alive and e.in_v == null and not e.is_player
 func seen(e: Ent) -> bool: return e.team == 1 and e.alive and (not e.unit or g.spotted[0].get(e, 0.0) >= g.match_t)
 func add_sel(L: Array, keep: bool) -> void:
@@ -330,8 +330,8 @@ func _gui_input(e: InputEvent) -> void: # the 3D view
 	var u := _nearest(e.position, selectable, 26); add_sel([u] if u != null else [], e.shift_pressed)
 func _to_world(p: Vector2) -> Vector2: return vc + (p - tmap.size / 2) * vspan / tmap.size.x
 func vh() -> float: return vspan * tmap.size.y / maxf(1, tmap.size.x) # metres from top to bottom
-func vmax() -> float: return 2 * maxf(Map.hx, Map.hz) * maxf(1, tmap.size.x / maxf(1, tmap.size.y))
-func _clamp_view() -> void: var m := Vector2(maxf(0, Map.hx - vspan / 2), maxf(0, Map.hz - vh() / 2)); vc = vc.clamp(-m, m); map_t = 0
+func vmax() -> float: return Map.full * maxf(1, tmap.size.x / maxf(1, tmap.size.y))
+func _clamp_view() -> void: vc = Map.hold(vc, vspan, vh()); map_t = 0
 func _map_rect() -> void: # small in the corner, or everything right of the panel
 	if big: tmap.position = Vector2(376, 8); tmap.size = Vector2(size.x - 384, size.y - 16)
 	else: tmap.size = Vector2(400, 400); tmap.position = size - Vector2(414, 414)
@@ -360,7 +360,7 @@ func _map_input(e: InputEvent) -> void:
 			MOUSE_BUTTON_LEFT: drag = {m = e.position, n = e.position}
 			MOUSE_BUTTON_MIDDLE: drag = {pan = true}
 			MOUSE_BUTTON_RIGHT: var t := _near_world(w, seen, near); if t != null or not _guard(func(q): return _near_world(w, q, near)): order(w if t == null else Vector2(t.pos.x + Map.ox, t.pos.z + Map.oz), t)
-			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN: var n := clampf(vspan * (.8 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.25), 4000, vmax()); vc = w + (vc - w) * n / vspan; vspan = n; _clamp_view()
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN: var n: float = g.sat.zoom(vspan, e.button_index == MOUSE_BUTTON_WHEEL_UP, vmax()); vc = w + (vc - w) * n / vspan; vspan = n; _clamp_view()
 		return
 	var D := drag; drag = {}; map_t = 0
 	if e.button_index != MOUSE_BUTTON_LEFT or not D.has("m"): return

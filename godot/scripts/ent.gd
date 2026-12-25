@@ -1,6 +1,6 @@
 class_name Ent extends RefCounted
-# One unit or structure. Positions are local (see map.gd).
-var unit := true; var type := ""; var d: Dictionary; var w: Array = []; var team := 0
+# One unit or structure. Positions are local (see map.gd). kin: the kind of unit, "inf" also for snipers and scouts, "mlrs" for every rocket launcher, "jet" for every fighter; loud: until when a shot gives it away, see scope.gd
+var unit := true; var type := ""; var kin := ""; var loud := -1.0; var d: Dictionary; var w: Array = []; var team := 0
 var pos := Vector3.ZERO; var vel := Vector3.ZERO; var fwd := Vector3(0, 0, 1); var yaw := 0.0; var hp := 1.0; var alive := true
 var r := 1.0; var cy := 0.0; var cls := ""; var dom := ""; var m: Dictionary; var node: Node3D; var is_player := false; var aux := false
 var cool: Array[float] = []; var rel: Array[float] = []; var ammo: Array[int] = []

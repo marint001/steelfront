@@ -2,7 +2,7 @@
 // ================= map data =================
 // src/data/map.js (built by tools/build_map.py) defines window.SF_MAP. Heights are a 100 m grid,
 // stored as zlib-compressed row deltas in quarter metres. +x = east, +z = south, origin = map centre.
-let HX=0,HZ=0,MW=0,MH=0,MC=100,MHQ=.25,LW=0,LH=0,LC=500,MAPM=null;
+let HX=0,HZ=0,HS=0,MW=0,MH=0,MC=100,MHQ=.25,LW=0,LH=0,LC=500,MAPM=null;
 let HGT=null,CODE=null,DIST=null,URB=null;
 let TOWNS=[];
 
@@ -12,7 +12,7 @@ async function inflateB64(b64){
  return new Uint8Array(await new Response(ds).arrayBuffer());}
 async function loadMap(){
  const D=window.SF_MAP;if(!D)throw new Error('Map data (src/data/map.js) is missing. Run: python tools/build_map.py');
- const m=MAPM=D.meta;HX=m.halfX;HZ=m.halfZ;MW=m.w;MH=m.h;MC=m.cell;MHQ=m.hq;LW=m.lw;LH=m.lh;LC=m.lcell;
+ const m=MAPM=D.meta;HX=m.halfX;HZ=m.halfZ;MW=m.w;MH=m.h;MC=m.cell;HS=(MH-1)*MC-HZ;MHQ=m.hq;LW=m.lw;LH=m.lh;LC=m.lcell;
  const[hb,cb,db]=await Promise.all([inflateB64(D.h),inflateB64(D.code),inflateB64(D.dist)]);
  const d=new Int16Array(hb.buffer,0,MW*MH);HGT=new Int16Array(MW*MH);
  for(let z=0;z<MH;z++){let acc=0;const o=z*MW;for(let x=0;x<MW;x++){acc+=d[o+x];HGT[o+x]=acc;}}
@@ -121,7 +121,7 @@ function buildLayout(){
    items.push({ty,x,z,yaw:0});}
   return{n:sd.n,side,x:c.x,z:c.z,items};});}
  // deep-water points for ships
- SEA_PTS=[];for(let z=-HZ;z<HZ;z+=1500)for(let x=-HX;x<HX;x+=1500){if(hRaw(x,z)<-10&&inBounds(x,z)&&hRaw(x+300,z)<-8&&hRaw(x-300,z)<-8&&hRaw(x,z+300)<-8&&hRaw(x,z-300)<-8)SEA_PTS.push({x,z,side:sideAt(x,z)});}
+ SEA_PTS=[];for(let z=-HZ;z<HS;z+=1500)for(let x=-HX;x<HX;x+=1500){if(hRaw(x,z)<-10&&inBounds(x,z)&&hRaw(x+300,z)<-8&&hRaw(x-300,z)<-8&&hRaw(x,z+300)<-8&&hRaw(x,z-300)<-8)SEA_PTS.push({x,z,side:sideAt(x,z)});}
 }
 function nearestSea(x,z,maxD){let b=null,bd=(maxD||1e9)**2;for(const p of SEA_PTS){const d=(p.x-x)**2+(p.z-z)**2;if(d<bd){bd=d;b=p;}}return b;}
 // line of sight over the terrain (raw heights: cheap, slightly generous)

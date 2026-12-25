@@ -13,11 +13,11 @@ const HOME := 2300.0     # an order this close to an airbase of your own means: 
 var g; var t := 0.0
 
 func is_plane(u: Ent) -> bool: return u.type == "cargo"
-func weight(u: Ent) -> int: return WT.get(u.type, 99) + u.cargo.size()
+func weight(u: Ent) -> int: return WT.get(u.kin, 99) + u.cargo.size()
 func used(v: Ent) -> int: return v.cargo.reduce(func(n, c): return n + weight(c), 0)
 func hold(v: Ent) -> int: return int(v.d.get("hold", 0))
 func fits(u: Ent, v: Ent) -> bool: return u.is_player or weight(u) <= hold(v) - used(v) # there is always a seat for the player
-func can_ride(u: Ent) -> bool: return u.unit and u.alive and WT.has(u.type) and not u.extra and u.in_v == null and u.fall.is_empty()
+func can_ride(u: Ent) -> bool: return u.unit and u.alive and WT.has(u.kin) and not u.extra and u.in_v == null and u.fall.is_empty()
 func parked(v: Ent) -> bool: return v.gnd and absf(v.speed) < 2 and v.op.get("st", "") in ["park", "serve"]
 func what(L: Array) -> String: # "2 tanks, 8 soldiers"
 	var n := {}; for c in L: n[c.type] = n.get(c.type, 0) + 1
@@ -43,13 +43,13 @@ func falling(u: Ent, dt: float) -> void: # every step instead of what it does on
 	u.vel.y = maxf(u.vel.y - 9.8 * dt, -30) if f.n == null else lerpf(u.vel.y, -sink, minf(1, dt * 1.6)); u.pos += u.vel * dt
 	if u.pos.y > gr + .1: return
 	if Map.gh(u.pos) <= .3: cut(u); g.kill(u, null); return # into the water
-	u.pos.y = gr; var p: Vector3 = g.col.open(u.pos, .8 if u.type == "inf" else 3.5); if p.distance_to(u.pos) < 60: u.pos = p; u.pos.y = Map.gh(p)
+	u.pos.y = gr; var p: Vector3 = g.col.open(u.pos, .8 if u.kin == "inf" else 3.5); if p.distance_to(u.pos) < 60: u.pos = p; u.pos.y = Map.gh(p)
 	u.vel = Vector3.ZERO; u.last = u.pos; u.fall = {}; var n = f.n; g.tr.rethink(u)
 	if n != null and is_instance_valid(n): # the canopy falls together
 		var tw: Tween = n.create_tween(); tw.set_parallel(true); tw.tween_property(n, "scale:y", n.scale.y * .04, 1.6); tw.tween_property(n, "position", Vector3(7, .3, 3), 1.6); tw.chain().tween_interval(6.0); tw.chain().tween_callback(n.queue_free)
-	if u.type != "inf" and g.near_cam(u.pos, 1500): for k in 8: g.fx.emit(0, u.pos + g.fx.rv(2), g.fx.rv(2) + Vector3(0, 1.5, 0), 1.6, 1.0, 4, Color(.55, .48, .36, .4), 1.0)
+	if u.kin != "inf" and g.near_cam(u.pos, 1500): for k in 8: g.fx.emit(0, u.pos + g.fx.rv(2), g.fx.rv(2) + Vector3(0, 1.5, 0), 1.6, 1.0, 4, Color(.55, .48, .36, .4), 1.0)
 func _open(u: Ent) -> void:
-	var one: bool = u.type == "inf"; var n := Node3D.new(); u.node.add_child(n); u.fall.n = n; n.position = Vector3(0, 1.5 if one else 2.4, 0)
+	var one: bool = u.kin == "inf"; var n := Node3D.new(); u.node.add_child(n); u.fall.n = n; n.position = Vector3(0, 1.5 if one else 2.4, 0)
 	var many := 1 if one else 3 if weight(u) >= 8 else 2 # a cluster for vehicles
 	for k in many:
 		var c: Node3D = Models.build(u.fac, "chute", u.team).root; n.add_child(c); var a := TAU * k / many
@@ -75,7 +75,7 @@ func call_up(L: Array, w: Vector2) -> String: # these units want to be at w; tel
 		var best: Ent = null; var bd := 1e18; var near := false; var room := false
 		for v in P:
 			var at := base_of(v); if at == null or is_same(at, b): continue
-			var d: float = at.pos.distance_to(u.pos); if d > REACH * (.1 if u.type == "inf" else 1.0): continue
+			var d: float = at.pos.distance_to(u.pos); if d > REACH * (.1 if u.kin == "inf" else 1.0): continue
 			near = true; if hold(v) < weight(u): continue
 			room = true; if v.job.has("wait") and v.job.wait.reduce(func(n, c): return n + weight(c), 0) + weight(u) > hold(v): continue
 			d += 0.0 if used_p.has(v) else 5000.0; if d < bd: bd = d; best = v
