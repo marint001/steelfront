@@ -24,7 +24,7 @@ func toggle() -> void:
 	box.visible = not box.visible; armed = ""; pick = null
 	if box.visible:
 		h.army.close(); if h.tech_box.visible: h.tech_box.hide()
-		h._pickers(); show(_first()); _refresh(); box.move_to_front(); box.reset_size(); box.position = (h.size - box.size) / 2
+		h._pickers(); show(_first()); _refresh(); box.move_to_front(); h.fit(box)
 	else: S = {}
 	if g.state == "play": Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if box.visible else Input.MOUSE_MODE_CAPTURED
 	elif g.state == "spawn": h.show_spawn()

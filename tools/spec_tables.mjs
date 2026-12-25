@@ -4,7 +4,7 @@ import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath }
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url))), M = JSON.parse(fs.readFileSync(path.join(root, 'godot/data/meta.json'), 'utf8')), W = M.W, L = { us: 'US', cn: 'China', ru: 'Russia', th: 'Thailand', kh: 'Cambodia' }, BOMB = 250; // m/s a falling bomb has
 const used = {}, by = (k, f, n) => { if (W[k]) ((used[k] ??= {})[f] ??= new Set()).add(n); };
 for (const f in M.FAC) {
-  const F = M.FAC[f]; for (const g of ['def', 'odef']) for (const t in F[g]) for (const k of F[g][t].w || []) by(k, F[g][t].side || f, F[g][t].n);
+  const F = M.FAC[f]; for (const g of ['def', 'odef']) for (const t in F[g]) for (const k of [...F[g][t].w || [], F[g][t].ram]) by(k, F[g][t].side || f, F[g][t].n);
   for (const t in F.sdef) for (const k of F.sdef[t].w || []) by(k, f, F.sdef[t].n);
   if (F.cruise) by(F.cruise, f, 'Cruise salvo (V)');
   for (const t in M.LOADS.sets[f] || {}) { const old = t.endsWith('_old'), d = (old ? F.odef : F.def)[t.replace('_old', '')]; for (const s of Object.values(M.LOADS.sets[f][t])) for (const q of s) by(q[0], f, d.n); }
@@ -15,7 +15,7 @@ const vel = w => w.k === 'bomb' ? BOMB : w.spd, degs = w => Math.max(1, Math.rou
 const aim = w => w.arm ? 'Homes on radars' : w.lock === 'air' ? (w.ir ? 'Heat (infrared)' : 'Radar') : w.lock === 'ground' ? (w.anti ? 'Locks ships and buildings' : 'Locks ground targets') : w.guide === 'point' ? (w.anti ? 'Flies to the point you aim at, ships and buildings' : w.jink ? 'Flies to the point you aim at, dodges interceptors' : 'Flies to the point you aim at') : w.indirect ? 'Arcs over hills' : 'Unguided';
 const G = [
   ['Air-to-air and surface-to-air missiles', w => w.k === 'missile' && w.lock === 'air', 1], ['Anti-tank, air-to-ground and anti-ship missiles', w => w.k === 'missile' && w.lock === 'ground', 1],
-  ['Cruise missiles, ballistic missiles and guided rockets', w => w.k === 'missile' && !w.lock, 1], ['Bombs', w => w.k === 'bomb', 1], ['Drones', w => w.k === 'drone', 0], ['Tank guns and artillery', w => w.k === 'shell', 0], ['Unguided rockets', w => w.k === 'rocket', 0], ['Machine guns and cannons', w => w.k === 'bullet', 0], ['Orbital strike', w => w.k === 'rod', 0]];
+  ['Cruise missiles, ballistic missiles and guided rockets', w => w.k === 'missile' && !w.lock, 1], ['Bombs', w => w.k === 'bomb', 1], ['Drones', w => w.k === 'drone' || w.k === 'charge', 0], ['Tank guns and artillery', w => w.k === 'shell', 0], ['Unguided rockets', w => w.k === 'rocket', 0], ['Machine guns and cannons', w => w.k === 'bullet', 0], ['Orbital strike', w => w.k === 'rod', 0]];
 // A table that also lines up as plain text: every column as wide as its longest cell, numbers to the right
 const table = (head, rows) => { const T = [head, ...rows].map(r => r.map(String)), n = head.map((_, i) => Math.max(...T.map(r => r[i].length))), right = head.map((_, i) => rows.every(r => /^([\d–]|glides|none|all the way)/.test(String(r[i]))) && rows.some(r => /^\d/.test(String(r[i])))); const line = r => '| ' + r.map((c, i) => right[i] ? c.padStart(n[i]) : c.padEnd(n[i])).join(' | ') + ' |'; return [line(T[0]), '|' + n.map((k, i) => right[i] ? '-'.repeat(k + 1) + ':' : '-'.repeat(k + 2)).join('|') + '|', ...T.slice(1).map(line)]; };
 const out = []; let left = Object.keys(W).filter(k => used[k]);

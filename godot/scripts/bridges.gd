@@ -154,6 +154,7 @@ func _shares(now: Array) -> void:
 	var was := share.duplicate(); share = {}; feed = [{}, {}]
 	for p in g.points:
 		if p.owner < 0: continue
+		if p.isl: share[p.n] = 1.0 if g.near_st(p.owner, "port", g.ppos(p), true) != null else 0.0; continue # ships bring the supplies of an island
 		if not roads.has(p.n): roads[p.n] = Map.nearest_road(p.x, p.z, 6000)
 		var R: Dictionary = roads[p.n]; if R.is_empty(): share[p.n] = 1.0; continue
 		var t0: float = _to(base[p.owner], R, true)[0]; var w := _to(now[p.owner], R, false); share[p.n] = clampf(1 - (w[0] - t0) / DETOUR, 0, 1) if w[0] < 1e17 else 1.0 if t0 > 1e17 else 0.0

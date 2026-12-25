@@ -2,7 +2,7 @@ extends Control
 # Commander mode: you run Blue from above while an AI commander runs Red. g.state is "cmd" while commanding and "play"
 # while you control one unit yourself. auto: 0 strict, 1 balanced, 2 free (your AI commander fills the gaps).
 const AUTON := [["Strict", "Units only do what you order. Without orders they hold and defend themselves."], ["Balanced", "Units follow orders first, then act on their own when finished or badly damaged."], ["Free", "Your AI commander runs the war and its strikes. Your orders still come first."]]
-const SHORT := {inf = "Infantry", tank = "Tanks", spg = "Artillery", aa = "Air def.", mlrs = "Rockets", hmv = "Trucks", apc = "APCs", uh60 = "Airlift", heli = "Attack h.", jet = "Fighters", bomber = "Bombers", ship = "Ships", fpv = "Drones", jam = "Jammers", dradar = "Radars", kam = "Kamikaze", uav = "Spy", uavl = "Large spy", awacs = "AWACS", cv = "Carriers", cargo = "Transports", cas = "Attack pl.", lfgt = "Light f.", hfgt = "Heavy f.", sbomb = "Fast bomb.", snip = "Snipers", scout = "Scouts", kamj = "Jet drones", dti = "DTI-1G", d11a = "D11A", phl3 = "PHL-03", rm70 = "RM-70"}
+const SHORT := {lcu = "Landing craft", rboat = "River boats", usv = "Sea drones", inf = "Infantry", tank = "Tanks", spg = "Artillery", aa = "Air def.", mlrs = "Rockets", hmv = "Trucks", apc = "APCs", uh60 = "Airlift", heli = "Attack h.", jet = "Fighters", bomber = "Bombers", ship = "Ships", fpv = "Drones", jam = "Jammers", dradar = "Radars", kam = "Kamikaze", uav = "Spy", uavl = "Large spy", awacs = "AWACS", cv = "Carriers", cargo = "Transports", cas = "Attack pl.", lfgt = "Light f.", hfgt = "Heavy f.", sbomb = "Fast bomb.", snip = "Snipers", scout = "Scouts", kamj = "Jet drones", dti = "DTI-1G", d11a = "D11A", phl3 = "PHL-03", rm70 = "RM-70"}
 const STR := {z = "Orbital", x = "Recon", v = "Cruise"}
 const FIRE := {art = "Artillery", air = "Air strike"}
 const SEL := Color(1, .89, .48)
@@ -214,18 +214,19 @@ func _near_world(w: Vector2, f: Callable, r: float) -> Ent: # on the map
 func _ground(at: Vector2) -> Vector2: # world x, z under the pointer
 	var n: Vector3 = g.cam.project_ray_normal(at); var o: Vector3 = g.cam.position; var t: float = g.ground_ray(o, n, 90000); return Vector2.INF if t < 0 else Vector2(o.x + n.x * t + Map.ox, o.z + n.z * t + Map.oz)
 func order(w: Vector2, tgt: Ent = null) -> int:
-	var L := sel.filter(selectable); var side := ceili(sqrt(L.size())); var n := 0; var dry := false; var empty := false
+	var L := sel.filter(selectable); var side := ceili(sqrt(L.size())); var n := 0; var dry := false; var empty := false; var isle := false
 	if L.is_empty(): return 0
 	for i in L.size():
 		var u: Ent = L[i]; if u.type == "cargo" and u.cargo.is_empty(): empty = true; continue
 		g.haul.leave_out(u); var p := w; var gap := 16.0 if u.dom == "ground" else 500.0 if u.dom == "sea" else 70.0
 		if tgt == null and L.size() > 1: p += Vector2(i % side - (side - 1) / 2.0, i / side - (side - 1) / 2.0) * gap
-		if tgt == null and u.dom == "sea" and (Map.height(p.x, p.y) > -8 if u.type != "cv" else not g.ops.deep(Map.local(p.x, p.y))):
+		if tgt == null and u.dom == "ground" and g.nav.isle(p.x, p.y) != g.nav.isle(u.pos.x + Map.ox, u.pos.z + Map.oz): isle = true; continue
+		if tgt == null and u.dom == "sea" and not g.nav.boat(u) and (Map.height(p.x, p.y) > -8 if u.type != "cv" else not g.ops.deep(Map.local(p.x, p.y))):
 			var bd := 1e18; var c := p
 			for q in Map.meta.SEA: var e := c.distance_squared_to(Vector2(q[0], q[1])); if e < bd and (u.type != "cv" or g.ops.deep(Map.local(q[0], q[1]))): bd = e; p = Vector2(q[0], q[1])
 		if tgt == null and u.dom == "ground" and (Map.height(p.x, p.y) < .4 or Map.cell(p.x, p.y) & 16 == 0): dry = true; continue
 		u.ord = T.order_at(p.x, p.y, tgt); u.rtb = false; u.lk = 0; g.ops.recall(u); g.pick_goal(u); n += 1
-	if n == 0: h.msg(g.opt.t("The plane is empty: select what it should carry, press {P}, then click where to") if empty else "Ground units cannot go there" if dry else "No unit can take that order", Color(1, .69, .66))
+	if n == 0: h.msg(g.opt.t("The plane is empty: select what it should carry, press {P}, then click where to") if empty else "Water in between: use a landing craft, a helicopter or a transport plane" if isle else "Ground units cannot go there" if dry else "No unit can take that order", Color(1, .69, .66))
 	else: pings.append([w, .6, Color(1, .33, .27) if tgt != null else Color(.62, .96, .62)])
 	ui_t = 0; map_t = 0; return n
 func escort() -> void: # the button: from the carrier or from the destroyers
@@ -236,7 +237,11 @@ func escort() -> void: # the button: from the carrier or from the destroyers
 			if u.type != "ship": continue
 			var V: Array = g.live.filter(func(e): return e.type == "cv" and e.team == 0 and e.alive); V.sort_custom(func(a, b): return a.pos.distance_squared_to(u.pos) < b.pos.distance_squared_to(u.pos)); if not V.is_empty() and T.escort(u, V[0]): n += 1
 	h.msg("%d destroyer%s escorting" % [n, "" if n == 1 else "s"] if n > 0 else "No free destroyer" if not C.is_empty() else "You have no carrier" if L.any(func(u): return u.type == "ship") else "Select a carrier or destroyers first", Color.WHITE if n > 0 else Color(1, .69, .66)); ui_t = 0; map_t = 0
-func _guard(f: Callable) -> bool: # right click on an own ship with destroyers selected. f finds the ship under the pointer
+func _guard(f: Callable) -> bool: # right click on an own ship: destroyers escort it, vehicles and soldiers board a landing craft. f finds the ship under the pointer
+	if sel.any(func(u): return selectable(u) and u.dom == "ground"):
+		var b: Ent = f.call(func(e): return e.team == 0 and e.alive and g.nav.lander(e))
+		if b != null:
+			var k: int = g.nav.call_up(sel.filter(selectable), b); h.msg("%d unit%s going aboard %s" % [k, "" if k == 1 else "s", b.d.n] if k > 0 else "No room left on %s" % b.d.n if k == 0 else "No beach near them", Color.WHITE if k > 0 else Color(1, .69, .66)); ui_t = 0; map_t = 0; return true
 	if not sel.any(func(u): return selectable(u) and u.type == "ship"): return false
 	var v: Ent = f.call(func(e): return e.team == 0 and e.alive and e.cls == "ship" and not sel.has(e)); if v == null: return false
 	var n := 0; for u in sel: if selectable(u) and T.escort(u, v): n += 1

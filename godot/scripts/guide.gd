@@ -14,7 +14,7 @@ var who: Ent = null; var t := 0.0; var far_t := 0.0; var was := Vector2.ZERO; va
 var view := Vector3(0, 0, 160000.0); var drag := Vector2.INF; var moved := false # the big map: centre x, z and width
 func clear() -> void: mark = {}; path = PackedFloat64Array(); left = PackedFloat64Array(); at = 0; on = false; who = null
 func here() -> Vector2: return Vector2(g.player.pos.x + Map.ox, g.player.pos.z + Map.oz)
-func drives(u: Ent) -> bool: return u != null and u.alive and u.in_v == null and (u.dom == "ground" or u.dom == "heli")
+func drives(u: Ent) -> bool: return u != null and u.alive and u.in_v == null and (u.dom == "ground" or u.dom == "heli" or u.dom == "sea" and u.type != "cv")
 
 # ---------------- marker and route ----------------
 func put(x: float, z: float) -> void:
@@ -27,9 +27,13 @@ func put(x: float, z: float) -> void:
 func drop() -> void: clear()
 func route() -> void:
 	path = PackedFloat64Array(); left = PackedFloat64Array(); at = 0; far_t = 0; who = g.player; var u: Ent = g.player if g.player == null or g.player.in_v == null else g.player.in_v
-	if mark.is_empty() or u == null or u.dom != "ground" or u.off: return
+	if mark.is_empty() or u == null: return
+	if u.dom == "sea" and u.type != "cv": path = g.nav.route(u, g.nav.fit(u, Vector2(mark.x, mark.z)) if g.nav.boat(u) else Vector2(mark.x, mark.z)); _lengths(); return
+	if u.dom != "ground" or u.off: return
 	var p := here(); if p.distance_to(Vector2(mark.x, mark.z)) < 400: return
-	path = Map.route(p.x, p.y, mark.x, mark.z); var n := path.size() / 2; left.resize(n); var s := 0.0; var q := Vector2(mark.x, mark.z)
+	path = Map.route(p.x, p.y, mark.x, mark.z); _lengths()
+func _lengths() -> void:
+	var n := path.size() / 2; left.resize(n); var s := 0.0; var q := Vector2(mark.x, mark.z)
 	for i in range(n - 1, -1, -1): var c := Vector2(path[i * 2], path[i * 2 + 1]); s += c.distance_to(q); left[i] = s; q = c
 func way() -> float: # metres still to go
 	var p := here(); return p.distance_to(Vector2(mark.x, mark.z)) if at >= left.size() else p.distance_to(Vector2(path[at * 2], path[at * 2 + 1])) + left[at]
@@ -58,7 +62,7 @@ func key() -> void: # K
 		v.ord = g.tr.order_at(mark.x, mark.z); v.rtb = false; g.pick_goal(v); g.hud.msg("%s takes you to %s" % [v.d.n, mark.n if mark.n != "Marker" else "the marker"]); return
 	if u.dom == "jet": g.ops.auto_key(); return
 	if on: stop("You drive again"); return
-	if not drives(u): g.hud.msg("The autopilot drives on land and flies helicopters"); return
+	if not drives(u): g.hud.msg("The autopilot does not steer this one"); return
 	if mark.is_empty():
 		var b := {}; var bd := 1e18
 		if g.S.mode == "capture": for p in g.points: var d := here().distance_to(Vector2(p.x, p.z)); if p.owner != 0 and d > 150 and d < bd: bd = d; b = p
@@ -71,7 +75,10 @@ func offroad() -> void: # I: by road or straight across country, for the unit or
 	u.off = not u.off; u.routed = false; u.path = PackedFloat64Array(); route(); if on: _begin()
 	g.hud.msg("Autopilot: straight across country" if u.off else "Autopilot: by road")
 func _begin() -> void:
-	var u: Ent = g.player; route(); was = here(); was_t = 0; u.goal = Map.local(mark.x, mark.z); g.col.goal(u); u.path = path; u.pi = 0; u.routed = true; u.stuck = 0; u.last = u.pos
+	var u: Ent = g.player; route(); was = here(); was_t = 0; u.goal = Map.local(mark.x, mark.z)
+	if u.dom != "sea": g.col.goal(u)
+	elif g.nav.boat(u): var q: Vector2 = g.nav.fit(u, Vector2(mark.x, mark.z)); u.goal = Map.local(q.x, q.y)
+	u.path = path; u.pi = 0; u.routed = true; u.stuck = 0; u.last = u.pos
 func stop(s := "") -> void:
 	on = false; if g.player != null: g.player.goal = Vector3.INF; g.player.path = PackedFloat64Array(); g.player.routed = false
 	if s != "": g.hud.msg(s)
@@ -81,11 +88,12 @@ func hands(f: float, s: float) -> void: # the player takes the wheel
 func drive(u: Ent, dt: float) -> void: # instead of the keys
 	if u.goal == Vector3.INF: _begin()
 	var d := Vector3(u.goal.x - u.pos.x, 0, u.goal.z - u.pos.z); var dd := maxf(1, d.length())
-	if dd < (16.0 if u.dom == "ground" else 40.0): stop(); mark = {}; path = PackedFloat64Array(); left = PackedFloat64Array(); g.hud.msg("You have arrived")
+	if dd < (16.0 if u.dom == "ground" else 40.0 if u.dom == "heli" or g.nav.boat(u) else 250.0): stop(); mark = {}; path = PackedFloat64Array(); left = PackedFloat64Array(); g.hud.msg("You have arrived")
 	if u.dom == "heli":
 		var sp := minf(u.d.spd * 1.15, dd * .35) if on else 0.0; var want := d / dd * sp; var alt := maxf(maxf(Map.ghw(u.pos + u.vel * 1.5), Map.ghw(u.pos + u.vel * 5)), Map.ghw(u.pos)) + 110
 		u.vel.x += (want.x - u.vel.x) * minf(1, dt * .8); u.vel.z += (want.z - u.vel.z) * minf(1, dt * .8); u.vel.y = clampf((alt - u.pos.y) * .8, -12, 18); if sp > 5: u.yaw += clampf(angle_difference(u.yaw, atan2(d.x, d.z)), -1.2 * dt, 1.2 * dt)
 		g.heli_move(u, dt)
+	elif u.dom == "sea": g.nav.helm(u, dt, not on)
 	else: g.drive(u, dt, not on, 1.0, true)
 	if not on: return
 	was_t += dt

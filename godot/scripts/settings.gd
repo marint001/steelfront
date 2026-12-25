@@ -22,7 +22,7 @@ func load_file() -> bool:
 	var c := ConfigFile.new(); if c.load(file) != OK: return false
 	for k in STD: # wrong types and values out of range fall back to the standard
 		var x = c.get_value("settings", k, STD[k]); if typeof(x) == typeof(STD[k]): v[k] = x
-	v.scale = clampi(v.scale, 50, 100); v.aa = clampi(v.aa, 0, 3); v.shadow = clampi(v.shadow, 0, 4); v.trees = clampi(v.trees, 600, 3200); v.detail = clampi(v.detail, 20, 200); v.fov = clampi(v.fov, 50, 100); v.vol = clampi(v.vol, 0, 100); v.beep = clampi(v.beep, 0, 100); v.sens = clampi(v.sens, 10, 400); v.fps = maxi(v.fps, 0); if v.fps > 0: v.fps = maxi(v.fps, 30)
+	v.scale = clampi(v.scale, 50, 100); v.aa = clampi(v.aa, 0, 3); v.shadow = clampi(v.shadow, 0, 4); v.trees = clampi(v.trees, 600, 3200); v.detail = clampi(v.detail, 20, 200); v.fov = clampi(v.fov, 50, 100); v.vol = clampi(v.vol, 0, 100); v.beep = clampi(v.beep, 0, 100); v.sens = clampi(v.sens, 10, 400); v.fps = maxi(v.fps, 0); if v.fps > 0: v.fps = clampi(v.fps, 30, 1000)
 	v.view = clampi(v.view, 50, 150); v.grass = clampi(v.grass, 0, 3)
 	if not c.has_section_key("settings", "grass"): # a file from before 0.12: grass and view distance follow the quality it had
 		for p in PRESETS: if PRESETS[p].keys().all(func(k): return k in ["view", "grass"] or v[k] == PRESETS[p][k]): v.view = PRESETS[p].view; v.grass = PRESETS[p].grass
@@ -76,6 +76,7 @@ func _process(dt: float) -> void:
 	fps_t -= dt; if fps_t < 0: fps_t = .5; fps_l.text = "%d fps" % Engine.get_frames_per_second()
 func _input(e: InputEvent) -> void:
 	if not box.visible or not (e is InputEventKey and e.pressed and not e.echo): return
+	if wait == 0 and e.physical_keycode != KEY_ESCAPE and get_viewport().gui_get_focus_owner() is LineEdit: return # typing a number
 	get_viewport().set_input_as_handled(); var k: int = e.physical_keycode
 	if wait == 0:
 		if k == KEY_ESCAPE: close()
@@ -101,6 +102,13 @@ func _pick(title: String, k: String, opts: Array, info := "") -> void:
 func _slide(title: String, k: String, a: int, b: int, step: int, unit: String) -> void:
 	var h := _row(title); var s := HSlider.new(); s.min_value = a; s.max_value = b; s.step = step; s.value = v[k]; s.focus_mode = Control.FOCUS_NONE; s.custom_minimum_size = Vector2(420, 34); h.add_child(s); var l: Label = g.hud._lab("%d%s" % [v[k], unit], 17, g.hud.INK); h.add_child(l)
 	s.value_changed.connect(func(x): v[k] = int(x); l.text = "%d%s" % [x, unit]; apply()); s.drag_ended.connect(func(_c): save_file())
+const FAST := 245 # right end of the slider: no limit. A number that is typed may go up to 1000
+func _limit() -> void: # frame rate limit: a slider, and a field for an exact number
+	var h := _row("FPS limit", "The most frames per second the game draws. Less keeps the PC cooler and quieter. With V-sync on it never goes above what your screen can show."); var s := HSlider.new(); s.min_value = 30; s.max_value = FAST; s.step = 5; s.value = FAST if v.fps == 0 else mini(v.fps, FAST - 5); s.focus_mode = Control.FOCUS_NONE; s.custom_minimum_size = Vector2(300, 34); h.add_child(s)
+	var e := LineEdit.new(); e.name = "FpsField"; e.text = str(v.fps) if v.fps > 0 else ""; e.placeholder_text = "No limit"; e.max_length = 4; e.custom_minimum_size = Vector2(110, 34); e.alignment = HORIZONTAL_ALIGNMENT_CENTER; e.add_theme_font_size_override("font_size", 17); h.add_child(e); h.add_child(g.hud._lab("fps, or type a number", 14))
+	s.value_changed.connect(func(x): v.fps = 0 if x >= FAST else int(x); e.text = str(v.fps) if v.fps > 0 else ""; Engine.max_fps = v.fps); s.drag_ended.connect(func(_c): save_file())
+	var typed := func(_t = ""): v.fps = clampi(int(e.text), 30, 1000) if int(e.text) > 0 else 0; e.text = str(v.fps) if v.fps > 0 else ""; s.set_value_no_signal(FAST if v.fps == 0 else mini(v.fps, FAST - 5)); Engine.max_fps = v.fps; save_file()
+	e.text_submitted.connect(func(_t): typed.call(); e.release_focus()); e.focus_exited.connect(typed)
 func show_box() -> void:
 	var c: VBoxContainer = box.get_child(0); while c.get_child_count() > 1: var o := c.get_child(1); c.remove_child(o); o.queue_free()
 	c.add_theme_constant_override("separation", 10); var tabs := HBoxContainer.new(); c.add_child(tabs)
@@ -113,9 +121,10 @@ func show_box() -> void:
 		_pick("3D resolution", "scale", [[50, "50%"], [70, "70%"], [85, "85%"], [100, "Full"]], "Helps most on a slow graphics card. Text stays sharp.")
 		_pick("Shadows", "shadow", [[0, "Off"], [1, "Low"], [2, "Medium"], [3, "High"], [4, "Ultra"]]); _pick("View distance", "view", [[60, "Near"], [80, "Medium"], [100, "Far"], [130, "Very far"]], "How far you see land. More when you fly high."); _pick("Grass", "grass", [[0, "Off"], [1, "Low"], [2, "Medium"], [3, "High"]], "Grass around you. Costs a little speed."); _pick("Trees and houses up to", "trees", [[1200, "1.2 km"], [2000, "2 km"], [3200, "3.2 km"]]); _pick("Model detail", "detail", [[40, "Low"], [70, "Medium"], [100, "High"], [160, "Ultra"]], "How far away vehicles keep their full detail")
 		_pick("Smooth edges", "aa", [[0, "Off"], [1, "2x"], [2, "4x"], [3, "8x"]]); _pick("Soft shading and glow", "fx", [[false, "Off"], [true, "On"]])
+		_limit()
 	elif tab == "Screen":
 		_slide("Field of view", "fov", 50, 100, 1, "°")
-		_pick("Window", "full", [[false, "Window"], [true, "Full screen"]]); _pick("Wait for the screen (V-sync)", "vsync", [[false, "Off"], [true, "On"]], "Stops the picture from tearing"); _pick("Frame rate limit", "fps", [[0, "None"], [30, "30"], [60, "60"], [120, "120"], [144, "144"]]); _pick("Show frame rate (fps)", "show", [[false, "Off"], [true, "On"]], "Small, at the top left")
+		_pick("Window", "full", [[false, "Window"], [true, "Full screen"]]); _pick("Wait for the screen (V-sync)", "vsync", [[false, "Off"], [true, "On"]], "Stops the picture from tearing"); _pick("Show frame rate (fps)", "show", [[false, "Off"], [true, "On"]], "Small, at the top left")
 		_pick("Compass", "compass", [[false, "Off"], [true, "On"]]); _pick("Signs over capture points", "signs", [[false, "Off"], [true, "On"]], "Name, owner and distance. The nearest ones you can take also show at the edge of the screen.")
 	elif tab == "Sound": _slide("Everything", "vol", 0, 100, 5, "%"); _slide("Warning beeps", "beep", 0, 100, 5, "%")
 	else:

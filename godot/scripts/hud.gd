@@ -68,8 +68,8 @@ func show_spawn() -> void:
 	_pickers(); spawn_box.show(); spawn_l.text = ({flag = "Flag: ", cv = "Carrier: "}.get(g.spawn_sel.get("kind", ""), "Base: ")) + g.spawn_sel.get("n", "none"); for c in unit_grid.get_children(): c.queue_free()
 	for i in g.ORDER.size():
 		var ty: String = g.ORDER[i]; var d: Dictionary = g.udef(0, ty); var b := _btn("%s  %s\n%s" % ["1234567890-"[i] if i < 11 else " ", d.n, d.role if not g.tech.on() else "Research it first" if g.tech.gen(0, ty) < 0 else "%d points · %s" % [g.tech.fee(ty), d.role] if g.tech.personal() and g.tech.fee(ty) > 0 else d.role], func(): g.deploy(ty); if g.state == "play": spawn_box.hide()); b.disabled = not g.avail(0, ty) or not g.tech.can_pay(ty) or not g.rep.supplies(0, ty, g.spawn_sel); if g.tech.gen(0, ty) >= 0 and not g.rep.supplies(0, ty, g.spawn_sel): b.text = "%s  %s\n%s" % ["1234567890-"[i] if i < 11 else " ", d.n, g.rep.why(0, ty, g.spawn_sel)]
-		b.tooltip_text = d.role; b.custom_minimum_size = Vector2(208, 58); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_theme_font_size_override("font_size", 14); b.clip_text = true; unit_grid.add_child(b)
-	_kit_row(); smap.queue_redraw(); await get_tree().process_frame; await get_tree().process_frame; spawn_box.reset_size(); spawn_box.position = (size - spawn_box.size) / 2
+		b.tooltip_text = d.role; b.custom_minimum_size = Vector2(208, 54); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_theme_font_size_override("font_size", 14); b.clip_text = true; unit_grid.add_child(b)
+	_kit_row(); smap.queue_redraw(); await get_tree().process_frame; await get_tree().process_frame; fit(spawn_box)
 func _kit_row() -> void: # loadouts of the jets, bombers and ships the player takes over
 	for c in kit_row.get_children(): kit_row.remove_child(c); c.queue_free()
 	for ty in g.ld.KINDS:
@@ -97,6 +97,8 @@ func escape() -> void:
 func to_menu() -> void: # the menu is made again because a loaded game may have changed the settings
 	menu.free(); _menu(); move_child(menu, 0); tech_box.hide(); fort.box.hide(); army.close(); end_box.hide(); spawn_box.hide(); pause_box.hide(); g.new_match(true); g.state = "menu"; menu.show(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 func end_text(win: bool) -> void: end_l.text = "%s\n%d min · %d kills · %d deaths" % ["Victory" if win else "Defeat", int(g.match_t / 60), g.stats.kills, g.stats.deaths] + ("\n%d of %d launchers destroyed · %d of %d cities standing\n%d missiles fired, %d stopped" % [g.hunt.total - g.hunt.left(), g.hunt.total, g.hunt.standing(), g.hunt.cities.size(), g.hunt.fired, g.hunt.stopped] if g.hunt.on() else ""); end_l.add_theme_font_size_override("font_size", 26); end_box.reset_size(); spawn_box.hide(); tech_box.hide(); end_box.show(); end_box.position = (size - end_box.size) / 2
+func fit(b: Control) -> void: # in the middle of the screen, a little smaller when it would not fit
+	b.reset_size(); b.scale = Vector2.ONE * minf(1, minf((size.x - 16) / b.size.x, (size.y - 16) / b.size.y)); b.position = (size - b.size * b.scale) / 2
 func msg(t: String, c := INK) -> void: msg_s = t; msg_c = c; msg_t = 2.6
 func feed(a: String, ta: int, b: String, tb: int, verb := "▸") -> void: feeds.push_front([a, ta, b, tb, verb, 9.0]); feeds.resize(mini(feeds.size(), 6))
 func _process(dt: float) -> void:
@@ -235,7 +237,7 @@ func _draw() -> void:
 	else: draw_style_box(_sb(PANEL), Rect2(mid.x - 230, 12, 460, 56)); tx(Vector2(mid.x - 170, 40), str(maxi(0, g.tickets[0])), 26, BLUE, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x + 170, 40), str(maxi(0, g.tickets[1])), 26, RED, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x - 170, 59), "Blue · %d flags" % nb, 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x + 170, 59), "Red · %d flags" % nr, 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120)
 	for i in g.points.size(): var p: Dictionary = g.points[i]; draw_circle(Vector2(mid.x - 105 + (i / 2) * 15, 32 + (i % 2) * 17), 5.5, g.TEAMCSS[p.owner] if p.owner >= 0 else Color(.6, .6, .6))
 	if g.tech.on() and g.shot == null: tx(Vector2(mid.x, 88), g.tech.status(), 15, KH, HORIZONTAL_ALIGNMENT_CENTER, 900)
-	if msg_t > 0: tx(Vector2(mid.x, maxf(S.y * .24, 200)), msg_s, 32, Color(msg_c, minf(1, msg_t)), HORIZONTAL_ALIGNMENT_CENTER, 1000)
+	if msg_t > 0: tx(Vector2(mid.x, maxf(S.y * .24, 200)), msg_s, clampi(int(32 * 960 / maxf(960, font.get_string_size(msg_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x)), 18, 32), Color(msg_c, minf(1, msg_t)), HORIZONTAL_ALIGNMENT_CENTER, 1000)
 	if g.state == "dead": tx(Vector2(mid.x, mid.y - 20), "Destroyed", 44, RED, HORIZONTAL_ALIGNMENT_CENTER, 600); tx(Vector2(mid.x, mid.y + 14), "by " + killer, 20, INK, HORIZONTAL_ALIGNMENT_CENTER, 600)
 	if not (g.state == "cmd" and g.cmd.big): for i in feeds.size(): var f: Array = feeds[i]; tx(Vector2(S.x - 14, 300 + i * 22), "%s %s %s" % [f[0], f[4], f[2]] if f[1] >= 0 else f[2] + " lost", 15, g.TEAMCSS[f[1]].lightened(.3) if f[1] >= 0 else g.TEAMCSS[f[3]].lightened(.3), HORIZONTAL_ALIGNMENT_RIGHT, 500)
 	if g.state == "cmd":
@@ -288,7 +290,7 @@ func _draw() -> void:
 	var st := "Speed %d km/h" % (absf(u.speed if u.dom == "sea" or (u.dom == "ground" and u.kin != "inf") else u.vel.length()) * 3.6); if u.vel.length() > 340: st += "  Mach %.1f" % (u.vel.length() / 340)
 	if u.cls == "air": st += "    Alt %d m    Flares %d" % [u.pos.y - Map.ghw(u.pos), u.flares]
 	if u.dom == "jet": st += "    Thr %d%%" % (u.throttle * 100)
-	if u.type == "cargo": st += "    Load %d/%d" % [g.haul.used(u), g.haul.hold(u)]
+	if u.type in ["cargo", "lcu"]: st += "    Load %d/%d" % [g.haul.used(u), g.haul.hold(u)]
 	if g.tr.seats(u) > 0: st += "    On board %d/%d" % [u.cargo.size(), g.tr.seats(u)]
 	if u.in_v != null: st = "Riding in " + u.in_v.d.n
 	tx(Vector2(28, S.y - 28), st, 15, DIM); var n := u.w.size(); if n > 0: draw_style_box(_sb(PANEL), Rect2(S.x - 404, S.y - 26 - n * 26, 390, n * 26 + 12))
@@ -331,10 +333,10 @@ func _tech() -> void:
 	var h := HBoxContainer.new(); v.add_child(h); tech_l = _lab("", 16, INK); tech_l.size_flags_horizontal = SIZE_EXPAND_FILL; h.add_child(tech_l); tech_a = _btn("Choose for me", func(): g.tech.auto[0] = not g.tech.auto[0]; tech_t = 0); tech_a.toggle_mode = true; h.add_child(tech_a); tech_c = _btn(g.opt.t("Close  {U}"), toggle_tech, true); h.add_child(tech_c); country(v, func(): tech_t = 0)
 	var cols := HBoxContainer.new(); cols.add_theme_constant_override("separation", 18); v.add_child(cols); var gr := GridContainer.new(); gr.columns = 3; gr.add_theme_constant_override("v_separation", 2); cols.add_child(gr); var dc := VBoxContainer.new(); cols.add_child(dc); dc.add_child(_lab("Drones", 14)); var fc := VBoxContainer.new(); cols.add_child(fc); fc.add_child(_lab("Base defences", 14))
 	for id in g.tech.WORKS: if id != "rds2": _tech_btn(fc, id, 316)
-	for id in ["quad", "fpv2", "fiber", "hunter", "jam2", "dradar2", "kam2", "kamj2", "uav2", "uavl2", "rds2"]: _tech_btn(dc, id, 316)
+	for id in ["quad", "fpv2", "fiber", "hunter", "jam2", "dradar2", "kam2", "kamj2", "uav2", "uavl2", "usv2", "rds2"]: _tech_btn(dc, id, 316)
 	fc.add_child(_lab("More aircraft and carriers", 14)); for id in ["lfgt2", "hfgt2", "sbomb2", "awacs2", "cv2"]: _tech_btn(fc, id, 316)
 	for t in ["", "Cold War", "Modern"]: gr.add_child(_lab(t, 14))
-	for ty in g.ORDER.slice(0, 11) + ["cas", "apc", "cargo", "snip", "scout"]:
+	for ty in g.ORDER.slice(0, 11) + ["cas", "apc", "cargo", "snip", "scout", "lcu", "rboat"]:
 		var l := _lab(g.cmd.SHORT[ty], 15); l.custom_minimum_size.x = 84; gr.add_child(l)
 		for e in ["1", "2"]:
 			if g.tech.TREE.has(ty + e): _tech_btn(gr, ty + e, 316)
@@ -343,7 +345,7 @@ func _tech() -> void:
 	for id in ["x", "v", "z"]: _tech_btn(dc, id, 316)
 	tech_n = _lab("", 14); v.add_child(tech_n)
 func _tech_btn(par: Control, id: String, w: float) -> void:
-	var b := _btn("", func(): g.tech.toggle(id); tech_t = 0); par.add_theme_constant_override("v_separation" if par is GridContainer else "separation", 2); b.custom_minimum_size = Vector2(w, 35); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true; b.add_theme_font_size_override("font_size", 13); par.add_child(b); tb[id] = b
+	var b := _btn("", func(): g.tech.toggle(id); tech_t = 0); par.add_theme_constant_override("v_separation" if par is GridContainer else "separation", 2); b.custom_minimum_size = Vector2(w, 33); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true; b.add_theme_font_size_override("font_size", 13); par.add_child(b); tb[id] = b
 	for s in ["normal", "hover", "pressed", "disabled"]: var q := _sb(Color(1, 1, 1, .2 if s == "hover" else .08), 6, 7); q.content_margin_top = 0; q.content_margin_bottom = 0; b.add_theme_stylebox_override(s, q)
 	b.add_theme_constant_override("line_spacing", -6)
 func _tech_refresh() -> void:
@@ -367,7 +369,7 @@ func toggle_tech() -> void:
 	army.close()
 	if fort.box.visible: fort.toggle()
 	tech_box.visible = not tech_box.visible
-	if tech_box.visible: _pickers(); _tech_refresh(); tech_box.move_to_front(); tech_box.reset_size(); tech_box.position = (size - tech_box.size) / 2
+	if tech_box.visible: _pickers(); _tech_refresh(); tech_box.move_to_front(); fit(tech_box)
 	if g.state == "play": Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if tech_box.visible else Input.MOUSE_MODE_CAPTURED
 	elif g.state == "spawn": show_spawn()
 func show_saves() -> void:

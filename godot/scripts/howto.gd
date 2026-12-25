@@ -9,7 +9,7 @@ const PAGES := {
 "Capture points: take flags and keep them. Each side starts with 2,000 tickets. The side with fewer flags loses tickets all the time, and lost units cost tickets too. The side with no tickets left loses.",
 "Destroy infrastructure: destroy every building of all enemy bases. Missile hunt: find the hidden launchers before 3 of your cities fall.",
 "# Take a flag",
-"Stand inside the ring at the flag, 42 m around it. Only soldiers and ground vehicles count, and the side with more of them wins.",
+"Stand inside the ring at the flag, 42 m around it (for a flag on an island you need a boat or an aircraft). Only soldiers and ground vehicles count, and the side with more of them wins.",
 "One unit alone needs about 8 seconds for a grey flag and 17 seconds for a red one. Four or more units need about 2 and 4 seconds.",
 "# Find your way",
 "{M} opens the big map. <Left click> on it sets a marker, <Right click> removes it. {K} drives or flies there by itself. Press {W} {A} {S} or {D} to take over.",
@@ -53,6 +53,10 @@ const PAGES := {
 "{Q} calls the two nearest free destroyers. They stay beside you and shoot at what attacks you.",
 "As commander, select a carrier and press <Escort>. Or select destroyers and <Right click> the ship they should protect.",
 "Carriers have their own guns and missiles against aircraft and missiles, but destroyers reach further.",
+"# Boats",
+"Landing craft: {G} at your port or a beach loads units that stand near. {K} sails to your marker. {G} at a beach puts everybody ashore. Tanks can only reach an island this way.",
+"River boats sail on the sea and on rivers, also under bridges.",
+"Sea drone: steer it into a ship, or <Left click> to set it off. Ships shoot at it, so send several.",
 "# Repair",
 "A damaged ship is repaired within 4.5 km of your own port."],
 "Artillery, strikes": [
@@ -72,6 +76,7 @@ const PAGES := {
 "# Give orders",
 "<Left click> a unit, or drag a box around several. You can do it on the ground and on the map.",
 "<Right click> the ground or the map: they go there. <Right click> an enemy: they attack it.",
+"To take an island: select units and <Right click> a landing craft to load them. Then select the craft and <Right click> a beach.",
 "{H} hold here, {R} decide for yourselves, {B} go to a base and repair, {G} let soldiers out. {Enter} lets you control one unit yourself, {J} gives it back.",
 "The buttons with names (Tanks 12, Infantry 20) select all units of that kind, but only inside the area that the small map shows. Zoom that map out with the wheel to get all of them.",
 "Artillery and air strikes have their own page here: <Artillery, strikes>.",
@@ -149,4 +154,4 @@ func _show() -> void:
 	_center()
 func _center() -> void: # the texts know their height one frame later
 	for i in 2:
-		box.reset_size(); box.position = (h.size - box.size) / 2; await get_tree().process_frame
+		h.fit(box); await get_tree().process_frame

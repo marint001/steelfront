@@ -7,7 +7,8 @@ import { power } from './arsenal.mjs';
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url))), out = path.join(root, 'godot/data');
 let browser; for (const channel of ['chrome', 'msedge']) try { browser = await chromium.launch({ channel, args: ['--use-angle=d3d11'] }); break; } catch (e) { var err = e; } if (!browser) throw err;
 const SF_MAP = withSea(path.join(root, 'src/data/map.js'), path.join(root, 'src/data/sea.js'));
-const page = await browser.newPage(); await page.route('**/data/map.js', r => r.fulfill({ contentType: 'text/javascript', body: 'window.SF_MAP=' + JSON.stringify(SF_MAP) })); await page.goto(pathToFileURL(path.join(root, 'src/index.html')).href); await page.waitForFunction(() => window.__game && __game.ready, null, { timeout: 60000 });
+const page = await browser.newPage(); await page.addInitScript(() => { window.GODOT = 1; }); // island flags, see src/js/navy.js
+ await page.route('**/data/map.js', r => r.fulfill({ contentType: 'text/javascript', body: 'window.SF_MAP=' + JSON.stringify(SF_MAP) })); await page.goto(pathToFileURL(path.join(root, 'src/index.html')).href); await page.waitForFunction(() => window.__game && __game.ready, null, { timeout: 60000 });
 await page.evaluate(() => {
   const pick = o => JSON.parse(JSON.stringify(o));
   // models: one merged mesh per moving part, triangles flipped to Godot's clockwise winding, alpha 0 marks team colour
@@ -78,7 +79,7 @@ await page.evaluate(() => {
   // places at sea; the first SEA_N lie near the front, and only those are patrolled by the AI
   const sea = () => { const L = SEA_PTS.filter((p, i) => i % 3 === 0), at = p => FLAGS.some(f => Math.hypot(f.x - p.x, f.z - p.z) < 100000), A = L.filter(at); return { SEA: [...A, ...L.filter(p => !at(p))].map(p => [p.x, p.z, p.side === 'th' ? 0 : p.side === 'kh' ? 1 : 2]), SEA_N: A.length }; };
   window.__D = { roadTo, models, detail, cov: btoa(s), code: btoa(c), map: mapImg.toDataURL('image/png').split(',')[1], zones: zones.map(Z => ({ ...Z, r: Math.max(Z.hw, Z.hd) + Z.f })),
-    meta: { hx: HX, hz: HZ, w: MW, h: MH, cell: MC, hq: MHQ, lw: LW, lh: LH, lcell: LC, cw, ch, W: pick(W), DMUL, FAC: fac, ORDER: [...ORDER, ...DR.ORDER], MIX: { ...MIX, ...DR.MIX }, NEED: { ...NEED, ...DR.NEED }, COST: { ...COST, ...DR.COST }, JAM: DR.JAM, COST_OLD: { ...COST_OLD, ...DR.COST_OLD }, VIS, DEFENCE: { ...DEFENCE, ...DR.DEFENCE }, LOADS: { names: LOADS.names, info: LOADS.info, sets: LOADS.sets }, FORT: FORT.items, FLAGS: FLAGS.map(f => ({ n: f.n, x: f.x, z: f.z, side: f.side })), SITES: sites, BASES: based, FOOT: BASE_FOOT, BOX, ZONES: zones.map(Z => [Z.x, Z.z, Z.hw, Z.hd, Z.h, Z.f]), ...sea(), TOWNS: TOWNS.map(t => ({ n: t.n, x: t.x, z: t.z, r: t.r })) } };
+    meta: { hx: HX, hz: HZ, w: MW, h: MH, cell: MC, hq: MHQ, lw: LW, lh: LH, lcell: LC, cw, ch, W: pick(W), DMUL, FAC: fac, ORDER: [...ORDER, ...DR.ORDER], MIX: { ...MIX, ...DR.MIX }, NEED: { ...NEED, ...DR.NEED }, COST: { ...COST, ...DR.COST }, JAM: DR.JAM, COST_OLD: { ...COST_OLD, ...DR.COST_OLD }, VIS, DEFENCE: { ...DEFENCE, ...DR.DEFENCE }, LOADS: { names: LOADS.names, info: LOADS.info, sets: LOADS.sets }, FORT: FORT.items, FLAGS: FLAGS.map(f => ({ n: f.n, x: f.x, z: f.z, side: f.side, ...(ISLES.includes(f.n) && { isl: true }) })), SITES: sites, BASES: based, FOOT: BASE_FOOT, BOX, ZONES: zones.map(Z => [Z.x, Z.z, Z.hw, Z.hd, Z.h, Z.f]), ...sea(), TOWNS: TOWNS.map(t => ({ n: t.n, x: t.x, z: t.z, r: t.r })) } };
 });
 // one piece at a time: everything at once is more than the browser can hand over
 const D = { models: {}, detail: {} };
@@ -102,6 +103,17 @@ for (const [gate, out] of D.roadTo) { let best = null, bd = 1e18; roads.edges.fo
   const E = roads.edges[best.k], n = roads.nodes.length; roads.nodes.push(best.p, gate); const L = Math.ceil(bd / 250), way = [gate, out]; for (let i = 1; i < L; i++) way.push([Math.round(out[0] + (best.p[0] - out[0]) * i / L), Math.round(out[1] + (best.p[1] - out[1]) * i / L)]);
   roads.edges[best.k] = edge(E[0], n, E[2], [...best.P.slice(0, best.i), best.p]); roads.edges.push(edge(n, E[1], E[2], [best.p, ...best.P.slice(best.i)]), edge(n + 1, n, 2, [...way, best.p])); console.log(`gate at ${gate.map(Math.round)}: ${Math.round(bd)} m of new road`); }
 new Function('window', fs.readFileSync(path.join(root, 'src/data/rivers.js'), 'utf8'))(win); const rivers = carve(H, M, win.SF_RIVERS, roads, D.zones);
+// where ships can sail: a byte for every 500 m of the sea, see godot/scripts/navy.gd. 0 nothing, 1 deep water, 2 + n the land of island flag n
+{ const code = Buffer.from(D.code, 'base64'), LW = D.meta.lw, k = 5, hg = (x, z) => (H[z * M.w + x] - 32768) / 4, isl = D.meta.FLAGS.filter(f => f.isl), own = new Uint8Array(M.w * M.h);
+  isl.forEach((f, n) => { const s = Math.round((f.z + M.halfZ) / M.cell) * M.w + Math.round((f.x + M.halfX) / M.cell), fill = lo => { const Q = [s], S = new Set(Q); while (Q.length) { const a = Q.pop(); if (S.size > 40000) return null; for (const e of [1, -1, M.w, -M.w]) if (!S.has(a + e) && H[a + e] > 32768 + lo) { S.add(a + e); Q.push(a + e); } } return S; };
+    let S = null; for (const lo of [1, 2, 4, 6, 8]) if (S = fill(lo)) break; if (!S) throw new Error(f.n + ' is no island'); for (const a of S) own[a] = n + 2; console.log(`${f.n}: ${(S.size / 100).toFixed(0)} km2`); }); // a sandbank may touch the mainland, so higher ground is tried too
+  const W = LW, HH = D.meta.lh, all = new Uint8Array(W * HH); let x0 = W, x1 = 0, z0 = HH, z1 = 0;
+  for (let j = 0; j < HH - 1; j++) for (let i = 0; i < W - 1; i++) { if (!(code[j * LW + i] & 16)) continue; let deep = 1, land = 0; for (let b = -1; b <= k + 1; b++) for (let a = -1; a <= k + 1; a++) { const x = Math.min(M.w - 1, Math.max(0, i * k + a)), z = Math.min(M.h - 1, Math.max(0, j * k + b)); if (hg(x, z) > -6.5) deep = 0; if (a >= 0 && b >= 0 && a <= k && b <= k) land = Math.max(land, own[z * M.w + x]); }
+    if (deep || land) { all[j * W + i] = land || 1; x0 = Math.min(x0, i); x1 = Math.max(x1, i); z0 = Math.min(z0, j); z1 = Math.max(z1, j); } }
+  // only the sea that hangs together with the biggest part
+  const seen = new Int32Array(W * HH); let best = 0, most = 0, n = 0; for (let s = 0; s < all.length; s++) if (all[s] === 1 && !seen[s]) { const Q = [s]; let c = 0; seen[s] = ++n; while (Q.length) { const a = Q.pop(); c++; for (const e of [1, -1, W, -W]) if (all[a + e] === 1 && !seen[a + e]) { seen[a + e] = n; Q.push(a + e); } } if (c > most) { most = c; best = n; } }
+  const w = x1 - x0 + 1, h = z1 - z0 + 1, o = Buffer.alloc(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const s = (j + z0) * W + i + x0; o[j * w + i] = all[s] === 1 && seen[s] !== best ? 0 : all[s]; }
+  D.meta.SEAG = { x: x0 * 500 - M.halfX, z: z0 * 500 - M.halfZ, w, h, isles: isl.map(f => f.n) }; D.seag = o; console.log(`sea lanes: ${w} x ${h} cells, ${most} of deep water`); }
 const put = (n, b) => { fs.writeFileSync(path.join(out, n), b); return `${n} ${(b.length / 1e6).toFixed(1)} MB`; };
 // detail.json lists the nodes, detail.bin holds their arrays: positions, normals, colours, uv
 function detail() {
@@ -109,6 +121,6 @@ function detail() {
   for (const f in D.detail) for (const t in D.detail[f]) { const m = D.detail[f][t]; for (const n of m.nodes) { n.hi = add(n.hi); n.lo = add(n.lo); } const tri = k => m.nodes.reduce((s, n) => s + n[k][1] / 3, 0); console.log(`detail ${f} ${t}: ${tri('hi')} triangles close, ${tri('lo')} far`); }
   return [put('detail.bin', zlib.deflateSync(Buffer.concat(parts), { level: 9 })), put('detail.json', JSON.stringify({ size: at, models: D.detail }))];
 }
-const log = [put('height.bin', zlib.deflateSync(Buffer.from(H.buffer), { level: 6 })), put('cover.bin', zlib.deflateSync(Buffer.from(D.cov, 'base64'))), put('code.bin', zlib.deflateSync(Buffer.from(D.code, 'base64'))), put('map.bin', Buffer.from(D.map, 'base64')),
+const log = [put('sea.bin', zlib.deflateSync(D.seag)), put('height.bin', zlib.deflateSync(Buffer.from(H.buffer), { level: 6 })), put('cover.bin', zlib.deflateSync(Buffer.from(D.cov, 'base64'))), put('code.bin', zlib.deflateSync(Buffer.from(D.code, 'base64'))), put('map.bin', Buffer.from(D.map, 'base64')),
   fs.copyFileSync(path.join(root, 'src/vendor/fonts/LICENSE-OFL.txt'), path.join(out, 'font-licence.txt')), put('roads.json', JSON.stringify(roads)), put('rivers.json', JSON.stringify(rivers)), put('models.json', JSON.stringify(D.models)), ...detail(), put('meta.json', JSON.stringify({ ...D.meta, POWER: power(D.meta) }))];
 console.log(log.join('\n'));

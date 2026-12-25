@@ -382,11 +382,11 @@ func drone(e: Ent, dt: float) -> bool: # flew into something: the warhead goes o
 	if e.wp.dmg > 0: g.drn.detonate(e, hit)
 	else: g.drn.lose(e, "flew into a wall")
 	return true
-func ship(u: Ent, n: Vector3, f: Vector3) -> bool: # would the hull at n touch a quay, a pier or a moored vessel?
+func ship(u: Ent, n: Vector3, f: Vector3, k := 1.0) -> bool: # would the hull at n touch a quay, a pier or a moored vessel?
 	if bt.is_empty() or not (bt.has(Vector2i(floori((n.x + f.x * 60 + Map.ox) / T), floori((n.z + f.z * 60 + Map.oz) / T))) or bt.has(Vector2i(floori((n.x + Map.ox) / T), floori((n.z + Map.oz) / T)))): return false
 	for s in [62.0, 48.0, 32.0, 16.0, 0.0, -16.0, -32.0, -48.0, -60.0]:
-		var x: float = n.x + f.x * s + Map.ox; var z: float = n.z + f.z * s + Map.oz
+		var x: float = n.x + f.x * s * k + Map.ox; var z: float = n.z + f.z * s * k + Map.oz
 		for b in bc.get(Vector2i(floori(x / C), floori(z / C)), []):
 			var i: int = b * 8; if bo[i + 6] > 6 or bo[i + 7] < -1: continue
-			var o := _out(bo, i, x, z, 0, 0, 5.0 if absf(s) > 40 else 8.0, 0, 1); if o != Vector3.ZERO and o.dot(f) * u.speed < -.3 * o.length() * absf(u.speed): return true # it may always back away
+			var o := _out(bo, i, x, z, 0, 0, (5.0 if absf(s) > 40 else 8.0) * k, 0, 1); if o != Vector3.ZERO and o.dot(f) * u.speed < -.3 * o.length() * absf(u.speed): return true # it may always back away
 	return false

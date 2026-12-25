@@ -63,7 +63,7 @@ func home_base(u: Ent) -> Dictionary:
 		if d < bd: bd = d; b = s
 	return b
 func repair_point(u: Ent, b: Dictionary) -> Vector3:
-	if u.dom == "sea":
+	if u.dom == "sea" and not g.nav.boat(u) or g.nav.boat(u) and g.nav.on_river(u).is_empty():
 		var p: Ent = g.near_st(u.team, "port", u.pos)
 		if p != null and p.ship_pt != Vector3.INF: return p.ship_pt
 	var at: Vector3 = Map.local(b.x, b.z)
@@ -110,7 +110,7 @@ func airlift(u: Ent, dt: float) -> void:
 # G: get in, get out, load or unload, depending on what the player is
 func player_board() -> void:
 	var u: Ent = g.player
-	if u == null or not u.alive: return
+	if u == null or not u.alive or g.nav.key_g(u): return
 	if u.in_v != null:
 		if u.in_v.type == "cargo" and not u.in_v.gnd: g.haul.jump(u); return
 		if not can_unload(u.in_v): say("Too high to get out", true)
@@ -175,9 +175,10 @@ func think(u: Ent) -> void:
 			if not o.tgt.alive: u.ord = {}; rethink(u)
 		else:
 			var q: Vector3 = Map.local(o.x, o.z) - u.pos; var near: float = {ground = 60.0, sea = 700.0, heli = 250.0, jet = 900.0}[u.dom] * (4.0 if u.d.has("orbit") else 1.0)
+			if g.nav.boat(u): near = 80.0; q = u.goal - u.pos # as close as the water lets it
 			if o.done < 0 and Vector2(q.x, q.z).length() < near: o.done = g.match_t
 			if o.ret and o.done >= 0 and u.hp >= u.d.hp * .95: u.ord = o.prev; rethink(u)
-			elif o.done >= 0 and not o.ret and au > 0 and g.match_t - o.done > (25 if au == 2 and commanding() else 120) and not u.cargo.any(func(c): return c.is_player): u.ord = {}; rethink(u)
+			elif o.done >= 0 and not o.ret and au > 0 and not u.job.has("wait") and not (g.nav.lander(u) and not u.cargo.is_empty()) and g.match_t - o.done > (25 if au == 2 and commanding() else 120) and not u.cargo.any(func(c): return c.is_player): u.ord = {}; rethink(u)
 	if not commanding() or au == 0 or u.kin == "inf" or u.dom == "jet" or u.no_ret or u.hp >= u.d.hp * .35 or (not u.ord.is_empty() and u.ord.ret): return
 	var b := home_base(u)
 	if b.is_empty(): return

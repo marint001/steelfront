@@ -5,7 +5,7 @@ extends RefCounted
 const GOLD := Color(1, .82, .3); const GOOD := Color(.62, .96, .62); const BAD := Color(1, .5, .42)
 const KIND := {all = "All", wait = "Waiting", move = "On the way", fight = "Fighting", hurt = "Damaged"}
 const COL := {n = 34.0, hp = 262.0, what = 346.0, place = 566.0}; const HEAD := {n = "Unit", hp = "Health", what = "Doing", place = "Near"}
-const NEWROW := 21.0; const NC := {k = 12.0, n = 104.0, c = 318.0, b = 392.0, h = 438.0, r = 500.0, s = 580.0}; const NH := {k = "Type", n = "Unit", c = "Costs", b = "Time", h = "You have", r = "Reserve", s = ""}; const PLUS := 44.0 # from the minus to the plus of the reserve
+const NEWROW := 19.0; const NC := {k = 12.0, n = 104.0, c = 318.0, b = 392.0, h = 438.0, r = 500.0, s = 580.0}; const NH := {k = "Type", n = "Unit", c = "Costs", b = "Time", h = "You have", r = "Reserve", s = ""}; const PLUS := 44.0 # from the minus to the plus of the reserve
 const ROW := 26.0; const W := 760.0; const H := 546.0; const MAP := 640.0
 var h; var g; var C; var box: PanelContainer; var head: Label; var types: GridContainer; var kinds: HBoxContainer; var list: Control; var bar: VScrollBar; var map: Control; var hint: Label; var still_b: Button; var close_b: Button; var bt := {}; var tb := {}; var kb := {}
 var page := "units"; var units: VBoxContainer; var shop: VBoxContainer; var goods: Control; var acts: HBoxContainer; var works: Label; var kits: HBoxContainer; var kitl: Label; var kit_of := ""; var tabs := {}; var pick := "tank"; var can: Array = []; var why := {}; var have := {}; var over: Ent = null # can: places where pick can start
@@ -48,7 +48,7 @@ func _all_places() -> void: # show every flag and base of yours
 	var S: Array = g.spawn_points(0); if S.is_empty(): return
 	var r := Rect2(S[0].x, S[0].z, 0, 0); for s in S: r = r.expand(Vector2(s.x, s.z))
 	vc = r.get_center(); span = clampf(maxf(r.size.x, r.size.y) * 1.2, 20000, Map.full); _clamp()
-func _fit() -> void: box.reset_size(); box.position = (h.size - box.size) / 2
+func _fit() -> void: h.fit(box)
 func open() -> void:
 	if not g.state in ["play", "cmd"]: return
 	C = g.cmd; over = null; h._pickers(); if g.state == "play": page = "units"
@@ -117,7 +117,7 @@ func _kits() -> void: # the loadouts of the chosen unit
 	for b in kits.get_children(): if b.has_meta("k"): b.set_pressed_no_signal(b.get_meta("k") == g.ld.chosen(pick))
 	kitl.text = "%s: %s" % [Map.meta.LOADS.info[g.ld.chosen(pick)], g.ld.text(pick, g.ld.chosen(pick))] if not O.is_empty() else "Warns of drones within 3 km and aircraft within 8 km, and helps guns to hit drones." if eye else g.udef(0, pick).role
 func _draw_goods() -> void:
-	var f := func(x: float, y: float, s: String, w: float, c: Color) -> void: goods.draw_string(h.font, Vector2(x, y + 16), _cut(s, w), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
+	var f := func(x: float, y: float, s: String, w: float, c: Color) -> void: goods.draw_string(h.font, Vector2(x, y + 15), _cut(s, w), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
 	goods.draw_rect(Rect2(Vector2.ZERO, goods.size), Color(0, 0, 0, .3)); goods.draw_rect(Rect2(0, 0, goods.size.x, NEWROW), Color(.13, .16, .12)); for k in NC: f.call(NC[k], 0, NH[k], 120, h.DIM)
 	for i in g.ORDER.size():
 		var k: String = g.ORDER[i]; var y: float = (i + 1) * NEWROW; var d: Dictionary = g.udef(0, k); var no: String = why.get(k, ""); var c: Color = h.INK if no == "" else h.DIM

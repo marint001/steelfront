@@ -1,6 +1,6 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-25 (0.15.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-25 (0.16.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
@@ -10,7 +10,7 @@ Written 2026-12-24, last changed 2026-12-25 (0.15.0). Read this together with `C
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.15.0, `dist/SteelFront-Godot-0.15.0.exe` | Playable. All new work goes here |
+| **Godot (main)** | 0.16.0, `dist/SteelFront-Godot-0.16.0.exe` | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
@@ -23,7 +23,7 @@ All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, a
 
 **In the Godot version now**
 
-- The real Thailand–Cambodia border, 542 × 540 km, 29 flags, 5 bases per side, real roads
+- The real Thailand–Cambodia border, 542 × 540 km and the sea south of it, 32 flags (three on islands), 5 bases per side, real roads
 - Two roles: fight as one unit, or command the army against an AI commander
 - Three modes: Capture points, Destroy infrastructure, Missile hunt
 - US, Chinese and Russian arsenals, up to 30 unit types each, or all three mixed on one side (the default); transports; C-RAM, CIWS and SAM point defences
@@ -35,6 +35,7 @@ All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, a
 - Research per country, research centres, loadouts, small radars, modern APCs
 - Snipers with a scope, scouts with binoculars, jet kamikaze drones, ballistic missiles that dodge, launchers of Thailand and Cambodia
 - Rivers, bridges that can be destroyed, defended and are rebuilt, supply roads; maps that zoom in to 100 m like a satellite picture
+- Landing craft, river boats and sea drones; flags on Koh Chang, Koh Kut and Koh Kong island
 - Saved games: one manual save and two autosaves (not in Missile hunt)
 
 **Known weak spots**
@@ -97,6 +98,24 @@ Air update (0.13.0): the owner asked for realistic missiles: "please dont make t
 - **Artillery sight (B):** works for everything with `art.gun(u, i)`: howitzers, rocket launchers, tanks (HE round), ship guns and cruise missiles. The marker of the map is the target, an enemy right under the crosshair goes first.
 - **Planes** turn with their real G (`PLANE_G`, 9 for modern fighters) and lose speed in hard turns; the AI pulls out of a dive in time for its speed and turn rate.
 - **Defence of planes:** flares 78% against heat seekers, chaff 40% against radar missiles, jamming once per radar missile at 6 km with the chance `ew` of the plane. Tail guns (`tail`): B-52D, H-6, Tu-16 and Tu-22M3.
+
+## Next: city defence and sandbox (0.17.0, asked for on 2026-12-25, not built)
+
+- **City defence.** Like Capture points, but the player only defends: lost flags on the own side can be retaken, enemy land cannot be captured or entered. No limit on base defences while there is supply for them. Supply comes from mines and factories that cost supply to build and that the enemy attacks. Our own addition: win by holding out for a chosen time, lose when every city is gone.
+- **Sandbox.** No winner, no limits: place any unit of either side anywhere.
+
+## Boats and islands (0.16.0; `src/js/navy.js`, `detail_sea.js`, `scripts/navy.gd`; tests `--test=navy`, `navy2`)
+
+- **Units.** `lcu` landing craft (`hold` 26: soldier 1, truck 4, tank 8; Cold War version 18), `rboat` river boat, `usv` sea drone (modern only, no tickets). A unit with `draft` is a boat: it sails up rivers and close to a beach. Destroyers and carriers stay in deep water. Boats use `nav.move`, `nav.sail` and `nav.goal`, never the code for ships.
+- **The way.** `data/sea.bin` (from the export) has a byte for every 500 m: deep sea, or the land of an island flag. `nav.sea(a, b)` finds a way around coasts with it, also for destroyers and the autopilot (K), which now steers ships and boats. A river is a line that boats follow; most rivers do not reach the sea, so a boat stays on its river.
+- **Island flags** exist in Godot only (`ISLES` in `navy.js`; `isl` on the point). `nav.reach(u)` lists the flags a unit can drive to: use it instead of `g.points` for units on the ground. An island gets supplies while its owner has a working port. With progression on they start neutral. A flag on an island needs a beach that opens to the deep sea.
+- **Landing.** `nav.call_up` brings units and craft together at the nearest beach, `nav.land` puts them ashore. The AI loads at its port (paid like other units), picks an island and lands there.
+- **Sea drones.** Damage 2,800 to 3,100: two sink a destroyer. Ships, carriers and CIWS shoot at those they see within 1.4 km (`GUNS`, `HIT` in `navy.gd`). Measured against a destroyer that sees them (`navy2`): alone 9 of 24 hit, four at once 7 of 32.
+- **Commander (`missions.gd`, `howto.gd`; test `command2`).** Follow camera (C), artillery and air strikes by button, off-road (`Ent.off`), the How to play window (F1). New unit types need a name in `SHORT` in `command.gd`.
+- **Windows fit every screen:** open them with `hud.fit(box)`; it makes a window smaller when it would not fit.
+- **Strict** also holds for kamikaze trucks now: they fired again by themselves after loading.
+- **Tests of 0.16.0:** 48 parts, 37 passed in the first full run. It found windows that were too tall, a wrong starting place in a test and the truck above; all parts pass after the fixes. Frame time 16.5 ms on the owner's PC.
+- **FPS limit.** Settings, Graphics: a slider from 30 to 240 (right end: no limit) and a field for an exact number.
 
 ## Rivers, bridges and close maps (0.15.0; `scripts/bridges.gd`, `sat.gd`, `tools/build_rivers.mjs`, `carve_rivers.mjs`; tests `--test=rivers`, `maps`)
 

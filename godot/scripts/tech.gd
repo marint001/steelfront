@@ -22,6 +22,7 @@ const TREE := {
 	bomber2 = [450, 660, ["bomber1", "jet2"]], ship2 = [420, 600, ["ship1"]],
 	quad = [40, 120, []], fpv2 = [85, 180, ["quad"]], fiber = [110, 210, ["fpv2"]], hunter = [80, 180, ["fpv2"]], jam2 = [80, 180, ["quad"]], dradar2 = [80, 180, ["jam2"]],
 	snip1 = [45, 120, []], scout1 = [35, 100, []], snip2 = [90, 210, ["snip1", "inf2"]], scout2 = [80, 210, ["scout1", "inf2"]],
+	lcu1 = [60, 150, []], lcu2 = [170, 330, ["lcu1", "tank1"]], rboat1 = [45, 120, []], rboat2 = [110, 240, ["rboat1"]], usv2 = [150, 300, ["rboat1", "quad"]],
 	kam2 = [160, 270, ["fpv2"]], kamj2 = [200, 330, ["kam2"]], uav2 = [100, 210, ["quad"]], uavl2 = [240, 360, ["uav2"]], awacs2 = [220, 360, ["jet1", "rad2"]], cv2 = [500, 660, ["ship1", "jet1"]],
 	gun1 = [40, 120, []], msl1 = [90, 210, ["gun1"]], rad2 = [110, 240, ["msl1"]], gun2 = [150, 300, ["msl1"]], msl2 = [160, 300, ["msl1", "rad2"]], bat2 = [260, 420, ["msl2"]], abm2 = [300, 480, ["bat2"]], jms2 = [90, 180, ["jam2"]], rds2 = [45, 120, ["quad"]], apc2 = [90, 240, ["hmv2"]], cargo1 = [110, 240, ["uh601"]], cargo2 = [230, 420, ["cargo1", "uh602"]],
 	x = [85, 180, []], v = [225, 360, ["ship1"]], z = [560, 750, ["mlrs2", "x"]]}
@@ -84,7 +85,7 @@ func start_owner(p: Dictionary) -> int: # the HOME flags nearest to each side's 
 			var b := 1e18
 			for s in Map.meta.SITES[g.side(t)]: b = minf(b, Vector2(s.x - q.x, s.z - q.z).length())
 			return b
-		var L: Array = g.points.filter(func(q): return q.side == g.side(t)); L.sort_custom(func(a, b): return near.call(a) < near.call(b))
+		var L: Array = g.points.filter(func(q): return q.side == g.side(t) and not q.isl); L.sort_custom(func(a, b): return near.call(a) < near.call(b))
 		if L.slice(0, HOME).any(func(q): return q.n == p.n): return t
 	return -1
 
