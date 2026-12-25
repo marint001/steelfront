@@ -160,9 +160,7 @@ func spawn_pos(ty: String, t: int, sp: Dictionary, ai := false) -> Array: # [pos
 	if ty == "cv": return ops.berth_free(near_st(t, "port", ref, true))
 	if d.has("draft"): return nav.spawn(ty, t, sp)
 	if ty == "ship":
-		var p := near_st(t, "port", ref, true); if p == null or p.ship_pt == Vector3.INF: return []
-		for i in 20: var q := p.ship_pt + Vector3(randf_range(-300, 300), 0, randf_range(-300, 300)); if Map.gh(q) < -8 and Map.gh(q + Vector3(50, 0, 0)) < -6 and Map.gh(q - Vector3(50, 0, 0)) < -6: return [Vector3(q.x, 0, q.z), p.yaw]
-		return [p.ship_pt, p.yaw]
+		return ops.ship_free(near_st(t, "port", ref, true))
 	if d.dom == "jet":
 		return ops.place(t, d, ty, ref, sp, ai)
 	if sp.get("kind", "") == "cv": return []

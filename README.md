@@ -6,7 +6,7 @@ Single-player 3D military sandbox. Blue Force (you, with or without AI allies) f
 
 Double-click `SteelFront-0.4.0-portable.exe`. Windows may show a SmartScreen warning because the exe is unsigned: click **More info → Run anyway**.
 
-The Godot version, `SteelFront-Godot-0.19.0.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
+The Godot version, `SteelFront-Godot-0.19.1.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
 
 - **Progression in Capture points.** You start with a few units and Cold War equipment, on a map where most flags are neutral. Press U to choose what your side researches with its supply: tanks, helicopters, jets, ships, their modern replacements, and the strikes. More flags mean more supply and a higher unit limit; lost flags and bases lower the limit, but you keep the technology. All aircraft need research, and combat aircraft stay few until you have modern jets or attack helicopters. When you fight as one unit you also pay for vehicles with points, earned by destroying enemies and taking flags. You choose the army sizes in the menu, from 1 to 256 units per side.
 - **Rivers and bridges.** About 270 real rivers cross the map, with 189 bridges where main roads meet them. Two or three heavy bombs bring a bridge down; engineers rebuild it in about 7 minutes once the shelling stops. Without a bridge vehicles and soldiers still get across, but very slowly.

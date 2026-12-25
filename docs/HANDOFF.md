@@ -1,6 +1,6 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-25 (0.19.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-25 (0.19.1). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
@@ -10,7 +10,7 @@ Written 2026-12-24, last changed 2026-12-25 (0.19.0). Read this together with `C
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.19.0, `dist/SteelFront-Godot-0.19.0.exe` | Playable. All new work goes here |
+| **Godot (main)** | 0.19.1, `dist/SteelFront-Godot-0.19.1.exe` | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
@@ -118,6 +118,10 @@ Air update (0.13.0): the owner asked for realistic missiles: "please dont make t
 - No reinforcements, no strikes by Red, supply and strikes are free. Saved like other matches.
 
 **Tests of 0.17.0:** all 51 parts pass (3 of them speed tests, run alone). Frame time 16.5 ms on the owner's PC. AI against AI (`citysim`, 30 minutes), Red takes 0 to 3 of the 14 cities; no human has played either mode yet.
+
+## Where new ships appear (0.19.1; `ship_free`, `berth_free` in `scripts/airops.gd`; test `ports`)
+
+Suggested by the owner on 2026-12-25. Destroyers used to appear within 300 m of one point without looking at other ships, so several stood inside each other (17 m apart in a measurement). Now both kinds take the free deep place nearest to the port, with open water on the way: destroyers in a circle of 2.5 km, 400 m from every other ship, carriers in 6 km, 700 m apart (`SHIP_ROOM`, `CV_ROOM`). At least 37 of each fit at a port. Landing craft and boats still appear close to the port, they load there. The full suite passes (`perf` and `maps` aside, see 0.19.0); `air` repairs the ports before each carrier and prints a NOTE when one was closed. A port that is out of action or has a closed quay starts no ship; the game says so.
 
 ## How aircraft fly (0.19.0; `src/js/flight.js`, `fly` in `scripts/game.gd`; test `flight`)
 

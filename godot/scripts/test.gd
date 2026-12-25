@@ -65,6 +65,7 @@ func run(game) -> void:
 	if part in ["all", "rockets"]: await rockets()
 	if part in ["all", "airwar"]: await airwar()
 	if part in ["all", "flight"]: await flight()
+	if part in ["all", "ports"]: await ports()
 	if part in ["all", "escort"]: await escort()
 	if part in ["all", "special"]: await special()
 	if part in ["all", "special2"]: await special2()
@@ -1097,6 +1098,20 @@ func repair() -> void: # damaged bases stop working, engineers mend them, bomber
 	print("bombs fell at ", land.slice(0, 16), " bomber ", R.local(foe, bm.pos).round(), " ammo ", bm.ammo, " foe r ", foe.r)
 	var h1 := 0.0; var shut := []; for e in foe.site.structs: h1 += e.hp; if not e.hits.is_empty(): shut.append("%s %s %d hits%s" % [foe.site.n, e.type, e.hits.size(), " closed" if e.shut else ""])
 	ok("AI bombers bomb bases", n0 > 0 and h1 < h0, "target %s, %d bombs in the air, damage %.0f, %s" % [bm.tgt.type if bm.tgt else "none", n0, h0 - h1, ", ".join(shut)])
+func ports() -> void: # many ships at one port: nobody inside another, all of them in deep water that leads to the open sea
+	g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.hud.menu.hide(); g.start(); await frames(4); quiet(); g.set_process(false); var O = g.ops
+	for t in 2: for s in g.sites[t]: for p in s.structs:
+		if p.type != "port": continue
+		g._origin(p.pos.x + Map.ox, p.pos.z + Map.oz); var sp := {kind = "site", x = s.x, z = s.z, site = s}
+		for q in [["ship", 14, 400.0, 3600.0, -8.9], ["cv", 9, 700.0, 7600.0, -9.9]]:
+			var A := []
+			for i in 40:
+				var r: Array = g.spawn_pos(q[0], t, sp); if r.is_empty(): break
+				var e: Ent = g.make_unit(q[0], t, r[0], r[1], false, 1, "us"); e.extra = true; A.append(e)
+			var near := 1e9; for i in A.size(): for k in i: near = minf(near, A[i].pos.distance_to(A[k].pos))
+			var far := 0.0; for e in A: far = maxf(far, e.pos.distance_to(p.pos))
+			ok("%s: room for many, %s" % [s.n, q[0]], A.size() >= q[1] and near >= q[2] - 1 and far <= q[3] and A.all(func(e): return Map.gh(e.pos) < q[4]), "%d placed, closest two %.0f m, at most %.0f m out" % [A.size(), near, far]); for e in A: e.alive = false; e.node.queue_free(); g.ents.erase(e)
+		p.shut = true; ok(s.n + ": a closed quay starts no ship and says why", g.spawn_pos("ship", t, sp).is_empty() and g.spawn_pos("cv", t, sp).is_empty() and "Quay" in g.rep.why(t, "cv", sp), g.rep.why(t, "cv", sp)); p.shut = false
 func bases() -> void: # airbases, naval bases and the ground under every building: --fac=us,cn (Blue, Red) --base=part of the name --views=part of the view
 	var want := ""; var see := ""
 	for a in OS.get_cmdline_user_args():
@@ -1896,6 +1911,8 @@ func airsea(see: Callable) -> void:
 	ok("an enemy AWACS stays in the fog", S.get(we, 0.0) < g.match_t and we.node.visible == false or S.get(we, 0.0) < g.match_t); g.kill(we, null); g.wr.clear()
 	# carriers
 	for f in ["us", "cn", "ru"]:
+		for q in g.sites[0]: for b_ in q.structs: if b_.type == "port": if b_.out or b_.shut: print("NOTE port %s before the %s carrier: health %.0f of %.0f, out %s, quay closed %s" % [q.n, f, b_.hp, b_.d.hp, b_.out, b_.shut])
+		for q in g.sites[0]: for b_ in q.structs: if b_.type == "port": b_.hp = b_.d.hp; b_.hits = []; b_.out = false; b_.shut = false
 		g.S.fb = f; var sp: Array = g.spawn_pos("cv", 0, g.spawn_points(0)[0]); if sp.is_empty(): var po: Array = g.sites[0].map(func(q): return q.structs.filter(func(e): return e.type == "port")).reduce(func(x, y): return x + y, []); ok("berth for a carrier", false, str(po.map(func(e): return [e.alive, e.hp, e.out, e.shut, g.ops.berth_free(e).size()])) + str(g.ents.filter(func(e): return e.unit and e.alive and e.cls == "ship").map(func(e): return e.d.n))); continue
 		g._origin(sp[0].x + Map.ox, sp[0].z + Map.oz); sp = g.spawn_pos("cv", 0, g.spawn_points(0)[0]); var c: Ent = g.make_unit("cv", 0, sp[0], sp[1], false, 1, f); c.extra = true; var c0 := c.pos; var pt: Ent = g.near_st(0, "port", c.pos); g.step(.05)
 		var r: Array = O.place(0, g.udef(0, "jet", 1, f), "jet", c.pos, {kind = "cv", cv = c}, false); var u: Ent = g.make_unit("jet", 0, r[0], r[1], false, 1, f); u.extra = true; O.start(u, r); g.sync(u, 0); g.sync(c, 0); await see.call("cv_deck_" + f, c.pos + Vector3(0, 20, 0), Vector3(-140, 70, 190).rotated(Vector3.UP, c.yaw)); await see.call("cv_spot_" + f, u.pos, Vector3(18, 7, 20).rotated(Vector3.UP, u.yaw))

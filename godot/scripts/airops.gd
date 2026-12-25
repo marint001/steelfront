@@ -487,9 +487,17 @@ func berth(p: Ent) -> Vector2: # where a carrier lies off a port, from the port 
 	return bth[p]
 func berth_free(p: Ent) -> Array: # [place, heading] for a new carrier
 	if p == null or berth(p) == Vector2.INF: return []
-	for i in 16:
-		var a := i * 2.4; var r := 260.0 * i; var q := Vector3(p.pos.x + berth(p).x + cos(a) * r, 0, p.pos.z + berth(p).y + sin(a) * r)
-		if deep(q) and not g.ents.any(func(e): return e.unit and e.alive and e.cls == "ship" and Vector2(e.pos.x - q.x, e.pos.z - q.z).length() < 700): return [q, p.yaw]
+	return _water(p, Vector3(p.pos.x + berth(p).x, 0, p.pos.z + berth(p).y), CV_ROOM, deep)
+func ship_free(p: Ent) -> Array: # the same for a destroyer, closer to the port
+	if p == null or p.ship_pt == Vector3.INF: return []
+	return _water(p, Vector3(p.ship_pt.x, 0, p.ship_pt.z), SHIP_ROOM, func(q: Vector3) -> bool: return Map.in_bounds(q) and Map.gh(q) < -9 and [Vector3(100, 0, 0), Vector3(-100, 0, 0), Vector3(0, 0, 100), Vector3(0, 0, -100)].all(func(o): return Map.gh(q + o) < -7))
+const CV_ROOM := [6000.0, 700.0, 140]; const SHIP_ROOM := [2500.0, 400.0, 90] # new ships at a port: circle, distance to every other ship, places to try
+func _water(p: Ent, c: Vector3, R: Array, fits: Callable) -> Array: # the free place nearest to c, with open water between the two
+	var S: Array = g.ents.filter(func(e): return e.unit and e.alive and e.dom == "sea")
+	for i in R[2]:
+		var a: float = i * 2.39996; var r: float = R[0] * sqrt(float(i) / R[2]); var q := c + Vector3(cos(a) * r, 0, sin(a) * r)
+		if not fits.call(q) or S.any(func(e): return Vector2(e.pos.x - q.x, e.pos.z - q.z).length() < (R[1] if not g.nav.boat(e) else 200.0)): continue
+		var n := ceili(r / 150.0); if range(1, n).all(func(k): return Map.gh(c.lerp(q, float(k) / n)) < -5): return [q, p.yaw]
 	return []
 func near_port(u: Ent) -> float: # how close to a port the yard can work on it
 	var p: Ent = g.near_st(u.team, "port", u.pos); return 4500.0 if p == null or berth(p) == Vector2.INF else maxf(4500, berth(p).length() + 2500)
