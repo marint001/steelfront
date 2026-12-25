@@ -17,7 +17,8 @@ var last := Vector3(1e9, 0, 0)
 var tree_m: Mesh; var palm_m: Mesh; var house_m: Mesh
 var noise_tex: ImageTexture
 var grain: Texture2D
-var zones: Array = []
+var zones: Array = []; var col
+var air: Array[Rect2] = [] # airbases and naval bases: finer ground from further away, or it covers runways and quays
 
 func setup() -> void:
 	R = maxf(2 * Map.hx, 2 * Map.hz); max_k = roundi(log(R / 520.0) / log(2.0))
@@ -28,14 +29,25 @@ func setup() -> void:
 	tmat.set_shader_parameter("hmap", ImageTexture.create_from_image(Image.create_from_data(Map.gw, Map.ghh, false, Image.FORMAT_RG8, Map.hb)))
 	tmat.set_shader_parameter("cover", ImageTexture.create_from_image(Image.create_from_data(int(Map.meta.cw), int(Map.meta.ch), false, Image.FORMAT_RG8, Map.cov)))
 	tmat.set_shader_parameter("noise_tex", noise_tex); tmat.set_shader_parameter("grain", grain); tmat.set_shader_parameter("half_size", Vector2(Map.hx, Map.hz))
+	for q in Map.meta.BASES: air.append(Rect2(q[0], q[1], q[2] - q[0], q[3] - q[1]).grow(30))
+	var cells := PackedByteArray(); cells.resize(Map.zmask.size() * 4); var list := PackedFloat32Array() # level ground for the shader
+	for c in Map.zcell:
+		var q: PackedFloat64Array = Map.zcell[c]; var at := list.size() / 8; cells[c * 4] = at & 255; cells[c * 4 + 1] = at >> 8; cells[c * 4 + 2] = q.size() / 6
+		for i in range(0, q.size(), 6): list.append_array(PackedFloat32Array([q[i], q[i + 1], q[i + 2], q[i + 3], q[i + 4], q[i + 5], _mown(q, i), 0]))
+	tmat.set_shader_parameter("zmask", ImageTexture.create_from_image(Image.create_from_data(Map.zw, Map.zmask.size() / Map.zw, false, Image.FORMAT_RGBA8, cells)))
+	tmat.set_shader_parameter("zlist", ImageTexture.create_from_image(Image.create_from_data(2, list.size() / 8, false, Image.FORMAT_RGBAF, list.to_byte_array())))
 	_make_grid()
 	wmat = ShaderMaterial.new(); wmat.shader = load("res://shaders/water.gdshader"); wmat.set_shader_parameter("grain", grain)
 	water = MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(200000, 200000); pm.subdivide_width = 40; pm.subdivide_depth = 40; water.mesh = pm; water.material_override = wmat; water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(water)
 	_make_road_mat(); _make_deco()
 	for s in Map.meta.SITES:
 		for site in Map.meta.SITES[s]:
-			for it in site["items"]: zones.append([float(it.x), float(it.z), 75.0 if it.ty != "air" else 230.0])
-	for f in Map.meta.FLAGS: zones.append([float(f.x), float(f.z), 40.0])
+			for it in site["items"]: zones.append([float(it.x), float(it.z), 75.0, 75.0])
+	for f in Map.meta.FLAGS: zones.append([float(f.x), float(f.z), 40.0, 40.0])
+	for r in air: zones.append([r.get_center().x, r.get_center().y, r.size.x / 2, r.size.y / 2])
+func _mown(q: PackedFloat64Array, i: int) -> float: # level area i belongs to: 1 = an airbase, 2 = a naval base, 0 = neither (or it is under water)
+	if q[i + 4] > 1: for b in Map.meta.BASES: if q[i + 2] > 100 and q[i] > b[0] and q[i] < b[2] and q[i + 1] > b[1] and q[i + 1] < b[3]: return b[4]
+	return 0.0
 func _make_grid() -> void:
 	var v := PackedVector3Array(); var idx := PackedInt32Array(); var n1 := N + 1
 	for b in n1: for a in n1: v.append(Vector3(float(a) / N, 0, float(b) / N))
@@ -54,7 +66,7 @@ func _make_grid() -> void:
 	grid = ArrayMesh.new(); grid.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr); grid.surface_set_material(0, tmat)
 func in_zone(x: float, z: float, m: float) -> bool:
 	for q in zones:
-		if absf(x - q[0]) < q[2] + m and absf(z - q[1]) < q[2] + m: return true
+		if absf(x - q[0]) < q[2] + m and absf(z - q[1]) < q[3] + m: return true
 	return false
 
 func update(cam_w: Vector3, far: float) -> void: # camera in world coordinates
@@ -62,6 +74,7 @@ func update(cam_w: Vector3, far: float) -> void: # camera in world coordinates
 	water.position = Vector3(snappedf(cam_w.x, 500), 0, snappedf(cam_w.z, 500)); wmat.set_shader_parameter("origin", Vector2(Map.ox, Map.oz))
 	if cam_w.distance_to(last) > 25: last = cam_w; _lod(cam_w, far)
 	_roads(cam_w); _deco(cam_w)
+func _runway(x: float, z: float, s: float) -> bool: return air.any(func(r): return r.intersects(Rect2(x, z, s, s)))
 func _lod(c: Vector3, far: float) -> void:
 	var alt := maxf(0, c.y - maxf(0, Map.raw(c.x, c.z))) * .7; var n := 0; var st: Array = [[0, 0, 0]]
 	while not st.is_empty():
@@ -69,7 +82,7 @@ func _lod(c: Vector3, far: float) -> void:
 		if x0 > Map.hx or z0 > Map.hz: continue
 		var dx := maxf(maxf(x0 - c.x, 0), c.x - x0 - s); var dz := maxf(maxf(z0 - c.z, 0), c.z - z0 - s); var d := Vector3(dx, alt, dz).length()
 		if d > far: continue
-		if k < max_k and d < s * 2.6:
+		if k < max_k and (d < s * 2.6 or (d < 16000 and s > 1500 and _runway(x0, z0, s)) or (d < s * 12 and _runway(x0, z0, s))):
 			for q in 4: st.append([k + 1, t[1] * 2 + (q & 1), t[2] * 2 + (q >> 1)])
 			continue
 		if n >= tiles.size():
@@ -109,7 +122,7 @@ func _road_tile(t: Vector2i) -> Node3D:
 			var run := false
 			for s in n:
 				var c := a + d * L * (s + .5) / n
-				if c.x < x0 or c.x >= x0 + ROAD_T or c.y < z0 or c.y >= z0 + ROAD_T: run = false; continue
+				if c.x < x0 or c.x >= x0 + ROAD_T or c.y < z0 or c.y >= z0 + ROAD_T or air.any(func(r): return r.grow(-32).has_point(c)): run = false; continue
 				for k in range(1 if run else 0, 2):
 					var f := float(s + k) / n; var P := a + d * L * f; var Q := na if s + k == 0 else nb_ if s + k == n else nn
 					for sd in [1.0, -1.0]:
@@ -184,15 +197,22 @@ func _make_deco() -> void:
 	for sx in [-x, x]:
 		for v in [Vector3(sx, 1, x), Vector3(sx, 1.38, 0), Vector3(sx, 1, -x)]: st.set_color(w); st.set_normal(Vector3(signf(sx), 0, 0)); st.add_vertex(v)
 	house_m = _finish(st, true)
-func _mm(par: Node3D, me: Mesh, xf: Array, cols: Array) -> void:
-	if xf.is_empty(): return
+func _mm(par: Node3D, me: Mesh, xf: Array, cols: Array) -> MultiMeshInstance3D:
+	if xf.is_empty(): return null
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = me; mm.instance_count = xf.size()
 	for i in xf.size(): mm.set_instance_transform(i, xf[i]); mm.set_instance_color(i, cols[i])
-	var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.visibility_range_end = 3200; par.add_child(o)
+	var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.visibility_range_end = tree_far; par.add_child(o); return o
+var tree_far := 3200.0
+func see(d: float) -> void: # from the settings
+	if d == tree_far: return
+	tree_far = d; for t in deco.values(): if is_instance_valid(t): for o in t.get_children(): if o is MultiMeshInstance3D: o.visibility_range_end = d
 func _deco_tile(t: Vector2i) -> Node3D:
-	var x0 := t.x * DECO_T; var z0 := t.y * DECO_T; var par := Node3D.new(); par.position = Vector3(x0, 0, z0); add_child(par); var cx := x0 + 250; var cz := z0 + 250
-	if Map.raw(cx, cz) < -15: return par
-	var rng := RandomNumberGenerator.new(); rng.seed = hash(t); var tr := []; var tc := []; var pa := []; var pc := []; var ho := []; var hc := []
+	var par := Node3D.new(); par.position = Vector3(t.x * DECO_T, 0, t.y * DECO_T); add_child(par); var q := scenery(t)
+	par.set_meta("deco", {x = q, tr = _mm(par, tree_m, q.tr, q.tc), pa = _mm(par, palm_m, q.pa, q.pc), ho = _mm(par, house_m, q.ho, q.hc)}); col.drawn(t, par); return par
+func scenery(t: Vector2i) -> Dictionary: # where the trees, palms and houses of a tile stand, the same every time: drawn here, run into in collide.gd. Also runs on other threads, so it only reads
+	var x0 := t.x * DECO_T; var z0 := t.y * DECO_T; var cx := x0 + 250; var cz := z0 + 250; var tr := []; var tc := []; var pa := []; var pc := []; var ho := []; var hc := []; var out := {tr = tr, tc = tc, pa = pa, pc = pc, ho = ho, hc = hc}
+	if Map.raw(cx, cz) < -15: return out
+	var rng := RandomNumberGenerator.new(); rng.seed = hash(t)
 	var f0 := (Map.cover(cx, cz, 0) + Map.cover(x0, z0, 0) + Map.cover(x0 + 500, z0 + 500, 0)) / 3; var u0 := Map.cover(cx, cz, 1)
 	for k in int(40 + f0 * 420):
 		var x := x0 + rng.randf() * DECO_T; var z := z0 + rng.randf() * DECO_T
@@ -209,6 +229,6 @@ func _deco_tile(t: Vector2i) -> Node3D:
 		if h < 1.5 or Map.on_road(x, z, 10) or in_zone(x, z, 0) or absf(Map.raw(x + 10, z) - Map.raw(x - 10, z)) > 5: continue
 		var y := 3.5 + rng.randf() * 3 + (5.0 if u0 > .7 and rng.randf() < .25 else 0.0); ho.append(Transform3D(Basis(Vector3.UP, roundi(rng.randf() * 2) * PI / 2 + (rng.randf() - .5) * .2) * Basis.from_scale(Vector3(8 + rng.randf() * 7, y, 7 + rng.randf() * 5)), Vector3(x - x0, h - .4, z - z0)))
 		hc.append([Color(.95, .9, .82), Color(.86, .78, .66), Color(.8, .85, .86), Color(1, .97, .92)][rng.randi() % 4])
-	_mm(par, tree_m, tr, tc); _mm(par, palm_m, pa, pc); _mm(par, house_m, ho, hc); return par
+	return out
 func _deco(c: Vector3) -> void:
 	if c.y - Map.raw(c.x, c.z) < 2600: _stream(deco, c, DECO_T, 2600, _deco_tile, 2)

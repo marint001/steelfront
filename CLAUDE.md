@@ -2,17 +2,17 @@
 
 Single-player 3D military sandbox, inspired by sandbox war games like Neo Warfare X but fully original. The player fights as Blue Force, alone or with AI allies, against a Red Force AI. Each side uses a US, Chinese or Russian arsenal. The player fights as one unit or commands the whole army (Commander mode). It ships as a native desktop app (Windows .exe) built with Electron around a Three.js game.
 
-**Start here:** `docs/HANDOFF.md` has the current state, the owner's decisions, the plans for progression and drones, and the open questions.
+**Start here:** `docs/HANDOFF.md` has the current state, the owner's decisions, how progression works, and the build order (recorded sounds are next).
 
 ## Goals from the owner (keep these in mind)
 
 - A desktop game that runs on the owner's PC as an .exe. Not a browser game.
 - Single player: "me vs AI" or "me + AI allies vs AI".
 - Modes: capture points, destroy enemy infrastructure, and missile hunt (Godot only). No new modes for now; make these deeper.
-- The normal mode needs progression: no latest technology and no full army at the start. Planned, not built.
-- Drones wanted: recon, cheap FPV, long-range one-way attack, large spy drone. Planned, not built.
+- Capture points has progression (Godot only): Cold War equipment and a small army first, research the player chooses, matches of two hours or more with saving. Built in 0.3.0.
+- Drones (Godot only, built in 0.4.0): quadcopters to large spy drones, radio and fiber FPV, hunters, kamikaze drones from a truck, jammer and drone radar. Jammers never stop fiber or kamikaze drones. Drones flown by an operator are not counted as units. Rules and balance in `docs/HANDOFF.md`.
 - US, Chinese and Russian arsenals: ground, transports, air defense, air force, navy, space, missiles, bombs, artillery. Keep unit and weapon data table-driven.
-- Point defences (C-RAM, CIWS, SAMs) protect bases but are never counted as units or objectives.
+- Point defences (C-RAM, CIWS, SAMs) protect bases but are never counted as units or objectives. With progression on, bases start without them and the player researches, buys and places them (Godot only, built in 0.9.0).
 - The owner loves following missiles, bombs and shells with the camera to see whether they hit.
 - Commander mode: the owner commands one side in real time, an AI commands the other, and the owner's units may also decide for themselves.
 - Slow ground travel is fine for the owner; do not shrink distances.
@@ -33,6 +33,7 @@ npm test               # headless smoke test, parts run in parallel (needs Chrom
 npm run test:app       # launches the real Electron app, reports frame time
 npm run godot          # run the Godot version (editor kept in tools/.godot, see tools/build_godot.mjs)
 npm run godot:dist     # re-export its data, then dist/SteelFront-Godot-<version>.exe
+npm run godot:mac      # on Windows: the two Mac apps and a source package for somebody with a Mac (docs/MAC.md); on a Mac use tools/mac.sh
 npm run map            # rebuild src/data/map.js from public data (Python + numpy, scipy, pillow)
 ```
 
@@ -54,6 +55,11 @@ src/js/render.js        renderer (logarithmic depth), sky, sun, view distance th
 src/js/terrain.js       quadtree LOD terrain, water, streamed trees/palms/houses, map images
 src/js/roads.js         road graph `RD`, `nearestRoad`, `roadRoute` (A*), `onRoad`, road surfaces, `drawRoads` for maps
 src/js/models.js        `BUILD.<unit>(team)`, `BUILD_F.<faction>.<unit>`, `SBUILD.<structure>(team)`; use `buildUnit(type,team)`
+src/js/oldunits.js      Cold War units for the Godot progression: weapons, `FAC[f].old`/`odef`, `COST_OLD`, `buildOld(type,team)`. Unused by the Electron game
+src/js/drones.js        drone weapons, units and models in `DR`, merged by the export. Unused by the Electron game
+src/js/detail*.js       detailed models `DETAIL.<faction>.<unit>(team, lo)`, close-up and far version: detail.js helpers and M1A2, _ground, _air (also ships, drones), _misc (soldiers, buildings), _bases (airbases and ports in real size), _weapons (`DETAIL.wpn`, every missile, bomb and shell), _forts (`FORT`: base defences the player buys, with prices, weapons and models). _lift (APCs, small radars), _fleet (AWACS, carriers), _cargo (transport planes). Unused by the Electron game
+src/js/loads.js         loadouts of jets, bombers and ships and their extra weapons (`LOADS`), merged by the export. Unused by the Electron game
+src/js/arms.js          weapons and loadouts only Godot has (`ARMS`), merged by the export
 src/js/fx.js            particles (`SMOKE`, `FIRE`), audio
 src/js/world.js         game state, flags, `makeUnit`, `makeStruct`, `spawnPoints`, `spawnPos`, `aiSpawn`
 src/js/weapons.js       `fire`, `updProjs`, `impact`, `splash`, `damage`, `kill`
@@ -65,6 +71,7 @@ src/js/ai.js, movement.js, player.js (player, deployment, abilities), match.js (
 src/js/hud.js           HUD, incoming-missile triangles (`updMissileMarks`), RWR beeps (`rwr`), minimap / full map / deployment map
 src/js/main.js          camera, main loop, `step(dt)`, input, async `boot()`
 tools/build_map.py      downloads and bakes the map; cache in tools/.cache
+tools/preview_model.mjs renders detailed models from all sides without Godot: `node tools/preview_model.mjs us.tank cn.jet_old --out=dir`
 tools/export_godot.mjs  writes godot/data (heights, cover, roads, models, all tables) from the Electron game
 godot/                  the Godot 4.8 version, see below
 legacy/                 the old single-file 4 km version, for reference
@@ -97,10 +104,19 @@ legacy/                 the old single-file 4 km version, for reference
 
 `godot/` is GDScript only and has the same modes, arsenals, transports and Commander mode as the Electron game. Unit, weapon, flag and model data are exported, never edited there: change `src/js`, then run `node tools/export_godot.mjs`. Rules (AI, damage, defence) are written twice; Godot-only features need no Electron copy.
 
-- `scripts/game.gd` match, weapons, AI, player, main loop; `command.gd` Commander mode; `transport.gd` boarding, supply, repairs, orders, strategy; `world.gd` terrain, roads, scenery; `hunt.gd` Missile hunt (launcher states, cities, search areas); `fog.gd` fog texture and last-seen contacts; `hud.gd`, `fx.gd`, `map.gd` (autoload `Map`), `models.gd` (autoload `Models`), `ent.gd`.
+- `scripts/game.gd` match, weapons, AI, player, main loop; `command.gd` Commander mode; `transport.gd` boarding, supply, repairs, orders, strategy; `world.gd` terrain, roads, scenery; `hunt.gd` Missile hunt (launcher states, cities, search areas); `tech.gd` progression (research tree, unit limit, supply income, player points); `save.gd` saved games; `drones.gd` drones, jammers, drone radars, spy drones; `fog.gd` fog texture and last-seen contacts; `wrecks.gd` burnt vehicles, crashing aircraft, ruins; `arty.gd` rocket launcher laying and tank artillery; `loads.gd` loadouts of jets, bombers and ships (`Ent.kit`); `collide.gd` collisions with scenery, bases and wrecks; `settings.gd` settings window, chosen keys; `repairs.gd` damage to bases, closed runways, repair, bomber targets; `forts.gd` base defences that are researched, bought and placed, `fort_view.gd` their window (key L); `watch.gd` small radars on masts and vehicles (`g.eye_`, `Ent.radar`); `airops.gd` taxi, takeoff, landing, carriers (`g.ops`, `Ent.op`, `Ent.gnd`); `cargo.gd` transport planes and parachutes (`g.haul`, `Ent.ride`, `Ent.job`, `Ent.fall`); `army_view.gd` list of units and deploy page (keys O and I); `hud.gd`, `fx.gd`, `map.gd` (autoload `Map`), `models.gd` (autoload `Models`; detailed models with a far version, painted by `paint.gdshaderinc`, with one shader for still parts, one for turning wheels, one for wrecks and one for cockpit glass), `ent.gd`.
+- Read keys with `key(KEY_T)` or `_keydown`, turn the camera by `opt.look(relative)`, and write keys in texts as `opt.t("{T} next")`, or the player's own keys and mouse settings are ignored. A new key also goes into `KEYS` in `settings.gd`.
+- Ask `rep.works(e, runway)` or `rep.supplies(team, type, spawn)` before using a building: a living one can be out of action (`e.out`) or have a closed runway or quay (`e.shut`). Pass `damage()` the place and the weapon when hitting buildings.
+- Loop over `fort.places(team)`, not `sites`, to reach every building: defences at flags are not in `sites`. `e.built` marks a defence that was bought.
+- `g.still` stops the battle while the player keeps giving orders: anything that must stand still belongs in `step()`. Show where a unit goes with `cmd.dest(u)` and `cmd.doing(u)`, which respect the fog of war.
 - Entity positions are local to a moving origin (`Map.ox`, `Map.oz`), shifted by `_origin()`. Anything stored for longer (orders, flags, paths) uses world metres.
 - An `else` on its own line after an inline nested `if` binds to the innermost `if`. Write nested branches on separate lines.
-- Self-test: `tools/.godot/Godot_v4.8-stable_win64_console.exe --path godot --windowed -- --test=core|transport|command|fog|hunt|battle|perf --shots=dir`. Parts can run at the same time, except `perf`. `huntsim` plays a hunt without the player, to tune its pace.
+- Self-test: `tools/.godot/Godot_v4.8-stable_win64_console.exe --path godot --windowed -- --test=core|watch|loads|loads2|loads3|transport|command|army|fog|hunt|tech|old_us|old_cn|old_ru|drones|mixed|bases|repair|forts|settings|collide|wrecks|arty|arms|air|cargo|cargo2|save|battle|perf --shots=dir`. `--size=256` sets the army size for `battle` and `perf`. Parts can run at the same time, except `perf`, `planeperf` and `modelperf`. `huntsim` and `techsim` play a hunt or a progression match without the player, to tune the pace; `gallery` renders every model of a country (`--fac=`), `look` renders one unit from all sides (`--unit= --fac=`) and `modelperf` measures detailed models; `dronesim` measures drone balance (`--case=036k` picks cases, so they can run at once).
+- New aircraft of the domain `jet` go through `g.ops`, never straight into the air. Research projects belong to one country (`"us:tank2"`).
+- A drone in the air is an `Ent` with `dom` `"drone"`, `own` (operator), `wp` (its weapon) and `px`, a stand-in for a projectile that the missile camera follows. It has `extra` set and must never cost tickets or count as a unit.
+- `Ent.gen` is the equipment generation (0 Cold War, 1 modern). A unit type keeps its role name (`tank`) in both. Get definitions with `udef(team,type)` (what the side builds now) or `udef(team,type,gen)`, prices with `tech.price(team,type)`, and ask `tech.gen()` / `tech.strike_ok()` before letting a side use something.
+- New state that must survive a save goes into `save.gd` (`pack` and `load_game`); raise `VER` when the format changes. Tests turn saving off (`save.enabled`) so they never touch real saves.
+- A side may use all three arsenals (`S.fb`/`S.fr` = `"mix"`): use `e.fac` for an existing unit and `fac(t)` (the player's picked country) or `any_fac(t)` (random, for the AI) for a new one. Never assume one country per team.
 - `Ent.extra` marks units outside the normal army (launchers and their guards): not counted, not replaced. `Ent.stealth` scales how far away a unit is spotted.
 
 ## Testing
@@ -109,11 +125,11 @@ legacy/                 the old single-file 4 km version, for reference
 
 ## Known limitations / good next tasks
 
-1. **Progression, drones, better models.** See `docs/HANDOFF.md`. The owner does not want more modes for now.
+1. **No more modes for now**, the owner wants the existing ones deeper.
 2. **AI pathfinding off the roads.** Long drives follow the road network; the last stretch is a straight line that only dodges water and steep steps.
-3. **No collisions** with trees, houses or buildings. Aircraft fly through structures.
+3. **Collisions** exist in the Godot version only (`collide.gd`).
 4. **Hit volumes are spheres.** Long ships and runways are approximated poorly.
-5. **Graphics settings menu**: shadow quality, tree count, render scale, FOV, mouse sensitivity, volume, key rebinding. All of these are constants for now.
+5. **Settings** exist in the Godot version only (`settings.gd`); the Electron game still has constants.
 6. **Three.js upgrade** (r128 → current). Newer versions dropped the UMD build and changed colour management, so lighting will need retuning.
 7. **More content.** More factions (add an entry to `FAC`), more maps (see `tools/build_map.py`), weather and night.
 8. **Polish.** Real audio samples, damage states and smoke on damaged vehicles, ejecting from aircraft, entering and exiting vehicles as infantry, kill streak and score screen.

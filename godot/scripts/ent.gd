@@ -4,12 +4,20 @@ var unit := true; var type := ""; var d: Dictionary; var w: Array = []; var team
 var pos := Vector3.ZERO; var vel := Vector3.ZERO; var fwd := Vector3(0, 0, 1); var yaw := 0.0; var hp := 1.0; var alive := true
 var r := 1.0; var cy := 0.0; var cls := ""; var dom := ""; var m: Dictionary; var node: Node3D; var is_player := false; var aux := false
 var cool: Array[float] = []; var rel: Array[float] = []; var ammo: Array[int] = []
+var gnd := false; var op := {}; var res: Array[int] = [] # aircraft: on the ground, what it is doing there or on its way to it, magazines still on board; see airops.gd
+var radar := false; var built := false; var see := 8000.0 # base defences and radars, see forts.gd
 var speed := 0.0; var throttle := .6; var flares := 0; var flare_cd := 0.0; var aim_yaw := 0.0; var aim_pitch := 0.0; var roll := 0.0; var pitch := 0.0; var vy := 0.0; var up := Vector3.UP
+var way := 0.0; var turned := 0.0; var steer := 0.0; var yaw0 := 0.0 # wheels and tracks: metres driven, radians turned
+var lay := 0.0; var lay_yaw := 0.0; var up_t := 0.0; var far: Ent = null; var shell := false; var corr := 0 # raised launcher; tank artillery, see arty.gd
+var hits: Array = []; var quiet := 0.0; var out := false; var shut := false # buildings: hits not yet mended, seconds since the last one, does not work, runway or quay closed; see repairs.gd
 var t := 0.0; var gt := 0.0; var tgt: Ent = null; var lk := 0.0; var los := true; var goal := Vector3.INF; var goal_p: Dictionary = {}
 var path := PackedFloat64Array(); var pi := 0; var routed := false; var side := 1.0; var stuck := 0.0; var last := Vector3.ZERO
 var egress := 0.0; var ex := Vector3.ZERO; var bp := 0.0; var bc := 0; var max_r := 800.0; var ship_pt := Vector3.INF; var site: Dictionary = {}
 var da := 0.0; var dr := 0.0; var dc := 0.0; var ga := 0.0; var gr := 0.0   # point defence magazines
-var in_v: Ent = null; var cargo: Array = []; var rtb := false; var wt := 0.0; var ord := {}; var no_ret := false; var extra := false; var stealth := 1.0; var erect := 0.0   # transport and orders, see transport.gd; the last three: hunt.gd
+var gen := 1; var paid := 0 # equipment generation (0 Cold War, 1 modern) and what the player paid for it, see tech.gd
+var fac := "us"; var kit := "mix"; var own: Ent = null; var wp := {}; var px := {}; var bat := 0.0; var jam := 0.0 # drones: operator, weapon that launched it, stand-in for the shot camera, battery, jamming
+var in_v: Ent = null; var cargo: Array = []; var rtb := false; var wt := 0.0; var ord := {}; var no_ret := false; var extra := false; var stealth := 1.0; var erect := 0.0; var ride: Ent = null; var job := {}; var fall := {}   # transport and orders, see transport.gd; extra, stealth, erect: hunt.gd; ride, job, fall: cargo.gd
+var ct := 0.0; var cd := 0.0; var cx := INF; var cz := INF; var bump := 0.0; var bx := 0.0; var bz := 0.0; var thru := 0.0; var av := INF; var av_t := 0.0; var av_s := 0.0; var hw := 0.0; var hl := 0.0; var heavy := false # collisions, see collide.gd
 func release() -> void: # units point at each other; without this a dead one is never freed
-	tgt = null; in_v = null; cargo = []; ord = {}; site = {}; goal_p = {}; m = {}
+	op = {}; tgt = null; far = null; own = null; px = {}; in_v = null; ride = null; job = {}; fall = {}; cargo = []; ord = {}; site = {}; goal_p = {}; m = {}
 func center() -> Vector3: return Vector3(pos.x, pos.y + cy, pos.z)

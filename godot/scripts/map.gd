@@ -18,6 +18,10 @@ var radj: Array = []
 var rhash := {}
 var rcache := {}
 const RC := 500.0
+# level ground under bases and flags: [x, z, half width, half depth, height, soft edge]. zmask marks the 1 km cells that have any
+var zmask: PackedByteArray
+var zw := 0
+var zcell := {}
 const ROADW := [11.0, 8.5, 7.0]
 const ROADCOST := [1.0, 1.08, 1.2]
 
@@ -37,14 +41,20 @@ func _ready() -> void:
 	for i in 65536: nb[i] = rng.randi() & 255
 	for k in meta.W: # every weapon field exists, so w.xxx is always safe
 		var w: Dictionary = meta.W[k]
-		for f in ["splash", "g", "rel", "turn", "loft", "loftMax", "lockT", "spd", "rof", "spread", "dmg"]:
+		for f in ["splash", "g", "rel", "turn", "loft", "loftMax", "lockT", "spd", "rof", "spread", "dmg", "scatter", "prep"]:
 			if not w.has(f): w[f] = 0.0
-		for f in ["lock", "guide", "snd"]:
+		for f in ["lock", "guide", "snd", "drone", "grp", "tech", "look"]:
 			if not w.has(f): w[f] = ""
-		for f in ["indirect", "strat", "vls", "ballistic", "airOnly"]: w[f] = bool(w.get(f, false))
+		for f in ["indirect", "strat", "vls", "ballistic", "airOnly", "base", "anti", "arm"]: w[f] = bool(w.get(f, false))
 		if not w.has("rng"): w.rng = 1000.0
 		if not w.has("mag"): w.mag = 1
 		w.key = k
+	zw = ceili(2 * hx / 1000.0) + 1; zmask.resize(zw * (ceili(2 * hz / 1000.0) + 1))
+	for Z in meta.ZONES:
+		for i in range(floori((Z[0] + hx - Z[2] - Z[5]) * .001), floori((Z[0] + hx + Z[2] + Z[5]) * .001) + 1):
+			for j in range(floori((Z[1] + hz - Z[3] - Z[5]) * .001), floori((Z[1] + hz + Z[3] + Z[5]) * .001) + 1):
+				var c := j * zw + i; zmask[c] = 255
+				var q: PackedFloat64Array = zcell.get(c, PackedFloat64Array()); q.append_array(PackedFloat64Array(Z)); zcell[c] = q
 	_load_roads()
 
 func raw(x: float, z: float) -> float:
@@ -66,10 +76,24 @@ func noise(x: float, z: float) -> float:
 	return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) / 255.0
 # world height; the terrain shader computes exactly the same
 func height(x: float, z: float) -> float:
+	var c := int((z + hz) * .001) * zw + int((x + hx) * .001)
+	if c < 0 or c >= zmask.size() or zmask[c] == 0: return _ground(x, z)
+	var q: PackedFloat64Array = zcell[c]; var part := false # some level area only partly covers this point
+	for i in range(q.size() - 6, -1, -6): # the last one counts most; fully on it, nothing else matters
+		var f := q[i + 5]; var dx := absf(x - q[i]) - q[i + 2]
+		if dx >= f: continue
+		var dz := absf(z - q[i + 1]) - q[i + 3]
+		if dz >= f: continue
+		if dx > 0 or dz > 0 or part: part = true
+		else: return q[i + 4]
+	var h := _ground(x, z)
+	if part:
+		for i in range(0, q.size(), 6): h = lerpf(h, q[i + 4], 1.0 - smoothstep(0.0, q[i + 5], Vector2(maxf(absf(x - q[i]) - q[i + 2], 0), maxf(absf(z - q[i + 1]) - q[i + 3], 0)).length()))
+	return h
+func _ground(x: float, z: float) -> float: # without the level areas
 	var h := raw(x, z)
 	if h < 1.2: return h
-	var w := smoothstep(1.2, 7.0, h)
-	return h + (noise(x * .0061, z * .0061) * .62 + noise(x * .0137, z * .0137) * .38 - .5) * w * (3.4 + minf(h * .006, 5.0))
+	return h + (noise(x * .0061, z * .0061) * .62 + noise(x * .0137, z * .0137) * .38 - .5) * smoothstep(1.2, 7.0, h) * (3.4 + minf(h * .006, 5.0))
 func gh(p: Vector3) -> float: return height(p.x + ox, p.z + oz)
 func ghw(p: Vector3) -> float: return maxf(height(p.x + ox, p.z + oz), 0.0)
 func cover(x: float, z: float, ch: int) -> float:

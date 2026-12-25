@@ -9,7 +9,10 @@ func setup(game) -> void:
 	for i in range(1, blank.size(), 2): blank[i] = 255
 	img = Image.create_from_data(n, n, false, Image.FORMAT_LA8, blank); tex = ImageTexture.create_from_image(img)
 	g.world.tmat.set_shader_parameter("fog_tex", tex); g.world.tmat.set_shader_parameter("fog_full", full)
-func sight(o: Ent) -> float: return {struct = 3000.0, sea = 12000.0, jet = 7000.0, heli = 6000.0}.get(o.dom, 3000.0) # against vehicles
+func sight(o: Ent) -> float:
+	if o.gnd: return 2000.0
+	if o.dom == "drone" or o.d.has("orbit"): return 0.0 if o.jam > 0 else o.d.get("sight", 0.0)
+	return {struct = 3000.0, sea = 12000.0, jet = 7000.0, heli = 6000.0}.get(o.dom, 3000.0) # against vehicles
 func _stamp(r: float) -> Array: # [dx, dz, alpha]
 	if not stamps.has(r):
 		var L := []; var k := ceili(r / CELL)
@@ -26,7 +29,7 @@ func update(dt: float) -> void:
 	t -= dt
 	if t > 0: return
 	t = .5; buf = blank.duplicate()
-	for e in g.live: if e.team == 0: _see(e.pos.x + Map.ox, e.pos.z + Map.oz, sight(e))
+	for e in g.live: if e.team == 0 and sight(e) > 0: _see(e.pos.x + Map.ox, e.pos.z + Map.oz, sight(e))
 	var r: Dictionary = g.recon[0]
 	if r.t > 0: _see(r.x, r.z, r.r)
 	img.set_data(n, n, false, Image.FORMAT_LA8, buf); tex.update(img)

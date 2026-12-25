@@ -17,7 +17,8 @@
     "test:app": "node tests/electron.mjs",
     "map": "python tools/build_map.py",
     "godot": "tools\\.godot\\Godot_v4.8-stable_win64_console.exe --path godot",
-    "godot:dist": "node tools/build_godot.mjs"
+    "godot:dist": "node tools/build_godot.mjs",
+    "godot:mac": "node tools/build_godot.mjs --mac"
   },
   "devDependencies": {
     "electron": "33.2.1",

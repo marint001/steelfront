@@ -1,6 +1,6 @@
 extends Node3D
 # Particles (one MultiMesh per kind, motion runs on the GPU), flash lights, sound.
-var sm: Array = []; var time := 0.0; var lights: Array[OmniLight3D] = []; var li := 0; var shake := 0.0
+var sm: Array = []; var time := 0.0; var run := 1.0; var lights: Array[OmniLight3D] = []; var li := 0; var shake := 0.0
 var wav := {}; var players: Array[AudioStreamPlayer3D] = []; var pi := 0; var beeper: AudioStreamPlayer; var cam: Camera3D
 func setup(grain: Texture2D, c: Camera3D) -> void:
 	cam = c
@@ -27,7 +27,7 @@ func sfx(k, p: Vector3, v := 1.0) -> void:
 	var a := players[pi]; pi = (pi + 1) % players.size(); a.stream = wav[k]; a.global_position = p; a.volume_db = linear_to_db(v); a.pitch_scale = randf_range(.93, 1.07); a.play()
 func beep(f: int) -> void: beeper.stream = wav[f]; beeper.play()
 func _process(dt: float) -> void:
-	time += dt
+	time += dt * run
 	for s in sm: s.m.set_shader_parameter("now", time)
 	for l in lights: l.light_energy = maxf(0, l.light_energy - dt * l.light_energy * 9.0 - dt)
 	shake = maxf(0, shake - dt * 3)

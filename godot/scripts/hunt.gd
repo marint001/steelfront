@@ -15,11 +15,11 @@ func wait() -> float: return randf_range(120, 190) * [1.4, 1.0, .75][g.S.diff]
 func begin() -> void:
 	clear()
 	for n in CITIES[g.side(0)]: for t in Map.meta.TOWNS: if t.n == n: cities.append({n = n, x = float(t.x), z = float(t.z), hp = 100.0}); break
-	total = {32: 4, 64: 6, 96: 8}.get(int(g.S.size), 6)
+	total = clampi(roundi(g.S.size / 16.0) + 2, 3, 8)
 	for i in total:
 		var s := _far_spot()
 		if s == Vector2.INF: continue
-		var e: Ent = g.make_unit("tel", 1, _at(s), randf() * TAU); var a: Ent = g.make_unit("aa", 1, _at(s + Vector2(45, 30)), randf() * TAU)
+		var e: Ent = g.make_unit("tel", 1, _at(s), randf() * TAU, false, -1, g.any_fac(1)); var a: Ent = g.make_unit("aa", 1, _at(s + Vector2(45, 30)), randf() * TAU, false, -1, e.fac)
 		for u in [e, a]: u.extra = true
 		var L := {e = e, guard = a, st = "hide", t = 50.0 + i * 45.0 + randf() * 20, spot = s, hp = e.hp, since = 0.0}
 		tels.append(L); _send(L, s)
@@ -76,10 +76,9 @@ func _launch(L: Dictionary) -> void:
 	var e: Ent = L.e; var at := Vector2(e.pos.x + Map.ox, e.pos.z + Map.oz); var C := cities.filter(func(c): return c.hp > 0 and Vector2(c.x, c.z).distance_to(at) < 260000)
 	if C.is_empty(): return
 	C.sort_custom(func(a, b): return Vector2(a.x, a.z).distance_to(at) < Vector2(b.x, b.z).distance_to(at)); var c: Dictionary = C[0] if randf() < .5 else C[randi() % C.size()]
-	var w: Dictionary = g.W[e.d.msl].duplicate(); w.loftMax = 26000.0; var z: Array = e.m.mz[0]; var mp: Vector3 = z[0].global_transform * z[1]
-	if not e.node.visible: mp = e.pos + Vector3(0, 12, 0)
+	var w: Dictionary = g.W[e.d.msl].duplicate(); w.loftMax = 26000.0; var z: Array = e.m.mz[0]; e.node.position = e.pos; e.node.basis = Basis(Quaternion(Vector3.UP, e.up)) * Basis(Vector3.UP, e.yaw); e.m.pivot.rotation.x = -e.erect; var mp: Vector3 = z[0].global_transform * z[1]
 	var to: Vector3 = Map.local(c.x + randf_range(-350, 350), c.z + randf_range(-350, 350)); to.y = Map.ghw(to); var d := to.distance_to(mp)
-	var p: Dictionary = g._proj(w, e, 1, mp, Vector3(0, 80, 0), "missile", d * 1.6 / w.spd + 90); p.trail = true; p.turn = w.turn; p.mx = w.spd; p.spd = 80.0; p.loft = w.loft; p.tpt = to; p.city = c; fired += 1; p.born = g.match_t; p.eta = eta(p)
+	var p: Dictionary = g._proj(w, e, 1, mp, g.art.tube(z) * 80, "missile", d * 1.6 / w.spd + 90); p.trail = true; p.turn = w.turn; p.mx = w.spd; p.spd = 80.0; p.loft = w.loft; p.tpt = to; p.city = c; fired += 1; p.born = g.match_t; p.eta = eta(p)
 	g.fx.boom(e.pos, 5); g.fx.sfx("launch", mp)
 	for k in 14: g.fx.emit(0, e.pos + Vector3(0, 1, 0), g.fx.rv(9) + Vector3(0, 2, 0), 5, 2, 9, Color(.85, .83, .78, .6), 1.4, .5)
 	# the flash is seen from space; a radar or an aircraft in range narrows the area down
@@ -96,7 +95,7 @@ func arrived(p: Dictionary) -> void:
 	if q.distance_to(p.pos) > HIT_R or c.hp <= 0: return
 	if p.has("born"): late.append(int(g.match_t - p.born - p.eta))
 	c.hp = maxf(0, c.hp - 25); landed += 1; g.fx.boom(p.pos, 34)
-	var n := Node3D.new(); g.add_child(n); n.position = p.pos; g.wrecks.append([n, 120.0, ""])
+	g.wr.smoke(p.pos, 120.0)
 	g.hud.msg("%s HAS FALLEN" % c.n.to_upper() if c.hp <= 0 else "%s hit · %d%% left" % [c.n, c.hp], g.TEAMCSS[1])
 	if cities.size() - standing() >= LOSE and g.state != "end": g.end_match(false)
 func intercepted(p: Dictionary, by: Ent) -> void: stopped += 1; g.hud.msg("%s stopped the missile for %s" % [by.d.n, p.city.n], g.TEAMCSS[0]); p.city = null

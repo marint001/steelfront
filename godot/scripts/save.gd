@@ -1,0 +1,98 @@
+extends RefCounted
+# Saved games: one manual save and two autosaves in user://. Missiles, shells and drones in the air are not kept.
+# Positions are stored in world metres. Missile hunt cannot be saved.
+const VER := 2 # 1: up to 0.9, research without countries, still loads
+const SLOTS := {save = "Saved game", auto = "Autosave", auto_old = "Older autosave"}
+const EVERY := 300.0
+var g; var t := EVERY; var mine := false; var enabled := true # mine: the "auto" slot belongs to the match being played
+func setup(game) -> void: g = game
+func path(slot: String) -> String: return "user://%s.sav" % slot
+func can() -> bool: return not g.demo and g.S.mode != "hunt" and g.state in ["play", "cmd", "spawn", "dead"]
+func tick(dt: float) -> void:
+	if not enabled or not can(): return
+	t -= dt
+	if t <= 0: autosave()
+func autosave() -> void:
+	t = EVERY
+	if not enabled or not can(): return
+	if not mine and FileAccess.file_exists(path("auto")): DirAccess.rename_absolute(path("auto"), path("auto_old"))
+	mine = true
+	if write("auto"): g.hud.feed("Autosaved", 0, "", 0, "")
+func finished() -> void: # the match is over, so its autosave is of no use
+	if enabled and mine: DirAccess.remove_absolute(path("auto"))
+	mine = false
+func write(slot: String) -> bool: # through a temporary file, so a crash cannot leave half a save
+	var tmp := path(slot) + ".tmp"; var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null: return false
+	var good := f.store_var(pack()); f.close()
+	return good and DirAccess.rename_absolute(tmp, path(slot)) == OK
+func read(slot: String) -> Dictionary:
+	if not FileAccess.file_exists(path(slot)): return {}
+	var f := FileAccess.open(path(slot), FileAccess.READ)
+	if f == null: return {}
+	var d = f.get_var()
+	return d if d is Dictionary and d.get("ver", 0) in [1, VER] else {}
+func list() -> Array: # [slot, title, details], newest first
+	var L := []
+	for s in SLOTS:
+		var d := read(s)
+		if d.is_empty(): continue
+		var m := int(d.match_t / 60); var F: Dictionary = g.FAC
+		L.append([s, SLOTS[s], "%s vs %s · %s · %s · %d h %02d min played · %s" % [F[d.S.fb].adj if F.has(d.S.fb) else "All arsenals", F[d.S.fr].adj if F.has(d.S.fr) else "all arsenals", {capture = "Capture points", destroy = "Destroy infrastructure"}[d.S.mode], "commander" if d.S.role == "command" else "one unit", m / 60, m % 60, d.when], d.unix])
+	L.sort_custom(func(a, b): return a[3] > b[3]); return L
+
+# ---------------- writing ----------------
+func _ord(o: Dictionary, idx: Dictionary) -> Dictionary:
+	if o.is_empty(): return {}
+	return {x = o.x, z = o.z, tgt = idx.get(o.tgt, -1), done = o.done, ret = o.ret, prev = _ord(o.prev, idx)}
+func pack() -> Dictionary:
+	var ents: Array = g.ents.filter(func(e): return (not e.unit and not e.built) or (e.unit and e.alive and e.dom != "drone")); var idx := {}
+	for i in ents.size(): idx[ents[i]] = i
+	var L := []
+	for e in ents:
+		if not e.unit: L.append([e.alive, e.hp, g.rep.pack(e)]); continue
+		L.append({ty = e.type, gen = e.gen, fac = e.fac, kit = e.kit, radar = e.radar, team = e.team, x = e.pos.x + Map.ox, y = e.pos.y, z = e.pos.z + Map.oz, yaw = e.yaw, hp = e.hp, ammo = Array(e.ammo), rel = Array(e.rel), flares = e.flares, vel = e.vel, speed = e.speed, thr = e.throttle, fwd = e.fwd, rtb = e.rtb, no_ret = e.no_ret, paid = e.paid, shell = e.shell, ord = _ord(e.ord, idx), in_v = idx.get(e.in_v, -1), me = e.is_player})
+		if e.dom == "jet": L[-1].air = g.ops.pack(e, idx)
+		var hp: Dictionary = g.haul.pack(e, idx); if not hp.is_empty(): L[-1].haul = hp
+	var C = g.cmd; var W := func(n: String) -> Array: return g.get(n).map(func(l): return l.map(func(p): return p.n))
+	return {ver = VER, when = Time.get_datetime_string_from_system(false, true).left(16), unix = Time.get_unix_time_from_system(), S = g.S.duplicate(), match_t = g.match_t, bleed = g.bleed, tickets = g.tickets.duplicate(), sup = g.sup.duplicate(), abil = g.abil.duplicate(), stats = g.stats.duplicate(), cmd_t = g.cmd_t.duplicate(true), intc = g.intc.duplicate(),
+		points = g.points.map(func(p): return [p.n, p.owner, p.prog]), focus = W.call("focus"), defend = W.call("defend"), ents = L, tech = g.tech.pack().duplicate(true), forts = g.fort.pack() if g.fort.on() else {}, spawn = g.spawn_sel.get("n", ""),
+		cam = [g.cam_yaw, g.cam_pitch, g.zoom], cmd = {x = C.x, z = C.z, d = C.d, yaw = C.yaw, pitch = C.pitch, auto = C.auto, reinf = C.reinf}, play = g.state == "play", gone = g.ops.gone.duplicate(true)}
+
+# ---------------- reading ----------------
+func _unord(o: Dictionary, ents: Array) -> Dictionary:
+	if o.is_empty(): return {}
+	var r: Dictionary = g.tr.order_at(o.x, o.z, ents[o.tgt] if o.tgt >= 0 else null, o.ret, _unord(o.prev, ents)); r.done = o.done; return r
+func load_game(slot: String) -> bool:
+	var d := read(slot)
+	if d.is_empty(): return false
+	for k in d.S: g.S[k] = d.S[k]
+	g.fort.full = not d.has("forts") or d.forts.get("full", false); g.new_match(false, false); mine = slot == "auto"; t = EVERY; var n := 0; var S: Array = g.ents.duplicate(); var all := []
+	for q in d.ents: # structures come first and in the same order as new_match builds them
+		if q is Array:
+			var s: Ent = S[n]; n += 1; s.hp = q[1]; all.append(s)
+			if not q[0]: s.alive = false; g.wr.ruin(s)
+			elif q.size() > 2: g.rep.unpack(s, q[2])
+			continue
+		var e: Ent = g.make_unit(q.ty, q.team, Map.local(q.x, q.z, q.y), q.yaw, q.me, q.gen, q.get("fac", ""), q.get("kit", "mix")); all.append(e); e.hp = q.hp; e.flares = q.flares; e.vel = q.vel; e.speed = q.speed; e.throttle = q.thr; e.fwd = q.fwd; e.rtb = q.rtb; e.no_ret = q.no_ret; e.paid = q.paid; e.shell = q.get("shell", false)
+		if q.get("radar", false): g.eye_.fit(e)
+		for i in mini(e.ammo.size(), q.ammo.size()): e.ammo[i] = q.ammo[i]; e.rel[i] = q.rel[i]
+		if q.me: g.player = e
+	for i in all.size():
+		if not d.ents[i] is Dictionary: continue
+		var q: Dictionary = d.ents[i]; var e: Ent = all[i]; e.ord = _unord(q.ord, all); if q.has("air"): g.ops.unpack(e, q.air, all)
+		if q.has("haul"): g.haul.unpack(e, q.haul, all)
+		if q.in_v >= 0: e.in_v = all[q.in_v]; e.in_v.cargo.append(e); e.node.visible = false
+	for q in d.points: for p in g.points: if p.n == q[0]: p.owner = q[1]; p.prog = q[2]; g._flag_look(p)
+	for k in ["match_t", "bleed", "tickets", "sup", "abil", "stats", "cmd_t", "intc"]: g.set(k, d[k])
+	for k in ["focus", "defend"]: g.set(k, d[k].map(func(l): return g.points.filter(func(p): return l.has(p.n))))
+	g.ops.gone = d.get("gone", [{}, {}]); g.tech.unpack(d.tech); if d.has("forts") and not d.forts.is_empty(): g.fort.unpack(d.forts)
+	g.live = g.ents.filter(func(e): return e.alive and e.in_v == null); var C = g.cmd; var u: Ent = g.player
+	if g.S.role == "command": C.enter(true); C.auto = d.cmd.auto; C.reinf = d.cmd.reinf; C.yaw = d.cmd.yaw; C.pitch = d.cmd.pitch; C.look(d.cmd.x, d.cmd.z, d.cmd.d)
+	if u != null and d.play:
+		g.player = u; g._origin(u.pos.x + Map.ox, u.pos.z + Map.oz); g.cam_yaw = d.cam[0]; g.cam_pitch = d.cam[1]; g.zoom = d.cam[2]; g.lock_c = null; g.lock_t = 0; g.out_t = 0; g.state = "play"; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		g.hud.span = 40000.0 if u.cls == "air" or u.dom == "sea" or u.dom == "jet" else 10000.0
+	elif g.S.role != "command":
+		for p in g.spawn_points(0): if p.n == d.spawn: g.spawn_sel = p
+		g.open_spawn()
+	return true

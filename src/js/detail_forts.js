@@ -1,0 +1,150 @@
+'use strict';
+// ================= base defences the player buys and places =================
+// Used by the Godot version only (godot/scripts/forts.gd has the rules). `FORT.items` is what can be built, `FORT.def` the new structures,
+// `FORT.u` their names and weapons per country; tools/export_godot.mjs merges them into the exported tables.
+// items: cost in supply (scaled with the army size), t seconds to build, tech = research id, up = what it can replace, flag = may also stand at a flag,
+// g = group for the AI, r = the range shown on the map in metres
+const FORT={
+ items:{
+  aaa:{cost:14,t:60,tech:'gun1',flag:1,g:'gun',r:2400,info:'Shoots at aircraft, not at missiles'},
+  ciws:{cost:26,t:75,tech:'gun2',flag:1,g:'gun',r:2400,up:['aaa'],info:'Also shoots down missiles, bombs and rockets'},
+  msl:{cost:24,t:90,tech:'msl1',g:'msl',r:24000,info:'Long range against aircraft, cannot stop missiles'},
+  pd:{cost:30,t:90,tech:'msl2',flag:1,g:'msl',r:7000,up:['msl'],info:'Short range, stops aircraft and missiles'},
+  sam:{cost:55,t:120,tech:'bat2',g:'msl',r:40000,up:['msl'],info:'Long range, also stops missiles within 14 km'},
+  abm:{cost:70,t:150,tech:'abm2',g:'abm',r:90000,info:'Stops ballistic missiles only'},
+  rdo:{cost:14,t:60,tech:'',g:'rad',r:30000,info:'Finds aircraft within 30 km'},
+  rdn:{cost:28,t:90,tech:'rad2',g:'rad',r:60000,up:['rdo'],info:'Finds aircraft within 60 km and drones within 9 km'},
+  jmst:{cost:22,t:75,tech:'jms2',flag:1,g:'jam',r:2000,info:'Radio drones fail within 2 km'},
+  // cap = its own limit at a base and at a flag; it takes none of the places for defences
+  rds:{cost:5,t:30,tech:'rds2',flag:1,g:'eye',r:3000,cap:[8,4],info:'Only warns: drones within 3 km, aircraft within 8 km'},
+  // most = so many for the whole side; it takes none of the places for defences
+  lab:{cost:110,t:180,tech:'',g:'lab',r:0,most:2,info:'One more research project at the same time. 2 at most'}},
+ def:{
+  aaa:{n:'',s:'AA GUN',hp:700,r:4.5,w:[],aux:true},msl:{n:'',s:'SAM',hp:1100,r:7,w:[],aux:true},
+  rdo:{n:'',s:'RADAR',hp:900,r:6,w:[],aux:true},rdn:{n:'',s:'RADAR',hp:1300,r:7,w:[],aux:true},jmst:{n:'',s:'JAMMER',hp:900,r:6,w:[],aux:true},rds:{n:'',s:'SMALL RADAR',hp:220,r:1.7,w:[],aux:true},lab:{n:'',s:'RESEARCH',hp:2200,r:12,w:[],aux:true}},
+ u:{us:{aaa:{n:'M167 Vulcan Gun',w:['vads_t']},msl:{n:'HAWK Battery',w:['hawk']},rdo:{n:'AN/TPS-43 Radar'},rdn:{n:'Sentinel A4 Radar'},rds:{n:'RPS-42 Small Radar'},jmst:{n:'Jammer Station'},lab:{n:'Research Centre'}},
+  cn:{aaa:{n:'Type 74 Twin 37mm Gun',w:['g37_t']},msl:{n:'HQ-2 Battery',w:['hq2']},rdo:{n:'JY-8 Radar'},rdn:{n:'YLC-8E Radar'},rds:{n:'SR72 Small Radar'},jmst:{n:'Jammer Station'},lab:{n:'Research Centre'}},
+  ru:{aaa:{n:'ZU-23-2 Gun',w:['zu23']},msl:{n:'S-75 Dvina Battery',w:['s75']},rdo:{n:'P-18 Radar'},rdn:{n:'Nebo-M Radar'},rds:{n:'Repeynik Small Radar'},jmst:{n:'Pole-21 Jammer'},lab:{n:'Research Centre'}}},
+ w:{
+  vads_t:Object.assign({},W.vads,{rng:2200}),g37_t:Object.assign({},W.g37,{rng:2600}),zu23:Object.assign({},W.azp23,{n:'Twin 23mm ZU-23-2',rof:.06,mag:100,rng:2400}),
+  hawk:{n:'MIM-23 HAWK',k:'missile',dmg:600,dt:'he',splash:14,spd:850,rof:3,mag:3,rel:32,rng:24000,lock:'air',lockT:1.5,turn:2.1,snd:'launch'},
+  hq2:{n:'HQ-2 missile',k:'missile',dmg:900,dt:'he',splash:20,spd:950,rof:5,mag:2,rel:36,rng:24000,lock:'air',lockT:1.5,turn:1.5,snd:'launch'},
+  s75:{n:'S-75 missile',k:'missile',dmg:900,dt:'he',splash:20,spd:950,rof:5,mag:2,rel:36,rng:24000,lock:'air',lockT:1.5,turn:1.5,snd:'launch'}}};
+{
+const{M,sandbags,truckBits,lattice,container,aircon,rod,ball}=DETAIL.kit;
+// gravel pad with a foot into the ground for slopes, and a broken ring of sandbags around it
+function pit(g,m,R,n,skip,lo,rows=5){cyl(g,R+.6,R+.6,1.5,dm('plain',0x8a8268),0,-.65,0,'y',lo?10:28);for(let k=0;k<n;k++){if(skip.includes(k))continue;const a=(k+.5)/n*Math.PI*2,w=2*R*Math.tan(Math.PI/n);if(lo){const q=grp(g,Math.sin(a)*R,.1,Math.cos(a)*R);q.rotation.y=a;box(q,w,rows*.19,.4,m.sb,0,rows*.095,0);}else{const q=grp(g,0,.1,0);sandbags(q,Math.sin(a)*R,Math.cos(a)*R,a,w,m,rows);}}}
+const crate=(g,m,x,y,z,k=0,s=1)=>cbox(g,.5*s,.4*s,1.1*s,m.bx[k],x,y+.2*s,z,.02);
+function plate(p,m,x,y,z,w,h,ry=0){const q=grp(p,x,y,z);q.rotation.y=ry;box(q,w,h,.05,m,0,0,0);return q;}
+// two spoked trailer wheels on an axle
+function axle(p,m,x,z,r,lo){for(const s of[-1,1]){cyl(p,r,r,.22,dm('rubber',0x1d1d1b),s*x,r+.1,z,'x',lo?8:20);if(!lo){cyl(p,r*.6,r*.5,.05,m.st,s*(x+.12),r+.1,z,'x',14);cyl(p,r*.2,r*.18,.06,m.dk,s*(x+.15),r+.1,z,'x',8);}}if(!lo)rod(p,[-x,r+.1,z],[x,r+.1,z],.05,.05,m.dk,6);}
+const team=t=>dm('team',TEAM[t].col);
+// one missile standing on a rail, nose along +z, taken from detail_weapons.js
+function round(p,k,lo,x,y,z){const g=DETAIL.wpn[k](lo).g;g.position.set(x,y,z);p.add(g);return g;}
+const F={
+ aaa(f,t,lo){const m=M(f),P=pal(t),g=new THREE.Group(),tm=team(t),pt=dm('paint',P.body),dk=dm('plain',P.dark),gun=dm('metal',0x2b2d2c),br=dm('metal',0x9a7b3c);pit(g,m,4.3,10,[4,5],lo);
+  if(!lo){crate(g,m,-2.9,.1,-1.4);crate(g,m,-2.9,.1,-.2,1);crate(g,m,-2.85,.5,-.8,0);crate(g,m,2.8,.1,-1.6,2);cyl(g,.29,.29,.88,m.bx[0],2.9,.54,.2,'y',12);}
+  const y0=.75,tu=grp(g,0,y0,0);let pv,q;
+  // carriage
+  if(f==='cn'){axle(g,m,.95,1.75,.38,lo);axle(g,m,.95,-1.75,.38,lo);box(g,.34,.24,4.2,pt,0,.5,0);box(g,4.2,.2,.3,pt,0,.48,0);if(!lo)for(const[x,z]of[[2.1,0],[-2.1,0],[0,2.3],[0,-2.3]]){cyl(g,.06,.06,.4,m.gr,x,.35,z,'y',8);cyl(g,.24,.24,.06,m.st,x,.13,z,'y',14);}}
+  else{axle(g,m,1.05,-.35,.42,lo);const L=f==='us'?1.9:1.7;for(const[x,z]of[[1,1],[-1,1],[0,-1.25]]){rod(g,[0,.55,0],[x*L*.75,.3,z*L],.09,.07,pt,lo?4:8);if(!lo){cyl(g,.05,.05,.35,m.gr,x*L*.75,.3,z*L,'y',8);cyl(g,.22,.22,.06,m.st,x*L*.75,.13,z*L,'y',14);}}rod(g,[0,.5,1],[0,.35,2.6],.06,.05,pt,lo?4:8);}
+  cyl(tu,.62,.68,.18,m.st,0,-.02,0,'y',lo?8:24);
+  const seat=(x,z)=>{if(lo)return;cbox(tu,.42,.08,.42,dk,x,.32,z,.03);cbox(tu,.42,.45,.07,dk,x,.56,z-.22,.03);rod(tu,[x,.1,z],[x,.3,z],.04,.04,m.st,6);};
+  const sight=(p,x,y,z)=>{if(lo)return;rod(p,[x,y-.35,z],[x,y,z],.025,.025,m.st,5);for(const r of[.09,.17]){const T=new THREE.Mesh(new THREE.TorusGeometry(r,.008,5,20),gun);T.position.set(x,y+.02,z);p.add(T);}};
+  if(f==='us'){ // Vulcan: six barrels, big round magazine, small range radar
+   cbox(tu,1.3,.25,1.5,pt,0,.16,-.1,.03);for(const s of[-1,1])cbox(tu,.12,.75,.75,pt,s*.46,.6,0,.03);cyl(tu,.36,.36,.75,pt,.85,.55,-.1,'x',lo?8:22);if(!lo){cyl(tu,.3,.3,.03,dk,1.24,.55,-.1,'x',22);tube(tu,[[-.3,.09,.05,.6,.62,3],[.1,.09,.05,.72,.4,3],[.35,.08,.05,.85,.18,3]],gun,10);}
+   seat(-.1,-.65);cbox(tu,.5,.42,.4,pt,-.85,.5,.1,.04);const R=grp(tu,-.85,.95,.2);cyl(R,.1,.1,.3,m.st,0,-.05,0,'y',10);tube(R,[[.0,.08,.08,.1],[.06,.24,.24,.1],[.14,.3,.3,.1]],m.gr,lo?8:20);if(!lo)rod(R,[0,.1,.1],[0,.1,.34],.015,.015,dk,5);
+   pv=grp(tu,0,.85,.05);cyl(pv,.14,.14,.7,gun,0,0,-.1,'z',lo?6:16);if(lo)cyl(pv,.1,.09,1.5,gun,0,0,.95,'z',6);else{for(let k=0;k<6;k++){const a=k*Math.PI/3;cyl(pv,.021,.018,1.5,gun,Math.cos(a)*.068,Math.sin(a)*.068,.98,'z',8);}for(const z of[.45,.95,1.45,1.68])cyl(pv,.098,.098,.05,m.st,0,0,z,'z',16);}sight(pv,-.25,.5,-.1);q=mz(pv,0,0,1.75);}
+  else if(f==='cn'){ // twin 37 mm: long barrels with cone flash hiders, shield, clips on the feed trays
+   cbox(tu,1.5,.16,2,pt,0,.16,-.2,.03);for(const s of[-1,1]){cbox(tu,.1,.8,1.0,pt,s*.42,.62,-.1,.03);seat(s*.95,-.35);const w=plate(tu,pt,s*.72,.85,.62,.75,1.15,s*.18);if(!lo){box(w,.2,.1,.07,m.gl,0,.2,.01);for(let k=0;k<4;k++)box(w,.03,1.1,.07,dk,-.3+k*.2,0,-.01);}if(!lo){cyl(tu,.17,.17,.03,m.st,s*.95,.62,.08,'z',14);cyl(tu,.015,.015,.14,m.dk,s*1.05,.62,.14,'z',6);}}
+   pv=grp(tu,0,.95,.0);for(const s of[-1,1]){const x=s*.16;cbox(pv,.2,.26,1.3,gun,x,0,-.35,.03);cyl(pv,.075,.06,.9,gun,x,0,.75,'z',lo?6:14);cyl(pv,.045,.036,1.55,gun,x,0,1.95,'z',lo?6:12);cyl(pv,.045,.085,.3,gun,x,0,2.85,'z',lo?6:14);if(!lo){for(let k=0;k<7;k++)cyl(pv,.066,.066,.025,m.st,x,0,.5+k*.13,'z',12);for(let k=0;k<5;k++){cyl(pv,.02,.02,.3,br,x,.27,-.5+k*.055,'y',7);}box(pv,.08,.06,.34,m.st,x,.13,-.4);}}
+   sight(pv,-.5,.42,-.1);sight(pv,.5,.42,-.1);q=mz(pv,0,0,3.05);}
+  else{ // ZU-23-2: two barrels with ammunition boxes on the outside
+   cbox(tu,.7,.14,1.5,pt,0,.13,-.2,.03);for(const s of[-1,1])cbox(tu,.07,.6,.65,pt,s*.2,.45,-.05,.02);seat(-.32,-.85);seat(.32,-.85);
+   pv=grp(tu,0,.72,0);cbox(pv,.36,.2,.5,pt,0,-.02,-.1,.03);for(const s of[-1,1]){const x=s*.3;cbox(pv,.17,.22,1.0,gun,x,0,-.3,.02);cyl(pv,.036,.028,1.7,gun,x,0,1.05,'z',lo?6:12);cyl(pv,.04,.06,.22,gun,x,0,1.98,'z',lo?6:12);if(!lo){cyl(pv,.05,.05,.35,m.st,x,0,.35,'z',12);rod(pv,[x-.03,.09,.2],[x+.03,.09,.75],.012,.012,m.st,5);}
+    cbox(pv,.34,.42,.62,pt,s*.62,-.02,-.12,.03);if(!lo){for(let k=0;k<5;k++)cyl(pv,.014,.014,.2,br,s*(.38+k*.045),.17,-.15,'z',6);box(pv,.04,.3,.64,dk,s*.62,-.02,-.12);}}
+   sight(pv,-.1,.45,-.15);q=mz(pv,0,0,2.1);}
+  box(tu,f==='cn'?1.52:.72,.1,.3,tm,0,.1,f==='cn'?-1.1:-.95);return{g,turret:tu,pivot:pv,mz:[q],camoScale:3};},
+ msl(f,t,lo){const m=M(f),P=pal(t),g=new THREE.Group(),tm=team(t),pt=dm('paint',P.body),dk=dm('plain',P.dark);let q;
+  if(f==='us'){pit(g,m,6.2,12,[5,6],lo);axle(g,m,1.3,-.4,.45,lo);cbox(g,1.5,.5,3,pt,0,.65,0,.05);for(const[x,z]of[[1.9,1.6],[-1.9,1.6],[1.9,-1.8],[-1.9,-1.8]]){rod(g,[x*.35,.6,z*.6],[x,.35,z],.08,.07,pt,lo?4:8);if(!lo){cyl(g,.05,.05,.4,m.gr,x,.3,z,'y',8);cyl(g,.25,.25,.06,m.st,x,.13,z,'y',14);}}
+   const tu=grp(g,0,.95,0);cyl(tu,.75,.8,.35,m.st,0,.1,0,'y',lo?8:24);cbox(tu,1.1,.5,1.2,pt,0,.5,-.2,.05);box(tu,1.14,.14,1.0,tm,0,.5,-.2);const L=grp(tu,0,1.05,-.2);L.rotation.x=-.5;box(L,2.6,.14,.22,pt,0,0,.5);box(L,2.6,.14,.22,pt,0,0,-.7);
+   for(const[x,y]of[[-1.15,0],[0,.42],[1.15,0]]){cbox(L,.16,.16,4.2,pt,x,y+.08,.1,.02);if(y)for(const z of[-.7,.5])box(L,.14,.4,.18,pt,0,.2,z);if(!lo)for(const z of[-1.3,1.4])box(L,.24,.1,.12,m.st,x,y+.19,z);round(L,'hawk',lo,x,y+.42,.35);}
+   if(!lo){for(const s of[-1,1])rod(tu,[s*.4,.55,.5],[s*.4,1.6,.75],.07,.05,m.gr,8);
+    // spare missiles on a pallet, the tracking radar
+    }for(const[x,y]of lo?[[4.1,.45]]:[[3.75,.45],[4.45,.45]]){round(g,'hawk',lo,x,y,-.9);if(!lo)for(const z of[-2.2,.6])box(g,1.5,.16,.14,m.bx[1],4.1,.2,z);}
+   const R=grp(g,-4,.1,-.5);axle(R,m,.8,-.1,.38,lo);cbox(R,1.4,.35,1.9,pt,0,.7,0,.04);cbox(R,.9,.8,.8,pt,0,1.25,-.1,.05);for(const s of[-1,1]){const d=grp(R,s*.62,2.0,.1);tube(d,[[0,.1,.1,0],[.1,.45,.45,0],[.26,.6,.6,0]],m.gr,lo?8:24);if(!lo){cyl(d,.02,.02,.4,dk,0,0,.3,'z',6);cyl(d,.06,.06,.05,dk,0,0,.5,'z',8);}}
+   q=mz(L,0,.85,3.2);return{g,turret:tu,mz:[q],camoScale:1.5};}
+  // S-75 and its Chinese copy: one long two-stage missile on a rail, earth wall, the guidance radar beside it
+  pit(g,m,7.2,12,[5,6],lo,6);const tu=grp(g,0,.1,0);cyl(g,2.3,2.4,.3,m.st,0,.2,0,'y',lo?10:30);for(let k=0;k<4;k++){const a=k*Math.PI/2+.785;rod(g,[Math.cos(a)*1.4,.35,Math.sin(a)*1.4],[Math.cos(a)*3.4,.2,Math.sin(a)*3.4],.12,.09,pt,lo?4:8);if(!lo)cyl(g,.3,.3,.08,m.st,Math.cos(a)*3.4,.14,Math.sin(a)*3.4,'y',14);}
+  cyl(tu,1.2,1.35,.5,pt,0,.5,0,'y',lo?8:26);for(const s of[-1,1])prism(tu,[[-1.6,.6],[1.2,.6],[.2,2.1],[-1.5,2.1]],s*.55-.08,s*.55+.08,pt);box(tu,1.3,.16,1.6,tm,0,.85,-.2);const L=grp(tu,0,2,-1.2);L.rotation.x=-.62;cbox(L,.5,.28,8.6,pt,0,0,2.4,.04);if(!lo){for(let k=0;k<9;k++)box(L,.54,.1,.12,dk,0,.0,-1.6+k*.98);for(const z of[.2,4.6])box(L,.3,.3,.14,m.st,0,.25,z);const pl=plate(L,m.st,0,.2,-2.9,1.6,1.5);pl.rotation.x=.5;}
+  if(!lo)for(const s of[-1,1])rod(tu,[s*.35,.8,1.1],[s*.3,3.0,.9],.1,.08,m.gr,10);
+  round(L,f==='cn'?'hq2':'s75',lo,0,.62,2.6);
+  const R=grp(g,-5.2,.1,-1.6);R.rotation.y=.35;axle(R,m,1.05,-1.2,.45,lo);axle(R,m,1.05,1.2,.45,lo);cbox(R,2.1,1.7,3.4,pt,0,1.75,0,.08);if(!lo)for(let k=0;k<5;k++)box(R,.04,1.5,.08,dk,1.06,1.75,-1.4+k*.7);
+  const A=grp(R,0,2.9,.6);cbox(A,.6,.7,.6,pt,0,0,0,.05);box(A,3.2,.35,.5,pt,-.2,.75,.35);const v=box(A,.35,3.2,.5,pt,1.55,.6,.35);v.rotation.z=.0;for(const s of[-1,1]){const d=grp(A,s*.75-.2,1.5,.2);tube(d,[[0,.08,.08,0],[.1,.38,.38,0],[.2,.5,.5,0]],m.gr,lo?8:20);}
+  if(!lo){crate(g,m,4.6,.1,-2.2,0,1.6);crate(g,m,5.4,.1,-1.9,1,1.6);rod(g,[-4,.2,-1.4],[-2.2,.2,-.6],.04,.04,m.dk,5);}
+  q=mz(L,0,.62,8.2);return{g,turret:tu,mz:[q],camoScale:1.5};},
+ rdo(f,t,lo){const m=M(f),P=pal(t),g=new THREE.Group(),tm=team(t),pt=dm('paint',P.body),w=dm('metal',0xb9bdb4);pit(g,m,5.6,10,[4,5],lo,4);
+  cbox(g,2.3,2.1,4.2,pt,2.4,1.55,-1.1,lo?.001:.05);box(g,2.34,.3,4.24,tm,2.4,2.3,-1.1);axle(g,m,2.9,-.9,.4,true);
+  if(!lo){box(g,.05,1.7,.8,m.dk,1.23,1.4,-.4);aircon(g,2.4,2.6,-2,m,.7);for(let k=0;k<6;k++)box(g,.06,2,.08,pt,3.57,1.55,-2.9+k*.72);cbox(g,1.3,1.1,2,m.bx[1],-3.2,.7,-2.4,.05);cyl(g,.07,.07,.6,m.dk,-3.2,1.5,-3,'y',8);rod(g,[-2.6,.2,-2],[1.2,.25,-1.4],.04,.04,m.dk,5);}
+  const b=grp(g,-1,0,.9);axle(b,m,1.1,-1,.42,lo);cbox(b,1.8,.3,3.2,pt,0,.75,0,.04);for(const s of[-1,1])for(const e of[-1,1]){rod(b,[s*.7,.7,e*1.2],[s*2.2,.3,e*1.7],.07,.06,pt,lo?4:8);if(!lo)cyl(b,.26,.26,.06,m.st,s*2.2,.14,e*1.7,'y',14);}
+  const top=f==='ru'?5.4:3.4;if(lo)cyl(b,.3,.24,top-.8,m.st,0,(top+.8)/2,0,'y',6);else{lattice(b,0,0,.9,top,1.1,.6,f==='ru'?5:3,m.st,.05);}
+  const d=grp(b,0,top+.4,0);cyl(d,.3,.3,.8,m.gr,0,-.2,0,'y',lo?6:14);
+  if(f==='us'){ // rectangular reflector with a horn boom
+   const n=lo?4:12;for(let k=0;k<n;k++){const a=(k/n-.5)*1.3,c=((k+1)/n-.5)*1.3,p=(x,y)=>[Math.sin(x)*4.6,y,4.6-Math.cos(x)*4.6];loft(d,[[p(a,-.2),p(c,-.2),p(c,3.6),p(a,3.6)],[p(a,-.2),p(c,-.2),p(c,3.6),p(a,3.6)].map(q=>[q[0],q[1],q[2]-.12])],w);}
+   if(!lo){for(let k=0;k<7;k++)box(d,.06,3.9,.1,m.st,-2.4+k*.8,1.7,.1+Math.pow(Math.abs(k-3)/3,2)*.7-.22);for(const s of[-1,1])rod(d,[s*.6,-.1,0],[s*.15,.9,2.6],.06,.05,m.st,6);cbox(d,.35,1.9,.4,m.dk,0,1.6,2.7,.04);}}
+  else if(f==='cn'){ // wide parabolic mesh dish
+   const n=lo?5:14,J=lo?2:4,pt2=(a,b)=>{const x=(a-.5)*8,y=(b-.5)*3;return[x,y+1.4,.055*x*x+.1*y*y];};for(let i=0;i<n;i++)for(let j=0;j<J;j++){const L=[pt2(i/n,j/J),pt2((i+1)/n,j/J),pt2((i+1)/n,(j+1)/J),pt2(i/n,(j+1)/J)];loft(d,[L,L.map(v=>[v[0],v[1],v[2]-.08])],w);}
+   if(!lo){for(let i=0;i<=n;i+=2)for(let j=0;j<4;j++)rod(d,pt2(i/n,j/4).map((v,k)=>k===2?v-.16:v),pt2(i/n,(j+1)/4).map((v,k)=>k===2?v-.16:v),.045,.045,m.st,4);rod(d,[0,-.1,.1],[0,.7,2.6],.07,.05,m.st,6);cbox(d,1,.5,.4,m.dk,0,.9,2.7,.04);}}
+  else{ // P-18: two rows of eight Yagi aerials
+   for(const y of[.2,2.2])box(d,9.4,.12,.12,m.st,0,y,0);for(let k=0;k<8;k++){const x=-4.4+k*1.257;if(lo){for(const y of[.2,2.2])box(d,.5,.05,2.2,w,x,y,1);continue;}rod(d,[x,.2,0],[x,2.2,0],.03,.03,m.st,4);for(const y of[.2,2.2]){cyl(d,.03,.025,2.4,w,x,y,.9,'z',6);for(const[z,l]of[[-.2,1.05],[.3,.95],[.8,.85],[1.4,.8],[2,.75]])cyl(d,.018,.018,l,w,x,y,z,'x',5);}}
+   for(const s of[-1,1])rod(d,[s*.2,0,-.1],[s*2.4,2.2,0],.04,.04,m.st,5);}
+  return{g,dish:d,camoScale:1.5};},
+ rdn(f,t,lo){const m=M(f),P=pal(t),g=new THREE.Group(),tm=team(t),pt=dm('paint',P.body),dk=dm('plain',P.dark),w=dm('plain',0x9a9f92);pit(g,m,6.4,12,[5,6],lo,4);
+  // a truck with a flat electronically scanned array on a mast, and a power unit
+  const v=grp(g,0,.1,0),Ls=8.4;if(lo){box(v,2.6,1,Ls,dk,0,1,0);box(v,2.6,1.7,1.9,pt,0,2.1,3.3);}else{truckBits(v,m,1.2,f==='us'?[-3,-1.7,2.6]:[-3.2,-1.9,1.5,2.8],.55);box(v,1.1,.4,Ls,dk,0,.95,0);cbox(v,2.6,.22,Ls-2.2,pt,0,1.3,-1.1,.04);cbox(v,2.6,.9,2,pt,0,1.55,3.2,.08);cbox(v,2.4,.95,1.7,pt,0,2.4,3.1,.14);box(v,2,.6,.05,m.gl,0,2.42,3.94);for(const s of[-1,1]){box(v,.05,.55,.8,m.gl,s*1.21,2.4,3.2);cyl(v,.1,.1,.05,m.wh,s*.95,1.4,4.21,'z',12);for(const z of[-3.9,.4]){box(v,.9,.2,.25,m.st,s*1.6,.9,z);cyl(v,.06,.06,.8,m.gr,s*2,.45,z,'y',8);cyl(v,.26,.26,.06,m.st,s*2,.06,z,'y',14);}}cbox(v,2.2,1.4,1.3,pt,0,2.1,1.5,.05);for(let k=0;k<5;k++)box(v,1.6,.05,.03,m.dk,0,1.7+k*.18,2.17);}
+  box(v,2.64,.24,1.32,tm,0,2.65,1.5);const top=f==='us'?3.2:4.2;cyl(v,.42,.36,top-1.2,m.gr,0,(top+1.4)/2,-1.7,'y',lo?7:18);
+  const d=grp(v,0,top+.2,-1.7);cyl(d,.6,.6,.3,m.st,0,0,0,'y',lo?7:20);const q=grp(d,0,0,.35);q.rotation.x=-.16;const[W0,H0]=f==='us'?[3.4,3.0]:f==='cn'?[6.4,3.4]:[7.6,2.6];cbox(q,W0,H0,.45,pt,0,H0/2+.2,0,lo?.001:.05);box(q,W0-.24,H0-.24,.04,w,0,H0/2+.2,.24);
+  if(!lo){const nx=Math.round(W0/.4),ny=Math.round(H0/.4);for(let k=1;k<nx;k++)box(q,.025,H0-.24,.03,pt,-W0/2+k*W0/nx,H0/2+.2,.262);for(let k=1;k<ny;k++)box(q,W0-.24,.025,.03,pt,0,.2+k*H0/ny,.262);cbox(q,W0*.4,H0*.5,.5,m.bx[0],0,H0*.45,-.45,.05);for(const s of[-1,1])rod(d,[s*.5,.1,-.4],[s*W0*.32,H0*.75,-.0],.07,.05,m.st,6);cbox(q,W0*.7,.2,.25,m.wh,0,H0+.35,.05,.04);
+   cbox(g,1.7,1.5,3,m.bx[0],-4.2,.9,-.6,.05);for(let k=0;k<5;k++)box(g,.04,.07,2,m.dk,-3.33,.5+k*.2,-.6);cyl(g,.09,.09,.7,m.dk,-4.2,1.95,-1.6,'y',8);rod(g,[-3.4,.2,0],[-1.2,.25,-.4],.05,.05,m.dk,5);crate(g,m,4.4,.1,.6,0,1.4);crate(g,m,4.4,.1,2,1,1.4);}
+  return{g,dish:d,camoScale:1.3};},
+ jmst(f,t,lo){const m=M(f),P=pal(t),g=new THREE.Group(),tm=team(t),pt=dm('paint',P.body),wh=dm('plain',0xcfd0c8),bk=dm('plain',0x2b2e2c);pit(g,m,5.2,10,[4,5],lo,5);
+  cbox(g,2.3,2.2,3.8,pt,2.1,1.6,-.8,lo?.001:.05);box(g,2.34,.3,3.84,tm,2.1,2.4,-.8);const H=f==='ru'?11:12;
+  if(lo){cyl(g,.32,.2,H,m.st,-1.2,H/2,.3,'y',5);for(let k=0;k<3;k++){const a=k*2.09;box(g,.7,1.8,.3,wh,-1.2+Math.sin(a)*.7,H-1.4,.3+Math.cos(a)*.7);}return{g,camoScale:1.5};}
+  aircon(g,2.1,2.7,-1.7,m,.7);box(g,.05,1.8,.8,m.dk,.93,1.4,-.2);for(let k=0;k<5;k++)box(g,.06,2.1,.08,pt,3.27,1.6,-2.4+k*.8);
+  lattice(g,-1.2,.3,.1,H,1.3,.45,10,m.st,.055);cyl(g,.03,.015,2.4,m.gr,-1.2,H+1.2,.3,'y',5);ball(g,.12,.12,.12,m.rd,-1.2,H+.1,.3,8,6);
+  for(let k=0;k<3;k++){const a=k*2.094,q=grp(g,-1.2,H-1.4,.3);q.rotation.y=a;cbox(q,.55,2,.2,wh,0,0,.75,.04);rod(q,[0,.6,.2],[0,.6,.7],.04,.04,m.st,5);rod(q,[0,-.6,.2],[0,-.6,.7],.04,.04,m.st,5);const r=grp(g,-1.2,H-4,.3);r.rotation.y=a+1.05;rod(r,[0,0,.2],[0,0,2.1],.035,.03,bk,6);for(let j=0;j<8;j++)cyl(r,.014,.014,1.35-j*.12,bk,0,0,.45+j*.21,'x',5);}
+  for(let k=0;k<3;k++){const a=k*2.094+.5;rod(g,[-1.2+Math.sin(a)*.2,H*.72,.3+Math.cos(a)*.2],[-1.2+Math.sin(a)*4.2,.1,.3+Math.cos(a)*4.2],.018,.018,m.dk,4);}
+  cbox(g,1.3,1.1,1.9,m.bx[1],-3.3,.7,-2.3,.05);for(let k=0;k<4;k++)box(g,1,.06,.04,m.dk,-3.3,.45+k*.17,-1.33);cyl(g,.07,.07,.6,m.dk,-3.3,1.5,-2.9,'y',8);rod(g,[-2.6,.2,-2],[1,.25,-1.2],.04,.04,m.dk,5);satd(g,2.1,2.7,.4,.55,.5,m);
+  return{g,camoScale:1.5};},
+ // research centre: laboratory block with a glass front, a second hall in the country's own style, test aerials on the roof, power and cooling behind it
+ lab(f,t,lo){const m=M(f),g=new THREE.Group(),tm=team(t),wl=m.wl,tr=m.tr,gl=m.gl;box(g,23,1.4,18.5,m.cn,0,-.58,0);
+  const W0=f==='us'?13:f==='cn'?12:14,H0=f==='ru'?8.6:7.2,D0=7.6,x0=-3.4,z0=-2.2,fl=f==='ru'?3:2,fh=H0/fl,zf=z0+D0/2,xl=x0-W0/2;
+  if(lo){box(g,W0,H0,D0,wl,x0,H0/2+.1,z0);for(let k=0;k<fl;k++)box(g,W0-1.4,fh*.45,.1,gl,x0,.1+fh*(k+.55),zf+.02);box(g,W0+.3,.5,D0+.3,tr,x0,H0+.2,z0);}
+  else{cbox(g,W0,H0,D0,wl,x0,H0/2+.1,z0,.06);cbox(g,W0+.3,.5,D0+.3,tr,x0,H0+.2,z0,.05);box(g,W0-.5,.06,D0-.5,m.rf,x0,H0+.47,z0);
+   for(let k=0;k<fl;k++){const y=.1+fh*(k+.55);for(const e of[-1,1]){const z=z0+e*D0/2;if(f==='us'){box(g,W0-1.2,fh*.5,.08,gl,x0,y,z);for(let j=0;j<=8;j++)box(g,.1,fh*.5,.16,tr,xl+.6+j*(W0-1.2)/8,y,z);}else{const n=f==='cn'?6:8;for(let j=0;j<n;j++){const x=xl+(j+.5)*W0/n;box(g,W0/n*.62,fh*.5,.08,gl,x,y,z);box(g,W0/n*.7,.1,.22,tr,x,y-fh*.28,z);box(g,.07,fh*.5,.12,tr,x,y,z);if(f==='ru')box(g,.28,fh,.2,tr,xl+j*W0/n+.02,.1+fh*(k+.5),z);}}}
+    for(const e of[-1,1])for(const z of[-2.2,0,2.2])box(g,.08,fh*.45,1.2,gl,x0+e*W0/2,y,z0+z);if(k)box(g,W0+.12,.14,D0+.12,tr,x0,.1+fh*k,z0);}
+   // entrance with a canopy, steps, a sign in the side's colour
+   box(g,2.6,2.6,.12,gl,x0+1,1.45,zf+.06);box(g,.1,2.6,.2,tr,x0+1,1.45,zf+.08);cbox(g,4,.25,2.3,tr,x0+1,3,zf+1.1,.04);for(const s of[-1,1])cyl(g,.09,.09,2.9,m.st,x0+1+s*1.8,1.5,zf+2,'y',10);box(g,3.6,.18,1.4,m.c2,x0+1,.2,zf+.8);
+   for(const[x,z]of[[-6.4,-3.8],[-4.2,-3.8],[-6.4,-.8]])aircon(g,x0+4+x*.6,H0+.5,z,m,.9);for(let k=0;k<4;k++)box(g,.7,.9,.7,m.gr,x0+W0/2-1-k*.9,H0+.9,z0-2.6);
+   lattice(g,x0+W0/2-1.4,z0+1.6,H0+.4,H0+6.2,.9,.4,5,m.st,.05);for(let k=0;k<3;k++)box(g,.12,1.5,.4,m.wh,x0+W0/2-1.4+Math.sin(k*2.1)*.55,H0+5,z0+1.6+Math.cos(k*2.1)*.55);ball(g,.12,.12,.12,m.rd,x0+W0/2-1.4,H0+6.4,z0+1.6,8,6);
+   satd(g,x0-W0/2+2,H0+.5,z0+1.8,1.3,.5,m);satd(g,x0-W0/2+4.6,H0+.5,z0+2.1,.9,-.4,m);}
+  box(g,W0*.42,.75,.14,tm,x0-W0*.24,H0-.55,zf+.1);
+  // the second hall: test hall with a radome (US), round tower (China), hall with a saw-tooth roof (Russia)
+  const X=7.2,Z=-1.6;
+  if(f==='us'){cbox(g,6,4.4,8.4,m.rf,X,2.3,Z,lo?.001:.06);cyl(g,1.9,1.9,.8,m.gr,X,4.8,Z-1,'y',lo?10:26);ball(g,2.5,2.5,2.5,m.wh,X,6.8,Z-1,lo?10:26,lo?7:18);if(!lo){box(g,3.4,3.2,.12,m.dr,X,1.75,Z+4.22);for(let k=0;k<6;k++)box(g,3.4,.05,.16,m.dk,X,.5+k*.55,Z+4.24);for(let k=0;k<7;k++)for(const s of[-1,1])box(g,.1,4.2,.16,m.gr,X+s*3.02,2.2,Z-3.9+k*1.3);}}
+  else if(f==='cn'){cyl(g,3,3,7.6,wl,X,3.9,Z,'y',lo?12:36);cyl(g,3.3,3.3,.5,tr,X,7.8,Z,'y',lo?12:36);cyl(g,3.05,3.05,1.3,gl,X,5.8,Z,'y',lo?12:36);cyl(g,3.05,3.05,1.3,gl,X,2.6,Z,'y',lo?12:36);cyl(g,1,1,.6,m.gr,X,8.3,Z,'y',lo?8:18);ball(g,1.6,1.6,1.6,m.wh,X,9.6,Z,lo?10:24,lo?7:16);if(!lo)for(let k=0;k<18;k++){const a=k*Math.PI/9;for(const y of[5.8,2.6])box(g,.12,1.3,.12,tr,X+Math.sin(a)*3.05,y,Z+Math.cos(a)*3.05);}}
+  else{cbox(g,6.4,4.4,9,m.wl,X,2.3,Z,lo?.001:.05);for(let k=0;k<3;k++){prism(g,[[Z-4.5+k*3,4.5],[Z-1.5+k*3,4.5],[Z-4.4+k*3,6.2]],X-3.2,X+3.2,m.rf);if(!lo){const w=box(g,5.8,1.2,.06,gl,X,5.3,Z-4.5+k*3);w.rotation.x=.05;}}if(!lo){box(g,3.2,3.2,.12,m.dr,X,1.75,Z+4.52);for(let k=0;k<5;k++)box(g,.08,3.2,.16,m.dk,X-1.3+k*.65,1.75,Z+4.54);for(let k=0;k<5;k++)box(g,.2,4.3,.24,tr,X+3.2,2.2,Z-4+k*2);}cyl(g,.45,.38,9,m.c2,X+2.2,4.6,Z-5.3,'y',lo?7:16);if(!lo)for(const y of[7.6,8.6])cyl(g,.45,.45,.35,m.rd,X+2.2,y,Z-5.3,'y',16);}
+  if(!lo){cbox(g,1.5,2.6,2.4,wl,3.55,1.4,Z+.4,.04);container(g,-8.4,6.2,1.57,m.bx[0],m,.12);aircon(g,-3.6,.1,6.8,m,1);cbox(g,1.7,1.6,3,m.bx[1],8.6,.95,6.2,.05);for(let k=0;k<5;k++)box(g,.05,.08,2.2,m.dk,7.73,.6+k*.2,6.2);cyl(g,.09,.09,.8,m.dk,8.6,2.1,5.3,'y',8);
+   crate(g,m,3.2,.12,6.6,0,1.4);crate(g,m,4.1,.12,6.8,1,1.4);cyl(g,.05,.05,6.5,m.gr,-10.6,3.3,3.4,'y',8);plate(g,tm,-9.9,6,3.4,1.4,.9);
+   for(const s of[-1,1]){for(let k=0;k<6;k++)cyl(g,.05,.05,1.1,m.st,s*11.2,.65,-8+k*3.2,'y',6);rod(g,[s*11.2,1.1,-8],[s*11.2,1.1,8],.03,.03,m.st,4);}rod(g,[-11.2,1.1,-8.9],[11.2,1.1,-8.9],.03,.03,m.st,4);for(let k=0;k<8;k++)cyl(g,.05,.05,1.1,m.st,-11.2+k*3.2,.65,-8.9,'y',6);}
+  return{g,camoScale:2};},
+ // a place where something is being built
+ csite(f,t,lo){const m=M(f),g=new THREE.Group(),tm=team(t),wd=dm('plain',0x9b7a4c),ta=dm('plain',0x5f6a4a),ye=dm('plain',0xc9a127);cyl(g,5.6,5.6,1.5,dm('plain',0x7d6f52),0,-.66,0,'y',lo?10:26);
+  if(lo){box(g,2.4,2.5,5,m.bx[0],-2.6,1.4,-1);box(g,2.6,1.2,2.6,ta,1.8,.8,1);return{g,dust:.6};}
+  container(g,-3,-1.4,.1,m.bx[0],m,.1);for(let k=0;k<4;k++)box(g,2.6,.09,.24,wd,1.6,.17+k*.1,-3+k*.03);for(let k=0;k<5;k++)crate(g,m,2.6+(k%2)*.7,.1+(k>3?.42:0),-1+Math.floor(k/2)*1.2*(k>3?0:1),k%3);
+  cbox(g,2.4,1.2,2.2,ta,.4,.72,1.6,.25);sandbags(g,1.5,4.2,.3,3,m,3);sandbags(g,-2.6,4,-.4,2.5,m,2);for(let k=0;k<8;k++){const a=k*Math.PI/4+.2,b=a+Math.PI/4;cyl(g,.04,.04,1.1,wd,Math.sin(a)*5.2,.6,Math.cos(a)*5.2,'y',6);if(k!==3)rod(g,[Math.sin(a)*5.2,1,Math.cos(a)*5.2],[Math.sin(b)*5.2,1,Math.cos(b)*5.2],.02,.02,ye,4);}
+  rod(g,[-.6,.1,-3.2],[.6,3.6,-1.4],.06,.06,wd,6);rod(g,[1.8,.1,-3.2],[.6,3.6,-1.4],.06,.06,wd,6);rod(g,[.6,.1,.2],[.6,3.6,-1.4],.06,.06,wd,6);rod(g,[.6,3.5,-1.4],[.6,1.7,-1.4],.02,.02,m.dk,4);cbox(g,.6,.6,.6,m.bx[2],.6,1.5,-1.4,.04);box(g,1.4,.8,.05,tm,-1.2,1.5,5);for(const s of[-1,1])box(g,.07,1.6,.07,wd,-1.2+s*.6,.8,4.96);
+  return{g,dust:.6};}};
+function satd(p,x,y,z,r,ry,m){const g=grp(p,x,y,z);g.rotation.y=ry;cyl(g,.06,.05,r,m.gr,0,r/2,0,'y',8);const d=grp(g,0,r,0);d.rotation.x=-.6;tube(d,[[0,.08,.08,0],[r*.25,r*.75,r*.75,0],[r*.4,r,r,0]],m.wh,16);}
+for(const f of['us','cn','ru'])for(const k in F)DETAIL[f][k]=(t,lo)=>Object.assign({dust:.3},F[k](f,t,lo));
+}

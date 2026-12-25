@@ -4,120 +4,267 @@ Written 2026-12-24. Read this together with `CLAUDE.md`, which has the architect
 
 ## To start a new chat, paste this
 
-> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. My answers to the open questions are: (paste answers, for example 1A 2B 3A). Update the document with my decisions first, then propose a build order before you write code.
+> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once.
 
 ## Where we are
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.2.0, `dist/SteelFront-Godot-0.2.0.exe` | Playable. All new work goes here |
+| **Godot (main)** | 0.11.0, `dist/SteelFront-Godot-0.11.0.exe` | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
-All automated tests passed on both versions on 2026-12-24. Godot ran at about 145 fps with 64 units per side on the owner's RTX 4070 laptop. The sound of the missile warning has never been checked by ear.
+All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, and all 14 Electron parts. In the Electron smoke test, `transport` fails about one time in six ("passengers still in the fight"), also in the committed version, and `defence` fails about half the time, before 0.3.0 as well: it expects at least one of 20 howitzer shells to be intercepted, and often none is. Godot ran at about 145 fps with 64 units per side and 58 fps with 256 (60 before 0.11.0) on the owner's RTX 4070 laptop. The sound of the missile warning has never been checked by ear.
 
 **In the Godot version now**
 
 - The real Thailand–Cambodia border, 542 × 540 km, 29 flags, 5 bases per side, real roads
 - Two roles: fight as one unit, or command the army against an AI commander
 - Three modes: Capture points, Destroy infrastructure, Missile hunt
-- US, Chinese and Russian arsenals, 11 unit types each; transports; C-RAM, CIWS and SAM point defences
+- US, Chinese and Russian arsenals, 11 unit types each, or all three mixed on one side (the default); transports; C-RAM, CIWS and SAM point defences
 - Missile camera with steering, incoming-missile triangle and beeps
 - Fog of war with last-seen contacts and local satellite recon
+- Progression in Capture points, with Cold War equipment, research, growing unit limits and personal points
+- Drones: quadcopters, FPV, fiber FPV, hunters, kamikaze trucks, spy drones, jammers and drone radars
+- Aircraft that taxi, take off, land and rearm; radar aircraft (AWACS), aircraft carriers, and transport planes that land or drop vehicles and soldiers by parachute
+- Research per country, research centres, loadouts, small radars, modern APCs
+- Saved games: one manual save and two autosaves (not in Missile hunt)
 
 **Known weak spots**
 
-- Unit models are simple, see "Model polish" below
-- No collisions with trees, houses or buildings
-- No settings menu (graphics, volume, mouse, keys) and no saved games
+- The new weapons, tank artillery, wrecks, takeoff and landing, carriers and transport planes were tuned by tests, not by a human player
+- The hit volume of a carrier is one sphere; AI jets are often shot down on the way home
+- Fallen trees and ruined houses come back after loading a save; wrecks do not stop shots; fences and masts are not solid
+- A save does not keep missiles, shells and small drones that are in the air
 - Sounds are synthesized, not recorded
 - AI allies rarely find a launcher in Missile hunt
 
 ## Decided by the owner
 
-- Godot is the main version.
-- **No new game modes for now.** Keep the three we have and make them deeper.
-- The normal mode needs **progression**: you do not start with the latest technology, and you do not start with the maximum number of units.
-- Add **drones**: recon drones, cheap FPV drones, long-range one-way attack (kamikaze) drones, and a large spy drone.
-- Enemies stay hidden unless one of your own units sees them. Drones have to respect that too.
-- Slow ground travel is fine. The map keeps its full size.
+General: Godot is the main version. No new game modes for now, make the three deeper. Enemies stay hidden unless one of your own units sees them, and drones respect that too. Slow ground travel is fine and the map keeps its full size.
 
-## Proposal 1: progression
+Answers of 2026-12-24:
 
-Not decided yet. This is a starting point for the questions below.
-
-- **Start small.** Each side begins with a few units, basic infantry and light vehicles. Today the match starts with the army already at its limit.
-- **Unit limit grows** with the flags and bases you hold.
-- **Supply buys units.** It already exists in Commander mode: flags produce it, units cost it.
-- **Technology levels unlock equipment.** For example:
-
-| Level | Opens |
-|---|---|
-| 1 | Infantry, trucks, light air defence, small recon drones |
-| 2 | Tanks, artillery, transport helicopters, FPV drones |
-| 3 | Attack helicopters, fighters, rocket artillery, long-range attack drones |
-| 4 | Stealth jets, bombers, destroyers, ballistic missiles, large spy drone, orbital strike |
-
-- **Both sides progress**, and fog of war hides how far the enemy has got.
-- **Lost buildings matter.** An airbase or depot could be needed to keep its technology.
-
-Each arsenal has only one generation of every unit today. If early levels should use older vehicles, those are new units with new models.
-
-## Proposal 2: drones
-
-| Drone | Job | How it could work with what exists |
+| # | Question | Decision |
 |---|---|---|
-| Small recon drone | Cheap eyes for infantry | Short range and flight time, reveals enemies through fog of war |
-| FPV drone | Cheap attack on vehicles | Fly it yourself with the missile camera; the AI uses them too. Short range |
-| Long-range attack drone | Cheap strikes on bases, in groups | Slow and easy to shoot down alone, overwhelms air defence in numbers |
-| Large spy drone | Wide view from high altitude | Very large sight radius, expensive, a target for SAMs and fighters |
+| 1 | Modes with progression | Capture points only |
+| 2 | Reaching new technology | Spend supply on research, the player chooses what comes first |
+| 3 | Early equipment | Older vehicles first, replaced by modern ones later |
+| 4 | Match length | Two hours or more, with saving |
+| 5 | Units per side | The player's own numbers, from 1 up to about 256, depending on the PC |
+| 6 | Carry over between matches | No, every match starts fresh |
+| 7 | Better equipment as one unit | Your side unlocks it, and you pay with points you earn yourself |
+| 8 | Losing a flag or base | The unit limit drops, technology stays |
+| 9 | Who flies FPV drones | The player and the AI |
+| 10 | Long-range attack drones | A truck carries and launches them, then drives back to resupply |
+| 11 | Stopping drones | Guns plus a jammer vehicle. Drones take damage when hit. Kamikaze drones can be shot down by bullets, missiles, planes and helicopters, but **not** jammed. Added later: radio FPV drones **can** be jammed; fiber FPV drones cannot, and are countered by radar and hunter drones. FPV and hunter drones are not counted as units: an operator flies them, and when one is lost the next one attacks |
+| 12 | Spy drones | Several at once in different areas, and several types, from cheap quadcopters to large drones |
+| 13 | Better models | Made in code |
+| 14 | Order | Progression, then drones, then models |
+| 15 | Look of the models | The M1A2 Abrams was approved ("it's nice"): all units in that style |
+| 16 | Arsenals | Both countries can use US, Russian and Chinese equipment |
+| 17 | Cold War air force | Limited at first, or behind research. Built as both |
+| 18 | Tanks as artillery | Yes: when a scout has spotted a unit, a tank can aim at its marker and shoot over hills |
+| 19 | Weapons | Every missile and bomb must be recognisable (AIM-9, AIM-120, LRASM, 1,000 lb JDAM, dumb bombs) |
+| 20 | Bases | Realistic size; the naval base must touch the water |
+| 21 | Research per country (2026-12-25) | Researching a US project does not unlock the Chinese or Russian one. Research centres allow more projects at once |
+| 22 | Aircraft | They come out of hangars, taxi and take off from the runway; they never appear in the air. AWACS and aircraft carriers |
+| 23 | Loadouts | Jets, bombers and ships: air to air, air to ground, SEAD, mixed |
+| 24 | Small radars | Cheap ones that only warn: at a base (up to 8), at a flag (up to 4) and one on a ground vehicle, all researched and bought. They show drones and nearby aircraft and give an alert. They do not take defence places |
+| 25 | Transport | Modern APCs next to the trucks, and transport planes that carry tanks and other vehicles between runways |
 
-Consequences to plan for:
+## Build order
 
-- Air defence needs a cheap answer to drones, otherwise expensive missiles are wasted on them. Guns and jamming are the obvious ones.
-- In Missile hunt, a spy drone makes launchers much easier to find, so it has to be limited or vulnerable there.
-- Many drones at once cost processor time. Measure before choosing swarm sizes.
+1. **Progression: built** (0.3.0), see below.
+2. **Drones: built** (0.4.0), see below.
+3. **Models in code: built** (0.6.0), see below.
+4. **Turning wheels and tracks, wrecks, weapon models, tank artillery, real-size bases: built** (0.7.0), see below.
+5. **Base damage and repair, AI bombers that bomb bases, collisions: built** (0.8.0), see below.
+6. **Settings menu: built** (0.8.0), see below.
+7. **Base defences you research, buy and place: built** (0.9.0), see below.
+8. **Pause, list of units, deploy page, big map, Mac builds: built** (0.10.0), see below.
+9. **Loadouts, research per country, research centres, taxi and takeoff, AWACS, carriers: built** (0.11.0), see "Weapons", "How progression works" and "Takeoff and landing".
+10. **Small radars, modern APCs, squares around units, transport planes, finer planes: built** (0.11.0), see "Small radars", "Commanding", "Transport planes" and "Detailed models".
+11. Recorded sounds.
 
-## Proposal 3: model polish
+## How progression works
 
-The models look simple because they were built quickly from boxes and cylinders, not because of performance. They have 72 to 760 triangles each (soldier 84, tank 124 to 220, fighter about 190). Several thousand per vehicle should be fine on a modern graphics card, with simpler versions far away. Moving every unit and running the AI is the larger cost. This has not been measured with detailed models yet.
+- Each side starts with its 5 bases, the 5 flags closest to them, infantry, transports and anti-aircraft guns. All other flags are neutral.
+- **Unit limit:** the starting army depends on the bases still standing, the growth on flags. The full limit takes 15 of the 29 flags.
+- **Supply** comes from flags. It pays for reinforcements and for research. AI reinforcements stop at half strength while a research project is waiting for supply.
+- **Research** (U): projects belong to one country (`"us:tank2"`); researching a US tank does not unlock the Chinese or Russian one. One at a time with a queue, one more for each research centre (`lab`, at most 2). Costs follow the strength of the weapons, 0.75 to 1.3 times the old price: `node tools/compare_arsenals.mjs` prints the comparison. "Choose for me" hands it to the AI. Every role has a Cold War and a modern version; recon, cruise missiles and the orbital strike are projects too. Units already built stay as they are.
+- **Aircraft** all need research. Until a side has modern jets or modern attack helicopters, only one in eight of its units may be an attack helicopter, jet or bomber; transport helicopters do not count (`air_max()` in `tech.gd`). This holds for the AI and for buying in Commander mode.
+- **Points** (unit role only): earned by destroying enemies and by standing at a flag when it is taken. Vehicles cost points, infantry is free. Handing a vehicle back with J returns its worth.
+- Costs and income scale with the chosen army size, so research takes about the same time with 16 or 256 units.
+- What Red has researched is never shown.
+- The menu can switch progression off ("Full modern army").
 
-- **Option A: better models made in code.** Sloped armour, tracks, wheels, hatches, camouflage, panel lines. Keeps one consistent style and needs no licences.
-- **Option B: ready-made 3D models** with licences that allow use in the game. More realistic, but styles vary and every licence has to be checked and credited.
-- **Option C: a mix.** Bought or free models for the units seen up close, code-made for the rest.
+The numbers were tuned with AI against AI (`--test=techsim`), not with a human player. They are in `TREE`, `income()` and `limit()` in `godot/scripts/tech.gd`.
 
-Try one tank first, compare the look and the frame rate, then do the others.
+Two complete simulated matches (10 growing to 64 units) lasted 161 and 192 minutes, with all research done after about 140. The first half hour is slow: both sides mostly drive to the neutral flags.
 
-## Questions for the owner
+Frame time on the owner's RTX 4070 laptop, full modern armies, median: 5 ms with 64 units per side, 8 ms with 128, 13 ms with 256 (about 79 fps). Commander mode at 4× speed runs the simulation four times per frame, so it will be slower with very large armies; this was not measured.
 
-The first choice is the recommendation.
+## All three arsenals on one side
 
-**Progression**
+"All" in the menu (`S.fb` / `S.fr` = `"mix"`, the default) gives a side US, Chinese and Russian equipment. A country picker in the deployment, Commander and research screens chooses what the player gets next; the AI picks at random for each unit, and bases take turns. Unit prices and the unit limit are shared by all three; research is done for each country. Every `Ent` keeps its own country in `fac`, also in saved games. Blue and Red can now have the same vehicle: Red's version is then desert tan.
 
-1. Which modes get progression? **A** Capture points only. **B** Capture points and Destroy infrastructure. **C** All three.
-2. How do you reach new technology? **A** You spend supply on research and choose what comes first. **B** It unlocks by itself over time. **C** Holding certain flags or bases unlocks it.
-3. What do you fight with early on? **A** The same modern units, with the strong ones locked. **B** Older vehicles first, replaced by modern ones later. More work, because they need new models.
-4. How long should a full match take? **A** 45 to 60 minutes. **B** About 30 minutes. **C** Two hours or more, with saving.
-5. How many units at the start, and at most? **A** 10 growing to 64. **B** 5 growing to 100. **C** Your own numbers.
-6. Does progress carry over between matches? **A** No, every match starts fresh. **B** Yes, you earn permanent unlocks.
-7. When you fight as one unit, how do you get better equipment? **A** Your side unlocks it, and you also pay with points you earn yourself. **B** Only your side's level counts. **C** Only your own points count.
-8. If you lose a flag or base, do you lose what it gave you? **A** The unit limit drops, but technology stays. **B** You lose both. **C** You lose nothing.
+## Level ground under bases
 
-**Drones**
+The export writes the level areas under bases, runways and flags to `meta.ZONES`. `Map.height()` and `shaders/terrain.gdshader` both apply them after adding the small terrain bumps, and must stay identical. Before 0.6.0 the bumps stuck through the runways. `--test=bases` checks that every building stands on level ground and takes pictures of all runways and ports. 
 
-9. Who controls FPV drones? **A** You can fly them yourself, and the AI uses them too. **B** Only the AI flies them. **C** Only you.
-10. How do long-range attack drones launch? **A** From a truck you have to protect. **B** From any base. **C** As an ability with a cooldown, like the cruise missile salvo.
-11. How do you counter drones? **A** Guns, plus a jammer vehicle. **B** Guns only. **C** Existing air defence, unchanged.
-12. The large spy drone: **A** one at a time, expensive, can be shot down. **B** Several. **C** A timed ability that cannot be shot down.
+## How drones work
 
-**Look**
+Rules in `godot/scripts/drones.gd`, numbers in `src/js/drones.js` (run the export after a change).
 
-13. Which model option: **A** code-made, **B** ready-made, or **C** a mix?
-14. What comes first? **A** Progression, then drones, then models. **B** Drones first. **C** Models first.
+| Drone | Launched by | Stopped by |
+|---|---|---|
+| Recon quadcopter | Infantry, drone team | Jammer, guns, hunters |
+| FPV (radio) | Drone team | Jammer, guns, hunters |
+| Fiber FPV: slower, shorter range | Drone team | Guns, hunters. Never jammed |
+| Hunter: rams other drones | Drone team, drone radar | Jammer, guns |
+| Kamikaze, 150 km | Truck with 5, reloads at a base | Guns, missiles, planes, helicopters, hunters. Never jammed |
+| Spy drones, medium and large | Airbase, counted as units | Anything that hits aircraft; blind within 4 km of a jammer |
 
-## Suggested order
+- An operator flies one attack drone at a time. After a loss the next one is ready in 12 s (radio) or 20 s (fiber), until the magazine is empty. Kill the operator and the drone falls.
+- Small drones are hard to see. A drone radar finds them within 9 km for its whole side and helps the guns near it. Jammers and radars transmit, so the enemy finds them from 8 km.
+- Small drones cannot be locked by missiles. Half of the missiles that reach a kamikaze drone fail.
 
-1. The owner answers the questions, and the decisions are written here.
-2. Progression, because drones need a place in it.
-3. Drones, starting with the small recon drone and the FPV drone.
-4. One detailed tank as a test, then the other models.
-5. Settings menu, collisions, recorded sounds.
+Balance, measured with `--test=dronesim`: one drone team against one tank for 3 minutes, at all 29 flags.
+
+| Tank protected by | Radio FPV: tank health left | Fiber FPV: tank health left |
+|---|---|---|
+| Nothing | 51% | 64% |
+| Two infantry | 55% | not measured |
+| Jammer | 100% | 83% |
+| Anti-aircraft vehicle | not measured | 81% |
+| Drone radar with hunters | 92% | 89% |
+| Radar and anti-aircraft vehicle | not measured | 93% |
+
+Ten kamikaze drones per base: about 30% get through the defences (14 to 18 of 50 in three runs).
+
+## Detailed models
+
+The owner chose models made in code. `src/js/detail.js` has the helpers and the M1A2, `detail_ground.js` the vehicles, `detail_air.js` aircraft, ships and drones, `detail_misc.js` soldiers and buildings; the export writes `godot/data/detail.bin`, `godot/scripts/models.gd` loads them and `godot/scripts/paint.gdshader` paints them. A unit without an entry in `DETAIL` keeps its simple model.
+
+- Each model is built twice: full detail near the camera, a light version with the same outline beyond that. The distance grows with the size: 90 m for a soldier, 180 m for a tank, up to 2.5 km. The light version also casts the shadow.
+- Camouflage, dust and grain come from the shader, so they cost no triangles. Each arsenal has its own camouflage colours in `DETAIL.camo`; Red turns desert tan when both sides use the same arsenal. Blue or red panels show the side.
+- M1A2 Abrams: 22,816 triangles close, 1,344 far. The old model had about 150.
+
+Frame time on the owner's RTX 4070 laptop (`--test=modelperf`, tanks parked in front of the camera): 128 detailed tanks add about 2.2 ms, that is 6.4 ms without tanks and 8.7 ms with them. In a full match with 256 units per side, all detailed models together cost about 0.6 ms (`--test=perf --size=256`, add `--simple` for the old ones). The 0.6.0 median there is 15.5 to 17.5 ms (about 60 fps), so the test sometimes misses its 16.7 ms limit (0.7.0: 17.3 and 17.8 ms fighting, 15.7 ms commanding); with 64 units per side it is 6.9 ms, the 144 Hz of the screen.
+
+To check a model in two seconds while drawing it: `node tools/preview_model.mjs us.tank --out=dir`. In the game: `--test=gallery --fac=us --shots=dir` shows every model of a country and fails if one is missing; `--test=look --unit=tank --fac=us` shows one from all sides.
+
+**Planes** (0.11.0, the owner loves them) have cockpits with seats and pilots behind clear canopies, panel lines, markings, hatches, pylons and engine details. `fine:1` on a model turns the panel lines on; they are drawn by `paint.gdshaderinc` and cost no triangles. `canopy.gdshader` draws the glass (paint kind `clear`). `--test=planeperf` parks 40 planes in front of the camera: they add 0.7 to 0.8 ms, about the same as the old models. Run it alone.
+
+## Takeoff and landing (`scripts/airops.gd`, `g.ops`, test `--test=air`)
+
+- Jets, bombers, radar aircraft and transport planes start at a hangar, taxi, wait for the runway and take off. They never appear in the air. `Ent.op` holds the step, `Ent.gnd` is true on the ground, where a plane is a soft target.
+- They take two magazines of missiles and bombs along. When these are gone, or below 40% health, AI aircraft fly home, land, are mended and rearmed in 45 seconds and go again. The player flies by hand or presses K for the autopilot, for taxi and takeoff and for landing.
+- A closed runway stops both. A side sends no new aircraft to a base with five on the ground.
+- **Carriers** (`cv`) launch and land fighters. **Radar aircraft** (`awacs`) see aircraft at 90 km and ships at 70 km. At most two of each per side, fewer with a small unit limit (`ops` limits by `cap`), both need research. Models in `src/js/detail_fleet.js`.
+- `--test=airsim` flies AI aircraft without the player.
+
+## Transport planes (`scripts/cargo.gd`, `g.haul`, tests `--test=cargo` and `cargo2`)
+
+- Unit `cargo`: C-17A, Y-20A and Il-76MD (hold 18, 16, 14), Cold War C-130H, Y-8C and An-12BP (hold 7). Tables and models in `src/js/detail_cargo.js`. Weights are in `WT`: soldier 1, truck or APC 4, anti-air vehicle 5, tank, launcher or howitzer 8. So the C-17 and Y-20 carry two tanks, the Il-76 one, the old ones none.
+- **Commander:** select vehicles and soldiers, press P (Airlift), click the target. Within 2.3 km of an own airbase the plane lands there, anywhere else it drops them by parachute from 320 m. Vehicles drive to the plane from up to 30 km, soldiers walk from up to 3 km.
+- **Player:** G as pilot loads, unloads or drops (120 to 3,000 m high); G near a waiting plane boards it, G in the air jumps.
+- `Ent.ride` is the plane somebody sits in, `Ent.job` what the plane is doing, `Ent.fall` a parachute drop. All three are saved.
+- Planes route around long-range missile sites their side knows about (`route`). The AI fills and flies its own, neutral flags first. A commander's planes wait for orders unless set to act freely.
+- Real tanks this heavy are not dropped by parachute; the game allows it on purpose.
+
+## Wheels, tracks and wrecks
+
+- `spinTag` and `linkTag` in `detail.js` mark what turns. The export numbers these parts in the uv and writes their centres to `spin`; `paint_move.gdshader` moves them close to the camera, from `Ent.way`, `turned` and `steer` (`_wheels()` in `game.gd`). The three paint shaders share `paint.gdshaderinc`.
+- `scripts/wrecks.gd`: vehicles burn out with rust, dents and holes, tyres burn off the rims, and four in ten tanks lose their turret. Aircraft fall burning and leave a wreck where they crash, ships sink, buildings break off at a jagged height with rubble. A wreck stays 3 minutes, 70 at most. Test: `--test=wrecks`.
+
+## Weapons
+
+- `src/js/detail_weapons.js` has a model for every missile, rocket, bomb and shell (76). Small ones are drawn up to 2.2 times their size, so the missile camera can follow them. The export stops if a weapon has none.
+- `src/js/arms.js` holds weapons that only Godot has: AIM-120 and R-77 on C for the F-35 and Su-57, four 1,000 lb GBU-32 instead of two GBU-31, and one anti-ship missile per modern bomber (LRASM, YJ-12, Kh-32). The AI uses those against ships only (`anti`).
+- **Launchers:** a rocket launcher parks, raises its tubes to 49 degrees and only then fires, along the tubes. Launchers at bases, the vertical cells of ships and the launchers of Missile hunt also fire the way their tubes point. The export gives the direction of every muzzle (`mz[..][2]`). Test: `--test=arty`.
+- **Loadouts** (`scripts/loads.gd`, tables in `src/js/loads.js`): jets, bombers and ships carry "mix" (their own weapon list) or another set. `Ent.kit` is the name, `u.w` holds the weapons, so never read weapons from `u.d.w` or by a fixed slot. A weapon with another number on board is a copy of the table entry, with `key` unchanged. The player's choice is in `g.ld.sel` by unit type; the AI picks by `ODDS`. Same price for all. `arm` weapons lock on radars only (`ld.emits`). `ld.bias` makes a flight prefer the targets it is loaded for. The models under the wings do not change. Tests: `--test=loads`, `loads2` (jets), `loads3` (bombers against ships).
+- Guided missiles of jets and ships steer over hills on the way (`_over` in `game.gd`).
+- **Tank artillery** (`scripts/arty.gd`): B turns the sight on. Every enemy that your side sees now, 0.7 to 8.5 km away (6 km for Cold War tanks), gets a marker; put the crosshair on it and fire. The round is made from the tank's own gun when the game starts: high explosive, about 60% of the damage, slower to reload, less accurate than a howitzer. AI tanks of both sides do it while they stand still without a direct target. In Commander mode K makes selected tanks carry out attack orders this way. Test: `--test=arty`.
+
+## Commanding (`scripts/command.gd`, `scripts/army_view.gd`, test `--test=army`)
+
+Built in 0.10.0 on the owner's requests.
+
+- **Pause:** `g.still` stops `step()`, but the camera, selecting, orders, buying and strikes go on. Space or the Pause button in Commander mode. Esc still opens the pause screen, which stops everything.
+- **List of units** (key O): every unit with its health, what it is doing (`cmd.doing`) and the nearest place (`cmd.place`), filters by type and state, and a map. Click rows, then click the map: a flag comes before the units around it, a seen enemy is attacked. It also works for the allies while playing as one unit; the battle then stands still while the window is open. Such orders end two minutes after arrival.
+- **Deploy page** (key I, or the button on the panel): choose a unit on the left, then click one of the green flags or bases (`cmd.starts`). `cmd.buy(type, place)` without a place takes the nearest one to the camera.
+- **Lines:** the mouse on a unit shows the road it takes and what it is doing, in the 3D view and on every map; selected units show it all the time. Green is your order, red an attack, yellow a repair, pale blue its own decision. `cmd.dest(u)` never follows an enemy that nobody sees: it uses the last known place or shows nothing.
+- **Big map** (key M in Commander mode): everything right of the panel, opens on all your units, with a line and a label ("Tanks > Pailin") for each one that is moving. `hud.draw_map` takes a rectangle of any shape; the span is its width.
+- Units carry corner brackets with the name above and the distance below (`marks()` in `hud.gd`), as in the picture the owner put in `images/`: from the player, in Commander mode from the camera. Names never cover each other; the unit at the crosshair or mouse and selected units get theirs first. Only spotted enemies have one.
+
+## Mac
+
+`docs/MAC.md` is the guide for a friend with a Mac, with a prompt for Claude Code. `npm run godot:mac` builds on Windows: two ad-hoc signed apps (Apple chip and Intel, needs `macos.zip` from the export templates in `tools/.godot`) and a source package. On a Mac, `tools/mac.sh` downloads Godot, runs, tests and builds. The apps have never been run on a real Mac; their data passed `core` and `army` with the Windows Godot.
+
+## Base defences (`scripts/forts.gd`, `scripts/fort_view.gd`, data and models `src/js/detail_forts.js`, test `--test=forts`)
+
+Built in 0.9.0, agreed with the owner on 2026-12-25.
+
+- With progression on, bases start with their buildings and a basic radar (25 km) only. "Full modern army", Destroy infrastructure and Missile hunt keep the complete defences and have no window. A game saved before 0.9.0 keeps its complete defences too.
+- Key **L** (buttons on the deployment and Commander screens): a close-up map of one base or flag, the list of what can be built, and what stands there. Click to place; click a blue mark to replace it with something better, or to take it down for half its price. "Build for me" spends 20% of the supply income; it is on when fighting as one unit and off for a commander.
+
+| Defence | Supply | Builds in | Research | At a flag | Does |
+|---|---|---|---|---|---|
+| Anti-aircraft gun `aaa` | 14 | 1:00 | `gun1` | yes | aircraft within about 2.4 km |
+| C-RAM / CIWS `ciws` | 26 | 1:15 | `gun2` | yes | also missiles, bombs, rockets |
+| HAWK / HQ-2 / S-75 `msl` | 24 | 1:30 | `msl1` | no | aircraft within 24 km |
+| NASAMS / HQ-16 / Tor `pd` | 30 | 1:30 | `msl2` | yes | aircraft and missiles within 7 km |
+| Patriot / HQ-9B / S-400 `sam` | 55 | 2:00 | `bat2` | no | aircraft within 40 km, missiles within 14 km |
+| THAAD / HQ-19 / S-500 `abm` | 70 | 2:30 | `abm2` | no | ballistic missiles only |
+| Old radar `rdo` | 14 | 1:00 | none | no | aircraft within 30 km |
+| New radar `rdn` | 28 | 1:30 | `rad2` | no | aircraft within 60 km, drones within 9 km |
+| Jammer station `jmst` | 22 | 1:15 | `jms2` | yes | radio drones fail within 2 km |
+| Small radar `rds` | 5 | 0:30 | `rds2` | yes | only warns; up to 8 at a base and 4 at a flag, takes no place of a defence |
+| Research centre `lab` | 110 | 3:00 | none | no | one more research project at the same time, at most 2 |
+
+- Prices grow with the army size (times 0.4 to 1.5). `rad2` also gives the radar stations of all bases their full 60 km. Replacing costs the new price less half the old one, and the old one works until the new one is ready.
+- Limits: 8 at a base (within 2 km), 2 at a flag (within 350 m). A flag taken by the enemy takes its defences with it. The place must be dry, level, off roads and runways and clear of buildings; trees are cut down.
+- They are damaged and repaired like other buildings, but never count as units, objectives or tickets (`e.built`, `e.aux`). Defences at flags stand in `fort.posts`, not in `g.sites`: use `fort.places(team)` to find all of them.
+- The AI plans one defence at a time and saves up for it, near the enemy and at bases that were hit first. In two simulated matches (64 per side, 70 minutes) each side built 20 to 28, research and army growth kept their normal pace, and neither side lost a base.
+
+## Small radars (`scripts/watch.gd`, test `--test=watch`)
+
+Asked for by the owner: cheap, small, and only there to see what is coming.
+
+- Fitted on a mast at a base or flag (window L), on any ground vehicle (button on the deploy page, or "Radar" for selected units in the unit list; 1 supply or point) and part of every C-RAM. Research `rds2`, after the recon quadcopter.
+- Find drones within 3 km and aircraft within 8 km, warn with a beep, the direction and the distance, once per quiet spell of 45 s, and help guns and infantry nearby to hit drones. They never shoot. The AI fits about a third of its vehicles and builds masts too.
+- The place on the roof comes from `roof()` in the export (`rp` in detail.json).
+- Modern APCs (Stryker, Type 08, BTR-82A; type `apc`, research `apc2`): 8 soldiers, bought with a full squad.
+
+## Collisions (`scripts/collide.gd`, tests `--test=collide` and `collsim`)
+
+- Houses, trees, palms, base buildings and wrecks stop vehicles, soldiers, aircraft and ships. Tanks knock trees over and push wrecks away; a house falls after 650 damage (two tank rounds) and leaves rubble. Shots stop at walls. Helicopters may land on roofs.
+- `world.scenery(tile)` places the scenery for the picture and for the collisions alike, seeded per 500 m tile, so an AI unit far from the camera meets the same house. Tiles are worked out on other threads. The boxes of base buildings are `BOX` in `meta.json`, cut out of the detailed models by `solids()` in the export.
+- An AI unit that pushes against something for 14 s is let through for 5 s, so nobody stays stuck. In simulated matches ground units stood still about as often as before.
+- Cost: about 0.7 ms per frame with 256 units per side.
+
+## Settings (`scripts/settings.gd`, test `--test=settings`)
+
+- Button in the main menu and the pause screen: graphics (four quality levels and every part by itself), sound, mouse and keys. Kept in `user://settings.cfg`; tests use their own file and the standard values. "High" is exactly the look before there were settings.
+- A PC without a separate graphics card starts on Low the first time. Graphics card time on the owner's RTX 4070 laptop with 64 units per side (`--test=perf --quality=low`): Low about 1.0 ms, High 2.1, Ultra 2.7 to 5.4. The processor needs about 5 ms at every level, so on a PC with a slow processor fewer units help more than lower graphics.
+- Keys: the code always asks for the standard key; `opt.phys()` / `opt.logic()` translate and `opt.t("{T} next")` writes the chosen key into a text. A key that is already used swaps places. Mouse buttons, digits, Esc, Enter, F11, + - and [ ] are fixed.
+- Windows keeps settings and saves in `%APPDATA%\Godot\app_userdata\Steel Front`.
+
+## Bases and how a match ends
+
+- Capture points: 2,000 tickets each. The side with fewer flags loses them steadily; a lost unit costs 1, a lost building 15. Destroy infrastructure: all main buildings of one side. Missile hunt: all launchers, or three cities lost.
+- A side can only get jets, bombers, attack helicopters and spy drones while it has an airbase, ships while it has a port, and tanks, artillery and other vehicles while it has a depot. Each side has two airbases. Aircraft already flying stay. A destroyed building is lost for the match (with progression on, a destroyed defence can be bought again); a damaged one is repaired, see below.
+- **Real-size bases** (`src/js/detail_bases.js`): the four airbases have a 2,700 m runway, taxiways, aprons, shelters and support buildings inside a 3 km fence; both naval bases have a 580 m quay, two 240 m piers in 12 m of water and breakwaters. `BASES`, `PLACE`, `GROUND` and `FENCED` in `tools/export_godot.mjs` set where they stand, level the ground, dredge the harbour and build a road to each gate. The Electron game keeps its small bases. `--test=bases` checks them (`--fac=us,cn --base=Ubon --views=whole`). The 2D map does not draw them.
+- Saved games from before 0.7.0 load, but units that stood at one of these six bases appear at its old place (not tested).
+- A bomb anywhere on the paved area of an airbase or port damages it, at 25% away from the buildings (`RUNWAY` and `off_base()` in `game.gd`, areas in `BASE_FOOT`). Craters close a runway; destroying the base takes hits on its buildings.
+
+### Damage and repair (`scripts/repairs.gd`, test `--test=repair`)
+
+- Every hit on a building is remembered where it landed. It shows as a hole with soot (`hurt.gdshader`, at most 24 per building), smokes, and disappears when it is mended. Heavy weapons (12 m splash or more) leave craters in the ground for 10 minutes; those on a runway or quay stay until they are filled.
+- **Out of action** below 50% health, working again from 65%: a depot sends no vehicles, an airbase no aircraft, a port no ships; a radar sees no further than any building; SAM, CIWS and other defences stop firing; nothing is repaired or reloaded there. Units only start from a base whose own building works.
+- **Runway closed** by 3 craters, open again when 1 is left. Jets, bombers and spy drones cannot start; helicopters can. **Quay closed** by 4 craters, open again at 2: no ships and no salvo from the port.
+- **Repair** starts 45 s after the last hit and mends one hit at a time, runway first: 75 s for a 2,000 lb crater, 10 minutes for a building that was almost gone. Without a working headquarters at a base that has one, it takes twice as long. New hits stop the work, so keeping a runway closed takes repeated attacks.
+- The deployment and Commander screens give the reason and the time left; the maps cross out buildings that do not work. The missile camera says "runway closed".
+- AI bombers now find targets themselves (`bomb_target()`): airbases first, then ports and depots, spotted armour close by. Before 0.8.0 they never dropped a bomb. Measured with `--test=techsim --modern` (64 per side, 24 minutes, two matches): one lost no building, the other five.
+- Saves keep all hits and craters on runways.

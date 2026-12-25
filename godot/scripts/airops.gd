@@ -1,0 +1,508 @@
+extends RefCounted
+# Takeoff and landing. Every aircraft of the domain "jet" starts at a hangar of an airbase (or on the deck of a carrier), taxis to the runway, waits for
+# its turn and takes off. Out of missiles and bombs, or badly damaged, it comes back, lands, is mended and rearmed, and goes again.
+# While that lasts Ent.op holds what it is doing; Ent.gnd is true on the ground, where it counts as a soft target instead of an aircraft. Places are
+# x, z in the coordinates of the base model (src/js/detail_bases.js) or the carrier, so nothing here cares about the moving origin or a moving ship.
+# op: {st, b base, p path, c length up to each point, k corners [length, speed], s metres driven, i point, spot, auto, t, hold, rw has the runway, blk who is in the way, bt how long}
+# st: park, taxi, roll, climb | inb (on its way home), final, in (rolling out and to its place), serve
+const TZ := -225.0; const RZ := -400.0; const END := 1338.0; const HOLD := -332.0 # taxiway, runway, its last turn-off, where to wait for it
+const MID := {us = 700.0, cn = 820.0, ru = 450.0} # the turn-off fighters use
+const TOUCH := 1000.0    # where the wheels touch, from the middle of the runway
+const LOADS := 2         # magazines of missiles and bombs an aircraft takes along
+const SERVE := 45.0      # seconds to mend and rearm
+const TAXI := 20.0; const SLOPE := .07; const QUEUE := 5 # QUEUE: the AI sends no new aircraft to a base with this many on the ground
+const HURT := .4         # an AI aircraft below this part of its strength comes home
+const LAUNCH := {us = [Vector2(8, 58), Vector2(8, 160)], cn = [Vector2(8, 58), Vector2(8, 158)], ru = [Vector2(0, -22), Vector2(0, 150)]} # carrier: from, to
+const DECK := {us = 19.6, cn = 19.2, ru = 17.4}; const WIRE := Vector2(-5, -112); const ANG := .157 # height of the flight deck, where the hook catches, angle of the landing deck
+const SPOTS := [Vector2(-29, 12), Vector2(-29, 34), Vector2(-29, -74), Vector2(-29, -95), Vector2(-29, -116)]
+const LOW := 25.0        # speed on the ground that is still taxiing, m/s
+var g; var gl := {}; var fl := {}; var run := {}; var dirs := {}; var retry := {}; var line: MeshInstance3D; var line_t := 0.0; var hint_t := 0.0
+# gl: base: its aircraft on the ground, fl: on final, run: who has the runway
+
+func clear() -> void:
+	gl = {}; fl = {}; run = {}; dirs = {}; retry = {}; bth = {}; gone = [{}, {}]
+	if is_instance_valid(line): line.queue_free()
+	line = null
+func cv(b: Ent) -> bool: return b.unit
+func big(d: Dictionary) -> bool: return d.r > 12 or d.has("big")
+func gy(u: Ent) -> float: return u.m.get("gy", u.r * .3) # height of the model above its wheels
+func vr(u: Ent) -> float: return u.d.minSpd * .85 # leaves the ground, and lands, at this speed
+func here(u: Ent) -> Vector2: var q: Vector3 = g.rep.local(u.op.b, u.pos); return Vector2(q.x, q.z)
+func top(b: Ent, z: float) -> float: # height of the ground or deck above the base; the ski jump rises towards the bow
+	if not cv(b): return .13
+	return DECK[b.fac] + (6.2 * pow(clampf((z - 100) / 50, 0, 1), 1.7) if b.fac == "ru" else 0.0)
+func ok(b: Ent, strip := true) -> bool: # may aircraft start and land there?
+	if not b.alive: return false
+	return b.hp >= b.d.hp * .5 if cv(b) else g.rep.works(b, strip)
+func bases(t: int, ty := "jet") -> Array: # airbases, and carriers for fighters
+	var L := []; for s in g.sites[t]: for e in s.structs: if e.type == "air" and e.alive: L.append(e)
+	if ty == "jet": for e in g.ents: if e.unit and e.type == "cv" and e.team == t and e.alive: L.append(e)
+	return L
+func deck(t: int) -> bool: return g.ents.any(func(e): return e.unit and e.type == "cv" and e.team == t and e.alive and ok(e)) # a carrier that can launch
+func dir(b: Ent) -> float: # the end of the runway aircraft take off towards: where hills are lowest, the same for everybody all match long
+	if cv(b): return 1.0
+	if not dirs.has(b):
+		var h := [0.0, 0.0]
+		for i in 2: for k in 14: # hills under the approach on one side and the climb on the other
+			var d: float = 1.0 - 2.0 * i; var a: Vector3 = g.rep.world(b, Vector3(-d * (1400 + k * 500), 0, RZ)); var c: Vector3 = g.rep.world(b, Vector3(d * (1400 + k * 500), 0, RZ)); h[i] = maxf(h[i], maxf(Map.ghw(a), Map.ghw(c)) - b.pos.y - k * 35)
+		dirs[b] = 1.0 if h[0] <= h[1] else -1.0
+	return dirs[b]
+func ahead(b: Ent) -> Vector3: return Vector3.ZERO + (Vector3(sin(b.yaw + ANG), 0, cos(b.yaw + ANG)) if cv(b) else Vector3(dir(b), 0, 0).rotated(Vector3.UP, b.yaw)) # which way they land
+func touch_at(b: Ent) -> Vector3: var q := WIRE if cv(b) else Vector2(-dir(b) * TOUCH, RZ); return g.rep.world(b, Vector3(q.x, top(b, 0), q.y))
+
+# ---------------- places to stand ----------------
+func spots(b: Ent) -> Array: # [place, way out to the taxiway, large, may start inside the hangar]
+	if cv(b): return SPOTS.map(func(p): return [p, [], false, false])
+	var L := []; if b.fac != "ru": L.append([Vector2(0, -30), [Vector2(0, TZ)], false, true])
+	for s in [1.0, -1.0]:
+		L.append([Vector2(s * 178, -30), [Vector2(s * 178, -44), Vector2(s * 163, -84), Vector2(s * 163, TZ)], false, true])
+		L.append([Vector2(s * 116, -30), [Vector2(s * 116, -42), Vector2(s * 72, -84), Vector2(s * 72, TZ)], false, false])
+		var x := 242.0 if s > 0 else -254.0; L.append([Vector2(s * 240, -30), [Vector2(s * 240, -44), Vector2(x, -84), Vector2(x, TZ)], false, false])
+	for q in {us = [Vector2(316, -78), Vector2(379, -78), Vector2(-318, -78), Vector2(-381, -78)], cn = [Vector2(475, -80), Vector2(-312, -78), Vector2(-375, -78), Vector2(-438, -78)], ru = [Vector2(-290, -75), Vector2(0, -90)]}[b.fac]: L.append([q, [Vector2(q.x, TZ)], true, false])
+	return L
+func stand(S: Array) -> Vector2: # 30 m out from the hangar, so the player's camera is not inside it
+	var L: Array = [S[0]] + S[1]; var d := 30.0
+	for i in L.size() - 1:
+		var n: float = L[i].distance_to(L[i + 1]); if n >= d: return L[i].lerp(L[i + 1], d / n)
+		d -= n
+	return L[-1]
+func view(u: Ent, c: Vector3) -> Vector3: # the camera behind an aircraft on the ground stays out of the hangars
+	if not u.gnd or u.op.is_empty() or cv(u.op.b): return c
+	var b: Ent = u.op.b; var p := here(u); var q: Vector3 = g.rep.local(b, c); if q.z < -19 or p.y > -24 or q.y > 24: return c
+	var f: float = (-19 - p.y) / maxf(.1, q.z - p.y); return u.pos.lerp(c, f) + Vector3(0, 4 * (1 - f), 0)
+func free_spot(b: Ent, large: bool, me: Ent = null) -> int:
+	var S := spots(b); var used := {}
+	for u in g.ents:
+		if u == me or not u.alive or u.op.is_empty() or not is_same(u.op.b, b) or u.op.spot < 0: continue
+		if u.op.st != "taxi" or here(u).distance_to(S[u.op.spot][0]) < 34 + u.r: used[u.op.spot] = true
+	var L := range(S.size()).filter(func(i): return S[i][2] == large and not used.has(i)); return L[0] if not L.is_empty() else -1
+func place(t: int, d: Dictionary, ty: String, ref: Vector3, sp: Dictionary, ai: bool) -> Array: # where a new aircraft starts: [position, heading, base, place], [] when every place is taken
+	var B: Array = bases(t, ty).filter(func(b): return ok(b))
+	if sp.get("kind", "") == "cv": B = B.filter(func(b): return is_same(b, sp.cv))
+	B.sort_custom(func(a, b): return a.pos.distance_squared_to(ref) < b.pos.distance_squared_to(ref))
+	for b in B:
+		if ai and gl.get(b, []).size() >= (3 if cv(b) else QUEUE): continue
+		var i := free_spot(b, big(d)); if i < 0: continue
+		var S: Array = spots(b)[i]; var p: Vector2 = S[0] if cv(b) else Vector2(S[0].x, 2) if ai and S[3] else S[0] if ai else stand(S); var q: Vector3 = g.rep.world(b, Vector3(p.x, 0, p.y)); q.y = b.pos.y + top(b, p.y); return [q, b.yaw + (PI / 2 if cv(b) else PI), b, i]
+	return []
+func start(u: Ent, r: Array) -> void: # r from place(): stand there, the AI rolls at once
+	if u.dom != "jet" or r.size() < 4: return
+	u.op = {st = "park", b = r[2], spot = r[3], auto = not u.is_player, t = 0.0}; _land(u, true); u.speed = 0; u.vel = Vector3.ZERO; u.yaw = r[1]; _fwd(u); u.pos.y = r[0].y + gy(u); fill(u); g.sync(u, 0)
+	if not gl.has(r[2]): gl[r[2]] = []
+	gl[r[2]].append(u)
+func lift(u: Ent, h := 550.0) -> void: # straight into the air above where it is: units already there when a match begins, and tests
+	u.op = {}; _land(u, false); u.pos.y = Map.ghw(u.pos) + h; u.speed = u.d.spd; _fwd(u); u.vel = u.fwd * u.speed; u.last = u.pos; g.sync(u, 0)
+func fill(u: Ent) -> void:
+	u.res = []; for i in u.w.size(): u.ammo[i] = int(u.w[i].mag); u.rel[i] = 0.0; u.res.append(LOADS - 1)
+	u.flares = int(u.d.get("flares", 0))
+func _land(u: Ent, on: bool) -> void: u.gnd = on; u.cls = "soft" if on else "air"; u.roll = 0.0 if on else u.roll; u.tgt = null; u.lk = 0
+func _fwd(u: Ent) -> void: u.fwd = Vector3(sin(u.yaw), 0, cos(u.yaw))
+
+# ---------------- weapons ----------------
+func stocked(u: Ent, i: int) -> bool: return u.dom == "jet" and u.w[i].k != "bullet" # comes from a base, not out of thin air
+func reload(u: Ent, i: int) -> void: # the reload time is over
+	if not stocked(u, i): u.ammo[i] = int(u.w[i].mag); return
+	if u.res.size() <= i: fill(u); return # a unit that was put into the air by hand
+	if u.res[i] > 0: u.res[i] -= 1; u.ammo[i] = int(u.w[i].mag)
+func empty(u: Ent, i: int) -> bool: return stocked(u, i) and u.ammo[i] <= 0 and u.res.size() > i and u.res[i] <= 0
+func left(u: Ent, i: int) -> int: return u.ammo[i] + (u.res[i] * int(u.w[i].mag) if stocked(u, i) and u.res.size() > i else 0)
+func dry(u: Ent) -> bool: # nothing left but the gun
+	var n := 0
+	for i in u.w.size():
+		if not stocked(u, i): continue
+		n += 1
+		if not empty(u, i): return false
+	return n > 0
+
+# ---------------- ways ----------------
+func _way(u: Ent, P: Array) -> void: # rounds the corners and measures the way
+	var L := PackedVector2Array([P[0]]); var K := []
+	for i in range(1, P.size()):
+		var a: Vector2 = L[-1]; var p: Vector2 = P[i]; if a.distance_to(p) < .5: continue
+		if i == P.size() - 1: L.append(p); break
+		var n: Vector2 = P[i + 1]; var d0 := (p - a).normalized(); var d1 := (n - p).normalized(); var r := minf(24.0 if big(u.d) else 16.0, minf(p.distance_to(a), p.distance_to(n)) * .48)
+		if absf(d0.angle_to(d1)) < .05: L.append(p); continue
+		var s := p - d0 * r; var e := p + d1 * r; K.append(L.size()); for k in 7: var f := k / 6.0; L.append(s.lerp(p, f).lerp(p.lerp(e, f), f))
+	var C := PackedFloat32Array([0.0]); for i in range(1, L.size()): C.append(C[-1] + L[i].distance_to(L[i - 1]))
+	u.op.p = L; u.op.c = C; u.op.k = K.map(func(i): return C[i]); u.op.s = 0.0; u.op.i = 0
+func _at(o: Dictionary, s: float) -> Vector2:
+	var C: PackedFloat32Array = o.c; var i: int = o.i
+	while i < C.size() - 2 and C[i + 1] < s: i += 1
+	while i > 0 and C[i] > s: i -= 1
+	o.i = i; if C.size() < 2: return o.p[0]
+	return o.p[i].lerp(o.p[i + 1], clampf((s - C[i]) / maxf(.01, C[i + 1] - C[i]), 0, 1))
+func way_out(u: Ent) -> void: # from wherever it stands to the start of the takeoff run
+	var b: Ent = u.op.b; var a := here(u); var D := dir(b); var P := [a]; var o := u.op
+	if cv(b):
+		var T: Vector2 = LAUNCH[b.fac][0]
+		if a.distance_to(T) > 5: P.append(Vector2(-12, clampf(a.y + (16 if a.y < T.y else -8), -100, 60))); if a.y < T.y - 40: P.append(Vector2(-12, T.y - 34))
+		P.append(T - Vector2(0, 9)); P.append(T); _way(u, P); o.hold = 0.0; return
+	var far := big(u.d); var x: float = -D * (END if far else MID[b.fac]); var need := 1700.0 if far else 900.0; o.hold = 0.0
+	if a.y < RZ + 30: # already on the runway
+		if (END - a.x * D) < need: P.append(Vector2(clampf(a.x - D * 30, -END, END), RZ)); P.append(Vector2(x, RZ)); P.append(Vector2(x + D * 4, RZ + .5))
+		else: P.append(Vector2(a.x + D * 25, RZ)); P.append(Vector2(a.x + D * 60, RZ))
+		_way(u, P); return
+	var lane: Array = spots(b)[o.spot][1] if o.spot >= 0 and a.distance_to(spots(b)[o.spot][0]) < 60 else []
+	if a.y < TZ - 14 and absf(a.x - x) < 30: pass # in the turn-off
+	elif not lane.is_empty(): P.append_array(lane.filter(func(q): return q.y < a.y - 3))
+	elif absf(a.y - TZ) > 3: P.append(Vector2(a.x - D * 12, TZ))
+	if a.y >= TZ - 14: P.append(Vector2(x, TZ))
+	P.append(Vector2(x, RZ)); P.append(Vector2(x + D * 45, RZ)); _way(u, P)
+	for i in o.p.size(): if o.p[i].y >= HOLD: o.hold = o.c[i] + maxf(0, o.p[i].y - HOLD)
+func _way_in(u: Ent) -> void: # from the touchdown to its place
+	var o := u.op; var b: Ent = o.b; var a := here(u); var D := dir(b); var P := [a]; var S: Array = spots(b)[o.spot]
+	if cv(b): var e := WIRE + Vector2(sin(ANG), cos(ANG)) * 100; P.append(e); P.append(e + Vector2(sin(ANG), cos(ANG)) * 12); P.append(Vector2(-10, clampf(S[0].y + 6, -100, 34))); P.append(S[0]); _way(u, P); return
+	if a.y > RZ + 30: # it stands somewhere on the airfield
+		if absf(a.y - TZ) > 3: P.append(Vector2(a.x, TZ))
+		P.append_array(_lane_in(u, S)); _way(u, P); return
+	var x: float = D * MID[b.fac]; if a.x * D + (u.speed * u.speed - 400) / 11.0 > x * D - 20: x = D * END
+	P.append_array([Vector2(x, RZ), Vector2(x, TZ)]); P.append_array(_lane_in(u, S)); _way(u, P)
+func _lane_in(u: Ent, S: Array) -> Array: var e: Vector2 = stand(S) if u.is_player else S[0]; var W: Array = S[1].filter(func(q): return q.y < e.y - 1); W.reverse(); return W + [e]
+func _blocked(u: Ent, dt: float) -> bool: # somebody stands or drives where this one is about to go
+	var o := u.op; o.blk = null
+	for q in gl.get(o.b, []):
+		if q == u or not q.alive: continue
+		var need: float = (u.r + q.r) * (.62 if cv(o.b) else .95); var p := here(q); var me := here(u)
+		for d in [u.r + 2, u.r + 10, u.r + 20]:
+			var a := _at(o, o.s + d); if a.distance_to(p) > need or a.distance_to(p) > me.distance_to(p) + 1: continue
+			if is_same(q.op.get("blk"), u) and u.get_instance_id() < q.get_instance_id(): continue # both wait for each other: one goes
+			o.blk = q; break
+		if o.blk != null: break
+	if o.blk == null: o.bt = 0.0; return false
+	o.bt = o.get("bt", 0.0) + dt; return o.bt < 25.0 or not (o.blk.is_player or o.blk.op.st in ["park", "serve"]) # nobody waits forever for a parked one
+func _along(u: Ent, dt: float, most: float, stop: float, brake := 4.0) -> bool: # drives along its way; true at the end
+	var o := u.op; var L: float = o.c[-1]; stop = minf(stop, L); var v := most
+	for c in o.k: if c > o.s - 26: v = minf(v, sqrt(81.0 + 2 * brake * .8 * maxf(0, c - o.s)))
+	v = minf(v, sqrt(2 * brake * .8 * maxf(0, stop - o.s))); if stop - o.s > .6: v = maxf(v, 1.2)
+	var a := _at(o, o.s); var n := _at(o, minf(L, o.s + 5)); var turn := 0.0
+	if a.distance_to(n) > .3: turn = angle_difference(u.yaw, o.b.yaw + atan2(n.x - a.x, n.y - a.y))
+	if absf(turn) > .7 and u.speed < 12: v = 0.0 # turns on the spot
+	u.speed = move_toward(u.speed, v, dt * (brake if v < u.speed else 3.0)); o.s = minf(L, o.s + u.speed * dt); u.yaw += clampf(turn, -dt * .8, dt * .8); var p := _at(o, o.s); _put(u, p); return o.s >= L - .4
+func _put(u: Ent, p: Vector2) -> void: # onto the concrete
+	var b: Ent = u.op.b; var q: Vector3 = g.rep.world(b, Vector3(p.x, 0, p.y)); u.pos = Vector3(q.x, b.pos.y + top(b, p.y) + gy(u), q.z); _fwd(u); u.vel = u.fwd * u.speed + (b.vel if cv(b) else Vector3.ZERO)
+
+# ---------------- the runway: one at a time ----------------
+func update() -> void: # once a step
+	gl = {}; fl = {}
+	for u in g.live:
+		if u.op.is_empty(): continue
+		var b: Ent = u.op.b
+		if u.gnd: if gl.has(b): gl[b].append(u)
+		else: gl[b] = [u]
+		if u.op.st == "final": if fl.has(b): fl[b].append(u)
+		else: fl[b] = [u]
+	for b in run.keys(): if not run[b].alive or not run[b].op.get("rw", false) or not is_same(run[b].op.b, b): run.erase(b)
+func _on(u: Ent) -> bool: var p := here(u); return p.y < HOLD - 12 if not cv(u.op.b) else u.op.st in ["taxi", "roll", "in"] and u.op.get("rw", false)
+func _togo(u: Ent) -> float: return (touch_at(u.op.b) - u.pos).dot(ahead(u.op.b)) # metres to the touchdown
+func _take(u: Ent, land: bool) -> bool: # is the runway mine?
+	var b: Ent = u.op.b; if u.op.get("rw", false): return true
+	if run.has(b) or gl.get(b, []).any(func(q): return q != u and _on(q)): return false
+	if not land and fl.get(b, []).any(func(q): return _togo(q) < (1700.0 if cv(b) else 2300.0)): return false
+	run[b] = u; u.op.rw = true; return true
+
+# ---------------- what an aircraft does ----------------
+func step(u: Ent, dt: float) -> bool: # false: it flies and fights as usual
+	if u.op.is_empty():
+		if retry.get(u, 0.0) > g.match_t: return false
+		if dry(u) or u.hp < u.d.hp * HURT: if home(u): return true
+		else: retry[u] = g.match_t + 20
+		return false
+	var o := u.op; var b: Ent = o.b
+	if cv(b) and not b.alive and u.gnd: g.kill(u, null); return true
+	match o.st:
+		"park":
+			if u.is_player and not o.auto: return true
+			if u.type == "cargo" and not u.is_player and g.haul.holds(u): return true
+			o.st = "taxi"; way_out(u)
+		"taxi":
+			if not o.has("p"): way_out(u)
+			var go: bool = o.get("rw", false) or ((ok(b) or not b.alive) and o.s > o.hold - 6 and _take(u, false)); var most := 9.0 if cv(b) else TAXI
+			if _blocked(u, dt): u.speed = move_toward(u.speed, 0, 7 * dt); o.s += u.speed * dt; _put(u, _at(o, o.s))
+			elif _along(u, dt, most, INF if go else o.hold): o.st = "roll"; o.t = 0.0
+		"roll": _roll(u, dt)
+		"climb": _climb(u, dt)
+		"inb": _inbound(u, dt)
+		"final": _final(u, dt)
+		"in":
+			var stop: bool = u.speed > LOW; if not stop and _blocked(u, dt): u.speed = move_toward(u.speed, 0, 7 * dt); o.s += u.speed * dt; _put(u, _at(o, o.s))
+			elif _along(u, dt, 7.0 if cv(b) else 38.0 if here(u).y < RZ + 25 else TAXI, INF, 32.0 if cv(b) and stop else 5.5): o.st = "serve"; o.t = 0.0; o.erase("rw")
+			if o.get("rw", false) and not cv(b) and here(u).y > HOLD - 12: o.erase("rw")
+		"serve": _serve(u, dt)
+	return true
+func _roll(u: Ent, dt: float) -> void:
+	var o := u.op; var b: Ent = o.b; var p := here(u); o.t += dt; var a := 9.0 if not big(u.d) else 5.0
+	if cv(b):
+		var R: Array = LAUNCH[b.fac]; a = vr(u) * vr(u) / 2 / (R[1].y - R[0].y) * 1.12; u.yaw = b.yaw; u.speed += a * dt; p = Vector2(lerpf(p.x, R[0].x, minf(1, dt * 4)), p.y + u.speed * dt); _put(u, p)
+		if p.y >= R[1].y: _off(u)
+		return
+	if u.d.minSpd < 60: a = 3.0
+	u.yaw += clampf(angle_difference(u.yaw, b.yaw + atan2(dir(b), 0.0)), -dt, dt); u.speed += a * dt; p = Vector2(p.x + dir(b) * u.speed * dt, lerpf(p.y, RZ, minf(1, dt * 1.5))); _put(u, p)
+	if u.speed >= vr(u): _off(u)
+func _off(u: Ent) -> void: # the wheels leave the ground
+	_land(u, false); u.speed = maxf(u.speed, u.d.minSpd * .82); u.op.st = "climb"; u.op.t = 0.0; u.throttle = 1.0; u.last = u.pos
+	if g.near_cam(u.pos, 3000): g.fx.sfx("launch", u.pos, .5)
+func _climb(u: Ent, dt: float) -> void:
+	var o := u.op; o.t += dt; var h: float = u.pos.y - Map.ghw(u.pos); var far: float = maxf(Map.ghw(u.pos + u.fwd * 900), Map.ghw(u.pos + u.fwd * 2000)) + 120; var y := .34 if far > u.pos.y + 60 else .2
+	var des := Vector3(u.fwd.x, 0, u.fwd.z).normalized()
+	if u.is_player and not o.auto: var c := Vector3(g.cam_dir.x, 0, g.cam_dir.z).normalized(); des = des.slerp(c, minf(1, o.t * .3)) if des.dot(c) > -.9 else des; y = clampf(g.cam_dir.y, .16, .6)
+	des.y = y; glide(u, des.normalized(), minf(u.d.spd, u.speed + 20), dt, 9.0 if not big(u.d) else 5.0)
+	if o.get("rw", false) and (h > 35 or o.t > 5): o.erase("rw")
+	if h > (45.0 if u.is_player and not o.auto else 160.0) or o.t > 25: u.op = {}; u.throttle = .8; if not u.is_player: g.pick_goal(u)
+func glide(u: Ent, des: Vector3, v: float, dt: float, acc := 10.0) -> void: # flies without stalling and without looking at the ground, for takeoff and landing
+	var ph := atan2(u.fwd.x, u.fwd.z); u.fwd = g.turn_to(u.fwd, des, u.d.turnR * dt * .8); u.speed = move_toward(u.speed, v, acc * dt); u.vel = u.fwd * u.speed; u.pos += u.vel * dt; u.yaw = atan2(u.fwd.x, u.fwd.z)
+	u.roll = lerpf(u.roll, clampf(-angle_difference(ph, u.yaw) / maxf(dt, .001) * 1.4, -.9, .9), minf(1, dt * 3))
+func home(u: Ent, b: Ent = null) -> bool: # go and land; false when there is nowhere to go
+	if b == null:
+		var bd := 1e18
+		for q in bases(u.team, u.type if not big(u.d) else ""): if ok(q): var d: float = q.pos.distance_squared_to(u.pos) * (1.0 + gl.get(q, []).size() * .3); if d < bd: bd = d; b = q
+	if b == null: return false
+	u.op = {st = "inb", b = b, spot = -1, auto = true, t = 0.0}; u.tgt = null; u.egress = 0; return true
+func _inbound(u: Ent, dt: float) -> void: # to the start of the approach, and circle there until it is free
+	var o := u.op; var b: Ent = o.b; o.t += dt
+	if not ok(b): u.op = {}; if not home(u): retry[u] = g.match_t + 20; if u.is_player: g.hud.msg("No airbase can take you now", Color(1, .69, .66))
+	if not ok(b): return
+	var far := (8000.0 if big(u.d) else 5500.0); var A := touch_at(b) - ahead(b) * far; A.y += far * SLOPE; A.y = maxf(A.y, Map.ghw(A) + 220); var to := A - u.pos; var hd := Vector2(to.x, to.z).length()
+	var turn := 3.2 if big(u.d) else 1.6; var near: bool = hd < 1000 * turn
+	if near and fl.get(b, []).all(func(q): return _togo(q) < far - 2600):
+		var s := free_spot(b, big(u.d), u) if o.spot < 0 else int(o.spot)
+		if s >= 0: o.spot = s; o.st = "final"; o.t = 0.0; if fl.has(b): fl[b].append(u)
+		else: fl[b] = [u]
+		if s >= 0: return
+	var c := A
+	if hd < 1500 * turn: var w := Vector3(-to.x, 0, -to.z).normalized().rotated(Vector3.UP, .7) * 1000 * turn; c = A + w
+	var des := (c - u.pos).normalized(); var gr := maxf(maxf(Map.ghw(u.pos), Map.ghw(u.pos + u.vel * 3)), maxf(Map.ghw(u.pos + u.vel * 6), Map.ghw(u.pos + u.vel * 10))); if hd > 4000: des.y = clampf((gr + 500 - u.pos.y) * .002, -.2, .35)
+	if u.pos.y < gr + 180: des.y = maxf(des.y, clampf((gr + 300 - u.pos.y) / 700, .3, 1.2))
+	u.throttle = 1.0 if hd > 15000 and u.type != "awacs" else .6 if hd > 6000 else .25; if u.flares > 0 and u.flare_cd <= 0 and randf() < dt and g.missile_on(u): g.drop_flares(u)
+	g.fly(u, des.normalized(), dt)
+func _final(u: Ent, dt: float) -> void:
+	var o := u.op; var b: Ent = o.b; var T := touch_at(b); var h := ahead(b); var D := _togo(u); var gr := T.y + gy(u); o.t += dt
+	if D < 1000 and not o.get("rw", false) and not (ok(b) and _take(u, true)) or o.t > 150: _again(u); return
+	var c := T - h * maxf(D - (1100.0 if big(u.d) else 650.0), -600.0); c.y = gr + maxf(0, D - (1100.0 if big(u.d) else 650.0)) * SLOPE
+	var off := Vector3(u.pos.x - T.x, 0, u.pos.z - T.z); off -= h * off.dot(h); var want := gr + maxf(0, D) * SLOPE; var des := h * 420 - off; des.y = clampf((want - u.pos.y) * .9 - 420 * SLOPE * signf(maxf(0, D)), -110, 90) # back to the middle, down the slope
+	if D > 2500: des = c - u.pos; if u.pos.y < Map.ghw(u.pos + u.vel * 3) + 60: des.y = absf(des.length()) * .2
+	if u.pos.y < gr + 5: des = h * 420 - off; des.y = -maxf(6.0, (u.pos.y - gr) * 7) # flare
+	glide(u, des.normalized(), lerpf(vr(u) * 1.02, u.d.minSpd * 1.25, clampf((D - 900) / 2500, 0, 1)), dt, 14.0)
+	if D < 900 and off.length() > (12.0 if cv(b) else 24.0): _again(u); return
+	if cv(b) and D < 8 and D > -60 and u.pos.y < gr + 4: u.pos.y = gr
+	if u.pos.y <= gr + .15 and D < 260: _down(u)
+	elif D < -500: _again(u)
+func _again(u: Ent) -> void: # go around
+	if u.op.b.alive: u.op.erase("rw"); u.op.st = "inb"; u.op.spot = -1; u.op.t = 0.0; u.fwd.y = .3; u.fwd = u.fwd.normalized(); u.throttle = 1.0; u.speed = maxf(u.speed, u.d.minSpd)
+	else: u.op = {}
+func _down(u: Ent) -> void:
+	_land(u, true); u.op.st = "in"; u.op.t = 0.0; if u.op.spot < 0: u.op.spot = maxi(0, free_spot(u.op.b, big(u.d), u))
+	u.yaw = atan2(u.fwd.x, u.fwd.z); _fwd(u); if g.near_cam(u.pos, 2500): for k in 8: g.fx.emit(0, u.pos - Vector3(0, gy(u) - .3, 0) + g.fx.rv(1.5), g.fx.rv(1) + Vector3(0, 1, 0), 1.6, .8, 3, Color(.8, .8, .8, .5), 1.0)
+	if u.is_player and not u.op.auto: return
+	_way_in(u)
+func _serve(u: Ent, dt: float) -> void: # mended, rearmed and turned round
+	var o := u.op; var b: Ent = o.b; if b.alive and not ok(b, false): return # nobody works in a ruined base; the engineers mend it first
+	o.t += dt; u.speed = 0; u.hp = minf(u.d.hp, u.hp + u.d.hp * dt / SERVE)
+	if not (u.is_player and not o.auto): u.yaw += clampf(angle_difference(u.yaw, b.yaw + (PI / 2 if cv(b) else PI)), -dt * .35, dt * .35)
+	_put(u, here(u))
+	if o.t < SERVE and b.alive: return
+	fill(u); u.hp = maxf(u.hp, u.d.hp * .5) if not b.alive else u.d.hp; o.st = "park"; o.t = 0.0; o.erase("p")
+	if u.is_player: o.auto = false; g.hud.msg(g.opt.t("Mended and rearmed · {K} takes off by itself"), Color(.62, .96, .62))
+
+# ---------------- the player ----------------
+func auto_key() -> void: # K: on the ground taxi and take off, in the air land
+	var u: Ent = g.player; if u == null or u.dom != "jet" or u.in_v != null: return
+	if u.op.is_empty():
+		if home(u): g.hud.msg(g.opt.t("Landing by itself at %s · any flight key takes over") % name(u.op.b))
+		else: g.hud.msg("No airbase can take you now", Color(1, .69, .66))
+		return
+	u.op.auto = not u.op.auto; if not u.op.auto: _manual(u); return
+	g.hud.msg("Taxi and takeoff by itself" if u.gnd else "Autopilot on"); if not u.gnd: return
+	u.op.erase("p"); if u.op.st == "serve": return
+	u.op.st = "taxi"; if not needs(u) or at_stand(u.op.b, here(u)): return
+	var i := free_spot(u.op.b, big(u.d), u); if i < 0: return
+	u.op.spot = i; u.op.st = "in"; u.op.rw = true; _way_in(u); g.hud.msg("Taxi to the hangar by itself")
+func needs(u: Ent) -> bool: return u.hp < u.d.hp or range(u.w.size()).any(func(i): return u.res.size() > i and stocked(u, i) and (u.ammo[i] < int(u.w[i].mag) or u.res[i] < LOADS - 1)) # work for the ground crew
+func wait_for(u: Ent) -> String: # what a taxiing aircraft waits for, "" while it moves
+	var o := u.op; if o.st != "taxi" or u.speed > .2: return ""
+	if o.get("bt", 0.0) > 0: return "waiting in the queue"
+	return "" if o.has("hold") and o.s < o.hold - 8 else "waiting, the runway is closed" if not ok(o.b) else "waiting for the runway"
+func _manual(u: Ent) -> void:
+	g.hud.msg("You have control"); if u.gnd: u.op.auto = false; u.op.erase("p"); if u.op.st != "serve": u.op.st = "park"
+	else: u.op = {}
+	u.op.erase("rw")
+func name(b: Ent) -> String: return b.d.n if cv(b) else b.site.get("n", "the airbase")
+func player(u: Ent, dt: float, f: float, s: float, sh: bool) -> void: # replaces the flight controls while u.op is set
+	var o := u.op; hint_t -= dt
+	if o.auto and (f != 0 or s != 0) and o.t > .3 and not (o.st == "climb"): _manual(u); if u.op.is_empty(): return
+	o = u.op
+	if o.auto or o.st == "climb": o.t += 0.0 if o.st in ["climb", "inb", "final", "serve", "roll"] else dt; step(u, dt); _cam(u, dt); return
+	if o.st == "serve": step(u, dt); if absf(f) + absf(s) < .1 or u.op.st != "serve": return
+	if cv(o.b) and not o.b.alive: g.kill(u, null); return
+	var b: Ent = o.b; var p := here(u); var strip := on_strip(b, p); var v := vr(u); o.st = "park"
+	var pull := 3.0; var most := LOW
+	if (strip and f > 0) or sh: pull = (v * v / 2 / (LAUNCH[b.fac][1].y - LAUNCH[b.fac][0].y) * 1.12 if cv(b) else 5.0 if big(u.d) else 9.0); most = v * 1.3
+	if f > 0 or sh: u.speed = move_toward(u.speed, most, pull * dt)
+	elif f < 0: u.speed = move_toward(u.speed, -3.0, (32.0 if cv(b) else 9.0) * dt)
+	else: u.speed = move_toward(u.speed, 0, (12.0 if cv(b) and u.speed > 8 else 1.2) * dt)
+	u.throttle = clampf(f, 0, 1); u.yaw -= s * dt * clampf(8.0 / maxf(absf(u.speed), 1), .12, .65); p += Vector2(sin(u.yaw - b.yaw), cos(u.yaw - b.yaw)) * u.speed * dt
+	if cv(b) and not on_deck(b, p) and u.speed < v * .95: p = here(u); u.speed = 0 # the crew stops it at the edge
+	_put(u, p)
+	if not cv(b): u.pos.y = maxf(u.pos.y, Map.gh(u.pos) + gy(u)); u.hw = 0; if absf(u.speed) < 45: g.col.ground(u, dt)
+	if not u.alive: return
+	if u.speed >= v and ((not cv(b) and (f > 0 or sh)) or (cv(b) and (not on_deck(b, p) or p.y > LAUNCH[b.fac][1].y))): u.op.auto = false; _off(u); return
+	if u.speed > 30: _cam(u, dt)
+	if absf(u.speed) < .5 and at_stand(b, p) and needs(u): o.st = "serve"; o.t = 0.0
+func _cam(u: Ent, dt: float) -> void: if u.op.get("st", "") in ["roll", "climb", "park"] and u.speed > 30: g.cam_yaw = lerp_angle(g.cam_yaw, u.yaw, minf(1, dt * .8)); if u.op.st == "roll": g.cam_pitch = lerpf(g.cam_pitch, .05, minf(1, dt * .8))
+func on_strip(b: Ent, p: Vector2) -> bool: return on_deck(b, p) and absf(p.x - LAUNCH[b.fac][0].x) < 10 and p.y > LAUNCH[b.fac][0].y - 20 if cv(b) else absf(p.y - RZ) < 27 and absf(p.x) < 1390
+func on_deck(b: Ent, p: Vector2) -> bool: return p.y > -164 and p.y < 163 and p.x > -38 and p.x < (39.0 if p.y < 62 else 24.0)
+func at_stand(b: Ent, p: Vector2) -> bool: return p.x < -18 if cv(b) else p.y > TZ + 14 and p.y < 40 and absf(p.x) < 560
+func touch(u: Ent) -> bool: # the player's own landing: true when the wheels are on a runway or a deck
+	if not u.is_player or not u.op.is_empty(): return false
+	for b in bases(u.team, u.type if not big(u.d) else ""):
+		var q: Vector3 = g.rep.local(b, u.pos); var p := Vector2(q.x, q.z); if not (on_deck(b, p) if cv(b) else on_strip(b, p)): continue
+		if q.y > top(b, p.y) + gy(u) + .4: return false
+		if cv(b) and q.y < DECK[b.fac] - 7: return false # into the hull
+		var fast: float = u.speed / (u.d.minSpd * (1.3 if cv(b) else 1.5)); var sink := -u.vel.y; var side := absf(wrapf(u.yaw - atan2(ahead(b).x, ahead(b).z), -PI, PI)); if not cv(b): side = minf(side, PI - side)
+		if fast > 1 or sink > 14 or side > .5: g.hud.msg("Too fast to land" if fast > 1 else "Came down too hard" if sink > 14 else "Not in line with the runway", Color(1, .69, .66)); if cv(b): u.pos.y -= 9; g.kill(u, null)
+		if fast > 1 or sink > 14 or side > .5: return cv(b)
+		u.op = {st = "park", b = b, spot = -1, auto = false, t = 0.0}; _down(u); u.op.st = "park"; g.hud.msg(g.opt.t("Landed · {S} brakes · {K} taxis to the hangar") if not cv(b) else g.opt.t("On deck · {S} brakes · {K} parks and rearms")); _put(u, p); return true
+	return false
+func wheels(u: Ent) -> bool: # is the landing gear down?
+	if u.gnd: return true
+	if u.op.is_empty(): return u.is_player and u.speed < u.d.minSpd * 1.25 and u.pos.y - Map.ghw(u.pos) < 160
+	return (u.op.st == "climb" and u.op.t < 3.5) or (u.op.st == "final" and _togo(u) < 2600)
+func hint(u: Ent) -> Array: # [large, small] for the HUD
+	if u.dom != "jet" or u.in_v != null: return []
+	var o := u.op; var T := Callable(g.opt, "t")
+	if o.is_empty():
+		if not dry(u) and u.hp > u.d.hp * HURT: return []
+		var b: Ent = null; var bd := 1e18; for q in bases(u.team, u.type if not big(u.d) else ""): if ok(q) and q.pos.distance_to(u.pos) < bd: bd = q.pos.distance_to(u.pos); b = q
+		if b == null: return ["", "No airbase left to land at"] if dry(u) else []
+		return ["", T.call("%s · land at %s, %s away · {K} does it for you") % ["Missiles and bombs used up" if dry(u) else "Badly damaged", name(b), g.hud.km(bd)]]
+	match o.st:
+		"serve": return ["Mending and rearming, %d s" % ceili(maxf(0, SERVE - o.t)), T.call("{W} leaves early")]
+		"climb": return ["", "The mouse steers"]
+		"inb": return ["Autopilot: back to " + name(o.b), T.call("{W} {A} {S} {D} take over · {K} off")]
+		"final": return ["Autopilot: landing at " + name(o.b), T.call("{W} {A} {S} {D} take over · {K} off")]
+	if o.auto: return ["Autopilot: " + (wait_for(u) if wait_for(u) != "" else "taxi to the runway" if o.st == "taxi" else "takeoff" if o.st == "roll" else "to the hangar"), T.call("{W} {A} {S} {D} take over · {K} off")]
+	if on_strip(o.b, here(u)) and u.speed > 20 and u.throttle <= 0: return ["%d km/h" % (u.speed * 3.6), T.call("{S} brakes · {K} taxis to the hangar to rearm · {W} takes off again")]
+	if on_strip(o.b, here(u)): return ["%d of %d km/h" % [u.speed * 3.6, vr(u) * 3.6], T.call("Hold {W} to take off, keep it straight with {A} {D}")]
+	return ["Follow the yellow line to the runway" if not cv(o.b) else "Follow the yellow line to the launch position", T.call("{W} {S} throttle and brake · {A} {D} steer · {K} taxi and take off by itself")]
+func show(dt: float) -> void: # the line on the ground, every frame
+	var u: Ent = g.player; var on: bool = g.state == "play" and u != null and u.alive and not u.op.is_empty() and u.gnd and u.op.st in ["park", "taxi"]
+	if not on:
+		if is_instance_valid(line): line.visible = false
+		return
+	if not is_instance_valid(line):
+		line = MeshInstance3D.new(); line.mesh = ImmediateMesh.new(); line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Color(1, .8, .15, .75); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.cull_mode = BaseMaterial3D.CULL_DISABLED; line.material_override = m; g.add_child(line)
+	var b: Ent = u.op.b; line.visible = true; line.transform = Transform3D(Basis(Vector3.UP, b.yaw), b.pos); line_t -= dt; if line_t > 0: return
+	line_t = .4; var keep := u.op.duplicate(); way_out(u); var P: PackedVector2Array = u.op.p; var tail: Vector2 = P[-1] + (Vector2(0, 90) if cv(b) else Vector2(dir(b) * 700, 0)); P.append(tail); if not keep.auto: u.op = keep
+	else: for q in ["p", "c", "k", "s", "i", "hold"]: if keep.has(q): u.op[q] = keep[q]
+	var M: ImmediateMesh = line.mesh; M.clear_surfaces(); M.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in P.size():
+		var d: Vector2 = (P[mini(i + 1, P.size() - 1)] - P[maxi(i - 1, 0)]).normalized().orthogonal() * .7
+		for k in [-1.0, 1.0]: M.surface_add_vertex(Vector3(P[i].x + d.x * k, top(b, P[i].y) + .14, P[i].y + d.y * k))
+	M.surface_end()
+
+# ---------------- words and saving ----------------
+func doing(u: Ent) -> Array: # for the list of units
+	var o := u.op
+	match o.st:
+		"park": return ["At " + name(o.b), "wait"]
+		"taxi": var w := wait_for(u); return [w.left(1).to_upper() + w.substr(1), "wait"] if w != "" else ["Taxiing to the runway", "move"]
+		"roll", "climb": return ["Taking off", "move"]
+		"inb", "final": return ["Landing at " + name(o.b) if o.st == "final" else "Returning to " + name(o.b), "move"]
+		"in": return ["Landed at " + name(o.b), "move"]
+	return ["Mended and rearmed, %d s" % ceili(maxf(0, SERVE - o.t)), "wait"]
+func pack(u: Ent, idx: Dictionary) -> Dictionary:
+	var a := {gnd = u.gnd, res = Array(u.res)}; var o := u.op
+	if not o.is_empty() and idx.has(o.b): var p := here(u); a.merge({st = o.st, b = idx[o.b], spot = o.spot, auto = o.auto, t = o.t, x = p.x, z = p.y, rw = o.get("rw", false)})
+	return a
+func unpack(u: Ent, a: Dictionary, all: Array) -> void: # everything else is there already
+	u.res = []; for n in a.get("res", []): u.res.append(int(n))
+	if not a.has("st"): return
+	u.op = {st = a.st, b = all[a.b], spot = a.spot, auto = a.auto, t = a.t}
+	if not a.gnd: if a.st == "final": u.op.st = "inb"; u.op.spot = -1
+	if not a.gnd: return
+	var v := u.speed; _land(u, true); u.speed = v; _put(u, Vector2(a.x, a.z)); if a.rw: u.op.rw = true; run[u.op.b] = u
+	if a.st == "in" and not (u.is_player and not a.auto): _way_in(u)
+
+# ---------------- units in the air at the start, limits, orders ----------------
+func aloft(t: int, ref: Vector3) -> Array: # [place in the air near an airbase, heading], [] without an airbase
+	var B: Array = bases(t, "").filter(func(b): return b.alive); if B.is_empty(): return []
+	B.sort_custom(func(a, b): return a.pos.distance_squared_to(ref) < b.pos.distance_squared_to(ref))
+	var b: Ent = B[0]; var a := randf() * TAU; var r := randf_range(1500, 5000); var p := b.pos + Vector3(cos(a) * r, 0, sin(a) * r); p.y = maxf(Map.ghw(p), b.pos.y) + randf_range(600, 1000); return [p, g._face(t, b.pos)]
+func most(t: int, ty: String, ai := false) -> int: # how many of a type a side may have
+	var n := int(g.udef(t, ty).get("most", 9999)); if not ai or n > 999: return n
+	var c: int = g.cap(t); return mini(n, (0 if c < 10 else 1 if c < 60 else 2 if c < 160 else 3) if ty == "cargo" else (0 if c < 12 else 1 if c < 60 else 2) if ty == "awacs" else 0 if c < 24 else 1 if c < 128 else 2)
+func full(t: int, ty: String) -> String: # why no more of them, "" when there is room
+	var m := most(t, ty); if m > 999: return ""
+	var w: float = gone[t].get(ty, -1e9) + BACK.get(ty, 0.0) - g.match_t; if w > 0: return "One was lost, the next in %s" % ("%d min" % ceili(w / 60) if w > 90 else "%d s" % ceili(w))
+	return "" if g.ents.filter(func(e): return e.unit and e.alive and e.team == t and e.type == ty and not e.extra).size() < m else "Only %d at a time" % m
+const BACK := {awacs = 300.0, cv = 900.0} # seconds until a side may replace a lost one
+var gone := [{}, {}]
+func lost(e: Ent) -> void: if BACK.has(e.type) and not e.extra: gone[e.team][e.type] = g.match_t
+func want(t: int, ty: String, cnt: Dictionary) -> float: # the AI sees to its first AWACS and carrier once it has an army
+	return 3.0 if BACK.has(ty) and not cnt.has(ty) and most(t, ty, true) > 0 and cnt.values().reduce(func(a, b): return a + b, 0) > g.cap(t) * .5 else 0.0
+func recall(u: Ent) -> void: # a new order: turn round, unless there is nothing left to fight with
+	if u.dom == "jet" and u.op.get("st", "") in ["inb", "final"] and not dry(u) and u.hp > u.d.hp * HURT: u.op = {}
+
+# ---------------- carriers at sea, AWACS ----------------
+const DEEP := -10.0; var bth := {}
+func deep(p: Vector3) -> bool: # room for a ship of 330 m
+	if Map.gh(p) > DEEP or not Map.in_bounds(p): return false
+	for q in [Vector3(260, 0, 0), Vector3(-260, 0, 0), Vector3(0, 0, 260), Vector3(0, 0, -260)]: if Map.gh(p + q) > DEEP: return false
+	return true
+func berth(p: Ent) -> Vector2: # where a carrier lies off a port, from the port in metres
+	if not bth.has(p):
+		bth[p] = Vector2.INF
+		for r in range(1500, 14000, 400):
+			for a in [0.0, .25, -.25, .5, -.5, .8, -.8]:
+				var q := Vector2(sin(p.yaw + a), cos(p.yaw + a)) * r; if deep(p.pos + Vector3(q.x, 0, q.y)): bth[p] = q; break
+			if bth[p] != Vector2.INF: break
+	return bth[p]
+func berth_free(p: Ent) -> Array: # [place, heading] for a new carrier
+	if p == null or berth(p) == Vector2.INF: return []
+	for i in 16:
+		var a := i * 2.4; var r := 260.0 * i; var q := Vector3(p.pos.x + berth(p).x + cos(a) * r, 0, p.pos.z + berth(p).y + sin(a) * r)
+		if deep(q) and not g.ents.any(func(e): return e.unit and e.alive and e.cls == "ship" and Vector2(e.pos.x - q.x, e.pos.z - q.z).length() < 700): return [q, p.yaw]
+	return []
+func near_port(u: Ent) -> float: # how close to a port the yard can work on it
+	var p: Ent = g.near_st(u.team, "port", u.pos); return 4500.0 if p == null or berth(p) == Vector2.INF else maxf(4500, berth(p).length() + 2500)
+func cruise(u: Ent) -> Vector3: # where a carrier goes by itself: deep water on its own side, off the port when badly hit
+	var p: Ent = g.near_st(u.team, "port", u.pos)
+	if u.hp < u.d.hp * .6 and p != null and berth(p) != Vector2.INF: return Vector3(p.pos.x + berth(p).x, 0, p.pos.z + berth(p).y)
+	for i in 60:
+		var q: Array = Map.meta.SEA[randi() % Map.meta.SEA.size()]; var w := Map.local(q[0], q[1]); var d := w.distance_to(u.pos)
+		if d < 3000 or d > 40000 or not deep(w): continue
+		if i < 45 and int(q[2]) != (0 if g.side(u.team) == "th" else 1): continue
+		if g.sites[1 - u.team].any(func(s): return Vector2(s.x - q[0], s.z - q[1]).length() < 30000): continue
+		return w
+	return u.pos
+func busy(b: Ent) -> bool: return run.has(b) or fl.has(b) # flight operations: it holds its course
+func sail(u: Ent, dt: float) -> bool:
+	if u.goal == Vector3.INF: g.pick_goal(u)
+	var to := Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z); var d := to.length()
+	if d < 400:
+		if u.ord.is_empty() and u.hp >= u.d.hp * .6 and g.autonomy(u.team) > 0: g.pick_goal(u)
+		u.speed = move_toward(u.speed, 0, .4 * dt); g.ship_move(u, dt); return true
+	var des := atan2(to.x, to.y); var free := false
+	for k in 13:
+		var a: float = des + .25 * ceilf(k / 2.0) * (1 if k % 2 else -1) * u.side; free = true
+		for r in [300.0, 700.0, 1200.0]: if r < d + 300 and Map.gh(u.pos + Vector3(sin(a), 0, cos(a)) * r) > -9.5: free = false; break
+		if free: des = a; break
+	if not busy(u): u.yaw += clampf(angle_difference(u.yaw, des), -u.d.turn * dt, u.d.turn * dt)
+	u.speed = move_toward(u.speed, u.d.spd * (.7 if absf(angle_difference(u.yaw, des)) < .6 else .3), .4 * dt); g.ship_move(u, dt); u.stuck += dt
+	if u.stuck > 40: if u.pos.distance_to(u.last) < 30: g.pick_goal(u); u.side = -u.side
+	if u.stuck > 40: u.last = u.pos; u.stuck = 0
+	return true
+func station(u: Ent) -> Vector3: # where an AWACS circles: about 50 km from the nearest enemy flag or base, not next to another one
+	var foes := PackedVector2Array(); var own := PackedVector2Array(); var others := PackedVector2Array(); var t := u.team
+	for p in g.points: if p.owner == 1 - t: foes.append(Vector2(p.x, p.z))
+	for p in g.points: if p.owner == t: own.append(Vector2(p.x, p.z))
+	for q in 2: for s in g.sites[q]: if s.structs.any(func(e): return e.alive and not e.aux): (foes if q != t else own).append(Vector2(s.x, s.z))
+	for e in g.live: if e != u and e.team == t and e.d.has("radar") and e.goal != Vector3.INF: others.append(Vector2(e.goal.x + Map.ox, e.goal.z + Map.oz))
+	var me := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); var best := me; var bs := 1e18
+	for o in own: for k in 9:
+		var w := o + (Vector2.ZERO if k == 8 else Vector2(cos(k * PI / 4), sin(k * PI / 4)) * 30000); if not Map.in_bounds(Map.local(w.x, w.y)): continue
+		var d := 1e9; for f in foes: d = minf(d, w.distance_to(f))
+		var v: float = (absf(d - 50000) if d > 50000 else (50000 - d) * 5) + w.distance_to(me) * .1
+		for q in others: v += maxf(0, 80000 - w.distance_to(q))
+		if v < bs: bs = v; best = w
+	return Map.local(best.x, best.y)
+func on_ship(e: Ent) -> bool: return e.op.has("b") and e.op.b.unit
