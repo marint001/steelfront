@@ -18,13 +18,16 @@ const FORT={
   // cap = its own limit at a base and at a flag; it takes none of the places for defences
   rds:{cost:5,t:30,tech:'rds2',flag:1,g:'eye',r:3000,cap:[8,4],info:'Only warns: drones within 3 km, aircraft within 8 km'},
   // most = so many for the whole side; it takes none of the places for defences
-  lab:{cost:110,t:180,tech:'',g:'lab',r:0,most:2,info:'One more research project at the same time. 2 at most'}},
+  lab:{cost:110,t:180,tech:'',g:'lab',r:0,most:2,info:'One more research project at the same time. 2 at most'},
+  // City defence only (godot/scripts/city.gd): make = supply a second, before the factor for the army size; cap as above
+  mine:{cost:45,t:60,tech:'',g:'eco',r:0,cap:[3,2],make:.05,info:'Earns supply. The enemy goes for it'},
+  fact:{cost:120,t:120,tech:'',g:'eco',r:0,cap:[1,1],make:.16,info:'Earns supply like three mines. The enemy goes for it'}},
  def:{
   aaa:{n:'',s:'AA GUN',hp:700,r:4.5,w:[],aux:true},msl:{n:'',s:'SAM',hp:1100,r:7,w:[],aux:true},
-  rdo:{n:'',s:'RADAR',hp:900,r:6,w:[],aux:true},rdn:{n:'',s:'RADAR',hp:1300,r:7,w:[],aux:true},jmst:{n:'',s:'JAMMER',hp:900,r:6,w:[],aux:true},rds:{n:'',s:'SMALL RADAR',hp:220,r:1.7,w:[],aux:true},lab:{n:'',s:'RESEARCH',hp:2200,r:12,w:[],aux:true}},
- u:{us:{aaa:{n:'M167 Vulcan Gun',w:['vads_t']},msl:{n:'HAWK Battery',w:['hawk']},rdo:{n:'AN/TPS-43 Radar'},rdn:{n:'Sentinel A4 Radar'},rds:{n:'RPS-42 Small Radar'},jmst:{n:'Jammer Station'},lab:{n:'Research Centre'}},
-  cn:{aaa:{n:'Type 74 Twin 37mm Gun',w:['g37_t']},msl:{n:'HQ-2 Battery',w:['hq2']},rdo:{n:'JY-8 Radar'},rdn:{n:'YLC-8E Radar'},rds:{n:'SR72 Small Radar'},jmst:{n:'Jammer Station'},lab:{n:'Research Centre'}},
-  ru:{aaa:{n:'ZU-23-2 Gun',w:['zu23']},msl:{n:'S-75 Dvina Battery',w:['s75']},rdo:{n:'P-18 Radar'},rdn:{n:'Nebo-M Radar'},rds:{n:'Repeynik Small Radar'},jmst:{n:'Pole-21 Jammer'},lab:{n:'Research Centre'}}},
+  rdo:{n:'',s:'RADAR',hp:900,r:6,w:[],aux:true},rdn:{n:'',s:'RADAR',hp:1300,r:7,w:[],aux:true},jmst:{n:'',s:'JAMMER',hp:900,r:6,w:[],aux:true},rds:{n:'',s:'SMALL RADAR',hp:220,r:1.7,w:[],aux:true},lab:{n:'',s:'RESEARCH',hp:2200,r:12,w:[],aux:true},mine:{n:'',s:'MINE',hp:1300,r:9,w:[],aux:true},fact:{n:'',s:'FACTORY',hp:2600,r:14,w:[],aux:true}},
+ u:{us:{aaa:{n:'M167 Vulcan Gun',w:['vads_t']},msl:{n:'HAWK Battery',w:['hawk']},rdo:{n:'AN/TPS-43 Radar'},rdn:{n:'Sentinel A4 Radar'},rds:{n:'RPS-42 Small Radar'},jmst:{n:'Jammer Station'},lab:{n:'Research Centre'},mine:{n:'Mine'},fact:{n:'Factory'}},
+  cn:{aaa:{n:'Type 74 Twin 37mm Gun',w:['g37_t']},msl:{n:'HQ-2 Battery',w:['hq2']},rdo:{n:'JY-8 Radar'},rdn:{n:'YLC-8E Radar'},rds:{n:'SR72 Small Radar'},jmst:{n:'Jammer Station'},lab:{n:'Research Centre'},mine:{n:'Mine'},fact:{n:'Factory'}},
+  ru:{aaa:{n:'ZU-23-2 Gun',w:['zu23']},msl:{n:'S-75 Dvina Battery',w:['s75']},rdo:{n:'P-18 Radar'},rdn:{n:'Nebo-M Radar'},rds:{n:'Repeynik Small Radar'},jmst:{n:'Pole-21 Jammer'},lab:{n:'Research Centre'},mine:{n:'Mine'},fact:{n:'Factory'}}},
  w:{
   vads_t:Object.assign({},W.vads,{rng:2200}),g37_t:Object.assign({},W.g37,{rng:2600}),zu23:Object.assign({},W.azp23,{n:'Twin 23mm ZU-23-2',rof:.06,mag:100,rng:2400}),
   hawk:{n:'MIM-23 HAWK',k:'missile',dmg:600,dt:'he',splash:14,spd:850,rof:3,mag:3,rel:32,rng:24000,lock:'air',lockT:1.5,turn:2.1,snd:'launch'},
@@ -138,6 +141,34 @@ const F={
    crate(g,m,3.2,.12,6.6,0,1.4);crate(g,m,4.1,.12,6.8,1,1.4);cyl(g,.05,.05,6.5,m.gr,-10.6,3.3,3.4,'y',8);plate(g,tm,-9.9,6,3.4,1.4,.9);
    for(const s of[-1,1]){for(let k=0;k<6;k++)cyl(g,.05,.05,1.1,m.st,s*11.2,.65,-8+k*3.2,'y',6);rod(g,[s*11.2,1.1,-8],[s*11.2,1.1,8],.03,.03,m.st,4);}rod(g,[-11.2,1.1,-8.9],[11.2,1.1,-8.9],.03,.03,m.st,4);for(let k=0;k<8;k++)cyl(g,.05,.05,1.1,m.st,-11.2+k*3.2,.65,-8.9,'y',6);}
   return{g,camoScale:2};},
+ // City defence: a mine with a winding tower, a belt and a heap of ore
+ mine(f,t,lo){const m=M(f),g=new THREE.Group(),tm=team(t),or=dm('plain',0x5b4636),o2=dm('plain',0x6f5642);cyl(g,8.8,8.8,1.5,dm('plain',0x7d6f52),0,-.66,0,'y',lo?12:30);
+  // shaft house and winding tower
+  cbox(g,5,3.6,4.4,m.wl,-3.2,1.9,-2.6,lo?.001:.05);cbox(g,5.4,.3,4.8,m.rf,-3.2,3.85,-2.6,.04);
+  for(const a of[-1,1])for(const b of[-1,1])rod(g,[-3.2+a*1.7,3.8,-2.6+b*1.4],[-3.2+a*.6,12,-2.6+b*.6],.16,.13,m.st,lo?4:8);
+  for(const s of[-1,1])rod(g,[-3.2+s*1,.1,4.6],[-3.2+s*.5,11.6,-2],.17,.14,m.st,lo?4:8);cbox(g,2.4,.25,2.4,m.st,-3.2,12.1,-2.6,.03);
+  if(lo)cyl(g,1.5,1.5,.25,m.dk,-3.2,13.4,-2.6,'x',10);
+  else{for(const s of[-.45,.45]){const w=new THREE.Mesh(new THREE.TorusGeometry(1.4,.1,8,30),m.dk);w.rotation.y=Math.PI/2;w.position.set(-3.2+s,13.4,-2.6);g.add(w);for(let k=0;k<4;k++){const a=k*Math.PI/4;rod(g,[-3.2+s,13.4+Math.sin(a)*1.4,-2.6+Math.cos(a)*1.4],[-3.2+s,13.4-Math.sin(a)*1.4,-2.6-Math.cos(a)*1.4],.035,.035,m.dk,5);}rod(g,[-3.2+s,13.4,-4],[-3.2+s,3.8,-3.4],.03,.03,m.dk,4);}
+   for(let k=1;k<5;k++){const y=3.8+k*1.65,q=1.7-k*.22,z=1.4-k*.16;for(const b of[-1,1])rod(g,[-3.2-q,y,-2.6+b*z],[-3.2+q,y,-2.6+b*z],.06,.06,m.st,5);for(const a of[-1,1])rod(g,[-3.2+a*q,y,-2.6-z],[-3.2+a*q,y,-2.6+z],.06,.06,m.st,5);rod(g,[-3.2-q,y,-2.6+z],[-3.2+q,y-1.65,-2.6+z],.05,.05,m.st,5);}
+   box(g,1.8,2.2,.12,m.dr,-3.2,1.2,-.36);box(g,1.2,.8,.08,m.gl,-5,2.2,-.36);box(g,1.2,.8,.08,m.gl,-1.4,2.2,-.36);for(const x of[-4.4,-2])box(g,.08,2.8,.12,m.st,x,1.5,-.34);}
+  // belt up to the heap
+  rod(g,[-.6,1.6,-1.4],[4.2,5.8,1.6],.34,.34,m.gr,lo?4:6);if(!lo){for(const k of[.35,.8]){const x=-.6+4.8*k,y=1.6+4.2*k,z=-1.4+3*k;for(const s of[-.5,.5])rod(g,[x+s,.1,z-s*.6],[x,y,z],.06,.05,m.st,5);}cbox(g,1.1,.9,1.1,m.gr,4.3,5.9,1.7,.04);}
+  cyl(g,3.4,.15,3.6,or,4.6,1.8,2.2,'y',lo?8:18);cyl(g,2.1,.12,2.1,o2,1.6,1.1,5.2,'y',lo?7:14);cyl(g,1.8,.12,1.7,or,5.4,.9,-3.4,'y',lo?7:14);
+  if(!lo){container(g,-6.3,3.4,1.57,m.bx[0],m,.1);for(let k=0;k<3;k++){cbox(g,1.1,.8,1.6,m.dk,-1.2+k*0,.75,1.2+k*1.9,.05);cbox(g,.95,.25,1.4,or,-1.2,1.2,1.2+k*1.9,.05);for(const s of[-1,1])cyl(g,.2,.2,.08,m.st,-1.2+s*.5,.3,1.2+k*1.9,'x',10);}for(const s of[-.38,.38])rod(g,[-1.2+s,.13,0],[-1.2+s,.13,6.6],.05,.05,m.st,4);crate(g,m,-6.4,.1,.6,1);crate(g,m,-5.6,.1,.7,0);}
+  box(g,3.4,.7,.14,tm,-3.2,3.1,-.33);return{g,camoScale:2};},
+ // City defence: a hall with a saw-tooth roof, two chimneys and tanks
+ fact(f,t,lo){const m=M(f),g=new THREE.Group(),tm=team(t);box(g,27,1.4,20,m.cn,0,-.58,0);
+  const W=15,D=12,H=5.4,x=-4.4,z=-2.4;cbox(g,W,H,D,m.wl,x,H/2+.1,z,lo?.001:.05);
+  for(let k=0;k<4;k++){const a=z-D/2+k*3;prism(g,[[a,H+.1],[a+3,H+.1],[a+.15,H+2.2]],x-W/2,x+W/2,m.rf);if(!lo){const w=box(g,W-1,1.5,.06,m.gl,x,H+1.1,a+.02);w.rotation.x=.07;}}
+  if(!lo){for(const s of[-4.4,0]){box(g,3.4,3.9,.12,m.dr,x+s-1,2.1,z+D/2+.03);for(let k=0;k<6;k++)box(g,3.4,.06,.17,m.dk,x+s-1,.6+k*.6,z+D/2+.05);}for(let k=0;k<7;k++)box(g,.22,H,.26,m.tr,x-W/2+.2+k*(W-.4)/6,H/2+.1,z+D/2+.02);
+   for(const s of[-1,1])for(let k=0;k<4;k++)box(g,.08,1.4,1.9,m.gl,x+s*W/2,3.5,z-4.4+k*2.9);aircon(g,x+5.4,.1,z+D/2+1.3,m,1);}
+  // second building, chimneys, tanks, pipes
+  cbox(g,6,8.2,7,m.wl,7.4,4.2,-4.6,lo?.001:.05);cbox(g,6.3,.4,7.3,m.tr,7.4,8.4,-4.6,.04);if(!lo)for(let k=0;k<3;k++)box(g,5,1,.08,m.gl,7.4,2.1+k*2.4,-1.08);
+  for(const q of[[5.8,-9.1],[9,-9.1]]){cyl(g,.95,.7,17,m.c2,q[0],8.6,q[1],'y',lo?8:22);for(const y of lo?[15.4]:[13.4,15.4])cyl(g,.8,.77,.9,m.rd,q[0],y,q[1],'y',lo?8:22);if(!lo)cyl(g,1.1,1.1,.8,m.gr,q[0],.5,q[1],'y',18);}
+  for(const q of[[5.6,2.4],[9.8,2.4]]){cyl(g,1.7,1.7,4.2,m.wh,q[0],2.2,q[1],'y',lo?10:26);if(!lo){cyl(g,1.7,.4,.6,m.wh,q[0],4.6,q[1],'y',26);for(const y of[1.2,3.2])cyl(g,1.73,1.73,.08,m.gr,q[0],y,q[1],'y',26);}}
+  if(!lo){rod(g,[5.6,4.9,2.4],[5.6,4.9,-1.1],.14,.14,m.st,8);rod(g,[9.8,4.9,2.4],[9.8,4.9,-1.1],.14,.14,m.st,8);rod(g,[x+W/2,4.2,-4],[4.4,4.2,-4],.22,.22,m.st,10);container(g,-9.6,7.2,1.57,m.bx[0],m,.12);container(g,-3.2,7.4,1.57,m.bx[1],m,.12);for(let k=0;k<4;k++)crate(g,m,2.2+(k%2)*.8,.12,6.4+Math.floor(k/2)*1.3,k%3,1.2);
+   for(const s of[-1,1]){for(let k=0;k<7;k++)cyl(g,.05,.05,1.3,m.st,s*13.2,.75,-9+k*3,'y',6);rod(g,[s*13.2,1.3,-9.6],[s*13.2,1.3,9.6],.03,.03,m.st,4);}}
+  box(g,W*.5,.9,.14,tm,x,H-.7,z+D/2+.14);return{g,camoScale:2};},
  // a place where something is being built
  csite(f,t,lo){const m=M(f),g=new THREE.Group(),tm=team(t),wd=dm('plain',0x9b7a4c),ta=dm('plain',0x5f6a4a),ye=dm('plain',0xc9a127);cyl(g,5.6,5.6,1.5,dm('plain',0x7d6f52),0,-.66,0,'y',lo?10:26);
   if(lo){box(g,2.4,2.5,5,m.bx[0],-2.6,1.4,-1);box(g,2.6,1.2,2.6,ta,1.8,.8,1);return{g,dust:.6};}

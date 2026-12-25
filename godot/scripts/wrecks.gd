@@ -25,9 +25,10 @@ func add(e: Ent) -> void:
 		var L := ruin(e); smoke(e.pos + Vector3(0, 3, 0), 150.0)
 		if g.foot.has(e.type): for i in mini(6, L.size()): smoke(e.node.global_transform * Vector3(L[i].x, 2, L[i].z), 120.0) # fires all over the base
 		return
-	if e.type == "inf" or (e.gnd and g.ops.on_ship(e)): e.node.queue_free(); return # from a carrier it goes overboard
+	if e.kin == "inf" or (e.gnd and g.ops.on_ship(e)): e.node.queue_free(); return # from a carrier it goes overboard
 	var n: Node3D = e.node; n.visible = true
-	match e.cls:
+	if e.d.has("ram"): n.queue_free(); return # nothing is left of a sea drone
+	match e.cls if e.dom != "sea" else "ship":
 		"air":
 			_paint(n, Models.burn(false, .2, .68)); var w := _put(n, e.pos, "fall", LIFE, e.r); w.vel = e.vel + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)); w.spin = randf_range(1.6, 3.4) * (1 if randf() < .5 else -1); w.heli = e.dom == "heli"
 		"ship": _paint(n, Models.burn(false, .25, .8)); var w := _put(n, e.pos, "sink", 100.0, e.r); w.spin = randf_range(.3, .6) * (1 if randf() < .5 else -1)

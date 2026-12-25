@@ -23,7 +23,7 @@ const LOADS={
   us:{jet:{a2a:[['gau22'],['aim9',4],['aim120',8]],a2g:[['gau22'],['aim9',2],['gbu32',6],['sdb2',8]],sead:[['gau22'],['aim9',2],['harm',4],['sdb2',4]]},
       jet_old:{a2a:[['m61a'],['aim9e',4],['aim7',4]],a2g:[['m61a'],['agm65',4],['mk82',12]],sead:[['m61a'],['aim9e',2],['shrike',4],['mk82',6]]},
       bomber:{bomb:[['mk84',28]],guided:[['gbu32',16],['gbu57',2]],ship:[['lrasm',8]]},
-      ship:{air:[['mk45'],['sm2',14]],land:[['mk45'],['toma',8],['sm2',2]],ship:[['mk45'],['mst',6],['sm2',4]]},ship_old:{air:[['mk42'],['sm1',10]],ship:[['mk42'],['harp',8],['sm1',2]]}},
+      ship:{air:[['mk45'],['sm2',10],['sm6',6]],land:[['mk45'],['toma',8],['sm2',2]],ship:[['mk45'],['mst',6],['sm2',2],['sm6',2]]},ship_old:{air:[['mk42'],['sm1',10]],ship:[['mk42'],['harp',8],['sm1',2]]}},
   cn:{jet:{a2a:[['pl10',4],['pl15',8]],a2g:[['pl10',2],['ls6',4],['tl20',8]],sead:[['pl10',2],['ld10',4],['tl20',4]]},
       jet_old:{a2a:[['g301'],['pl5',4]],a2g:[['g301'],['r57',32],['b250',4]]},
       bomber:{bomb:[['fab250c',44]],guided:[['ls500',12]],ship:[['yj12',6]]},

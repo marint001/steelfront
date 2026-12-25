@@ -59,8 +59,8 @@ const DEF={
  aa:{n:'M-SHORAD Stryker',role:'Mobile air defense',cls:'armor',hp:700,spd:22,turn:1,r:4.2,cy:1.8,dom:'ground',w:['stinger','xm914'],camD:16,camH:6},
  mlrs:{n:'M142 HIMARS',role:'Guided rockets and ATACMS',cls:'armor',hp:650,spd:20,turn:.8,r:4.6,cy:1.8,dom:'ground',w:['gmlrs','atacms'],camD:20,camH:8},
  heli:{n:'AH-64E Apache',role:'Attack helicopter',cls:'air',hp:900,spd:80,r:7,cy:0,dom:'heli',w:['m230','hellfire','hydra'],flares:12,camD:24,camH:6},
- jet:{n:'F-35A Lightning II',role:'Stealth multirole fighter',cls:'air',hp:700,spd:240,minSpd:90,maxSpd:330,turnR:1.3,r:8,cy:0,dom:'jet',w:['gau22','aim9','jdam'],flares:16,camD:32,camH:7},
- bomber:{n:'B-2 Spirit',role:'Stealth strategic bomber',cls:'air',hp:2400,spd:200,minSpd:110,maxSpd:260,turnR:.45,r:16,cy:0,dom:'jet',w:['mk84','gbu57'],flares:20,camD:70,camH:16},
+ jet:{n:'F-35A Lightning II',stealth:.4,air:30000,role:'Stealth multirole fighter',cls:'air',hp:700,spd:240,minSpd:90,maxSpd:330,turnR:1.3,r:8,cy:0,dom:'jet',w:['gau22','aim9','jdam'],flares:16,camD:32,camH:7},
+ bomber:{n:'B-2 Spirit',stealth:.35,role:'Stealth strategic bomber',cls:'air',hp:2400,spd:200,minSpd:110,maxSpd:260,turnR:.45,r:16,cy:0,dom:'jet',w:['mk84','gbu57'],flares:20,camD:70,camH:16},
  ship:{n:'Arleigh Burke DDG',role:'Destroyer: gun, Tomahawk, SM-2',cls:'ship',hp:5000,spd:16,turn:.12,r:28,cy:4,dom:'sea',w:['mk45','toma','sm2'],camD:110,camH:35},
 };
 const ORDER=['inf','tank','spg','aa','mlrs','heli','jet','bomber','ship'];

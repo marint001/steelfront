@@ -1,7 +1,7 @@
 extends RefCounted
 # Saved games: one manual save and two autosaves in user://. Missiles, shells and drones in the air are not kept.
 # Positions are stored in world metres. Missile hunt cannot be saved.
-const VER := 2 # 1: up to 0.9, research without countries, still loads
+const VER := 3 # 1: up to 0.9, research without countries; 2: 0.10 and 0.11, without units being built and the reserve. Both still load
 const SLOTS := {save = "Saved game", auto = "Autosave", auto_old = "Older autosave"}
 const EVERY := 300.0
 var g; var t := EVERY; var mine := false; var enabled := true # mine: the "auto" slot belongs to the match being played
@@ -31,38 +31,39 @@ func read(slot: String) -> Dictionary:
 	var f := FileAccess.open(path(slot), FileAccess.READ)
 	if f == null: return {}
 	var d = f.get_var()
-	return d if d is Dictionary and d.get("ver", 0) in [1, VER] else {}
+	return d if d is Dictionary and d.get("ver", 0) in [1, 2, VER] else {}
 func list() -> Array: # [slot, title, details], newest first
 	var L := []
 	for s in SLOTS:
 		var d := read(s)
 		if d.is_empty(): continue
 		var m := int(d.match_t / 60); var F: Dictionary = g.FAC
-		L.append([s, SLOTS[s], "%s vs %s · %s · %s · %d h %02d min played · %s" % [F[d.S.fb].adj if F.has(d.S.fb) else "All arsenals", F[d.S.fr].adj if F.has(d.S.fr) else "all arsenals", {capture = "Capture points", destroy = "Destroy infrastructure"}[d.S.mode], "commander" if d.S.role == "command" else "one unit", m / 60, m % 60, d.when], d.unix])
+		L.append([s, SLOTS[s], "%s vs %s · %s · %s · %d h %02d min played · %s" % [F[d.S.fb].adj if F.has(d.S.fb) else "All arsenals", F[d.S.fr].adj if F.has(d.S.fr) else "all arsenals", {capture = "Capture points", destroy = "Destroy infrastructure", city = "City defence", sandbox = "Sandbox"}[d.S.mode], "commander" if d.S.role == "command" else "one unit", m / 60, m % 60, d.when], d.unix])
 	L.sort_custom(func(a, b): return a[3] > b[3]); return L
 
 # ---------------- writing ----------------
 func _ord(o: Dictionary, idx: Dictionary) -> Dictionary:
 	if o.is_empty(): return {}
-	return {x = o.x, z = o.z, tgt = idx.get(o.tgt, -1), done = o.done, ret = o.ret, prev = _ord(o.prev, idx)}
+	return {x = o.x, z = o.z, tgt = idx.get(o.tgt, -1), done = o.done, ret = o.ret, prev = _ord(o.prev, idx), esc = idx.get(o.esc, -1)}
 func pack() -> Dictionary:
 	var ents: Array = g.ents.filter(func(e): return (not e.unit and not e.built) or (e.unit and e.alive and e.dom != "drone")); var idx := {}
 	for i in ents.size(): idx[ents[i]] = i
 	var L := []
 	for e in ents:
 		if not e.unit: L.append([e.alive, e.hp, g.rep.pack(e)]); continue
-		L.append({ty = e.type, gen = e.gen, fac = e.fac, kit = e.kit, radar = e.radar, team = e.team, x = e.pos.x + Map.ox, y = e.pos.y, z = e.pos.z + Map.oz, yaw = e.yaw, hp = e.hp, ammo = Array(e.ammo), rel = Array(e.rel), flares = e.flares, vel = e.vel, speed = e.speed, thr = e.throttle, fwd = e.fwd, rtb = e.rtb, no_ret = e.no_ret, paid = e.paid, shell = e.shell, ord = _ord(e.ord, idx), in_v = idx.get(e.in_v, -1), me = e.is_player})
+		L.append({ty = e.type, gen = e.gen, fac = e.fac, kit = e.kit, radar = e.radar, team = e.team, x = e.pos.x + Map.ox, y = e.pos.y, z = e.pos.z + Map.oz, yaw = e.yaw, hp = e.hp, ammo = Array(e.ammo), rel = Array(e.rel), flares = e.flares, vel = e.vel, speed = e.speed, thr = e.throttle, fwd = e.fwd, rtb = e.rtb, no_ret = e.no_ret, paid = e.paid, shell = e.shell, off = e.off, ord = _ord(g.pln.order(e) if g.pln.busy(e) else g.mis.order(e), idx), in_v = idx.get(e.in_v, -1), me = e.is_player})
 		if e.dom == "jet": L[-1].air = g.ops.pack(e, idx)
+		var sd: Array = g.shd.pack(e); if not sd.is_empty(): L[-1].shd = sd
 		var hp: Dictionary = g.haul.pack(e, idx); if not hp.is_empty(): L[-1].haul = hp
 	var C = g.cmd; var W := func(n: String) -> Array: return g.get(n).map(func(l): return l.map(func(p): return p.n))
 	return {ver = VER, when = Time.get_datetime_string_from_system(false, true).left(16), unix = Time.get_unix_time_from_system(), S = g.S.duplicate(), match_t = g.match_t, bleed = g.bleed, tickets = g.tickets.duplicate(), sup = g.sup.duplicate(), abil = g.abil.duplicate(), stats = g.stats.duplicate(), cmd_t = g.cmd_t.duplicate(true), intc = g.intc.duplicate(),
-		points = g.points.map(func(p): return [p.n, p.owner, p.prog]), focus = W.call("focus"), defend = W.call("defend"), ents = L, tech = g.tech.pack().duplicate(true), forts = g.fort.pack() if g.fort.on() else {}, spawn = g.spawn_sel.get("n", ""),
-		cam = [g.cam_yaw, g.cam_pitch, g.zoom], cmd = {x = C.x, z = C.z, d = C.d, yaw = C.yaw, pitch = C.pitch, auto = C.auto, reinf = C.reinf}, play = g.state == "play", gone = g.ops.gone.duplicate(true)}
+		points = g.points.map(func(p): return [p.n, p.owner, p.prog]), focus = W.call("focus"), defend = W.call("defend"), ents = L, tech = g.tech.pack().duplicate(true), forts = g.fort.pack() if g.fort.on() or g.sand.on() else {}, sand = g.sand.pack(), spawn = g.spawn_sel.get("n", ""),
+		cam = [g.cam_yaw, g.cam_pitch, g.zoom], cmd = {x = C.x, z = C.z, d = C.d, yaw = C.yaw, pitch = C.pitch, auto = C.auto, reinf = C.reinf}, play = g.state == "play", gone = g.ops.gone.duplicate(true), yard = g.yard.pack(), mark = g.guide.mark.duplicate(), bridges = g.bri.pack(), plan = g.pln.pack(idx)}
 
 # ---------------- reading ----------------
 func _unord(o: Dictionary, ents: Array) -> Dictionary:
 	if o.is_empty(): return {}
-	var r: Dictionary = g.tr.order_at(o.x, o.z, ents[o.tgt] if o.tgt >= 0 else null, o.ret, _unord(o.prev, ents)); r.done = o.done; return r
+	var r: Dictionary = g.tr.order_at(o.x, o.z, ents[o.tgt] if o.tgt >= 0 else null, o.ret, _unord(o.prev, ents)); r.done = o.done; var es: int = o.get("esc", -1); r.esc = ents[es] if es >= 0 else null; return r
 func load_game(slot: String) -> bool:
 	var d := read(slot)
 	if d.is_empty(): return false
@@ -74,9 +75,10 @@ func load_game(slot: String) -> bool:
 			if not q[0]: s.alive = false; g.wr.ruin(s)
 			elif q.size() > 2: g.rep.unpack(s, q[2])
 			continue
-		var e: Ent = g.make_unit(q.ty, q.team, Map.local(q.x, q.z, q.y), q.yaw, q.me, q.gen, q.get("fac", ""), q.get("kit", "mix")); all.append(e); e.hp = q.hp; e.flares = q.flares; e.vel = q.vel; e.speed = q.speed; e.throttle = q.thr; e.fwd = q.fwd; e.rtb = q.rtb; e.no_ret = q.no_ret; e.paid = q.paid; e.shell = q.get("shell", false)
+		var e: Ent = g.make_unit(q.ty, q.team, Map.local(q.x, q.z, q.y), q.yaw, q.me, q.gen, q.get("fac", ""), q.get("kit", "mix")); all.append(e); e.hp = q.hp; e.flares = q.flares; e.vel = q.vel; e.speed = q.speed; e.throttle = q.thr; e.fwd = q.fwd; e.rtb = q.rtb; e.no_ret = q.no_ret; e.paid = q.paid; e.shell = q.get("shell", false); e.off = q.get("off", false)
 		if q.get("radar", false): g.eye_.fit(e)
 		for i in mini(e.ammo.size(), q.ammo.size()): e.ammo[i] = q.ammo[i]; e.rel[i] = q.rel[i]
+		if q.has("shd"): g.shd.unpack(e, q.shd)
 		if q.me: g.player = e
 	for i in all.size():
 		if not d.ents[i] is Dictionary: continue
@@ -86,8 +88,9 @@ func load_game(slot: String) -> bool:
 	for q in d.points: for p in g.points: if p.n == q[0]: p.owner = q[1]; p.prog = q[2]; g._flag_look(p)
 	for k in ["match_t", "bleed", "tickets", "sup", "abil", "stats", "cmd_t", "intc"]: g.set(k, d[k])
 	for k in ["focus", "defend"]: g.set(k, d[k].map(func(l): return g.points.filter(func(p): return l.has(p.n))))
-	g.ops.gone = d.get("gone", [{}, {}]); g.tech.unpack(d.tech); if d.has("forts") and not d.forts.is_empty(): g.fort.unpack(d.forts)
-	g.live = g.ents.filter(func(e): return e.alive and e.in_v == null); var C = g.cmd; var u: Ent = g.player
+	g.ops.gone = d.get("gone", [{}, {}]); g.tech.unpack(d.tech); g.yard.unpack(d.get("yard", {})); g.guide.mark = d.get("mark", {}).duplicate(); g.bri.unpack(d.get("bridges", [])); if d.has("forts") and not d.forts.is_empty(): g.fort.unpack(d.forts)
+	g.pln.unpack(d.get("plan", []), all); g.live = g.ents.filter(func(e): return e.alive and e.in_v == null); var C = g.cmd; var u: Ent = g.player
+	if g.sand.on(): g.sand.begin(); g.sand.unpack(d.get("sand", {}))
 	if g.S.role == "command": C.enter(true); C.auto = d.cmd.auto; C.reinf = d.cmd.reinf; C.yaw = d.cmd.yaw; C.pitch = d.cmd.pitch; C.look(d.cmd.x, d.cmd.z, d.cmd.d)
 	if u != null and d.play:
 		g.player = u; g._origin(u.pos.x + Map.ox, u.pos.z + Map.oz); g.cam_yaw = d.cam[0]; g.cam_pitch = d.cam[1]; g.zoom = d.cam[2]; g.lock_c = null; g.lock_t = 0; g.out_t = 0; g.state = "play"; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

@@ -1,6 +1,6 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24. Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-25 (0.19.2). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
@@ -10,29 +10,43 @@ Written 2026-12-24. Read this together with `CLAUDE.md`, which has the architect
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.11.0, `dist/SteelFront-Godot-0.11.0.exe` | Playable. All new work goes here |
+| **Godot (main)** | 0.19.2, `dist/SteelFront-Godot-0.19.2.exe` | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
+
+**The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
+
+0.15.0: all 45 Godot parts passed on 2026-12-25 (43 together, `grass` and `perf` alone), run from the source. Before that run, `forts` failed half of the time because of a real fault in the AI (see `forts.no_room` below).
+
+0.14.0: 41 of 42 Godot parts passed on 2026-12-25 (from the source, no .exe built yet); `guide` failed once under load (the autopilot helicopter was 37 m from its marker when time ran out) and passed three times when run again. `grass` and `perf` measure milliseconds, so run them alone: `grass` fails when other parts run beside it. Frame time on the second PC (RTX 3050): 16.7 ms median, about 6 ms of it on the graphics card. `repair` fails now and then, because the base defences sometimes shoot down every bomb the test drops; run it again before looking for a bug.
 
 All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, and all 14 Electron parts. In the Electron smoke test, `transport` fails about one time in six ("passengers still in the fight"), also in the committed version, and `defence` fails about half the time, before 0.3.0 as well: it expects at least one of 20 howitzer shells to be intercepted, and often none is. Godot ran at about 145 fps with 64 units per side and 58 fps with 256 (60 before 0.11.0) on the owner's RTX 4070 laptop. The sound of the missile warning has never been checked by ear.
 
 **In the Godot version now**
 
-- The real Thailand–Cambodia border, 542 × 540 km, 29 flags, 5 bases per side, real roads
+- The real Thailand–Cambodia border, 542 × 540 km and the sea south of it, 32 flags (three on islands), 5 bases per side, real roads
 - Two roles: fight as one unit, or command the army against an AI commander
 - Three modes: Capture points, Destroy infrastructure, Missile hunt
-- US, Chinese and Russian arsenals, 11 unit types each, or all three mixed on one side (the default); transports; C-RAM, CIWS and SAM point defences
+- US, Chinese and Russian arsenals, up to 30 unit types each, or all three mixed on one side (the default); transports; C-RAM, CIWS and SAM point defences
 - Missile camera with steering, incoming-missile triangle and beeps
 - Fog of war with last-seen contacts and local satellite recon
 - Progression in Capture points, with Cold War equipment, research, growing unit limits and personal points
 - Drones: quadcopters, FPV, fiber FPV, hunters, kamikaze trucks, spy drones, jammers and drone radars
-- Aircraft that taxi, take off, land and rearm; radar aircraft (AWACS), aircraft carriers, and transport planes that land or drop vehicles and soldiers by parachute
+- Aircraft that taxi, take off, land and rearm; radar aircraft (AWACS), aircraft carriers with destroyers as escort (button "Escort", right click on an own ship, or Q as a ship), and transport planes that land or drop vehicles and soldiers by parachute
 - Research per country, research centres, loadouts, small radars, modern APCs
+- Snipers with a scope, scouts with binoculars, jet kamikaze drones, ballistic missiles that dodge, launchers of Thailand and Cambodia
+- Rivers, bridges that can be destroyed, defended and are rebuilt, supply roads; maps that zoom in to 100 m like a satellite picture
+- Landing craft, river boats and sea drones; flags on Koh Chang, Koh Kut and Koh Kong island
+- City defence and Sandbox
+- Ships and bases that defend themselves against several threats at once, and planned missile attacks (F2)
 - Saved games: one manual save and two autosaves (not in Missile hunt)
 
 **Known weak spots**
 
 - The new weapons, tank artillery, wrecks, takeoff and landing, carriers and transport planes were tuned by tests, not by a human player
-- The hit volume of a carrier is one sphere; AI jets are often shot down on the way home
+- Jets on the way home: about half get back (none before 0.12.0). Those that are lost fall to enemy fighters
+- AI jets close to the ground climb before they turn (`clear_of` in `game.gd`, also used in `airops.gd`): with realistic wide turns they flew into hills without it
+- Jamming only breaks the lock of radar missiles; it does not blind radars. There is no laser guidance
+- The new planes are above the triangle target up close (24,000 to 36,000); their shapes come from memory. The wings of the B-1B, Tu-160 and Su-17 swing with the speed; those of the Tu-22M3 do not yet. The satellite only reveals enemies, it does not guide missiles
 - Fallen trees and ruined houses come back after loading a save; wrecks do not stop shots; fences and masts are not solid
 - A save does not keep missiles, shells and small drones that are in the air
 - Sounds are synthesized, not recorded
@@ -72,6 +86,148 @@ Answers of 2026-12-24:
 | 24 | Small radars | Cheap ones that only warn: at a base (up to 8), at a flag (up to 4) and one on a ground vehicle, all researched and bought. They show drones and nearby aircraft and give an alert. They do not take defence places |
 | 25 | Transport | Modern APCs next to the trucks, and transport planes that carry tanks and other vehicles between runways |
 
+Answers of 2026-12-25 (0.12.0): build times, about 10 s for soldiers, 30 s for a tank and 60 to 90 s for large planes and ships, with a reserve that replaces losses. Chinese and Russian planes keep their red stars on either side. The owner also works on a second, slightly slower PC (i5-13400F, RTX 3050 with 4 GB): keep an eye on the frame rate.
+
+Air update (0.13.0): the owner asked for realistic missiles: "please dont make the missile turn or motor burn unrealistic" (SM-2: 25 to 35 G at Mach 3.5 is 12 to 14 degrees per second). Keep it that way.
+
+## The air war and rockets (0.13.0; `scripts/airwar.gd`, `arty.gd`, `src/js/wings.js`, `motors.js`; tests `--test=missiles`, `rockets`, `airwar`)
+
+- **Missiles:** launched at 45 m/s plus the speed of the plane, full speed when the motor stops, then drag (thinner air above), gravity and hard turns slow them down. Turn rate = G x 9.81 / speed, less below 80% of full speed. Thrust vectoring and vertical launch turn them quickly while they are still slow. The proximity fuse works 5 m from the hit sphere. Long shots from the ground climb first. `--test=missiles` prints for every missile how many of four hit at 25, 50 and 85% of its range, and against a target that turns away with 7 G.
+- **Rocket artillery:** `art.solve` finds elevation and drag so that the rocket lands on the aim point, `art.fly` flies it. Below the range of the lowest elevation it adds drag, like the brake rings on real rockets. Unguided ones get an error (`scatter`, 25 to 100% of it with distance, wider along the line of fire); guided ones correct on the way down. Launchers of Missile hunt use the same, with a longer burn when the city is far.
+- **Flame and spin:** the flame is part of the model (`fire` meta, `models.gd`) and goes out with `p.trail`, so it always stops together with the smoke. Rockets that spin in reality turn around their long axis (`SPIN` in `motors.js`, turns a second, slower than real so that the eye can follow).
+- **Turning radars:** a model part named `dish` turns (`sync` in `game.gd`: 6 turns a minute on radar aircraft, 13 on ships, 20 on vehicles; base radars 11, not while `out`). One per model. Test: "search radars turn" in `--test=watch`.
+- **Artillery sight (B):** works for everything with `art.gun(u, i)`: howitzers, rocket launchers, tanks (HE round), ship guns and cruise missiles. The marker of the map is the target, an enemy right under the crosshair goes first.
+- **Planes** turn with their real G (`PLANE_G`, 9 for modern fighters) and lose speed in hard turns; the AI pulls out of a dive in time for its speed and turn rate.
+- **Defence of planes:** flares 78% against heat seekers, chaff 40% against radar missiles, jamming once per radar missile at 6 km with the chance `ew` of the plane. Tail guns (`tail`): B-52D, H-6, Tu-16 and Tu-22M3.
+
+## City defence and Sandbox (0.17.0; `scripts/city.gd`, `sandbox.gd`; tests `--test=city`, `sandbox`, `citysim`)
+
+**City defence**, the owner's rules: like Capture points, but the player only defends. Lost flags on the own side can be retaken, enemy land cannot be captured or entered, base defences have no limit while there is supply, and supply comes from mines and factories that cost supply and that the enemy attacks. Our own addition: win by holding out for 30 to 120 minutes (`S.hold`), lose when every city is gone.
+
+- **Cities** are the flags of Blue's own country (`city.mine`), 14 on either side. Flags of the other country are only starting places of Red, neutral ones are out of play: ask `city.ok(P)`. Tickets are not used.
+- **The border** is the country in `Map.cell & 7`. Ground units stop at it (`bars`), aircraft may cross 5 km (`AIR`), then the player has 10 seconds and AI jets turn back. Orders and air strikes beyond it are refused; shells, missiles and kamikaze drones may cross. `Map.route(..., ban)` keeps Blue off the enemy's roads.
+- **Supply:** `city.income`. A mine costs 45 and earns 0.05 a second, a factory 120 and 0.16 (`make`, `cap` and group `eco` in `detail_forts.js`), both times the factor for the army size. At most 3 mines and 1 factory at a base, 2 and 1 at a city. A damaged one earns nothing. Red bombers, kamikaze trucks and a quarter of its vehicles near by go for them (`raid`, `bomb_target`, `strategic`).
+- **Defences** stand within 2 km of a base and 1.2 km of a city (`TOWN`), every kind except research centres, without a limit (`FREE` in `forts.gd`). Red keeps the normal limits.
+- **Red** may have 1, 1.3 or 1.6 units for each of Blue's, by difficulty (`RED`). Both limits grow until 60% of the time; Blue's falls with every lost city. Red gathers against one to three cities at a time (`update`, `push`): three quarters of its ground units start at the flag closest to them. Before that it was spread along the whole border and hardly attacked.
+- "Full modern army" starts with all research done and with the ready-made base defences; progression is on in either case, because supply and defences need it.
+
+**Sandbox**, the owner's rule: no winner, no limits, any unit of either side anywhere.
+
+- Always seen as commander (the chosen role comes back in the menu). `sand.put` checks the ground only: dry land, deep enough water, inside the battlefield. At most 600 units (`MOST`).
+- Units come from the window at the upper right (key I), 1 to 16 at once; defences belong to the nearest base of their side. "Red attacks" switches Red from holding still to fighting (`act`), "See all of Red" turns the fog off (`eye`).
+- No reinforcements, no strikes by Red, supply and strikes are free. Saved like other matches.
+
+**Tests of 0.17.0:** all 51 parts pass (3 of them speed tests, run alone). Frame time 16.5 ms on the owner's PC. AI against AI (`citysim`, 30 minutes), Red takes 0 to 3 of the 14 cities; no human has played either mode yet.
+
+## Escorts in formation (0.19.2; `formation`, `guard`, `pace` in `scripts/transport.gd`; test `formation`)
+
+Asked for by the owner on 2026-12-25. Escorts form a ring around the ship they protect: one sails ahead, two left and right of the bow, three or more evenly around it, 1,200 m from a carrier and 900 m from a destroyer, wider with more than nine. Places are given out again when a ship joins or is lost or the escorted ship has turned by 23 degrees, always so that the ways together are shortest. On station a destroyer holds its place with the engine; ships push each other away below 380 m (600 m from a carrier). A ship steered by the AI slows to 55% for up to 7 minutes while its escorts catch up. Before, there were six fixed places, handed out by number. Tested with 1, 2, 3, 4, 6 and 10 escorts; the full suite passes (`perf` and `maps` aside, see 0.19.0). `guide` and `loads2` failed once each under load and passed four of four repeats.
+
+## Where new ships appear (0.19.1; `ship_free`, `berth_free` in `scripts/airops.gd`; test `ports`)
+
+Suggested by the owner on 2026-12-25. Destroyers used to appear within 300 m of one point without looking at other ships, so several stood inside each other (17 m apart in a measurement). Now both kinds take the free deep place nearest to the port, with open water on the way: destroyers in a circle of 2.5 km, 400 m from every other ship, carriers in 6 km, 700 m apart (`SHIP_ROOM`, `CV_ROOM`). At least 37 of each fit at a port. Landing craft and boats still appear close to the port, they load there. The full suite passes (`perf` and `maps` aside, see 0.19.0); `air` repairs the ports before each carrier and prints a NOTE when one was closed. A port that is out of action or has a closed quay starts no ship; the game says so.
+
+## How aircraft fly (0.19.0; `src/js/flight.js`, `fly` in `scripts/game.gd`; test `flight`)
+
+Asked for by the owner on 2026-12-25: every aircraft with the strengths and weaknesses of the real one, simplified where needed. Before, all planes sped up, climbed and lost speed in turns alike; only top speed and G limit differed.
+
+- **Numbers per plane:** thrust to weight, share without afterburner, G it can hold, corner speed, ceiling, and a sentence each for strong and weak (deploy page, spawn menu, README). Real published figures, rounded; Chinese and new Russian planes are estimates.
+- **Rules:** thrust falls with height, drag grows with speed and with the square of the G pulled, climbing costs speed. Pulling as hard as possible all the time ends slow, as in reality. Below 1.3 times the slowest speed the nose comes down instead of climbing on.
+- **By themselves:** flaps (more lift and drag when slow), landing gear, air brake (when the throttle asks for much less speed). No keys for them; the owner only asked whether they exist.
+- **Measured** (`--test=flight` prints all 36): F-16C holds 21 deg/s, MiG-29SMT 21, Su-35S 21, F-15EX 19, J-20A 16, F-35A and MiG-21bis 15, F-4E 15; climb 203 m/s (F-15EX) to 5 (C-130H); B-52D needs 47 s for a circle.
+- **Helicopters:** `acc`, `turn`, `climb`, `side`. The Ka-52 turns and flies sideways best, the Mi-24D is fast but sluggish.
+- **AI battles** (`airsim`, 15 minutes, US against Russia and China): jet losses as before, nobody flies into the ground.
+- **Tests of 0.19.0:** all 54 parts pass except the frame times of `perf` and `maps` (46.7 ms, the same as the untouched 0.17.0 on that day). "berth for a carrier" in `air` failed 2 times in 14 for a reason not found yet, probably a port quay closed by missiles that lost their target; the test now prints the state of the ports when it happens.
+
+## Automatic defence (0.18.0; `scripts/shield.gd`, `src/js/shield.js`; test `shield`, measurements `shipsim`)
+
+Asked for by the owner on 2026-12-25: ships and bases engage several threats at once, all by themselves, also on the ship the player steers. Ships should be hard to sink, but not unbeatable.
+
+- **Every weapon has its own target.** Close-in guns, machine guns, the main gun and each missile launcher pick separately, the threat that arrives first. Planes and slow drones may wait some seconds (`LATER`), small drones are left to the guns.
+- **Magazines.** A close-in gun has 20 to 31 seconds of fire (`secs`, rounds divided by rate of fire), then loads for 60 seconds. It uses it in bursts: 3 seconds on one target leave the rest for the next. The owner insists on this.
+- **Machine guns only on ships that really carry them** (owner). Arleigh Burke and Nimitz 25 mm and .50 cal, Gorshkov 14.5 mm, Type 051 twin 37 mm. None on Type 055, Fujian, Kuznetsov, Adams and Kashin. The positions in `who` must match the models.
+- **Missiles.** `ch` targets at the same time: 4 for modern destroyers, 1 or 2 for Cold War ones. SM-2, SM-1, SM-6, Volna, ESSM and Kinzhal also hit ships (`surf`), up to 28 km and with half the damage. SM-6 is new on the Arleigh Burke and stops some ballistic missiles (`bal`).
+- **Radar ranges did not change** (owner).
+- **Hits on 12 destroyers, 9 modern and 3 old** (`shipsim`; the damage is for modern ones, which have 5,000 to 5,400 health): 5 kamikaze drones none, 12 about 1,800, 25 about 8,500 (sunk). Eight sea drones 2,300 to 3,900 (guns against boats weakened a little in 0.19.0, or no swarm got through). Eight anti-ship missiles about 1,000, sixteen about 4,200. Cold War ships are sunk by 12 kamikaze drones, 4 sea drones or 8 missiles.
+- A destroyer costs 26 and a carrier 60 supply now (16 and 45 before).
+- **Tests of 0.18.0:** all 53 parts pass, except the frame times of `perf` and `maps`: the PC showed only 21 frames a second that day, in the untouched 0.17.0 as well (46.8 ms in both). `bases` with `--shots` takes over 5 minutes, without it 8 seconds. `command`, `guide` and `collide` failed once under load and passed when repeated.
+
+## Planned missile attacks (0.18.0; `scripts/plan.gd`, `plan_view.gd`; test `plan`)
+
+- F2, or "Plan" in Commander mode: choose targets on the map and the number of missiles for each, then Launch. `g.pln.share()` spreads them over the units, `launch()` times them so that all arrive together. Ships, rocket launchers and soldiers and vehicles with guided missiles take part; as one unit, only that unit.
+- While there is a list, the units keep these missiles (`keeps`); a launcher waiting for its moment stands still (`held`). Targets nobody sees are never followed.
+- **Old fault found on the way:** cruise missiles on long flights flew into hills and passed over their target, because they aimed at a point far away and climbed too late. They now follow the ground (`_hug` in `game.gd`) and fly straight at the target for the last 2.5 km.
+
+## Drones against ships (0.17.0; `navy.gd`, test `navy2`, measurements `shipsim`)
+
+The owner noticed on 2026-12-25 that drones hit destroyers too easily. Close-in guns and point-defence missiles only looked at missiles, bombs and shells, never at drones; the ship's radar saw a kamikaze drone at 5.4 km; AI ships fired cruise missiles at sea drones; the player's main gun did not lead a moving boat.
+
+- Replaced in 0.18.0 by "Automatic defence"; `SEES` and `nav.gun` stay. In 0.17.0: a ship fights one drone at a time with its guns within 2 km (`GUNS`, `HIT`, `threat`), sees sea drones at 4, small drones at 4.5 and kamikaze drones at 9 km (`SEES`), and the main gun of the player aims ahead of the boat closest to the crosshair (`nav.gun`), not closer than 500 m.
+- Hits on a destroyer, before and after: 5 kamikaze drones 39 and 15 of 60, 3 jet drones 31 and 18 of 36, 3 FPV drones 19 and 6 of 36. One sea drone alone 2 of 24, eight at once 13 of 48. Twelve kamikaze drones still damage a modern destroyer badly without sinking it. Cold War destroyers have 40% of that defence (`DECK`).
+
+## Ranges of artillery (asked by the owner on 2026-12-25, not changed)
+
+Tank guns, unguided rockets and the launchers of Thailand and Cambodia are close to their real range. Howitzers (9 to 14 km, real 17 to 40), GMLRS (40, real 70 and more), ATACMS (120, real up to 300), PHL-16 (60, real 280) and Iskander (150, real 500) are cut so that nobody shoots across the map. The AI fires at 70% of the range at most, and only at what its side sees. Suggested, waiting for the owner: GMLRS 70 km and howitzers 18 to 30 km, the long missiles stay cut.
+
+## Boats and islands (0.16.0; `src/js/navy.js`, `detail_sea.js`, `scripts/navy.gd`; tests `--test=navy`, `navy2`)
+
+- **Units.** `lcu` landing craft (`hold` 26: soldier 1, truck 4, tank 8; Cold War version 18), `rboat` river boat, `usv` sea drone (modern only, no tickets). A unit with `draft` is a boat: it sails up rivers and close to a beach. Destroyers and carriers stay in deep water. Boats use `nav.move`, `nav.sail` and `nav.goal`, never the code for ships.
+- **The way.** `data/sea.bin` (from the export) has a byte for every 500 m: deep sea, or the land of an island flag. `nav.sea(a, b)` finds a way around coasts with it, also for destroyers and the autopilot (K), which now steers ships and boats. A river is a line that boats follow; most rivers do not reach the sea, so a boat stays on its river.
+- **Island flags** exist in Godot only (`ISLES` in `navy.js`; `isl` on the point). `nav.reach(u)` lists the flags a unit can drive to: use it instead of `g.points` for units on the ground. An island gets supplies while its owner has a working port. With progression on they start neutral. A flag on an island needs a beach that opens to the deep sea.
+- **Landing.** `nav.call_up` brings units and craft together at the nearest beach, `nav.land` puts them ashore. The AI loads at its port (paid like other units), picks an island and lands there.
+- **Sea drones.** Damage 2,800 to 3,100: two sink a destroyer. How ships defend themselves: see "Drones against ships".
+- **Commander (`missions.gd`, `howto.gd`; test `command2`).** Follow camera (C), artillery and air strikes by button, off-road (`Ent.off`), the How to play window (F1). New unit types need a name in `SHORT` in `command.gd`.
+- **Windows fit every screen:** open them with `hud.fit(box)`; it makes a window smaller when it would not fit.
+- **Strict** also holds for kamikaze trucks now: they fired again by themselves after loading.
+- **Tests of 0.16.0:** 48 parts, 37 passed in the first full run. It found windows that were too tall, a wrong starting place in a test and the truck above; all parts pass after the fixes. Frame time 16.5 ms on the owner's PC.
+- **FPS limit.** Settings, Graphics: a slider from 30 to 240 (right end: no limit) and a field for an exact number.
+
+## Rivers, bridges and close maps (0.15.0; `scripts/bridges.gd`, `sat.gd`, `tools/build_rivers.mjs`, `carve_rivers.mjs`; tests `--test=rivers`, `maps`)
+
+- **Data:** OpenStreetMap rivers with more than 60 km of river above them, 12 km within 40 km of a flag (with fewer, most flags had no river on their supply road). 267 rivers, 9,970 km, 189 bridges. Channels are at least 150 m wide because the height grid has a point every 100 m; narrower ones would have gaps. Bases, flags, road junctions and roads along a river stay dry.
+- **Water:** each river has its own level that falls downstream, drawn as a sheet that reaches into the banks (`river.gdshader`). Ships stay at sea: the sea is y = 0, rivers lie higher.
+- **Bridges:** strength 3,200 and more, 420 s to rebuild after 45 s without a hit. Both sides can break any bridge. The road search adds 4 km for a broken one. Crossing without a bridge: vehicles 1.3 m/s, soldiers 35%.
+- **Supply:** the share of a flag falls with the detour from the nearest working base (20 km = nothing). 16 of 26 flags depend on at least one bridge; it takes 1 to 4 to halve a flag. The search runs one part per frame (5 ms).
+- **Defences at bridges:** like at a flag (2 places, within 350 m), for bridges on the side's own supply roads (`bri.posts`).
+- **Close maps:** below 60 km wide the ground is drawn with the colours of the terrain shader into a small picture per map; models are photographed from above once. Enemies nobody has spotted are never drawn.
+- **AI and defences:** a place where nothing fits (steep ground at a bridge near Koh Kong) is left alone for 15 minutes (`forts.no_room`); before, the AI tried that one place for ever and stopped improving the others.
+- **Sea (`tools/build_sea.mjs`, `tools/sea.mjs`, `--test=sea`):** 216 km of sea in the south, out to the maritime boundaries of Thailand and Cambodia (Maritime Boundaries Geodatabase; the area both claim is drawn as in that source, not decided by us). The Thai part of the Gulf west of 101.3 E is not on the map. Koh Rong, Koh Rong Samloem, Koh Tang, Poulo Wai and other islands are part of the battlefield; the mainland still ends 100 km from the border. The rows are added in the south and the origin stays, so roads, rivers and saves are unchanged. `Map.hz` is the distance to the northern edge, `Map.hs` to the southern one: use `Map.full`, `Map.mid` and `Map.hold` for map views. `Map.meta.SEA` holds places at sea; the AI uses only the first `SEA_N`, near the front.
+- **Open:** flags on islands (the owner asked on 2026-12-25 whether one or two would make the sea useful; suggested: Koh Chang or Koh Kut, Koh Kong island, Koh Rong), river boats, sea drones, ships under bridges (asked by the owner on 2026-12-25); a sandbox mode (the owner asked whether there is one).
+
+## Snipers, scouts, jet drones and local launchers (0.14.0; `scripts/scope.gd`, `src/js/special.js`; tests `--test=special`, `special2`)
+
+- **Scope:** RMB held = first-person view, so the other weapons of these units are on LMB, E and C (`scp.buttons`, `scp.names`). The rifle is zeroed: the bullet lands where the cross points, moving targets still need a lead.
+- **Hiding:** `hide` shortens the distance from which a sniper (0.3) or scout (0.45) is spotted, until 5 seconds after a shot (`Ent.loud`). AI snipers stop to shoot within 1 km; in the test they kill a standing rifleman at 700 m within 30 seconds about 8 times out of 12.
+- **Scouts:** see 2.5 times further on the ground (`eyes`); within 4.5 km of the target they bring the spread of artillery down to 55%, for both sides and for the player.
+- **Jet drones** follow the rules of the kamikaze trucks (guns and missiles stop them, jammers do not). Three per truck.
+- **Dodging:** `jink` in G. While an interceptor is within about 4 seconds the missile weaves, above 1.5 km only, and its fins bring it back on course (about 15 m off at the end). Measured with 40 missiles: a THAAD needs 55 interceptors for 38 Iskanders, 47 for 40 ATACMS; a Patriot 97 for 25 Iskanders, 85 for 31 ATACMS.
+- **Local launchers:** Thailand DTI-1G and D11A, Cambodia PHL-03 and RM-70, whatever arsenals the sides use. With progression they come with the modern rocket launcher (`mlrs2`) of any country.
+
+## Build times and the reserve (`scripts/yard.gd`, test `--test=yard`)
+
+- Supply is paid when the work starts. `TIME` has the seconds per type. The army at the start, squads and the vehicle the player deploys in are there at once. The AI plays by the same rules.
+- The reserve holds 15% of the unit limit, at least 2. A lost unit is replaced at once by the newest one of its type. The deploy page has plus and minus buttons for it; minus gives the supply back.
+
+## Finding the way (`scripts/guide.gd`, test `--test=guide`)
+
+- **Air support** (`support.gd`, key P as one unit): the two nearest free planes or attack helicopters with weapons against ground targets fly to the crosshair. The nearest spotted enemy within 500 m becomes the target, otherwise they search the area. They are real units of the army, so without such aircraft nothing comes. 45 s between calls.
+- **Radar and stealth per aircraft.** Others find an F-35 at 40% of the normal distance, a B-2 at 35%, J-20 50%, Su-57 60%, old bombers at 120 to 130%. Own radar: Su-57 32 km, F-35 and J-20 30 km, F-4 20 km, MiG-21 14 km, J-7 12 km. Within 4 km eyes find every plane. The numbers are chosen for the game.
+- The F-35A model has a slimmer body and its real size, 15.7 m long (it was 18.8 m).
+- M opens a map with a cursor; a click puts the marker, close to a flag or a base it snaps to it. `Map.route` gives the road, drawn on every map. The marker is saved, the autopilot is not.
+- K: ground units drive with the same code as the AI (`g.drive`), helicopters fly 110 m above the ground, a passenger sends the vehicle he rides in, planes keep their own autopilot (`airops.gd`). Without a marker K picks the nearest flag to take. WASD takes over, and it gives up after 25 s without moving.
+- The compass shows the hull (white triangle), flags, the marker and missiles that track the player. Signs: every flag within 25 km, and the nearest three that can be taken also at the edge of the screen. Both can be turned off in Settings, Screen.
+
+## Grass, palms and trees (`scripts/grass.gd`, `world.gd`, tests `--test=grass` and `trees`)
+
+- Grass is made by the graphics card: patches of 16 m share one mesh, the shader puts every blade on the ground and gives it the colour of the field. A small picture around the camera (`_mask`) keeps it off roads and buildings. It is only for the eye; nobody hides in it.
+- Sugar palms stand in rows on the banks between the rice fields, coconut trees near houses and on shores. They can be knocked over like other trees.
+- Trees and palms more than about 650 m away use a light model. Where they stand is worked out on another processor core while you travel.
+
+## Hits on ships, and jets going home (test `--test=hulls`, `airsim`)
+
+- Shells, missiles, bombs and blasts hit the real hull of ships and carriers (`g.touches`, `hull_hit`), tested against the light model.
+- AI fighters keep two air missiles for the way home, climb to 3,800 m, use the afterburner and flares when chased, and healthy ones turn on the pursuer. AI jets fire one air missile at a time at each other.
+
 ## Build order
 
 1. **Progression: built** (0.3.0), see below.
@@ -84,7 +240,13 @@ Answers of 2026-12-24:
 8. **Pause, list of units, deploy page, big map, Mac builds: built** (0.10.0), see below.
 9. **Loadouts, research per country, research centres, taxi and takeoff, AWACS, carriers: built** (0.11.0), see "Weapons", "How progression works" and "Takeoff and landing".
 10. **Small radars, modern APCs, squares around units, transport planes, finer planes: built** (0.11.0), see "Small radars", "Commanding", "Transport planes" and "Detailed models".
-11. Recorded sounds.
+11. **Air update: new planes, realistic missiles, jamming, tail guns, artillery on a marker: built** (0.13.0), see "The air war and rockets".
+12. **Snipers, scouts, jet drones, dodging ballistic missiles, launchers of Thailand and Cambodia: built** (0.14.0), see "Snipers, scouts, jet drones and local launchers".
+13. **Boats, islands, rivers, How to play: built** (0.15.0 and 0.16.0), see "Boats and islands".
+14. **City defence and Sandbox: built** (0.17.0), see "City defence and Sandbox".
+15. **Defence against several threats at once, planned missile attacks: built** (0.18.0), see "Automatic defence" and "Planned missile attacks".
+16. **Flight performance of every aircraft: built** (0.19.0), see "How aircraft fly". Asked for on 2026-12-25: engine power, climb, speed, turn and energy like the real ones, simplified, each with a clear strength and weakness. The owner also asked whether there are flaps, landing gear, brakes and throttle.
+17. Recorded sounds.
 
 ## How progression works
 
@@ -140,7 +302,7 @@ Balance, measured with `--test=dronesim`: one drone team against one tank for 3 
 | Drone radar with hunters | 92% | 89% |
 | Radar and anti-aircraft vehicle | not measured | 93% |
 
-Ten kamikaze drones per base: about 30% get through the defences (14 to 18 of 50 in three runs).
+Kamikaze drones against a base (0.15.0, 6 runs of 5 bases each, launched from 25 km at the same moment): five propeller drones per base, 3% get through; five jet drones, 28%; one jet drone alone, 10% (3 of 30); eight jet drones, 55% (3 runs on 0.14.0). Without reloading 23%, without failing fuses 24%, both within chance: what counts is how many arrive at once. `--case=k --jet --only --each=5 --noreload --nofail`.
 
 ## Detailed models
 
@@ -244,10 +406,14 @@ Asked for by the owner: cheap, small, and only there to see what is coming.
 - An AI unit that pushes against something for 14 s is let through for 5 s, so nobody stays stuck. In simulated matches ground units stood still about as often as before.
 - Cost: about 0.7 ms per frame with 256 units per side.
 
+## Walking soldiers
+
+The legs are tagged in `detail_misc.js` (`legTag` in `detail.js`) and swing in `paint.gdshaderinc`, like wheels; `_legs` in `game.gd` gives the distance walked and the size of the stride. Only the detailed model walks, the light one far away does not.
+
 ## Settings (`scripts/settings.gd`, test `--test=settings`)
 
 - Button in the main menu and the pause screen: graphics (four quality levels and every part by itself), sound, mouse and keys. Kept in `user://settings.cfg`; tests use their own file and the standard values. "High" is exactly the look before there were settings.
-- A PC without a separate graphics card starts on Low the first time. Graphics card time on the owner's RTX 4070 laptop with 64 units per side (`--test=perf --quality=low`): Low about 1.0 ms, High 2.1, Ultra 2.7 to 5.4. The processor needs about 5 ms at every level, so on a PC with a slow processor fewer units help more than lower graphics.
+- A PC without a separate graphics card starts on Low the first time. Graphics card time on the owner's RTX 4070 laptop with 64 units per side (`--test=perf --quality=low`): Low about 1.0 ms, High 2.1, Ultra 2.7 to 5.4. On the second PC (RTX 3050, 0.12.0 with grass and palms): Low 1.7 ms, Medium 4.3, High 6.2, about 140 fps on all three because the processor needs about 7 ms. The processor of the laptop needs about 5 ms at every level, so on a PC with a slow processor fewer units help more than lower graphics.
 - Keys: the code always asks for the standard key; `opt.phys()` / `opt.logic()` translate and `opt.t("{T} next")` writes the chosen key into a text. A key that is already used swaps places. Mouse buttons, digits, Esc, Enter, F11, + - and [ ] are fixed.
 - Windows keeps settings and saves in `%APPDATA%\Godot\app_userdata\Steel Front`.
 

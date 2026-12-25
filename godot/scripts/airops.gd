@@ -114,6 +114,29 @@ func dry(u: Ent) -> bool: # nothing left but the gun
 		if not empty(u, i): return false
 	return n > 0
 
+func low(u: Ent) -> bool: # time to go home: a fighter keeps its last two air-to-air missiles for the way back
+	if u.is_player or not g.fgt(u): return dry(u)
+	var air := 0; var n := 0
+	for i in u.w.size():
+		if not stocked(u, i): continue
+		n += 1
+		if u.w[i].lock == "air": air += left(u, i)
+		elif not empty(u, i): return false
+	return n > 0 and air <= 2
+func hunter(u: Ent) -> Ent: # the enemy fighter that is after a returning aircraft, if its side sees it
+	var b: Ent = null; var bd := 30000.0
+	for e in g.live:
+		if e.team == u.team or e.dom != "jet" or not e.alive or e.gnd or not e.op.is_empty() or g.spotted[u.team].get(e, 0.0) < g.match_t: continue
+		var d: float = e.pos.distance_to(u.pos); if d >= bd or (e.tgt != u and (d > 12000 or e.fwd.dot((u.pos - e.pos) / maxf(1, d)) < .6)): continue
+		if e.w.any(func(w): return w.lock == "air"): bd = d; b = e
+	return b
+const CHASE := 10000.0; const HIGH := 3800.0
+func let_go(u: Ent, e: Ent) -> bool: return u.dom == "jet" and g.fgt(e) and e.op.get("st", "") in ["inb", "final"] and e.pos.distance_squared_to(u.pos) > CHASE * CHASE # AI fighters do not chase one that is leaving far across the map
+func care(u: Ent, e: Ent) -> float: # which aircraft a fighter goes for, below 1: rather this one. It covers friends on their way home, and an enemy that has left the fight matters less
+	if u.dom != "jet" or e.dom != "jet": return 1.0
+	if e.tgt != null and e.tgt.team == u.team and e.tgt.dom == "jet" and not e.tgt.op.is_empty(): return .5
+	return 1.6 if e.op.get("st", "") in ["inb", "final"] else 1.0
+
 # ---------------- ways ----------------
 func _way(u: Ent, P: Array) -> void: # rounds the corners and measures the way
 	var L := PackedVector2Array([P[0]]); var K := []
@@ -204,7 +227,7 @@ func _take(u: Ent, land: bool) -> bool: # is the runway mine?
 func step(u: Ent, dt: float) -> bool: # false: it flies and fights as usual
 	if u.op.is_empty():
 		if retry.get(u, 0.0) > g.match_t: return false
-		if dry(u) or u.hp < u.d.hp * HURT: if home(u): return true
+		if low(u) or u.hp < u.d.hp * HURT: if home(u): return true
 		else: retry[u] = g.match_t + 20
 		return false
 	var o := u.op; var b: Ent = o.b
@@ -249,7 +272,7 @@ func _climb(u: Ent, dt: float) -> void:
 	if o.get("rw", false) and (h > 35 or o.t > 5): o.erase("rw")
 	if h > (45.0 if u.is_player and not o.auto else 160.0) or o.t > 25: u.op = {}; u.throttle = .8; if not u.is_player: g.pick_goal(u)
 func glide(u: Ent, des: Vector3, v: float, dt: float, acc := 10.0) -> void: # flies without stalling and without looking at the ground, for takeoff and landing
-	var ph := atan2(u.fwd.x, u.fwd.z); u.fwd = g.turn_to(u.fwd, des, u.d.turnR * dt * .8); u.speed = move_toward(u.speed, v, acc * dt); u.vel = u.fwd * u.speed; u.pos += u.vel * dt; u.yaw = atan2(u.fwd.x, u.fwd.z)
+	var ph := atan2(u.fwd.x, u.fwd.z); u.fwd = g.turn_to(u.fwd, des, g.turn_rate(u) * dt); u.speed = move_toward(u.speed, v, acc * dt); u.vel = u.fwd * u.speed; u.pos += u.vel * dt; u.yaw = atan2(u.fwd.x, u.fwd.z)
 	u.roll = lerpf(u.roll, clampf(-angle_difference(ph, u.yaw) / maxf(dt, .001) * 1.4, -.9, .9), minf(1, dt * 3))
 func home(u: Ent, b: Ent = null) -> bool: # go and land; false when there is nowhere to go
 	if b == null:
@@ -270,9 +293,15 @@ func _inbound(u: Ent, dt: float) -> void: # to the start of the approach, and ci
 		if s >= 0: return
 	var c := A
 	if hd < 1500 * turn: var w := Vector3(-to.x, 0, -to.z).normalized().rotated(Vector3.UP, .7) * 1000 * turn; c = A + w
-	var des := (c - u.pos).normalized(); var gr := maxf(maxf(Map.ghw(u.pos), Map.ghw(u.pos + u.vel * 3)), maxf(Map.ghw(u.pos + u.vel * 6), Map.ghw(u.pos + u.vel * 10))); if hd > 4000: des.y = clampf((gr + 500 - u.pos.y) * .002, -.2, .35)
+	var des := (c - u.pos).normalized(); var gr := maxf(maxf(Map.ghw(u.pos), Map.ghw(u.pos + u.vel * 3)), maxf(Map.ghw(u.pos + u.vel * 6), Map.ghw(u.pos + u.vel * 10))); if hd > 4000: des.y = clampf((gr + (HIGH if hd > 30000 and o.get("foe") == null else 500.0) - u.pos.y) * .002, -.2, .35) # high over the front, out of reach of most anti-aircraft vehicles; level or down with a fighter behind it, that is faster
 	if u.pos.y < gr + 180: des.y = maxf(des.y, clampf((gr + 300 - u.pos.y) / 700, .3, 1.2))
-	u.throttle = 1.0 if hd > 15000 and u.type != "awacs" else .6 if hd > 6000 else .25; if u.flares > 0 and u.flare_cd <= 0 and randf() < dt and g.missile_on(u): g.drop_flares(u)
+	if not u.is_player: des = g.clear_of(u, des, gr)
+	u.throttle = 1.0 if hd > 15000 and u.type != "awacs" else .6 if hd > 6000 else .25; if u.flares > 0 and u.flare_cd <= 0 and randf() < dt * 3 and g.missile_on(u): g.drop_flares(u)
+	o.look = o.get("look", 0.0) - dt; if o.look <= 0: o.look = randf_range(.5, .8); o.foe = hunter(u)
+	if o.get("foe") != null and hd > 15000:
+		u.throttle = 1.1 # burner on
+		if g.fgt(u) and not u.is_player and u.hp > u.d.hp * .6 and o.foe.alive and o.foe.pos.distance_to(u.pos) < 20000 and range(u.w.size()).any(func(i): return u.w[i].lock == "air" and g.ready_w(u, i)): # healthy and armed: turns on it
+			u.op = {}; u.tgt = o.foe; u.lk = 0; retry[u] = g.match_t + 12; return
 	g.fly(u, des.normalized(), dt)
 func _final(u: Ent, dt: float) -> void:
 	var o := u.op; var b: Ent = o.b; var T := touch_at(b); var h := ahead(b); var D := _togo(u); var gr := T.y + gy(u); o.t += dt
@@ -433,14 +462,14 @@ func most(t: int, ty: String, ai := false) -> int: # how many of a type a side m
 func full(t: int, ty: String) -> String: # why no more of them, "" when there is room
 	var m := most(t, ty); if m > 999: return ""
 	var w: float = gone[t].get(ty, -1e9) + BACK.get(ty, 0.0) - g.match_t; if w > 0: return "One was lost, the next in %s" % ("%d min" % ceili(w / 60) if w > 90 else "%d s" % ceili(w))
-	return "" if g.ents.filter(func(e): return e.unit and e.alive and e.team == t and e.type == ty and not e.extra).size() < m else "Only %d at a time" % m
+	return "" if g.ents.filter(func(e): return e.unit and e.alive and e.team == t and e.type == ty and not e.extra).size() + g.yard.all(t, ty) < m else "Only %d at a time" % m
 const BACK := {awacs = 300.0, cv = 900.0} # seconds until a side may replace a lost one
 var gone := [{}, {}]
 func lost(e: Ent) -> void: if BACK.has(e.type) and not e.extra: gone[e.team][e.type] = g.match_t
 func want(t: int, ty: String, cnt: Dictionary) -> float: # the AI sees to its first AWACS and carrier once it has an army
 	return 3.0 if BACK.has(ty) and not cnt.has(ty) and most(t, ty, true) > 0 and cnt.values().reduce(func(a, b): return a + b, 0) > g.cap(t) * .5 else 0.0
 func recall(u: Ent) -> void: # a new order: turn round, unless there is nothing left to fight with
-	if u.dom == "jet" and u.op.get("st", "") in ["inb", "final"] and not dry(u) and u.hp > u.d.hp * HURT: u.op = {}
+	if u.dom == "jet" and u.op.get("st", "") in ["inb", "final"] and not low(u) and u.hp > u.d.hp * HURT: u.op = {}
 
 # ---------------- carriers at sea, AWACS ----------------
 const DEEP := -10.0; var bth := {}
@@ -458,9 +487,17 @@ func berth(p: Ent) -> Vector2: # where a carrier lies off a port, from the port 
 	return bth[p]
 func berth_free(p: Ent) -> Array: # [place, heading] for a new carrier
 	if p == null or berth(p) == Vector2.INF: return []
-	for i in 16:
-		var a := i * 2.4; var r := 260.0 * i; var q := Vector3(p.pos.x + berth(p).x + cos(a) * r, 0, p.pos.z + berth(p).y + sin(a) * r)
-		if deep(q) and not g.ents.any(func(e): return e.unit and e.alive and e.cls == "ship" and Vector2(e.pos.x - q.x, e.pos.z - q.z).length() < 700): return [q, p.yaw]
+	return _water(p, Vector3(p.pos.x + berth(p).x, 0, p.pos.z + berth(p).y), CV_ROOM, deep)
+func ship_free(p: Ent) -> Array: # the same for a destroyer, closer to the port
+	if p == null or p.ship_pt == Vector3.INF: return []
+	return _water(p, Vector3(p.ship_pt.x, 0, p.ship_pt.z), SHIP_ROOM, func(q: Vector3) -> bool: return Map.in_bounds(q) and Map.gh(q) < -9 and [Vector3(100, 0, 0), Vector3(-100, 0, 0), Vector3(0, 0, 100), Vector3(0, 0, -100)].all(func(o): return Map.gh(q + o) < -7))
+const CV_ROOM := [6000.0, 700.0, 140]; const SHIP_ROOM := [2500.0, 400.0, 90] # new ships at a port: circle, distance to every other ship, places to try
+func _water(p: Ent, c: Vector3, R: Array, fits: Callable) -> Array: # the free place nearest to c, with open water between the two
+	var S: Array = g.ents.filter(func(e): return e.unit and e.alive and e.dom == "sea")
+	for i in R[2]:
+		var a: float = i * 2.39996; var r: float = R[0] * sqrt(float(i) / R[2]); var q := c + Vector3(cos(a) * r, 0, sin(a) * r)
+		if not fits.call(q) or S.any(func(e): return Vector2(e.pos.x - q.x, e.pos.z - q.z).length() < (R[1] if not g.nav.boat(e) else 200.0)): continue
+		var n := ceili(r / 150.0); if range(1, n).all(func(k): return Map.gh(c.lerp(q, float(k) / n)) < -5): return [q, p.yaw]
 	return []
 func near_port(u: Ent) -> float: # how close to a port the yard can work on it
 	var p: Ent = g.near_st(u.team, "port", u.pos); return 4500.0 if p == null or berth(p) == Vector2.INF else maxf(4500, berth(p).length() + 2500)
@@ -468,7 +505,7 @@ func cruise(u: Ent) -> Vector3: # where a carrier goes by itself: deep water on 
 	var p: Ent = g.near_st(u.team, "port", u.pos)
 	if u.hp < u.d.hp * .6 and p != null and berth(p) != Vector2.INF: return Vector3(p.pos.x + berth(p).x, 0, p.pos.z + berth(p).y)
 	for i in 60:
-		var q: Array = Map.meta.SEA[randi() % Map.meta.SEA.size()]; var w := Map.local(q[0], q[1]); var d := w.distance_to(u.pos)
+		var q: Array = Map.meta.SEA[randi() % int(Map.meta.SEA_N)]; var w := Map.local(q[0], q[1]); var d := w.distance_to(u.pos)
 		if d < 3000 or d > 40000 or not deep(w): continue
 		if i < 45 and int(q[2]) != (0 if g.side(u.team) == "th" else 1): continue
 		if g.sites[1 - u.team].any(func(s): return Vector2(s.x - q[0], s.z - q[1]).length() < 30000): continue
@@ -487,7 +524,7 @@ func sail(u: Ent, dt: float) -> bool:
 		for r in [300.0, 700.0, 1200.0]: if r < d + 300 and Map.gh(u.pos + Vector3(sin(a), 0, cos(a)) * r) > -9.5: free = false; break
 		if free: des = a; break
 	if not busy(u): u.yaw += clampf(angle_difference(u.yaw, des), -u.d.turn * dt, u.d.turn * dt)
-	u.speed = move_toward(u.speed, u.d.spd * (.7 if absf(angle_difference(u.yaw, des)) < .6 else .3), .4 * dt); g.ship_move(u, dt); u.stuck += dt
+	u.speed = move_toward(u.speed, u.d.spd * (.7 * g.tr.pace(u) if absf(angle_difference(u.yaw, des)) < .6 else .3), .4 * dt); g.ship_move(u, dt); u.stuck += dt
 	if u.stuck > 40: if u.pos.distance_to(u.last) < 30: g.pick_goal(u); u.side = -u.side
 	if u.stuck > 40: u.last = u.pos; u.stuck = 0
 	return true

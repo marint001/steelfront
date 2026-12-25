@@ -27,12 +27,14 @@ func any(team: int, ty: String, run := false) -> bool: return g.sites[team].any(
 func supplies(team: int, ty: String, sp: Dictionary) -> bool: # may this unit start here? a base with its own broken depot sends no vehicles
 	var need = Map.meta.NEED.get(ty); if need == null: return sp.get("kind", "") != "cv"
 	if sp.get("kind", "") == "cv": return ty == "jet" and sp.cv.alive and g.ops.ok(sp.cv)
+	if sp.get("kind", "") == "flag" and g.udef(team, ty).dom == "ground" and ty != "inf" and g.bri.cut(sp): return false # no trucks, no vehicles
 	if not any(team, need, runway(ty, team)): return ty == "jet" and g.ops.deck(team) # from a carrier
 	if sp.get("kind", "") != "site" or not g.udef(team, ty).dom in ["ground", "heli"]: return true
 	var own: Array = sp.site.structs.filter(func(e): return e.type == need); return own.is_empty() or own.any(func(e): return works(e))
 func why(team: int, ty: String, sp := {}) -> String: # the reason in words, "" when nothing is in the way
 	if supplies(team, ty, sp): return ""
 	if sp.get("kind", "") == "cv": return "Only fighters start from a carrier"
+	if sp.get("kind", "") == "flag" and g.udef(team, ty).dom == "ground" and g.bri.cut(sp): return "Cut off: a bridge is down"
 	var need: String = Map.meta.NEED[ty]; var L := []; for s in g.sites[team]: if sp.get("kind", "") != "site" or not g.udef(team, ty).dom in ["ground", "heli"] or s == sp.site: for e in s.structs: if e.type == need and e.alive: L.append(e)
 	if L.is_empty(): return "%s destroyed" % g.FAC[g.fac(team)].sdef[need].n
 	var b := 1e9; var c: Ent = null; for e in L: var q := eta(e); if q < b: b = q; c = e
@@ -111,7 +113,7 @@ func crater(p: Vector3, splash: float, keep := false) -> Dictionary:
 func _free_pit(p: Dictionary) -> void:
 	pits.erase(p); if is_instance_valid(p.n): p.n.queue_free()
 func ground(p: Vector3, w: Dictionary) -> void: # a shot that landed in the open
-	if w.splash < HEAVY or w.dt != "he" or not g.near_cam(p, 9000) or p.y > Map.gh(p) + 2: return
+	if w.splash < HEAVY or w.dt != "he" or not g.near_cam(p, 9000) or p.y > Map.gh(p) + 2 or Map.wet(p): return
 	for T in g.sites: for S in T: for e in S.structs: if g.foot.has(e.type) and e.pos.distance_squared_to(p) < 2.6e6 and on_run(e, local(e, p), w.splash * .15): return # hit() makes that one
 	crater(p, w.splash)
 
@@ -121,8 +123,10 @@ func bomb_target(u: Ent) -> Ent: # bombers go for bases, most of all those that 
 	if o != null and o.alive and o.cls != "air" and o.pos.distance_to(u.pos) < 40000: return o
 	if u.tgt != null and u.tgt.alive and u.tgt.cls != "air" and u.tgt.pos.distance_to(u.pos) < 60000 and (not u.tgt.unit or g.spotted[u.team].get(u.tgt, 0.0) >= g.match_t): return u.tgt
 	if not u.ord.is_empty(): return null
-	for s in g.sites[1 - u.team]: for e in s.structs: if e.alive and not e.aux: var d: float = e.pos.distance_to(u.pos); if d < 60000: L.append([d * {air = .5, port = .7, depot = .7}.get(e.type, 1.0) * (1.6 if not works(e, true) else 1.0) * randf_range(.7, 1.4), e])
-	for e in g.spotted[u.team]: if e.alive and e.team != u.team and e.cls == "armor": var d: float = e.pos.distance_to(u.pos); if d < 20000: L.append([d * 1.5, e])
+	if g.city.on() and u.team == 1: for e in g.city.works(): var d: float = e.pos.distance_to(u.pos); if d < 60000: L.append([d * (.8 if e.out else .4) * randf_range(.7, 1.4), e])
+	for s in g.sites[1 - u.team]: for e in s.structs: if e.alive and not e.aux and not g.city.no(u, e.pos): var d: float = e.pos.distance_to(u.pos); if d < 60000: L.append([d * {air = .5, port = .7, depot = .7}.get(e.type, 1.0) * (1.6 if not works(e, true) else 1.0) * randf_range(.7, 1.4), e])
+	for e in g.spotted[u.team]: if e.alive and e.team != u.team and e.cls == "armor" and not g.city.no(u, e.pos): var d: float = e.pos.distance_to(u.pos); if d < 20000: L.append([d * 1.5, e])
+	var B: Array = g.bri.target(u); if not B.is_empty() and not g.city.no(u, B[1].pos): L.append(B)
 	if L.is_empty(): return null
 	L.sort_custom(func(a, b): return a[0] < b[0]); return L[0][1]
 func aim_point(u: Ent, e: Ent) -> Vector3: # an open runway first, then the buildings

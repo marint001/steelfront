@@ -3,7 +3,10 @@ extends Node
 # Simulation positions are "local": world = local + (ox, oz). The origin follows the player so 32-bit vectors stay precise.
 var meta: Dictionary
 var hx := 0.0
-var hz := 0.0
+var hz := 0.0                # metres to the northern edge
+var hs := 0.0                # and to the southern one: the sea goes further south than the land goes north
+var full := 0.0              # side of a square that holds the whole map
+var mid := Vector2.ZERO      # its centre
 var gw := 0
 var ghh := 0
 var hb: PackedByteArray      # uint16 quarter metres + 32768
@@ -18,12 +21,20 @@ var radj: Array = []
 var rhash := {}
 var rcache := {}
 const RC := 500.0
+# rivers: [{n = name, p = [x, z, half width of the water sheet, water level, ...] downstream}]. The channel itself is part of the heights
+var riv: Array = []
+var vhash := {}              # 500 m cell -> [river, segment, ...]
+var vmask: PackedByteArray   # per 500 m cell: 1 = a river, 2 = a bridge. Most cells have neither, and gh() is asked thousands of times a second
+var br: Array = []           # bridges, see bridges.gd: {e = road, s0, s1, a, b = ends in world metres, r = river, w = half width, ya, yb = height of the deck at the ends, up = stands}
+var bhash := {}
+const NONE := -1e9
 # level ground under bases and flags: [x, z, half width, half depth, height, soft edge]. zmask marks the 1 km cells that have any
 var zmask: PackedByteArray
 var zw := 0
 var zcell := {}
 const ROADW := [11.0, 8.5, 7.0]
 const ROADCOST := [1.0, 1.08, 1.2]
+const GAP := 4000.0 # drivers rather go this many metres further than cross a river where the bridge is down
 
 func _bytes(n: String) -> PackedByteArray:
 	return FileAccess.get_file_as_bytes("res://data/" + n)
@@ -32,7 +43,7 @@ func _json(n: String):
 
 func _ready() -> void:
 	meta = _json("meta.json")
-	hx = meta.hx; hz = meta.hz; gw = int(meta.w); ghh = int(meta.h)
+	hx = meta.hx; hz = meta.hz; gw = int(meta.w); ghh = int(meta.h); hs = (ghh - 1) * float(meta.cell) - hz; full = maxf(2 * hx, hz + hs); mid = Vector2(0, (hs - hz) / 2)
 	hb = _bytes("height.bin").decompress(gw * ghh * 2, FileAccess.COMPRESSION_DEFLATE)
 	cov = _bytes("cover.bin").decompress(int(meta.cw) * int(meta.ch) * 2, FileAccess.COMPRESSION_DEFLATE)
 	code = _bytes("code.bin").decompress(int(meta.lw) * int(meta.lh), FileAccess.COMPRESSION_DEFLATE)
@@ -41,21 +52,21 @@ func _ready() -> void:
 	for i in 65536: nb[i] = rng.randi() & 255
 	for k in meta.W: # every weapon field exists, so w.xxx is always safe
 		var w: Dictionary = meta.W[k]
-		for f in ["splash", "g", "rel", "turn", "loft", "loftMax", "lockT", "spd", "rof", "spread", "dmg", "scatter", "prep"]:
+		for f in ["splash", "g", "rel", "turn", "loft", "loftMax", "lockT", "spd", "rof", "spread", "dmg", "scatter", "prep", "gl", "burn", "spin"]:
 			if not w.has(f): w[f] = 0.0
 		for f in ["lock", "guide", "snd", "drone", "grp", "tech", "look"]:
 			if not w.has(f): w[f] = ""
-		for f in ["indirect", "strat", "vls", "ballistic", "airOnly", "base", "anti", "arm"]: w[f] = bool(w.get(f, false))
+		for f in ["indirect", "strat", "vls", "ballistic", "airOnly", "base", "anti", "arm", "surf", "tvc", "glide", "ir", "rad"]: w[f] = bool(w.get(f, false))
 		if not w.has("rng"): w.rng = 1000.0
 		if not w.has("mag"): w.mag = 1
 		w.key = k
-	zw = ceili(2 * hx / 1000.0) + 1; zmask.resize(zw * (ceili(2 * hz / 1000.0) + 1))
+	zw = ceili(2 * hx / 1000.0) + 1; zmask.resize(zw * (ceili((hz + hs) / 1000.0) + 1))
 	for Z in meta.ZONES:
 		for i in range(floori((Z[0] + hx - Z[2] - Z[5]) * .001), floori((Z[0] + hx + Z[2] + Z[5]) * .001) + 1):
 			for j in range(floori((Z[1] + hz - Z[3] - Z[5]) * .001), floori((Z[1] + hz + Z[3] + Z[5]) * .001) + 1):
 				var c := j * zw + i; zmask[c] = 255
 				var q: PackedFloat64Array = zcell.get(c, PackedFloat64Array()); q.append_array(PackedFloat64Array(Z)); zcell[c] = q
-	_load_roads()
+	_load_roads(); _load_rivers()
 
 func raw(x: float, z: float) -> float:
 	var fx := clampf((x + hx) * .01, 0.0, gw - 1.001)
@@ -95,7 +106,57 @@ func _ground(x: float, z: float) -> float: # without the level areas
 	if h < 1.2: return h
 	return h + (noise(x * .0061, z * .0061) * .62 + noise(x * .0137, z * .0137) * .38 - .5) * smoothstep(1.2, 7.0, h) * (3.4 + minf(h * .006, 5.0))
 func gh(p: Vector3) -> float: return height(p.x + ox, p.z + oz)
-func ghw(p: Vector3) -> float: return maxf(height(p.x + ox, p.z + oz), 0.0)
+func ghw(p: Vector3) -> float: # ground or water
+	var x := p.x + ox; var z := p.z + oz; return maxf(maxf(height(x, z), 0.0), river(x, z))
+
+# ---------------- rivers and bridges ----------------
+func _mark(h: Dictionary, a: Vector2, b: Vector2, m: float, v: Array, bit: int) -> void:
+	var n := maxi(1, ceili(a.distance_to(b) / 200.0)); var seen := {}
+	for s in n + 1:
+		var q := a.lerp(b, float(s) / n)
+		for cx in range(floori((q.x - m) / RC), floori((q.x + m) / RC) + 1): for cz in range(floori((q.y - m) / RC), floori((q.y + m) / RC) + 1): seen[Vector2i(cx, cz)] = 1
+	for c in seen:
+		if not h.has(c): h[c] = PackedInt32Array()
+		h[c].append_array(PackedInt32Array(v)); var i := _vc(c.x * RC + 1, c.y * RC + 1); if i >= 0: vmask[i] |= bit
+func _vc(x: float, z: float) -> int:
+	var gx := int(floorf(x / RC)) + _vw / 2; var gz := int(floorf(z / RC)) + _vw / 2; return gz * _vw + gx if gx >= 0 and gz >= 0 and gx < _vw and gz < _vw else -1
+var _vw := 0
+func _load_rivers() -> void:
+	_vw = (ceili(maxf(hx, maxf(hz, hs)) / RC) + 2) * 2; vmask.resize(_vw * _vw); var D = _json("rivers.json")
+	for r in D.riv:
+		var p := PackedFloat64Array(r.p); var k := riv.size(); riv.append({n = r.n, p = p})
+		for i in p.size() / 4 - 1: _mark(vhash, Vector2(p[i * 4], p[i * 4 + 1]), Vector2(p[i * 4 + 4], p[i * 4 + 5]), maxf(p[i * 4 + 2], p[i * 4 + 6]), [k, i], 1)
+	for q in D.br:
+		var E: Dictionary = re[int(q.e)]; var i := int(q.i); var a := Vector2(q.a[0], q.a[1]); var b := Vector2(q.b[0], q.b[1])
+		var B := {e = int(q.e), s0 = E.cum[i], s1 = E.cum[i + 1], a = a, b = b, d = (b - a).normalized(), L = a.distance_to(b), r = int(q.r), w = ROADW[E.cls] * .5 + 1.0, ya = height(a.x, a.y), yb = height(b.x, b.y), up = true, id = br.size()}
+		if not E.has("br"): E.br = {} # stretch of road: bridge
+		E.br[i] = br.size(); _mark(bhash, a, b, 30, [br.size()], 2); br.append(B)
+func river(x: float, z: float) -> float: # height of the river water here, NONE where there is no river. The water sheet reaches into the banks: compare with height()
+	var i := _vc(x, z)
+	if i < 0 or vmask[i] & 1 == 0: return NONE
+	var l: PackedInt32Array = vhash[Vector2i(floori(x / RC), floori(z / RC))]; var y := NONE; var bd := 1e18
+	for q in range(0, l.size(), 2):
+		var p: PackedFloat64Array = riv[l[q]].p; var o := l[q + 1] * 4; var ax := p[o]; var az := p[o + 1]; var dx := p[o + 4] - ax; var dz := p[o + 5] - az
+		var t := clampf(((x - ax) * dx + (z - az) * dz) / maxf(1.0, dx * dx + dz * dz), 0.0, 1.0); var ex := ax + dx * t - x; var ez := az + dz * t - z; var d := ex * ex + ez * ez; var w := lerpf(p[o + 2], p[o + 6], t)
+		if d < w * w and d < bd: bd = d; y = lerpf(p[o + 3], p[o + 7], t)
+	return y
+func wet(p: Vector3) -> bool: var x := p.x + ox; var z := p.z + oz; return river(x, z) > height(x, z) # in a river, not in the sea
+func deck_y(B: Dictionary, s: float) -> float: var t: float = s / B.L; return lerpf(B.ya, B.yb, t) + .25 + 4.0 * minf(3.0, B.L * .012) * t * (1 - t)
+func bridge(x: float, z: float, m := 0.0) -> Dictionary: # the standing bridge above or below this place
+	var i := _vc(x, z)
+	if i < 0 or vmask[i] & 2 == 0: return {}
+	for k in bhash[Vector2i(floori(x / RC), floori(z / RC))]:
+		var B: Dictionary = br[k]; if not B.up: continue
+		var q: Vector2 = Vector2(x, z) - B.a; var s: float = q.dot(B.d); if s >= -m and s <= B.L + m and absf(q.cross(B.d)) <= B.w + m: return B
+	return {}
+func deck(p: Vector3) -> float: # height of the bridge a unit at p stands on, NONE when it stands on the ground or drives below the bridge
+	var x := p.x + ox; var z := p.z + oz; var B := bridge(x, z); if B.is_empty(): return NONE
+	var y := deck_y(B, (Vector2(x, z) - B.a).dot(B.d)); return y if y - p.y < 1.6 else NONE
+func stand(p: Vector3, draught := 1.0) -> float: # where the wheels or feet of a unit at p are: on a bridge, on the ground, or floating across a river
+	var y := gh(p); var x := p.x + ox; var z := p.z + oz; var i := _vc(x, z)
+	if i < 0 or vmask[i] == 0: return y
+	return maxf(maxf(y, deck(p)), river(x, z) - draught)
+func open(p: Vector3) -> bool: return gh(p) > .6 or river(p.x + ox, p.z + oz) > NONE # vehicles can go here: land, or a river they cross slowly
 func cover(x: float, z: float, ch: int) -> float:
 	var cw := int(meta.cw)
 	var ix := clampi(int((x + hx) / 200.0 + .5), 0, cw - 1); var iz := clampi(int((z + hz) / 200.0 + .5), 0, int(meta.ch) - 1)
@@ -104,6 +165,8 @@ func cell(x: float, z: float) -> int:
 	var gx := floori((x + hx) / 500.0); var gz := floori((z + hz) / 500.0)
 	if gx < 0 or gz < 0 or gx >= meta.lw or gz >= meta.lh: return 0
 	return code[gz * int(meta.lw) + gx]
+func hold(c: Vector2, w: float, h: float) -> Vector2: # centre of a map view of w x h metres that does not slide off the land and sea
+	var m := Vector2(maxf(0, hx - w / 2), maxf(0, (hz + hs - h) / 2)); return c.clamp(mid - m, mid + m)
 func in_bounds(p: Vector3) -> bool: return cell(p.x + ox, p.z + oz) & 16 != 0
 func local(x: float, z: float, y := 0.0) -> Vector3: return Vector3(x - ox, y, z - oz)
 func los(a: Vector3, b: Vector3) -> bool:
@@ -162,8 +225,8 @@ func on_road(x: float, z: float, m: float) -> bool:
 	for q in range(0, l.size(), 2):
 		if _seg(l[q], l[q + 1], x, z)[0] < ROADW[re[l[q]].cls] * .5 + m: return true
 	return false
-func _search(A: Dictionary, B: Dictionary) -> Array:
-	var key := int(A.e) * 8192 + int(B.e)
+func _search(A: Dictionary, B: Dictionary, ban := 0) -> Array: # ban: a country (cell & 7) to keep out of where there is any other way
+	var key := (int(A.e) * 8192 + int(B.e)) * 8 + ban
 	if rcache.has(key): return rcache[key]
 	var g := {}; var prev := {}; var pe := {}; var done := {}; var heap: Array = []
 	var ea: Dictionary = re[A.e]; var eb: Dictionary = re[B.e]
@@ -194,7 +257,7 @@ func _search(A: Dictionary, B: Dictionary) -> Array:
 		if n == eb.a and g[n] + B.s < gc: gc = g[n] + B.s; goal = n
 		if n == eb.b and g[n] + eb.len - B.s < gc: gc = g[n] + eb.len - B.s; goal = n
 		for k in radj[n]:
-			var E: Dictionary = re[k]; var m: int = E.b if E.a == n else E.a; var c: float = g[n] + E.len * ROADCOST[E.cls]
+			var E: Dictionary = re[k]; var m: int = E.b if E.a == n else E.a; var c: float = g[n] + E.len * ROADCOST[E.cls] + E.get("gap", 0) * GAP + (E.len * 12 if ban > 0 and _in(E, ban) else 0.0)
 			if c < g.get(m, 1e18): g[m] = c; prev[m] = n; pe[m] = k; push.call(m, c + hf.call(m))
 	var out: Array = []
 	if goal >= 0:
@@ -206,6 +269,9 @@ func _search(A: Dictionary, B: Dictionary) -> Array:
 		out.reverse()
 	rcache[key] = out
 	return out
+func _in(E: Dictionary, land: int) -> bool: # does this road touch the country?
+	if not E.has("land"): var s := 0; for i in range(0, E.p.size(), 2): s |= 1 << (cell(E.p[i], E.p[i + 1]) & 7); E.land = s
+	return E.land & 1 << land != 0
 func _slice(E: Dictionary, s0: float, s1: float, out: PackedFloat64Array) -> void:
 	var m: int = E.cum.size()
 	if s1 >= s0:
@@ -215,7 +281,7 @@ func _slice(E: Dictionary, s0: float, s1: float, out: PackedFloat64Array) -> voi
 		for i in range(m - 1, -1, -1):
 			if E.cum[i] < s0 - 1 and E.cum[i] > s1 + 1: out.append(E.p[i * 2]); out.append(E.p[i * 2 + 1])
 # world waypoints [x,z,...] along the roads, empty when driving straight is better
-func route(x0: float, z0: float, x1: float, z1: float) -> PackedFloat64Array:
+func route(x0: float, z0: float, x1: float, z1: float, ban := 0) -> PackedFloat64Array:
 	var none := PackedFloat64Array(); var D := Vector2(x1 - x0, z1 - z0).length()
 	if D < 900: return none
 	var lim := minf(12000, D * .6); var A := nearest_road(x0, z0, lim)
@@ -225,7 +291,7 @@ func route(x0: float, z0: float, x1: float, z1: float) -> PackedFloat64Array:
 	var out := PackedFloat64Array([A.x, A.z]); var ea: Dictionary = re[A.e]; var eb: Dictionary = re[B.e]
 	if A.e == B.e: _slice(ea, A.s, B.s, out)
 	else:
-		var P := _search(A, B)
+		var P := _search(A, B, ban)
 		if P.is_empty(): return none
 		_slice(ea, A.s, 0.0 if P[0][0] == ea.a else ea.len, out); out.append(rn[P[0][0]][0]); out.append(rn[P[0][0]][1])
 		for i in range(1, P.size()):

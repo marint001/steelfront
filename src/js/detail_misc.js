@@ -15,14 +15,17 @@ const GUN={ // l: barrel end, mag: straight or curved, hg: hand guard, st: stock
  ak12:{hg:0x262723,st:0x232420,mag:0x2a2723,curve:.5,opt:true},
  m16:{hg:0x20211e,st:0x20211e,mag:0x3a3b38,carry:true},
  t56:{hg:0x7a4322,st:0x7a4322,mag:0x34332f,curve:.6,bay:true},
- akm:{hg:0x6b3a1c,st:0x6b3a1c,mag:0x3a3530,curve:.6}};
+ akm:{hg:0x6b3a1c,st:0x6b3a1c,mag:0x3a3530,curve:.6},
+ // sniper rifles: sn = long barrel with a big scope and a bipod
+ m2010:{hg:0x6d6249,st:0x6d6249,mag:0x2b2b28,sn:.3},qbu202:{hg:0x3c4034,st:0x3c4034,mag:0x2b2b28,sn:.32},sv98:{hg:0x4a4f38,st:0x4a4f38,mag:0x2b2b28,sn:.28},m21:{hg:0x5b3b22,st:0x5b3b22,mag:0x2b2b28,sn:.18},svd:{hg:0x6b3a1c,st:0x6b3a1c,mag:0x34332f,curve:.25,sn:.24}};
 function rifle(p,o,lo){const mt=dm('metal',0x262724),hg=dm('plain',o.hg),st=dm('plain',o.st),mg=dm('metal',o.mag);
  if(lo){box(p,.05,.09,.9,mt,0,0,.25);return;}
  cbox(p,.045,.075,.27,mt,0,0,.06,.008);cbox(p,.055,.065,.24,hg,0,.008,.32,.012);cyl(p,.0125,.011,.32,mt,0,.012,.58,'z',8);cyl(p,.018,.018,.05,mt,0,.012,.735,'z',8);cyl(p,.009,.009,.2,mt,0,.036,.42,'z',6);
  const g=cbox(p,.032,.11,.045,st,0,-.085,-.03,.008);g.rotation.x=.3;box(p,.012,.012,.08,mt,0,-.056,.035);
  prism(p,[[-.08,.03],[-.34,.02],[-.35,-.1],[-.31,-.1],[-.2,-.035],[-.08,-.03]],-.02,.02,st,.004);
  if(o.curve){for(let k=0;k<4;k++){const a=k*o.curve*.33,q=cbox(p,.026,.06,.06,mg,0,-.06-k*.047,.125+k*k*o.curve*.018,.005);q.rotation.x=-a;}}else{const q=cbox(p,.026,.17,.06,mg,0,-.11,.125,.005);q.rotation.x=-.12;}
- if(o.opt){box(p,.022,.012,.36,mt,0,.045,.16);cbox(p,.045,.055,.09,mt,0,.082,.09,.012);cyl(p,.019,.019,.004,dm('glass',0x3a5a52),0,.084,.137,'z',10);cbox(p,.035,.03,.06,mt,0,.066,.38,.006);cbox(p,.03,.085,.035,st,0,-.06,.34,.008);}
+ if(o.sn){cyl(p,.0135,.0115,o.sn+.05,mt,0,.012,.73+o.sn/2,'z',8);cyl(p,.021,.021,.09,mt,0,.012,.76+o.sn,'z',8);cyl(p,.017,.017,.26,mt,0,.088,.1,'z',10);cyl(p,.028,.019,.08,mt,0,.088,.26,'z',12);cyl(p,.022,.022,.06,mt,0,.088,-.05,'z',10);cyl(p,.024,.024,.004,dm('glass',0x3a4a5a),0,.088,.302,'z',10);for(const z of[.04,.16])box(p,.02,.04,.025,mt,0,.06,z);for(const s of[-1,1])rod(p,[s*.012,-.015,.42],[s*.03,-.03,.66],.006,.005,mt,5);}
+ else if(o.opt){box(p,.022,.012,.36,mt,0,.045,.16);cbox(p,.045,.055,.09,mt,0,.082,.09,.012);cyl(p,.019,.019,.004,dm('glass',0x3a5a52),0,.084,.137,'z',10);cbox(p,.035,.03,.06,mt,0,.066,.38,.006);cbox(p,.03,.085,.035,st,0,-.06,.34,.008);}
  else{box(p,.008,.045,.012,mt,0,.055,.66);box(p,.02,.018,.03,mt,0,.05,.17);}
  if(o.carry){box(p,.016,.016,.2,mt,0,.092,.05);for(const z of[-.04,.13])box(p,.016,.06,.02,mt,0,.062,z);}
  if(o.bay)cyl(p,.006,.006,.24,dm('metal',0x8a8c88),0,-.018,.55,'z',5);
@@ -33,11 +36,11 @@ function soldier(t,lo,o){const P=pal(t),g=new THREE.Group(),b=grp(g);b.scale.set
  const gun=grp(b,.13,1.36,.22),G=GUN[o.gun];rifle(gun,G,lo);
  if(lo){for(const s of[-1,1])rod(b,[s*.1,.95,0],[s*.13,.02,s*-.14],.1,.07,cl,4);box(b,.42,.62,.27,kit,0,1.22,0);box(b,.44,.1,.29,tm,0,.93,0);rod(b,[-.24,1.46,0],[.1,1.33,.5],.07,.05,cl,4);rod(b,[.25,1.46,0],[.15,1.28,.2],.07,.06,cl,4);cyl(b,.09,.09,.2,face,0,1.63,.02,'y',5);cyl(b,.15,.12,.17,cl,0,1.77,0,'y',6);box(b,.34,.42,.17,dk,0,1.24,-.22);rod(b,[-.27,1.0,-.22],[-.12,1.75,-.27],.05,.05,mt,4);const m=mz(gun,0,0,.75);return{g,pivot:gun,mz:[m,m],camoScale:4,dust:.35};}
  // legs: left foot forward, knees slightly bent
- for(const[s,f]of[[-1,.17],[1,-.15]]){const hip=[s*.095,.94,0],kn=[s*.125,.52,f*.55+.05],an=[s*.13,.12,f];
-  rod(b,an,kn,.055,.078,cl,12);rod(b,kn,hip,.08,.108,cl,12);ball(b,.082,.085,.085,cl,...kn);ball(b,.066,.05,.07,cl,s*.13,.17,f+.005);
+ for(const[s,f]of[[-1,.17],[1,-.15]]){const hip=[s*.095,.94,0],kn=[s*.125,.52,f*.55+.05],an=[s*.13,.12,f],up=[.94,0],rest=Math.atan2(f,.82),ph=s<0?0:Math.PI;let n0=b.children.length;
+  rod(b,an,kn,.055,.078,cl,12);ball(b,.066,.05,.07,cl,s*.13,.17,f+.005);
   tube(b,[[f-.085,.035,.05,.055],[f-.05,.048,.06,.06],[f+.03,.05,.062,.062],[f+.12,.052,.035,.037],[f+.185,.04,.026,.03],[f+.205,.015,.015,.028]].map(q=>[q[0],q[1],q[2],q[3],s*.13]),bt,10);cyl(b,.053,.056,.14,bt,s*.13,.13,f,'y',10);box(b,.1,.02,.3,dk,s*.13,.01,f+.055);
-  if(o.pads){const q=cbox(b,.12,.15,.05,kit,kn[0],kn[1],kn[2]+.07,.018);q.rotation.x=.12;}
-  cbox(b,.045,.15,.13,cl,s*.205,.74,f*.25+.01,.012);}
+  if(o.pads){const q=cbox(b,.12,.15,.05,kit,kn[0],kn[1],kn[2]+.07,.018);q.rotation.x=.12;}legTag(b,n0,up,rest,ph,[kn[1],kn[2]]);n0=b.children.length;
+  rod(b,kn,hip,.08,.108,cl,12);ball(b,.082,.085,.085,cl,...kn);cbox(b,.045,.15,.13,cl,s*.205,.74,f*.25+.01,.012);legTag(b,n0,up,rest,ph);}
  // hips, belt, trunk
  column(b,[[.84,.13,.1],[.92,.18,.125],[1.02,.17,.115],[1.2,.185,.12],[1.38,.205,.125],[1.5,.17,.1],[1.545,.075,.07]],cl,16);cyl(b,.06,.055,.1,face,0,1.57,.005,'y',10);
  column(b,[[.96,.187,.13],[1.01,.187,.13]],dk,16);cbox(b,.05,.04,.02,mt,0,.985,.132,.005);
@@ -68,13 +71,21 @@ function soldier(t,lo,o){const P=pal(t),g=new THREE.Group(),b=grp(g);b.scale.set
  const L=grp(b,-.1,1.32,-.36);L.rotation.set(0,0,.42);const lt=dm('plain',o.tube);
  if(o.at==='missile'){cyl(L,.062,.062,.95,lt,0,0,0,'y',14);for(const e of[-.49,.49])cyl(L,.08,.08,.09,dk,0,e,0,'y',14);cbox(L,.1,.17,.12,lt,.1,.06,-.01,.02);cyl(L,.028,.028,.02,dm('glass',0x25353c),.1,.1,-.075,'z',10);box(L,.012,.6,.012,dk,0,0,-.065);}
  else if(o.at==='law'){cyl(L,.042,.042,.66,lt,0,0,0,'y',12);for(const e of[-.33,.33])cyl(L,.047,.047,.04,dk,0,e,0,'y',12);box(L,.02,.12,.02,dk,.0,.1,-.045);}
+ else if(o.at==='radio'){L.position.set(.06,1.36,-.33);L.rotation.set(0,0,0);cbox(L,.2,.3,.1,lt,0,0,0,.02);box(L,.14,.05,.01,dk,0,.1,-.055);cyl(L,.006,.004,.8,dk,.07,.55,0,'y',5);
+  cbox(b,.13,.06,.09,dk,0,1.33,.2,.015);for(const s of[-1,1])cyl(b,.026,.03,.09,dk,s*.036,1.33,.25,'z',10);rod(b,[-.05,1.35,.19],[-.1,1.5,.06],.005,.005,dk,4);rod(b,[.05,1.35,.19],[.1,1.5,.06],.005,.005,dk,4);}
+ else if(o.at==='ghillie'){ // strips of cloth and leaves over head, shoulders and back
+  const cs=[dm('plain',0x5a5a34),dm('plain',0x474c2a),dm('plain',0x74683f)];let q=7;const R=()=>(q=(q*16807)%2147483647)/2147483647;ball(b,.15,.15,.165,cl,0,1.75,-.015,12,8,1.9);for(const s of[-1,1])ball(b,.12,.07,.12,cl,s*.17,1.5,-.02,8,5);
+  for(let i=0;i<150;i++){const top=i<45,a=top?.5+R()*5.28:.9+R()*4.48,h=top?1.66+R()*.2:.98+R()*.56,w=top?.15-Math.max(0,h-1.76)*.7:h>1.4?.23-(h-1.4)*.5:.24,dp=top?w:w*.72+(Math.cos(a)<0?.16*-Math.cos(a):0),x=Math.sin(a)*w,z=Math.cos(a)*dp;const s=box(b,.02+R()*.02,.07+R()*.09,.008,cs[i%3],x,h,z);s.rotation.set(R()*.5-.25,a,R()*.9-.45);}}
  else{cyl(L,.024,.024,.85,mt,0,-.05,0,'y',10);cyl(L,.05,.026,.1,mt,0,-.5,0,'y',12);cyl(L,.034,.034,.26,dm('plain',o.wood),0,-.05,0,'y',10);cbox(L,.03,.1,.04,dm('plain',o.wood),.0,.12,-.05,.008);cyl(L,.022,.055,.1,dm('plain',0x55603c),0,.42,0,'y',12);cyl(L,.055,.008,.2,dm('plain',0x55603c),0,.57,0,'y',12);}
- const m=mz(gun,0,.01,.77);return{g,pivot:gun,mz:[m,m],camoScale:4,dust:.35};}
+ const m=mz(gun,0,.01,.77+(G.sn?G.sn+.03:0));return{g,pivot:gun,mz:[m,m],camoScale:4,dust:.35};}
 const SO={
  us:[{gun:'m4',vest:1,pads:1,helmet:'high',cover:1,at:'missile',tube:0x4b5238,kit:0x7a6f50,dark:0x3f3b2b,boot:0x7a6445,glove:0x4a4334,face:0xb98a68},{gun:'m16',helmet:'pot',cover:1,at:'law',tube:0x4a5434,kit:0x4e5434,dark:0x3c4229,boot:0x1f1d1a,glove:0xb98a68,face:0xb98a68}],
  cn:[{gun:'qbz',vest:1,pads:1,helmet:'high',cover:1,at:'missile',tube:0x4a5140,kit:0x5b5d43,dark:0x35372a,boot:0x4d3f2c,glove:0x33332a,face:0xc79a72},{gun:'t56',chest:1,helmet:'cap',cap:1,at:'rpg',wood:0x6b4a2c,tube:0x4a4f3c,kit:0x77704b,dark:0x5b5f3c,boot:0x2c3524,glove:0xc79a72,face:0xc79a72}],
  ru:[{gun:'ak12',vest:1,pads:1,helmet:'round',cover:1,at:'missile',tube:0x485238,kit:0x565b3e,dark:0x33362a,boot:0x25221d,glove:0x2a2b25,face:0xc09276},{gun:'akm',chest:0,helmet:'pot',at:'rpg',wood:0x5b3a20,tube:0x5b4a30,kit:0x5a5c3c,dark:0x6c6444,boot:0x1c1a18,glove:0xc09276,face:0xc09276}]};
 for(const f of['us','cn','ru']){DETAIL[f].inf=(t,lo)=>soldier(t,lo,SO[f][0]);DETAIL[f].inf_old=(t,lo)=>soldier(t,lo,SO[f][1]);}
+// sniper with net and long rifle, scout with binoculars and radio (special.js)
+for(const[f,n,o]of[['us','m2010','m21'],['cn','qbu202','svd'],['ru','sv98','svd']]){DETAIL[f].snip=(t,lo)=>soldier(t,lo,{...SO[f][0],gun:n,at:'ghillie',vest:0,helmet:'cap',cap:1});DETAIL[f].snip_old=(t,lo)=>soldier(t,lo,{...SO[f][1],gun:o,at:'ghillie',chest:0,helmet:'cap',cap:1});
+ DETAIL[f].scout=(t,lo)=>soldier(t,lo,{...SO[f][0],at:'radio',tube:0x3c4232});DETAIL[f].scout_old=(t,lo)=>soldier(t,lo,{...SO[f][1],at:'radio',tube:0x4a5036});}
 
 // ================= buildings =================
 // Each country builds in its own way: walls, trim and roofs. Foundations go 1.5 m into the ground for slopes.

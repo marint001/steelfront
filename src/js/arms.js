@@ -11,4 +11,4 @@ const ARMS={
   yj12:{n:'YJ-12 anti-ship missile',k:'missile',dmg:1700,dt:'he',splash:20,spd:900,rof:2,mag:2,rel:65,rng:55000,lock:'ground',lockT:1.8,turn:1.2,snd:'launch',anti:true},
   kh32:{n:'Kh-32 anti-ship missile',k:'missile',dmg:1900,dt:'he',splash:22,spd:1000,rof:2,mag:2,rel:70,rng:60000,lock:'ground',lockT:1.8,turn:1.1,snd:'launch',anti:true}},
  look:{b52l:'mk82',h6l:'b250',t16l:'f250',amraam:'aim120'},
- units:{us:{jet:['gau22','aim9','gbu32','aim120'],bomber:['mk84','gbu57','lrasm']},cn:{bomber:['fab250c','ls500','yj12']},ru:{jet:['gsh30','r74','kab500','r77'],bomber:['fab500','fab3000','kh32']}}};
+ units:{us:{ship:['mk45','toma','sm2','sm6'],jet:['gau22','aim9','gbu32','aim120'],bomber:['mk84','gbu57','lrasm']},cn:{bomber:['fab250c','ls500','yj12']},ru:{jet:['gsh30','r74','kab500','r77'],bomber:['fab500','fab3000','kh32']}}};

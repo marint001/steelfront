@@ -319,13 +319,13 @@ DETAIL.cn.aa=(t,lo)=>{const c=gv(t,lo),{g,hi,pt,tm,mt,st,dk,gl,gm,cv2}=c;gvW8(c,
  const tu=grp(g,0,2.05,-.1);cyl(tu,.95,1.0,.12,mt,0,.05,0,'y',lo?10:26);gvShell(tu,[[[.35,.1,1.15],[.8,.1,.85],[1.0,.1,.2],[1.0,.1,-1.0],[.75,.1,-1.3]],[[.3,.68,.85],[.62,.7,.65],[.78,.72,.15],[.78,.72,-.95],[.6,.72,-1.2]]],pt);
  for(const s of[-1,1]){cbox(tu,.03,.26,.6,tm,s*.9,.42,-.62,.005).rotation.z=s*.34;gvSmoke(c,tu,s*.86,.32,.58,s*.7,.4,3,1);}cbox(tu,.7,.03,.4,tm,0,.74,-.35,.005);
  // search radar on a column behind, tracking radar and sight in front
- cyl(tu,.12,.1,.5,mt,0,.95,-.9,'y',lo?6:14);{const q=grp(tu,0,1.35,-.9);q.rotation.x=-.12;gvBig(c,q,1.3,.5,.14,pt,0,0,0,.03);if(hi){cbox(q,1.2,.42,.02,c.cv,0,0,.08,.01);for(let k=1;k<6;k++)box(q,.012,.42,.012,dk,-.6+k*.2,0,.092);cbox(q,.5,.2,.12,mt,0,0,-.12,.02);}}
- {const q=cbox(tu,.5,.09,.02,tm,0,.45,-1.29,.004);q.rotation.x=.2;}gvEye(c,tu,.38,.72,.3,.42,.34,.4);if(hi){const q=grp(tu,-.35,.95,.35);cyl(q,.26,.2,.12,pt,0,0,0,'z',18);cyl(q,.24,.24,.01,c.cv,0,0,.066,'z',18);box(q,.1,.3,.1,mt,0,-.2,-.05);gvAer(c,tu,-.6,.72,-1.05,2);gvHatch(c,tu,-.35,.71,-.3,.25,3,.06);}
+ cyl(tu,.12,.1,.5,mt,0,.95,-.9,'y',lo?6:14);const dish=grp(tu,0,1.35,-.9);{const q=grp(dish,0,0,0);q.rotation.x=-.12;gvBig(c,q,1.3,.5,.14,pt,0,0,0,.03);if(hi){cbox(q,1.2,.42,.02,c.cv,0,0,.08,.01);for(let k=1;k<6;k++)box(q,.012,.42,.012,dk,-.6+k*.2,0,.092);cbox(q,.5,.2,.12,mt,0,0,-.12,.02);}}
+ {const q=cbox(tu,.5,.09,.02,tm,0,.45,-1.29,.004);q.rotation.x=.2;}gvEye(c,tu,.38,.72,.3,.42,.34,.4);if(hi){const q=grp(tu,-.35,.95,.35);cyl(q,.26,.2,.12,pt,0,0,0,'z',18);cyl(q,.24,.24,.01,c.cv,0,0,.066,'z',18);box(q,.1,.3,.1,mt,0,-.2,-.05);gvAer(c,tu,-.62,.72,-1.2,2);gvHatch(c,tu,-.35,.71,-.3,.25,3,.06);}
  const pv=grp(tu,0,.45,.35);cyl(pv,.12,.12,2.4,mt,0,0,0,'x',lo?6:12);
  // six-barrelled 25 mm gun on the right of the turret front, four missiles on its left side
  gvBig(c,pv,.42,.4,.9,pt,0,0,.45,.04);gvGat(c,pv,0,0,.85,1.35,6,.075,.026);if(hi)cyl(pv,.13,.13,.2,mt,0,0,.92,'z',16);
  for(const s of[-1,1]){gvBig(c,pv,.14,.36,.5,pt,s*1.02,.02,0,.02);for(const e of[-.11,.11]){cyl(pv,.09,.09,1.55,cv2,s*1.2,.05+e,.18,'z',lo?6:16);if(hi){cyl(pv,.1,.1,.06,pt,s*1.2,.05+e,.93,'z',16);cyl(pv,.075,.075,.01,dk,s*1.2,.05+e,.962,'z',14);cyl(pv,.1,.1,.06,pt,s*1.2,.05+e,-.55,'z',16);}}if(hi)for(const z of[-.2,.5])cbox(pv,.03,.46,.06,mt,s*1.2,.05,z,.005);}
- return{g:c.root,turret:tu,pivot:pv,mz:[mz(pv,1.2,.05,1.05),mz(pv,0,0,2.3)],maxE:1.3};};
+ return{g:c.root,dish,turret:tu,pivot:pv,mz:[mz(pv,1.2,.05,1.05),mz(pv,0,0,2.3)],maxE:1.3};};
 
 // M113 family
 function gvM113(c,o={}){const{g,lo,hi,pt,tm,mt,st,dk,gl,rb}=c,B=-2.45,F=2.35,T=1.86;
@@ -541,14 +541,14 @@ DETAIL.ru.aa=(t,lo)=>{const c=gv(t,lo),{g,hi,pt,tm,mt,un,dk,gl,gm,cv}=c;gvCoe(c,
  // turret: narrow tower, tracking radar in front, flat search radar on top
  const tu=grp(g,0,2.05,-1.3);cyl(tu,.95,1.0,.16,mt,0,.04,0,'y',lo?10:26);gvShell(tu,[[[.4,.12,1.05],[.78,.12,.7],[.82,.12,-.8],[.6,.12,-1.15]],[[.38,.8,.95],[.7,.85,.6],[.76,.9,-.8],[.55,.9,-1.1]],[[.3,1.3,.45],[.55,1.35,.3],[.6,1.38,-.75],[.45,1.38,-1.0]]],pt);
  {const q=grp(tu,0,1.05,.95);q.rotation.x=-.12;cyl(q,.42,.46,.2,pt,0,0,0,'z',lo?10:26);if(hi){cyl(q,.41,.41,.02,cv,0,0,.105,'z',26);for(const s of[-1,1]){box(q,.6,.012,.012,dk,0,s*.13,.12);box(q,.012,.6,.012,dk,s*.13,0,.12);}}}
- cyl(tu,.14,.16,.35,mt,0,1.5,-.6,'y',lo?6:14);{const q=grp(tu,0,2.0,-.6);q.rotation.x=-.15;gvBig(c,q,1.7,.75,.16,pt,0,0,0,.04);if(hi){cbox(q,1.58,.64,.02,cv,0,0,.09,.01);for(let k=1;k<8;k++)box(q,.012,.64,.012,dk,-.79+k*.2,0,.102);gvBig(c,q,.7,.35,.14,mt,0,0,-.14,.02);}cbox(q,.9,.2,.02,tm,0,.2,-.09,.004);}
- for(const s of[-1,1])cbox(tu,.03,.32,.7,tm,s*.83,.42,-.35,.005);gvEye(c,tu,-.55,1.36,.05,.3,.3,.35);if(hi){gvAer(c,tu,.45,1.38,-.9,2);gvHatch(c,tu,.32,1.36,.0,.22,2,.05);}
+ cyl(tu,.14,.16,.35,mt,0,1.5,-.6,'y',lo?6:14);const dish=grp(tu,0,2.0,-.6);{const q=grp(dish,0,0,0);q.rotation.x=-.15;gvBig(c,q,1.7,.75,.16,pt,0,0,0,.04);if(hi){cbox(q,1.58,.64,.02,cv,0,0,.09,.01);for(let k=1;k<8;k++)box(q,.012,.64,.012,dk,-.79+k*.2,0,.102);gvBig(c,q,.7,.35,.14,mt,0,0,-.14,.02);}cbox(q,.9,.2,.02,tm,0,.2,-.09,.004);}
+ for(const s of[-1,1])cbox(tu,.03,.32,.7,tm,s*.83,.42,-.35,.005);gvEye(c,tu,-.55,1.36,.05,.3,.3,.35);if(hi){gvAer(c,tu,.5,1.34,.32,2);gvHatch(c,tu,.32,1.36,.0,.22,2,.05);}
  const pv=grp(tu,0,.76,0);cyl(pv,.16,.16,2.5,mt,0,0,0,'x',lo?6:14);for(const s of[-1,1]){gvBig(c,pv,.26,.7,1.0,pt,s*1.0,.05,.05,.04);
   // twin 30 mm gun below, six missile tubes outside
   for(const e of[-.09,.09]){gvBar(c,grp(pv,s*1.0+e,-.32,0),[[-.6,.7,.075],[.7,2.35,.045,.04]],gm);if(hi)gvBar(c,grp(pv,s*1.0+e,-.32,0),[[2.25,2.5,.06],[1.2,1.28,.06]],gm);}
   for(let a=0;a<2;a++)for(let b=0;b<3;b++){const x=s*(1.32+a*.23),y=.42-b*.23;cyl(pv,.1,.1,3.1,pt,x,y,.45,'z',lo?6:14);if(hi){cyl(pv,.112,.112,.08,mt,x,y,1.96,'z',14);cyl(pv,.09,.09,.02,cv,x,y,2.0,'z',14);cyl(pv,.112,.112,.08,mt,x,y,-1.06,'z',14);cyl(pv,.08,.08,.02,dk,x,y,-1.102,'z',12);}}
   if(hi)for(const z of[-.6,.4,1.4])cbox(pv,.52,.76,.06,mt,s*1.43,.19,z,.01);}
- return{g:c.root,turret:tu,pivot:pv,mz:[mz(pv,1.43,.2,2.1),mz(pv,1.0,-.32,2.6)],maxE:1.3};};
+ return{g:c.root,dish,turret:tu,pivot:pv,mz:[mz(pv,1.43,.2,2.1),mz(pv,1.0,-.32,2.6)],maxE:1.3};};
 
 // ---------------- ballistic and cruise missile launchers: the whole load tips up around its rear end ----------------
 DETAIL.us.tel=(t,lo)=>{const c=gv(t,lo),{g,hi,pt,tm,mt,un,dk,cv2,rb}=c;

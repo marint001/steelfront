@@ -1,0 +1,258 @@
+extends RefCounted
+# Bridges over the rivers (Map.br) and the supplies that cross them. A flag only brings supplies while trucks can reach it from a base of its owner: a detour costs a part,
+# no way at all costs everything. Bombs, missiles and shells of both sides break bridges, engineers rebuild them. Vehicles can cross a river without a bridge, but very slowly.
+const FIX := 420.0      # seconds to rebuild a bridge
+const QUIET := 45.0     # seconds without a hit before the engineers start
+const DETOUR := 20000.0 # metres of detour that cost a flag all its supplies
+const NEAR := 7000.0    # from here on a bridge is drawn
+const TOUGH := 3200.0   # strength of a short one: two heavy bombs
+const RED := Color(1, .66, .6); const GREEN := Color(.62, .96, .62)
+var g; var nodes := {}; var t := 0.0; var mat: StandardMaterial3D; var proxies := {}; var share := {}; var feed := [{}, {}]; var base := [{}, {}]; var jobs: Array = []; var sig := ""; var told := {}; var hint := 0.0; var full := true
+func clear() -> void:
+	for k in nodes: if is_instance_valid(nodes[k]): nodes[k].queue_free()
+	for k in proxies: proxies[k].release()
+	nodes = {}; proxies = {}; share = {}; feed = [{}, {}]; base = [{}, {}]; jobs = []; sig = ""; told = {}; hint = 0.0; full = true; t = 1.0
+	for B in Map.br: B.up = true; B.hp = most(B); B.quiet = 1e9; B.fix = 0.0; Map.re[B.e].gap = 0
+	Map.rcache.clear(); posts = []; _posts()
+func most(B: Dictionary) -> float: return TOUGH + minf(2400, B.L * 6)
+func river_name(B: Dictionary) -> String: return Map.riv[B.r].n
+func name_of(B: Dictionary) -> String: return "Bridge over the " + river_name(B) if river_name(B) != "" else "River bridge"
+func mid(B: Dictionary) -> Vector2: return (B.a + B.b) / 2
+func where(B: Dictionary) -> Vector3: var m := mid(B); return Map.local(m.x, m.y, Map.deck_y(B, B.L / 2))
+var posts := [] # one per bridge, like a flag where defences can stand: {n, x, z, owner, id}. It belongs to the side whose supplies cross it
+func held(tm: int) -> Array: return posts.filter(func(P): return P.owner == tm)
+func post(n: String):
+	for P in posts: if P.n == n: return P
+	return null
+func _posts() -> void:
+	var seen := {}
+	for B in Map.br:
+		var m := mid(B); var n := "River"; var bd := 1e18
+		for p in g.points: var d := Vector2(p.x - m.x, p.z - m.y).length(); if d < bd: bd = d; n = p.n
+		seen[n] = seen.get(n, 0) + 1; posts.append({n = "%s bridge%s" % [n, " %d" % seen[n] if seen[n] > 1 else ""], x = m.x, z = m.y, owner = -1, id = B.id})
+func _owners() -> void:
+	for P in posts:
+		var a: bool = feed[0].has(P.id); var b: bool = feed[1].has(P.id)
+		if a != b: P.owner = 0 if a else 1
+		elif a: var F = g._near_flag(P.x, P.z, func(f): return f.owner >= 0)[0]; P.owner = F.owner if F != null else -1
+func place(B: Dictionary) -> String: # "near Surin"
+	var m := mid(B); var n := ""; var bd := 40000.0
+	for p in g.points: var d := Vector2(p.x - m.x, p.z - m.y).length(); if d < bd: bd = d; n = p.n
+	return " near " + n if n != "" else ""
+
+# ---------------- crossing ----------------
+func wade(u: Ent) -> float: # how fast a unit on the ground gets on: 1 = as usual
+	var x: float = u.pos.x + Map.ox; var z: float = u.pos.z + Map.oz; var y := Map.river(x, z)
+	if y - Map.height(x, z) < .9 or Map.deck(u.pos) > Map.NONE: return 1.0
+	if u.is_player and hint < g.match_t: hint = g.match_t + 40; g.hud.msg("Crossing a river without a bridge is very slow")
+	return .35 if u.kin == "inf" else clampf(1.3 / maxf(.1, absf(u.speed)), .1, 1.0)
+
+# ---------------- hits ----------------
+func _box(B: Dictionary, o: Vector3, d: Vector3, mx: float) -> float: # how far along the ray the bridge is hit, -1 = not at all
+	var a := Map.local(B.a.x, B.a.y, B.ya); var f := Vector3(B.d.x, (B.yb - B.ya) / B.L, B.d.y); var q := o - a; var s := Vector3(-B.d.y, 0, B.d.x)
+	var O := Vector3(q.x * B.d.x + q.z * B.d.y, 0, q.dot(s)); var V := Vector3(d.x * B.d.x + d.z * B.d.y, 0, d.dot(s)); O.y = q.y - O.x * f.y; V.y = d.y - V.x * f.y
+	var top: float = .25 + minf(3.0, B.L * .012) * .8; var lo := Vector3(0, -1.6, -B.w - .8); var hi := Vector3(B.L, top + .4, B.w + .8); var t0 := 0.0; var t1 := mx
+	for i in 3:
+		if absf(V[i]) < 1e-6:
+			if O[i] < lo[i] or O[i] > hi[i]: return -1.0
+			continue
+		var p := (lo[i] - O[i]) / V[i]; var r := (hi[i] - O[i]) / V[i]; t0 = maxf(t0, minf(p, r)); t1 = minf(t1, maxf(p, r))
+	return t0 if t0 <= t1 else -1.0
+func ray(o: Vector3, d: Vector3, mx: float) -> float: # the crosshair stops at bridges
+	for k in nodes: var B: Dictionary = Map.br[k]; if B.up: var h := _box(B, o, d, mx); if h >= 0 and h < mx: mx = h
+	return mx
+func shot(a: Vector3, b: Vector3) -> Dictionary: # {b = bridge, at = place} when something flying from a to b runs into one
+	var i := Map._vc(b.x + Map.ox, b.z + Map.oz); if i < 0 or Map.vmask[i] & 2 == 0: return {}
+	for k in Map.bhash[Vector2i(floori((b.x + Map.ox) / 500.0), floori((b.z + Map.oz) / 500.0))]:
+		var B: Dictionary = Map.br[k]; if not B.up or b.y > maxf(B.ya, B.yb) + 60: continue
+		var h := _box(B, a, b - a, 1.0); if h >= 0: return {b = B, at = a.lerp(b, h)}
+	return {}
+func gap(B: Dictionary, p: Vector3) -> float: # metres from an explosion to the bridge
+	var q = Vector2(p.x + Map.ox, p.z + Map.oz) - B.a; var s := clampf(q.dot(B.d), 0, B.L); return Vector3(maxf(0, absf(q.dot(B.d) - s)), p.y - Map.deck_y(B, s), maxf(0, absf(q.cross(B.d)) - B.w)).length()
+func blast(p: Vector3, w: Dictionary, by, direct := {}) -> void: # an explosion, no matter whose
+	if w.dt != "he" and w.dt != "at" or w.splash < 5: return
+	var x := p.x + Map.ox; var z := p.z + Map.oz; var i := Map._vc(x, z); if i < 0 or Map.vmask[i] & 2 == 0: return
+	for k in Map.bhash[Vector2i(floori(x / 500.0), floori(z / 500.0))]:
+		var B: Dictionary = Map.br[k]; if not B.up: continue
+		var f: float = 1.0 if not direct.is_empty() and direct.id == B.id else clampf(1 - gap(B, p) / w.splash, 0, 1) * .85
+		if f > 0: hurt(B, w.dmg * Map.meta.DMUL[w.dt].struct * f, by)
+func hurt(B: Dictionary, amt: float, by) -> void:
+	if not B.up: return
+	B.hp -= amt; B.quiet = 0.0; if by and by.is_player: g.hit_t = .12; g.rep.note = "%s at %d%%" % [name_of(B), maxi(0, 100 * B.hp / most(B))]
+	if B.hp <= 0: fall(B, by)
+func fall(B: Dictionary, by = null) -> void:
+	for u in g.live: # whoever is on it goes down with it
+		if u.unit and u.dom == "ground" and u.pos.distance_to(where(B)) < B.L: var q := Map.bridge(u.pos.x + Map.ox, u.pos.z + Map.oz); if not q.is_empty() and q.id == B.id and Map.deck(u.pos) > Map.NONE: g.damage(u, u.d.hp * .6, by)
+	_down(B); var c := where(B); g.fx.boom(c, 26); for k in 3: g.fx.boom(c + Vector3(B.d.x, 0, B.d.y) * randf_range(-.3, .3) * B.L, 12, true)
+	if by and by.is_player: g.rep.note = "bridge destroyed"; if g.tech.on() and feed[1].has(B.id): g.tech.reward(proxy(B, 1))
+	if not g.demo and (by and by.team == 0 or feed[0].has(B.id) or g.near_cam(c, 15000)): g.hud.msg("%s%s destroyed" % [name_of(B), place(B)], RED if feed[0].has(B.id) and not feed[1].has(B.id) else GREEN)
+	if proxies.has(B.id): proxies[B.id].alive = false
+func _down(B: Dictionary) -> void: B.up = false; B.hp = 0.0; B.fix = FIX; Map.re[B.e].gap += 1; _changed(B)
+func _changed(B: Dictionary) -> void:
+	Map.rcache.clear(); if nodes.has(B.id): nodes[B.id].queue_free(); nodes.erase(B.id)
+	recount(); for u in g.live: if u.unit and u.dom == "ground" and u.path.size() > 0 and u.pi < u.path.size(): u.routed = false # everybody looks for a new way
+func mend(B: Dictionary) -> void:
+	B.up = true; B.hp = most(B); Map.re[B.e].gap -= 1; proxies.erase(B.id); _changed(B)
+	if not g.demo and (feed[0].has(B.id) or feed[1].has(B.id)): g.hud.msg("%s%s rebuilt" % [name_of(B), place(B)], GREEN)
+func proxy(B: Dictionary, team: int) -> Ent: # stands in for a bridge where a weapon or a pilot needs a target
+	if not proxies.has(B.id): var e := Ent.new(); e.unit = false; e.type = "bridge"; e.cls = "struct"; e.dom = "struct"; e.aux = true; e.d = {n = name_of(B), hp = most(B), cost = 8}; e.hp = B.hp; e.r = 8.0; e.cy = 0.0; e.site = {n = name_of(B)}; e.px = {}; proxies[B.id] = e
+	var e: Ent = proxies[B.id]; e.team = team; e.pos = where(B); return e
+func of(e: Ent) -> Dictionary:
+	for k in proxies: if proxies[k] == e: return Map.br[k]
+	return {}
+func target(u: Ent) -> Array: # [cost, bridge] for bombers: one that feeds the other side
+	var L := []
+	for k in feed[1 - u.team]: var B: Dictionary = Map.br[k]; if B.up: var d := where(B).distance_to(u.pos); if d < 60000: L.append([d * (1.5 - .2 * mini(4, feed[1 - u.team][k])) * randf_range(.7, 1.4), k])
+	if L.is_empty(): return []
+	L.sort_custom(func(a, b): return a[0] < b[0]); return [L[0][0], proxy(Map.br[L[0][1]], 1 - u.team)]
+
+# ---------------- supplies ----------------
+func flow(team: int) -> float: # how many flags' worth of supplies arrive
+	var s := 0.0; for p in g.points: if p.owner == team: s += share.get(p.n, 1.0)
+	return s
+func recount() -> void:
+	jobs = []; for k in 2: if base[k].is_empty() or full: jobs.append([k, true]); base[k] = {}
+	full = false; for k in 2: jobs.append([k, false])
+func _sign() -> String: # changes when a base stops working or a flag changes hands
+	var s := ""
+	for k in 2: for S in g.sites[k]: s += "1" if source(S) else "0"
+	s += " "; for p in g.points: s += str(p.owner)
+	return s
+func source(S: Dictionary) -> bool: return S.structs.any(func(e): return e.type in ["depot", "hq", "air", "port"] and e.alive and not e.out)
+func _free(E: Dictionary, s0: float, s1: float, all: bool) -> bool: # no broken bridge on this part of a road
+	if all or E.get("gap", 0) == 0: return true
+	for i in E.br: var B: Dictionary = Map.br[E.br[i]]; if not B.up and B.s1 > minf(s0, s1) and B.s0 < maxf(s0, s1): return false
+	return true
+func _reach(team: int, all: bool) -> Array: # [metres from the nearest base to every road junction, the road that leads there]. all: as if every bridge stood
+	var n: int = Map.rn.size(); var D := PackedFloat64Array(); D.resize(n); D.fill(1e18); var via := PackedInt32Array(); via.resize(n); via.fill(-1); var bk := {}; var top := 0
+	for S in g.sites[team]:
+		if not source(S): continue
+		var R := Map.nearest_road(S.x, S.z, 12000); if R.is_empty(): continue
+		var E: Dictionary = Map.re[R.e]
+		for q in [[E.a, R.s, 0.0], [E.b, E.len - R.s, E.len]]:
+			if q[1] < D[q[0]] and _free(E, R.s, q[2], all): D[q[0]] = q[1]; var b := int(q[1] / 2000); top = maxi(top, b); if not bk.has(b): bk[b] = []
+			if q[1] == D[q[0]]: bk[int(q[1] / 2000)].append(q[0])
+	var i := 0
+	while i <= top: # in steps of 2 km from the nearest to the farthest
+		while bk.has(i) and not bk[i].is_empty():
+			var a: int = bk[i].pop_back(); var d := D[a]
+			if int(d / 2000) != i: continue
+			for k in Map.radj[a]:
+				var E: Dictionary = Map.re[k]; if not all and E.get("gap", 0) > 0: continue
+				var m: int = E.b if E.a == a else E.a; var c: float = d + E.len; if c >= D[m]: continue
+				D[m] = c; via[m] = k; var b := int(c / 2000); top = maxi(top, b)
+				if not bk.has(b): bk[b] = []
+				bk[b].append(m)
+		i += 1
+	return [D, via]
+func _to(q: Array, R: Dictionary, all: bool) -> Array: # [metres to a place on a road, junction before it]
+	if R.is_empty() or q.is_empty(): return [1e18, -1]
+	var E: Dictionary = Map.re[R.e]; var a: float = q[0][E.a] + R.s if _free(E, 0, R.s, all) else 1e18; var b: float = q[0][E.b] + E.len - R.s if _free(E, R.s, E.len, all) else 1e18
+	return [a, E.a] if a <= b else [b, E.b]
+var roads := {} # flag: the nearest place on a road
+func _shares(now: Array) -> void:
+	var was := share.duplicate(); share = {}; feed = [{}, {}]
+	for p in g.points:
+		if p.owner < 0: continue
+		if p.isl: share[p.n] = 1.0 if g.near_st(p.owner, "port", g.ppos(p), true) != null else 0.0; continue # ships bring the supplies of an island
+		if not roads.has(p.n): roads[p.n] = Map.nearest_road(p.x, p.z, 6000)
+		var R: Dictionary = roads[p.n]; if R.is_empty(): share[p.n] = 1.0; continue
+		var t0: float = _to(base[p.owner], R, true)[0]; var w := _to(now[p.owner], R, false); share[p.n] = clampf(1 - (w[0] - t0) / DETOUR, 0, 1) if w[0] < 1e17 else 1.0 if t0 > 1e17 else 0.0
+		if w[0] < 1e17: # the bridges its trucks use
+			var E: Dictionary = Map.re[R.e]; var k: int = R.e; var n: int = w[1]; var F: Dictionary = feed[p.owner]
+			for i in E.get("br", {}): var B: Dictionary = Map.br[E.br[i]]; if (B.s1 < R.s) == (n == E.a): F[B.id] = F.get(B.id, 0) + 1
+			for guard in 3000: # back to the base
+				k = now[p.owner][1][n]; if k < 0: break
+				E = Map.re[k]; for i in E.get("br", {}): F[E.br[i]] = F.get(E.br[i], 0) + 1
+				n = E.b if E.a == n else E.a
+		if g.demo or p.owner != 0: continue
+		var s: float = share[p.n]; var o: float = was.get(p.n, 1.0)
+		if s < .05 and o >= .05: g.hud.msg("%s is cut off: no supplies arrive" % p.n, RED)
+		elif s < o - .1: g.hud.msg("%s: supply trucks take a detour, %d%% arrives" % [p.n, 100 * s], RED)
+		elif s > .95 and o < .5: g.hud.msg("Supplies reach %s again" % p.n, GREEN)
+	_owners()
+var _now := [[], []]
+func cut(p: Dictionary) -> bool: return share.get(p.n, 1.0) < .05
+func update(dt: float) -> void:
+	for k in proxies: proxies[k].pos = where(Map.br[k])
+	if not jobs.is_empty(): # one search per frame, so that nothing stutters
+		var j: Array = jobs.pop_front(); var r := _reach(j[0], j[1])
+		if j[1]: base[j[0]] = r
+		else: _now[j[0]] = r
+		if jobs.is_empty(): _shares(_now)
+	t += dt; if t < 1: return
+	var s := _sign(); if s != sig: full = full or s.get_slice(" ", 0) != sig.get_slice(" ", 0); sig = s; recount()
+	for B in Map.br:
+		if B.up and B.hp >= most(B): continue
+		B.quiet += t; if B.quiet < QUIET: continue
+		if B.up: B.hp = minf(most(B), B.hp + most(B) * t / FIX)
+		else:
+			B.fix -= t; if B.fix <= 0: mend(B)
+	t = 0; _draw()
+
+# ---------------- looks ----------------
+func _draw() -> void:
+	var c := Vector2(g.cam.position.x + Map.ox, g.cam.position.z + Map.oz)
+	for B in Map.br:
+		var d := mid(B).distance_to(c)
+		if d < NEAR and not nodes.has(B.id): nodes[B.id] = _build(B)
+		elif d > NEAR * 1.3 and nodes.has(B.id): nodes[B.id].queue_free(); nodes.erase(B.id)
+func _build(B: Dictionary) -> Node3D: # concrete on pillars, long ones with a steel frame; z runs along the bridge
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var con := Color(.60, .585, .55); var dark := Color(.155, .155, .16); var steel := Color(.36, .43, .41); var w: float = B.w + .5; var L: float = B.L
+	var bed := func(z: float) -> float: return Map.height(B.a.x + B.d.x * z, B.a.y + B.d.y * z) - B.ya - 2.0
+	var y := func(z: float) -> float: return Map.deck_y(B, z) - B.ya
+	var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, col: Color) -> void:
+		for v in [a, b, c, a, c, d]: st.set_color(col); st.set_normal(n); st.add_vertex(v)
+	var beam := func(a: Vector3, b: Vector3, r: float, h: float, col: Color) -> void: # a box from a to b, r wide to each side, h high
+		var f := (b - a).normalized(); var s := (Vector3.UP.cross(f) if absf(f.y) < .95 else Vector3.RIGHT).normalized(); var u := f.cross(s).normalized(); s *= r; u *= h / 2
+		quad.call(a + u - s, a + u + s, b + u + s, b + u - s, u.normalized(), col * 1.05); quad.call(a - u - s, a - u + s, b - u + s, b - u - s, -u.normalized(), col * .6)
+		for k in [1.0, -1.0]: quad.call(a + s * k - u, a + s * k + u, b + s * k + u, b + s * k - u, s.normalized() * k, col * .85)
+		quad.call(a - s - u, a - s + u, a + s + u, a + s - u, -f, col * .8); quad.call(b - s - u, b - s + u, b + s + u, b + s - u, f, col * .8)
+	var slab := func(a: Vector3, b: Vector3, seed_: int) -> void:
+		beam.call(a - Vector3(0, .65, 0), b - Vector3(0, .65, 0), w, 1.1, con); var up := Vector3(0, .012, 0); var s := Vector3(w - .7, 0, 0)
+		quad.call(a - s + up, a + s + up, b + s + up, b - s + up, Vector3.UP, dark)
+		if seed_ % 2 == 0: var c := Vector3(.09, 0, 0); quad.call(a - c + up * 2, a + c + up * 2, b + c + up * 2, b - c + up * 2, Vector3.UP, Color(.72, .67, .45))
+		for k in [1.0, -1.0]: var e := Vector3(k * (w - .2), 0, 0); beam.call(a + e + Vector3(0, .1, 0), b + e + Vector3(0, .1, 0), .2, .45, con); beam.call(a + e + Vector3(0, 1.0, 0), b + e + Vector3(0, 1.0, 0), .05, .09, steel); beam.call(a + e, a + e + Vector3(0, 1.0, 0), .06, .12, steel)
+	var n := maxi(3, roundi(L / 8.0)); var gone := Vector2(.34, .68) if not B.up else Vector2(2, 2)
+	for i in n:
+		var z0 := L * i / n; var z1 := L * (i + 1) / n; var f := (i + .5) / n; if f > gone.x and f < gone.y: continue
+		slab.call(Vector3(0, y.call(z0), z0), Vector3(0, y.call(z1), z1), i)
+	var np := maxi(1, roundi(L / 32.0) - 1)
+	for i in np:
+		var z := L * (i + 1) / (np + 1); var f := z / L; var low: bool = f > gone.x and f < gone.y; var top: float = y.call(z) - 1.1; var b: float = bed.call(z); if low: top = b + (top - b) * (.45 + .2 * (i % 2))
+		for k in [1.0, -1.0]: beam.call(Vector3(k * w * .58, b, z), Vector3(k * w * .58, top, z), .75, 1.3, con * .92)
+		if not low: beam.call(Vector3(-w * .9, top - .4, z), Vector3(w * .9, top - .4, z), .8, 1.0, con)
+	if L > 130 and B.up: # the frame over the middle
+		var q0 := L * .2; var q1 := L * .8; var m := maxi(4, roundi((q1 - q0) / 14.0))
+		for k in [1.0, -1.0]:
+			var X: float = k * (w + .15); var last := Vector3.INF
+			for i in m + 1:
+				var z := lerpf(q0, q1, float(i) / m); var p := Vector3(X, y.call(z), z); var u := p + Vector3(0, 6.8, 0) if i > 0 and i < m else p; if i > 0 and i < m: beam.call(p, u, .16, .3, steel)
+				if last != Vector3.INF: beam.call(last, u, .2, .4, steel); if i > 1 and i < m: beam.call(last if i % 2 else last - Vector3(0, 6.8, 0), p if i % 2 else u, .12, .24, steel)
+				last = u
+		for i in range(1, m): var z := lerpf(q0, q1, float(i) / m); var h: float = y.call(z) + 6.8; beam.call(Vector3(-w - .15, h, z), Vector3(w + .15, h, z), .14, .28, steel)
+	if not B.up: # the pieces hang into the water
+		var za: float = L * gone.x; var zb: float = L * gone.y; var d: float = (zb - za) * .42
+		slab.call(Vector3(0, y.call(za), za), Vector3(.6, lerpf(y.call(za), bed.call(za + d), .8), za + d), 0); slab.call(Vector3(0, y.call(zb), zb), Vector3(-1.4, lerpf(y.call(zb), bed.call(zb - d), .95), zb - d * .9), 1)
+	if mat == null: mat = StandardMaterial3D.new(); mat.vertex_color_use_as_albedo = true; mat.vertex_color_is_srgb = true; mat.roughness = .9; mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var o := MeshInstance3D.new(); o.mesh = st.commit(); o.material_override = mat; o.position = Vector3(B.a.x, B.ya, B.a.y); o.rotation.y = atan2(B.d.x, B.d.y); g.world.add_child(o); return o
+
+# ---------------- maps ----------------
+func draw_map(h, o: CanvasItem, r: Rect2, P: Callable, k: float, sp: float, names: bool) -> void:
+	if sp > 160000: return
+	for B in Map.br:
+		var m := mid(B); var c: Vector2 = P.call(m.x, m.y); if not r.grow(-4).has_point(c): continue
+		var q: Vector2 = B.d * maxf(B.L * k / 2, 5.0); var s := Vector2(-B.d.y, B.d.x); var w := maxf(2.0 * B.w * k, 3.0); var col := Color(.93, .92, .88)
+		if feed[1].has(B.id): col = Color(1, .62, .3)
+		elif feed[0].has(B.id): col = Color(.55, .8, 1)
+		if k < .35:
+			for i in [1.0, -1.0]: o.draw_line(c - q + s * i * (w / 2 + 1), c + q + s * i * (w / 2 + 1), Color.BLACK, 3.0); o.draw_line(c - q + s * i * (w / 2 + 1), c + q + s * i * (w / 2 + 1), col, 1.6)
+		elif B.up: o.draw_line(c - q, c + q, Color(.62, .6, .56), w); o.draw_line(c - q, c + q, Color(.24, .24, .25), w * .78); for i in [1.0, -1.0]: o.draw_line(c - q + s * i * w / 2, c + q + s * i * w / 2, col, 1.5)
+		else: o.draw_line(c - q, c - q * .3, Color(.62, .6, .56), w); o.draw_line(c + q * .3, c + q, Color(.62, .6, .56), w)
+		if not B.up: for v in [Vector2(5, 5), Vector2(5, -5)]: o.draw_line(c - v, c + v, Color.BLACK, 4.5); o.draw_line(c - v, c + v, Color(1, .35, .3), 2.5)
+		if names and sp < 45000: h.tx(c + Vector2(9, -7), name_of(B) if B.up and B.hp >= most(B) * .99 else "%s · %d%%" % [name_of(B), 100 * B.hp / most(B)] if B.up else "Destroyed · back in %d min" % ceili((B.fix + maxf(0, QUIET - B.quiet)) / 60), 12, Color(.9, .92, .95) if B.up else RED, HORIZONTAL_ALIGNMENT_LEFT, -1, o)
+
+# ---------------- saving ----------------
+func pack() -> Array: return Map.br.filter(func(B): return B.hp < most(B)).map(func(B): return [B.a.x, B.a.y, B.hp, B.up, B.fix, B.quiet])
+func unpack(L: Array) -> void:
+	for q in L: for B in Map.br: if absf(B.a.x - q[0]) < 2 and absf(B.a.y - q[1]) < 2: B.hp = q[2]; B.quiet = q[5]; if not q[3]: _down(B); B.fix = q[4]; break

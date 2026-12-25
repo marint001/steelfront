@@ -36,8 +36,9 @@ void panels(vec3 q, vec3 n, vec4 s, float m, inout vec3 c, inout float r) {
 }
 // </panels>
 #ifdef MOVING
-uniform sampler2D spin : filter_nearest; // one column per wheel (centre y, z, radius, steered; centre x, -, -, 1) or track link (centre y, z, turn, step; centre x, way to the next place y, z, 2)
-instance uniform vec4 roll; // metres driven, radians turned, steering angle
+uniform sampler2D spin : filter_nearest; // one column per wheel (centre y, z, radius, steered; centre x, -, -, 1) or track link (centre y, z, turn, step; centre x, way to the next place y, z, 2) or leg (hip y, z, rest angle, phase; below the knee?, knee y, z, 3)
+instance uniform vec4 roll; // metres driven, radians turned, steering angle; how much of a full stride a soldier takes
+mat2 swing(float t) { float c = cos(t), s = sin(t); return mat2(vec2(c, -s), vec2(s, c)); } // y, z: a leg that hangs down moves forward
 #endif
 #ifdef WRECK
 uniform float dent = .16; // metres
@@ -54,10 +55,17 @@ void vertex() {
 	int id = int(UV.y + .5); kind = id % 8; id = id / 8 - 1; p = VERTEX; pn = NORMAL;
 #ifdef MOVING
 	if (id >= 0) {
-		vec4 a = texelFetch(spin, ivec2(id, 0), 0), b = texelFetch(spin, ivec2(id, 1), 0); float way = roll.x - roll.y * b.x, t = way / a.z; vec2 go = vec2(0.);
+		vec4 a = texelFetch(spin, ivec2(id, 0), 0), b = texelFetch(spin, ivec2(id, 1), 0);
+		if (b.w > 2.5) { // a soldier's leg swings at the hip and bends at the knee while it comes forward
+			float f = roll.x * 2.2 + a.w; mat2 m;
+			if (b.x > .5) { m = swing(-roll.w * (.15 + 1.05 * max(0., cos(f + .35)))); VERTEX.yz = m * (VERTEX.yz - b.yz) + b.yz; NORMAL.yz = m * NORMAL.yz; }
+			m = swing(roll.w * (.62 * sin(f) + .1 - a.z)); VERTEX.yz = m * (VERTEX.yz - a.xy) + a.xy; NORMAL.yz = m * NORMAL.yz;
+		} else {
+		float way = roll.x - roll.y * b.x, t = way / a.z; vec2 go = vec2(0.);
 		if (b.w > 1.5) { float f = fract(way / a.w); t = a.z * f; go = b.yz * f; }
 		mat2 m = mat2(vec2(cos(t), sin(t)), vec2(-sin(t), cos(t))); VERTEX.yz = m * (VERTEX.yz - a.xy) + a.xy + go; NORMAL.yz = m * NORMAL.yz;
 		if (b.w < 1.5 && a.w > .5) { float s = roll.z; mat2 q = mat2(vec2(cos(s), -sin(s)), vec2(sin(s), cos(s))); vec2 c = vec2(b.x, a.y); VERTEX.xz = q * (VERTEX.xz - c) + c; NORMAL.xz = q * NORMAL.xz; }
+		}
 	}
 #endif
 #ifdef WRECK

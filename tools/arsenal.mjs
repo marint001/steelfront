@@ -9,8 +9,8 @@
 // The three countries are then divided by their average, so 1.00 is the average of the three and only differences between countries show.
 export const ROLE = {
   inf: { armor: .5, soft: .4, struct: .1 }, tank: { armor: .6, soft: .25, struct: .15 }, spg: { armor: .35, soft: .4, struct: .25 }, mlrs: { armor: .3, soft: .3, struct: .4 },
-  aa: { air: 1 }, hmv: { soft: 1 }, apc: { soft: 1 }, uh60: { soft: 1 }, heli: { armor: .6, soft: .3, struct: .1 }, jet: { air: .6, armor: .2, struct: .2 }, bomber: { struct: .6, armor: .2, ship: .2 }, ship: { ship: .35, struct: .3, air: .35 },
-  cargo: {}, awacs: {}, cv: {}, jam: { soft: 1 }, dradar: { soft: 1 }, fpv: { armor: 1 }, kam: { struct: 1 }, uav: {}, uavl: {}, aaa: { air: 1 }, ciws: { air: 1 }, msl: { air: 1 }, pd: { air: 1 }, sam: { air: 1 }, abm: {} };
+  aa: { air: 1 }, hmv: { soft: 1 }, apc: { soft: 1 }, uh60: { soft: 1 }, heli: { armor: .6, soft: .3, struct: .1 }, jet: { air: .6, armor: .2, struct: .2 }, cas: { armor: .6, soft: .3, struct: .1 }, lfgt: { air: .6, armor: .2, struct: .2 }, hfgt: { air: .6, armor: .2, struct: .2 }, sbomb: { struct: .6, armor: .2, ship: .2 }, bomber: { struct: .6, armor: .2, ship: .2 }, ship: { ship: .35, struct: .3, air: .35 },
+  lcu: { soft: 1 }, rboat: { armor: .4, soft: .6 }, usv: {}, cargo: {}, awacs: {}, cv: {}, jam: { soft: 1 }, dradar: { soft: 1 }, fpv: { armor: 1 }, kam: { struct: 1 }, kamj: { struct: 1 }, snip: { soft: 1 }, scout: { soft: 1 }, dti: { struct: .5, armor: .5 }, d11a: { struct: .5, armor: .5 }, phl3: { struct: .5, armor: .5 }, rm70: { armor: .5, soft: .5 }, uav: {}, uavl: {}, aaa: { air: 1 }, ciws: { air: 1 }, msl: { air: 1 }, pd: { air: 1 }, sam: { air: 1 }, abm: {} };
 export const dpm = w => w.mag > 1 || w.rel > 0 ? w.dmg * w.mag / (w.mag * w.rof + w.rel) * 60 : w.dmg / w.rof * 60;
 export const aim = w => w.scatter ? Math.sqrt(w.splash / w.scatter) : w.guide || w.lock || w.k === 'drone' ? 1 : w.k === 'bomb' || w.k === 'rocket' ? .6 : 1;
 export function hits(w, cls) { // can this weapon be used against that class at all

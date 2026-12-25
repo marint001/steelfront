@@ -8,7 +8,7 @@ const QUIET := 45.0    # seconds before the same aircraft is reported again
 var g; var sets := [[], []]; var fitted: Array = []; var told := {}; var t := 0.0; var beep_t := 0.0; var want := false # want: the player orders new vehicles with one
 var last := "" # the latest warning
 func clear() -> void: sets = [[], []]; fitted = []; told = {}; t = 0.0; beep_t = 0.0; last = ""
-func fits(ty: String) -> bool: return ty != "" and not ty in ["inf", "dradar"] and g.FAC.us.def.has(ty) and g.FAC.us.def[ty].dom == "ground"
+func fits(ty: String) -> bool: return ty != "" and not g.kind(ty) in ["inf", "dradar"] and g.FAC.us.def.has(ty) and g.FAC.us.def[ty].dom == "ground"
 func known(tm: int, f := "") -> bool: return not g.tech.on() or g.tech.has(tm, "rds2", f)
 func can(u: Ent) -> bool: return u.unit and u.alive and not u.radar and fits(u.type) and known(u.team, u.fac)
 func fit(u: Ent) -> void:

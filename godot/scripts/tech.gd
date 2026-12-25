@@ -18,9 +18,12 @@ const TREE := {
 	jet1 = [125, 240, ["uh601"]], bomber1 = [180, 300, ["jet1"]], ship1 = [170, 300, []],
 	inf2 = [110, 300, ["tank1"]], hmv2 = [70, 240, ["tank1"]], aa2 = [140, 300, ["tank1"]], tank2 = [225, 450, ["tank1"]], spg2 = [195, 360, ["spg1"]],
 	mlrs2 = [280, 540, ["mlrs1", "spg2"]], uh602 = [140, 300, ["uh601"]], heli2 = [250, 450, ["heli1", "uh602"]], jet2 = [365, 600, ["jet1", "aa2"]],
-	bomber2 = [450, 660, ["bomber1", "jet2"]], ship2 = [420, 600, ["ship1"]],
+	cas1 = [95, 210, ["uh601"]], cas2 = [230, 390, ["cas1", "aa2"]], lfgt2 = [270, 480, ["jet1", "aa2"]], hfgt2 = [410, 600, ["lfgt2"]], sbomb2 = [480, 660, ["bomber1", "lfgt2"]],
+	bomber2 = [450, 660, ["bomber1", "jet2"]], ship2 = [560, 1140, ["ship1", "aa2"]],
 	quad = [40, 120, []], fpv2 = [85, 180, ["quad"]], fiber = [110, 210, ["fpv2"]], hunter = [80, 180, ["fpv2"]], jam2 = [80, 180, ["quad"]], dradar2 = [80, 180, ["jam2"]],
-	kam2 = [160, 270, ["fpv2"]], uav2 = [100, 210, ["quad"]], uavl2 = [240, 360, ["uav2"]], awacs2 = [220, 360, ["jet1", "rad2"]], cv2 = [500, 660, ["ship1", "jet1"]],
+	snip1 = [45, 120, []], scout1 = [35, 100, []], snip2 = [90, 210, ["snip1", "inf2"]], scout2 = [80, 210, ["scout1", "inf2"]],
+	lcu1 = [60, 150, []], lcu2 = [170, 330, ["lcu1", "tank1"]], rboat1 = [45, 120, []], rboat2 = [110, 240, ["rboat1"]], usv2 = [150, 300, ["rboat1", "quad"]],
+	kam2 = [160, 270, ["fpv2"]], kamj2 = [200, 330, ["kam2"]], uav2 = [100, 210, ["quad"]], uavl2 = [240, 360, ["uav2"]], awacs2 = [220, 360, ["jet1", "rad2"]], cv2 = [560, 1140, ["ship2", "jet1"]],
 	gun1 = [40, 120, []], msl1 = [90, 210, ["gun1"]], rad2 = [110, 240, ["msl1"]], gun2 = [150, 300, ["msl1"]], msl2 = [160, 300, ["msl1", "rad2"]], bat2 = [260, 420, ["msl2"]], abm2 = [300, 480, ["bat2"]], jms2 = [90, 180, ["jam2"]], rds2 = [45, 120, ["quad"]], apc2 = [90, 240, ["hmv2"]], cargo1 = [110, 240, ["uh601"]], cargo2 = [230, 420, ["cargo1", "uh602"]],
 	x = [85, 180, []], v = [225, 360, ["ship1"]], z = [560, 750, ["mlrs2", "x"]]}
 const LOW := .75; const HIGH := 1.3; const SPREAD := 1.5 # stronger equipment costs more to research: strength ^ SPREAD, between LOW and HIGH times the cost above. Strengths: Map.meta.POWER, made by tools/arsenal.mjs
@@ -29,10 +32,11 @@ var done := [{}, {}]; var queue := [[], []]; var run := [{}, {}]; var auto := [f
 var pts := 0.0 # the player's own points. run: projects that are paid for, id -> seconds left; without a free place they wait and lose nothing
 
 func setup(game) -> void: g = game
-func on() -> bool: return g.S.mode == "capture" and bool(g.S.prog) and not g.demo
+func on() -> bool: return (g.S.mode == "capture" and bool(g.S.prog) or g.S.mode == "city") and not g.demo # City defence needs supply and base defences also with a full modern army
 func reset() -> void:
 	done = [{}, {}]; queue = [[], []]; run = [{}, {}]; auto = [false, true]; pts = 6.0
 	for t in 2: for f in countries(t): for id in FREE: give(t, id, f)
+	if g.city.on() and not g.S.prog: for t in 2: for p in all(t): done[t][p] = true
 func k() -> float: return clampf(g.S.size / 64.0, .25, 4) # bigger armies earn and spend more, so research keeps its weight
 
 # ---------------- projects and countries ----------------
@@ -57,30 +61,34 @@ func maker(t: int, ty: String) -> String: # the country a side that has all of t
 
 # ---------------- what a side may use ----------------
 func gen(t: int, ty: String, f := "") -> int: # -1 locked, 0 Cold War, 1 modern
+	var c: String = g.FAC.us.def.get(ty, {}).get("side", "") # launchers of Thailand and Cambodia: only for the army that fights for that country, with the modern rocket launcher of any arsenal
+	if c != "": return -1 if c != g.side(t) or (on() and not any(t, "mlrs2")) else 1
 	if not on() or has(t, ty + "2", f): return 1
 	return 0 if has(t, ty + "1", f) else -1
-const AIR := ["heli", "jet", "bomber"]
+const AIR := ["heli", "jet", "bomber", "cas", "lfgt", "hfgt", "sbomb"]
 func air_max(t: int) -> int: # Cold War air forces are small, until modern jets or attack helicopters are researched
-	return 9999 if not on() or any(t, "jet2") or any(t, "heli2") else maxi(1, roundi(limit(t) / 8.0))
+	return 9999 if not on() or any(t, "jet2") or any(t, "lfgt2") or any(t, "heli2") else maxi(1, roundi(limit(t) / 8.0))
 func air_ok(t: int, ty: String, cnt: Dictionary) -> bool: return not ty in AIR or AIR.reduce(func(n, k): return n + cnt.get(k, 0), 0) < air_max(t)
 func strike_ok(t: int, id: String, f := "") -> bool: return not on() or has(t, id, f)
 func price(t: int, ty: String, f := "") -> int: return int(Map.meta.COST_OLD[ty] if gen(t, ty, f) == 0 else Map.meta.COST[ty])
 func limit(t: int) -> int:
 	if not on(): return int(g.S.size)
+	if g.city.on(): return g.city.limit(t)
 	var b: int = g.sites[t].filter(func(s): return s.structs.any(func(e): return e.alive and not e.aux)).size(); var f := flags(t)
 	if b + f == 0: return 0
 	return maxi(1, roundi(g.S.start * b / float(g.sites[t].size()) + (g.S.size - g.S.start) * clampf((f - HOME) / GROW, 0, 1)))
 func flags(t: int) -> int: return g.points.filter(func(p): return p.owner == t).size()
-func income(t: int) -> float: return k() * (.3 + .04 * flags(t))
+func income(t: int) -> float: return k() * (g.city.income(t) if g.city.on() else .3 + .04 * g.bri.flow(t))
 func storage() -> float: return 600.0 * k()
 func bleed() -> float: return 10.0 if on() else 5.0 # seconds between ticket losses: these matches last two hours or more
 func start_owner(p: Dictionary) -> int: # the HOME flags nearest to each side's own bases
+	if g.city.on(): return g.city.owner(p)
 	for t in 2:
 		var near := func(q: Dictionary) -> float:
 			var b := 1e18
 			for s in Map.meta.SITES[g.side(t)]: b = minf(b, Vector2(s.x - q.x, s.z - q.z).length())
 			return b
-		var L: Array = g.points.filter(func(q): return q.side == g.side(t)); L.sort_custom(func(a, b): return near.call(a) < near.call(b))
+		var L: Array = g.points.filter(func(q): return q.side == g.side(t) and not q.isl); L.sort_custom(func(a, b): return near.call(a) < near.call(b))
 		if L.slice(0, HOME).any(func(q): return q.n == p.n): return t
 	return -1
 
@@ -168,7 +176,7 @@ func status() -> String: # one line for the HUD
 	return "Units %d/%d   Supply %d   %s%s" % [g.tr.team_count(0) + (1 if g.S.role == "fight" else 0), limit(0), int(g.sup[0]), "Points %d   " % int(pts) if personal() else "", r]
 
 # ---------------- the player's own points ----------------
-func personal() -> bool: return on() and g.S.role == "fight"
+func personal() -> bool: return on() and g.S.role == "fight" and bool(g.S.prog)
 func fee(ty: String) -> int: return 0 if ty == "inf" else price(0, ty) * 2
 func can_pay(ty: String) -> bool: return not personal() or pts >= fee(ty)
 func reward(e: Ent) -> void:
