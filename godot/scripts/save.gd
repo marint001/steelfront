@@ -44,7 +44,7 @@ func list() -> Array: # [slot, title, details], newest first
 # ---------------- writing ----------------
 func _ord(o: Dictionary, idx: Dictionary) -> Dictionary:
 	if o.is_empty(): return {}
-	return {x = o.x, z = o.z, tgt = idx.get(o.tgt, -1), done = o.done, ret = o.ret, prev = _ord(o.prev, idx)}
+	return {x = o.x, z = o.z, tgt = idx.get(o.tgt, -1), done = o.done, ret = o.ret, prev = _ord(o.prev, idx), esc = idx.get(o.esc, -1)}
 func pack() -> Dictionary:
 	var ents: Array = g.ents.filter(func(e): return (not e.unit and not e.built) or (e.unit and e.alive and e.dom != "drone")); var idx := {}
 	for i in ents.size(): idx[ents[i]] = i
@@ -62,7 +62,7 @@ func pack() -> Dictionary:
 # ---------------- reading ----------------
 func _unord(o: Dictionary, ents: Array) -> Dictionary:
 	if o.is_empty(): return {}
-	var r: Dictionary = g.tr.order_at(o.x, o.z, ents[o.tgt] if o.tgt >= 0 else null, o.ret, _unord(o.prev, ents)); r.done = o.done; return r
+	var r: Dictionary = g.tr.order_at(o.x, o.z, ents[o.tgt] if o.tgt >= 0 else null, o.ret, _unord(o.prev, ents)); r.done = o.done; var es: int = o.get("esc", -1); r.esc = ents[es] if es >= 0 else null; return r
 func load_game(slot: String) -> bool:
 	var d := read(slot)
 	if d.is_empty(): return false

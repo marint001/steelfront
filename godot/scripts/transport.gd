@@ -141,13 +141,37 @@ func player_board() -> void:
 
 # ---------------- orders and decisions ----------------
 # an order: world x, z, optional target, done = match time of arrival or -1, ret = going home for repairs
-func order_at(x: float, z: float, tgt: Ent = null, ret := false, prev := {}) -> Dictionary: return {x = x, z = z, tgt = tgt, done = -1.0, ret = ret, prev = prev}
+func order_at(x: float, z: float, tgt: Ent = null, ret := false, prev := {}) -> Dictionary: return {x = x, z = z, tgt = tgt, done = -1.0, ret = ret, prev = prev, esc = null}
+# ---------------- escort: destroyers keep station around a carrier or another ship ----------------
+const POSTS := [Vector2(700, 1100), Vector2(-700, 1100), Vector2(700, -1000), Vector2(-700, -1000), Vector2(0, 1900), Vector2(0, -1800)] # metres to its left and ahead of it
+func escort(u: Ent, v: Ent) -> bool:
+	if u == v or u.type != "ship" or v.cls != "ship" or u.team != v.team or not v.alive or (v.ord.get("esc") == u): return false
+	u.ord = order_at(v.pos.x + Map.ox, v.pos.z + Map.oz); u.ord.esc = v; u.rtb = false; g.pick_goal(u); return true
+func escorts(v: Ent) -> Array: return g.live.filter(func(e): return e.alive and e.type == "ship" and e.ord.get("esc") == v)
+func call_escort(v: Ent, n: int) -> int: # the nearest destroyers without something better to do. Returns how many escort it now
+	var L: Array = g.live.filter(func(e): return e.type == "ship" and e.team == v.team and e.alive and e != v and not e.is_player and (e.ord.is_empty() or e.ord.done >= 0 and not e.ord.ret)); L.sort_custom(func(a, b): return a.pos.distance_squared_to(v.pos) < b.pos.distance_squared_to(v.pos))
+	for e in L: if escorts(v).size() < n: escort(e, v)
+	return escorts(v).size()
+func guard(u: Ent, dt: float) -> bool: # steers an escort. False when it has no such order
+	var v = u.ord.get("esc"); if v == null or not v.alive: return false
+	var k: Vector2 = POSTS[escorts(v).find(u) % POSTS.size()]; var to: Vector3 = v.pos
+	for f in [1.0, .7, .45]: # closer where the water is shallow
+		to = v.pos + Vector3(k.x, 0, k.y).rotated(Vector3.UP, v.yaw) * f; if Map.gh(to) < -7: break
+	u.ord.x = to.x + Map.ox; u.ord.z = to.z + Map.oz; u.goal = to; var q := Vector2(to.x - u.pos.x, to.z - u.pos.z); var d := q.length(); var des: float = v.yaw if d < 150 else atan2(q.x, q.y)
+	if u.tgt and u.tgt.alive: g.aim_at(u, u.tgt.center())
+	for i in 7: var c := u.pos + Vector3(sin(des), 0, cos(des)) * 160; if Map.gh(c) < -6 and Map.in_bounds(c): break; des += .5 * u.side
+	u.yaw += clampf(angle_difference(u.yaw, des), -u.d.turn * dt, u.d.turn * dt); u.speed += (minf(u.d.spd, absf(v.speed) + maxf(0, d - 100) * .02) - u.speed) * dt * .3; g.ship_move(u, dt); u.stuck += dt
+	if u.stuck > 10: if d > 400 and u.pos.distance_to(u.last) < 20: u.side = -u.side
+	if u.stuck > 10: u.last = u.pos; u.stuck = 0
+	return true
 func rethink(u: Ent) -> void: u.goal = Vector3.INF; u.gt = 0
 func think(u: Ent) -> void:
 	if u.extra or not u.fall.is_empty() or u.ride != null and u.ord.is_empty() or (not commanding() and u.ord.is_empty()): return
 	var o := u.ord; var au: int = g.autonomy(u.team)
 	if not o.is_empty():
-		if o.tgt != null:
+		if o.esc != null: # x and z follow the escorted ship, see guard()
+			if not o.esc.alive: u.ord = {}; rethink(u)
+		elif o.tgt != null:
 			if not o.tgt.alive: u.ord = {}; rethink(u)
 		else:
 			var q: Vector3 = Map.local(o.x, o.z) - u.pos; var near: float = {ground = 60.0, sea = 700.0, heli = 250.0, jet = 900.0}[u.dom] * (4.0 if u.d.has("orbit") else 1.0)

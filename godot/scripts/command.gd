@@ -28,7 +28,7 @@ func _wrap(t: Label) -> Label: t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART;
 func _panel() -> void:
 	panel = PanelContainer.new(); panel.add_theme_stylebox_override("panel", h._sb(h.PANEL, 8, 12)); add_child(panel); panel.position = Vector2(14, 14); var v := VBoxContainer.new(); v.custom_minimum_size.x = 330; panel.add_child(v)
 	l_sel = h._lab("", 20, h.INK); l_sel.clip_text = true; v.add_child(l_sel); l_sub = _wrap(h._lab("", 14)); l_sub.custom_minimum_size.y = 40; v.add_child(l_sub)
-	var o := _grid(v, 3); _b(o, "hold", g.opt.t("{H}  Hold"), hold); _b(o, "rel", g.opt.t("{R}  Act freely"), release); _b(o, "home", g.opt.t("{B}  Base, repair"), go_home); _b(o, "unl", g.opt.t("{G}  Unload"), unload); _b(o, "pos", "Enter  Control", func(): if sel.size() == 1: possess(sel[0])); _b(o, "find", g.opt.t("{F}  Find"), find); _b(o, "shell", g.opt.t("{K}  Tanks shell"), shell); _b(o, "lift", g.opt.t("{P}  Airlift"), airlift, true); bt.lift.tooltip_text = "A transport plane takes the selected vehicles and soldiers from an airbase to where you click: by parachute, or to another airbase of yours"
+	var o := _grid(v, 3); _b(o, "hold", g.opt.t("{H}  Hold"), hold); _b(o, "rel", g.opt.t("{R}  Act freely"), release); _b(o, "home", g.opt.t("{B}  Base, repair"), go_home); _b(o, "unl", g.opt.t("{G}  Unload"), unload); _b(o, "pos", "Enter  Control", func(): if sel.size() == 1: possess(sel[0])); _b(o, "find", g.opt.t("{F}  Find"), find); _b(o, "shell", g.opt.t("{K}  Tanks shell"), shell); _b(o, "lift", g.opt.t("{P}  Airlift"), airlift, true); _b(o, "esc", "Escort", escort); bt.esc.tooltip_text = "Destroyers keep station around a carrier and shoot down what attacks it. Select the carrier to call the two nearest free destroyers, or select destroyers to send them to the nearest carrier. You can also right-click your own ship with destroyers selected"; bt.lift.tooltip_text = "A transport plane takes the selected vehicles and soldiers from an airbase to where you click: by parachute, or to another airbase of yours"
 	v.add_child(h._lab("When they have no orders", 14)); var a := _grid(v, 3)
 	for i in 3: _b(a, "a%d" % i, AUTON[i][0], func(): set_auto(i), true)
 	l_auto = _wrap(h._lab("", 13)); l_auto.custom_minimum_size.y = 36; v.add_child(l_auto)
@@ -145,6 +145,7 @@ func doing(u: Ent) -> Array: # [text, wait | move | fight]
 	if not u.op.is_empty(): return g.ops.doing(u)
 	var o := u.ord; var au: int = g.autonomy(0); var foe: bool = u.tgt != null and u.tgt.alive and u.tgt.team == 1 and seen(u.tgt) and u.los and u.pos.distance_to(u.tgt.pos) < u.max_r
 	if not o.is_empty():
+		if o.esc != null: return ["Escorting " + o.esc.d.n, "move"]
 		if o.ret: return ["Repairs at base" if o.done >= 0 else "Returning to base", "move"]
 		if o.tgt != null: return ["Attacking " + o.tgt.d.n, "fight"]
 		if o.done < 0: return ["To %s, %s left" % [place(o.x, o.z).get_slice(",", 0), h.km(Vector2(u.pos.x + Map.ox - o.x, u.pos.z + Map.oz - o.z).length())], "move"]
@@ -191,6 +192,20 @@ func order(w: Vector2, tgt: Ent = null) -> int:
 	if n == 0: h.msg(g.opt.t("The plane is empty: select what it should carry, press {P}, then click where to") if empty else "Ground units cannot go there" if dry else "No unit can take that order", Color(1, .69, .66))
 	else: pings.append([w, .6, Color(1, .33, .27) if tgt != null else Color(.62, .96, .62)])
 	ui_t = 0; map_t = 0; return n
+func escort() -> void: # the button: from the carrier or from the destroyers
+	var L := sel.filter(selectable); var n := 0; var C: Array = L.filter(func(u): return u.type == "cv")
+	for c in C: n += T.call_escort(c, 2)
+	if C.is_empty():
+		for u in L:
+			if u.type != "ship": continue
+			var V: Array = g.live.filter(func(e): return e.type == "cv" and e.team == 0 and e.alive); V.sort_custom(func(a, b): return a.pos.distance_squared_to(u.pos) < b.pos.distance_squared_to(u.pos)); if not V.is_empty() and T.escort(u, V[0]): n += 1
+	h.msg("%d destroyer%s escorting" % [n, "" if n == 1 else "s"] if n > 0 else "No free destroyer" if not C.is_empty() else "You have no carrier" if L.any(func(u): return u.type == "ship") else "Select a carrier or destroyers first", Color.WHITE if n > 0 else Color(1, .69, .66)); ui_t = 0; map_t = 0
+func _guard(f: Callable) -> bool: # right click on an own ship with destroyers selected. f finds the ship under the pointer
+	if not sel.any(func(u): return selectable(u) and u.type == "ship"): return false
+	var v: Ent = f.call(func(e): return e.team == 0 and e.alive and e.cls == "ship" and not sel.has(e)); if v == null: return false
+	var n := 0; for u in sel: if selectable(u) and T.escort(u, v): n += 1
+	if n > 0: h.msg("%d destroyer%s escorting %s" % [n, "" if n == 1 else "s", v.d.n]); ui_t = 0; map_t = 0
+	return n > 0
 func hold() -> void:
 	for u in sel: u.ord = T.order_at(u.pos.x + Map.ox, u.pos.z + Map.oz); u.ord.done = g.match_t; g.pick_goal(u)
 	h.msg("Holding position")
@@ -295,7 +310,8 @@ func _gui_input(e: InputEvent) -> void: # the 3D view
 			MOUSE_BUTTON_MIDDLE: drag = {rot = true, b = e.position}
 			MOUSE_BUTTON_RIGHT:
 				if g.shot != null: drag = {rot = true, b = e.position}; return
-				var t := _nearest(e.position, seen, 26); var w := _ground(e.position) if t == null else Vector2(t.pos.x + Map.ox, t.pos.z + Map.oz)
+				var t := _nearest(e.position, seen, 26); if t == null and _guard(func(q): return _nearest(e.position, q, 45)): return
+				var w := _ground(e.position) if t == null else Vector2(t.pos.x + Map.ox, t.pos.z + Map.oz)
 				if w != Vector2.INF: order(w, t)
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 				var f := .85 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.18
@@ -343,7 +359,7 @@ func _map_input(e: InputEvent) -> void:
 		match e.button_index:
 			MOUSE_BUTTON_LEFT: drag = {m = e.position, n = e.position}
 			MOUSE_BUTTON_MIDDLE: drag = {pan = true}
-			MOUSE_BUTTON_RIGHT: var t := _near_world(w, seen, near); order(w if t == null else Vector2(t.pos.x + Map.ox, t.pos.z + Map.oz), t)
+			MOUSE_BUTTON_RIGHT: var t := _near_world(w, seen, near); if t != null or not _guard(func(q): return _near_world(w, q, near)): order(w if t == null else Vector2(t.pos.x + Map.ox, t.pos.z + Map.oz), t)
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN: var n := clampf(vspan * (.8 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.25), 4000, vmax()); vc = w + (vc - w) * n / vspan; vspan = n; _clamp_view()
 		return
 	var D := drag; drag = {}; map_t = 0

@@ -29,7 +29,7 @@ All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, a
 - Fog of war with last-seen contacts and local satellite recon
 - Progression in Capture points, with Cold War equipment, research, growing unit limits and personal points
 - Drones: quadcopters, FPV, fiber FPV, hunters, kamikaze trucks, spy drones, jammers and drone radars
-- Aircraft that taxi, take off, land and rearm; radar aircraft (AWACS), aircraft carriers, and transport planes that land or drop vehicles and soldiers by parachute
+- Aircraft that taxi, take off, land and rearm; radar aircraft (AWACS), aircraft carriers with destroyers as escort (button "Escort", right click on an own ship, or Q as a ship), and transport planes that land or drop vehicles and soldiers by parachute
 - Research per country, research centres, loadouts, small radars, modern APCs
 - Saved games: one manual save and two autosaves (not in Missile hunt)
 
@@ -40,7 +40,7 @@ All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, a
 - AI jets close to the ground climb before they turn (`clear_of` in `game.gd`, also used in `airops.gd`): with realistic wide turns they flew into hills without it
 - Jamming only breaks the lock of radar missiles; it does not blind radars. There is no laser guidance
 - The autopilot does not steer ships
-- The new planes are above the triangle target up close (24,000 to 36,000); their shapes come from memory. The wings of the B-1B, Tu-160 and Su-17 do not swing. The satellite only reveals enemies, it does not guide missiles
+- The new planes are above the triangle target up close (24,000 to 36,000); their shapes come from memory. The wings of the B-1B, Tu-160 and Su-17 swing with the speed; those of the Tu-22M3 do not yet. The satellite only reveals enemies, it does not guide missiles
 - Fallen trees and ruined houses come back after loading a save; wrecks do not stop shots; fences and masts are not solid
 - A save does not keep missiles, shells and small drones that are in the air
 - Sounds are synthesized, not recorded

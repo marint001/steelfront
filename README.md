@@ -45,12 +45,15 @@ F11 toggles fullscreen. H shows controls in-game. The Godot version has a settin
 | Move / drive                                                                    | WASD                                                                                                                  |
 | Aim / look                                                                      | Mouse                                                                                                                 |
 | Fire weapons 1 / 2 / 3                                                          | Left click / Right click / E                                                                                          |
+| Lock a target                                                                   | Keep the crosshair on the enemy; fire when the square turns red                                                       |
+| Drop unguided bombs (Godot)                                                     | The yellow circle on the ground shows where they would land                                                           |
 | Infantry sprint, jump                                                           | Shift, Space                                                                                                          |
 | Helicopter up / down                                                            | Space / C                                                                                                             |
 | Jet throttle, afterburner                                                       | W/S, Shift (the jet flies where you look)                                                                             |
 | Flares                                                                          | F                                                                                                                     |
 | Reload                                                                          | R                                                                                                                     |
 | Orbital strike / Satellite recon / Cruise missile salvo / Order allies          | Z / X / V / Q                                                                                                         |
+| Call destroyers to escort your ship (Godot)                                     | Q while you are a ship                                                                                                |
 | Full map, minimap zoom, change your unit, mute, pause                           | M, [ and ], J, N, Esc                                                                                                 |
 | Put a marker on the map (Godot)                                                 | M, then click; right click removes it, drag moves the map, wheel zooms                                                |
 | Drive or fly to the marker by itself (Godot)                                    | K; any of WASD takes over. Without a marker it goes to the nearest flag you can take                                  |
@@ -71,6 +74,7 @@ F11 toggles fullscreen. H shows controls in-game. The Godot version has a settin
 |------------------------------------------|-----------------------------------------------------------------------------------------------------------|
 | Select                                   | Click or drag a box, on the ground or on the map; the type buttons select all of one kind in the map view |
 | Move / attack                            | Right-click the ground, the map or an enemy                                                               |
+| Escort a carrier or another ship (Godot) | Select it and press the button Escort, or select destroyers and right-click it                            |
 | Camera                                   | WASD pan, Q/E turn, wheel zoom, middle-drag tilt, click the map to jump                                   |
 | Hold, act freely, return to base, unload | H, R, B, G                                                                                                |
 | Control one unit yourself, give it back  | Enter, J                                                                                                  |

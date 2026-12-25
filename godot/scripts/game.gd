@@ -731,7 +731,7 @@ func ai_jet(u: Ent, dt: float) -> void:
 func bomb_miss(u: Ent, c: Vector3) -> float: # how far from c an unguided bomb dropped now would land
 	var vy := u.vel.y - 3; var t := (vy + sqrt(vy * vy + 19.6 * maxf(1, u.pos.y - c.y))) / 9.8; return Vector2(u.pos.x + u.vel.x * t - c.x, u.pos.z + u.vel.z * t - c.z).length()
 func ai_ship(u: Ent, dt: float) -> void:
-	if u.type == "cv" and ops.sail(u, dt): return
+	if tr.guard(u, dt) or u.type == "cv" and ops.sail(u, dt): return
 	if u.goal == Vector3.INF or Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z).length() < 200: pick_goal(u)
 	if u.tgt and u.tgt.alive: aim_at(u, u.tgt.center())
 	var des := atan2(u.goal.x - u.pos.x, u.goal.z - u.pos.z)
@@ -804,6 +804,8 @@ func sync(u: Ent, dt: float) -> void:
 		"drone": var side := Vector3.UP.cross(u.fwd).normalized(); n.basis = Basis(side, u.fwd.cross(side), u.fwd) * Basis(Vector3.RIGHT, .3 if u.type == "d_fpv" or u.type == "d_fiber" else 0.0)
 		"jet": var x := Vector3.UP.cross(u.fwd).normalized(); n.basis = Basis(x, u.fwd.cross(x), u.fwd) * Basis(Vector3(0, 0, 1), u.roll)
 		"sea": n.rotation = Vector3(sin(match_t * .6) * .012, u.yaw, sin(match_t * .8) * .02) if u.type != "cv" else Vector3(0, u.yaw, 0)
+	if u.m.has("sweep"): # wings forward for takeoff, landing and slow flight, back at high speed
+		u.swing = move_toward(u.swing, 0.0 if ops.wheels(u) else smoothstep(u.d.spd * .8, u.d.maxSpd * .95, u.speed), dt / 6); var sw: float = lerpf(u.m.sweep[0], u.m.sweep[1], u.swing); u.m.w1.rotation.y = sw; u.m.w2.rotation.y = -sw
 	if u.m.has("gear"): u.m.gear.visible = ops.wheels(u)
 	if u.m.has("dish"): u.m.dish.rotate_object_local(Vector3.UP, dt * (.63 if u.dom == "jet" else 1.4 if u.dom == "sea" else 2.1)) # search radars: 6 turns a minute in the air, 13 on ships, 20 on vehicles
 	if u.m.has("p1") and (not u.gnd or u.op.get("st", "") != "serve"): for k in ["p1", "p2", "p3", "p4"]: if u.m.has(k): u.m[k].rotate_object_local(Vector3(0, 0, 1), dt * 31)
@@ -994,6 +996,7 @@ func _keydown(k: Key) -> void:
 func order_allies() -> void: # Q: the transport you ride in, or every ally within 25 km, goes to the crosshair
 	var w := Vector2(aim.x + Map.ox, aim.z + Map.oz)
 	if player.in_v != null: player.in_v.ord = tr.order_at(w.x, w.y); player.in_v.rtb = false; pick_goal(player.in_v); hud.msg("%s is on its way" % player.in_v.d.n); return
+	if player.dom == "sea": var k: int = tr.call_escort(player, 2); hud.msg("%d destroyer%s on the way to escort you" % [k, "" if k == 1 else "s"] if k > 0 else "No free destroyer to escort you", Color.WHITE if k > 0 else Color(1, .69, .66)); return
 	ally = {x = w.x, z = w.y, t = 90.0}; var n := 0
 	for u in live: if u.unit and u.team == 0 and not u.is_player and u.dom != "sea" and u.dom != "jet" and u.ord.is_empty() and u.pos.distance_to(aim) < 25000: pick_goal(u); n += 1
 	hud.msg("%d allies moving to your crosshair" % n)

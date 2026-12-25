@@ -15,7 +15,7 @@ func setup(game, read: bool) -> void:
 	g = game; process_mode = PROCESS_MODE_ALWAYS; std_keys()
 	if not read: file = "user://settings_test.cfg"
 	elif not load_file() and RenderingServer.get_video_adapter_type() in [RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU, RenderingDevice.DEVICE_TYPE_CPU]: v.merge(PRESETS.low, true) # first start on a PC without a graphics card
-	box = g.hud._box("Settings"); box.get_child(0).custom_minimum_size.x = 900; fps_l = g.hud._lab("", 14, Color(.7, 1, .7)); g.hud.add_child(fps_l); fps_l.position = Vector2(16, 36); g.hud.keys_changed(); apply()
+	box = g.hud._box("Settings"); box.get_child(0).custom_minimum_size.x = 900; fps_l = g.hud._lab("", 14, Color(.7, 1, .7)); g.hud.add_child(fps_l); fps_l.set_anchors_preset(Control.PRESET_CENTER_TOP); fps_l.offset_left = -340; fps_l.offset_right = -250; fps_l.offset_top = 36; fps_l.offset_bottom = 56; fps_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; g.hud.keys_changed(); apply()
 
 # ---------------- file ----------------
 func load_file() -> bool:
