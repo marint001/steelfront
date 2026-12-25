@@ -6,7 +6,7 @@ Single-player 3D military sandbox. Blue Force (you, with or without AI allies) f
 
 Double-click `SteelFront-0.4.0-portable.exe`. Windows may show a SmartScreen warning because the exe is unsigned: click **More info → Run anyway**.
 
-The Godot version, `SteelFront-Godot-0.16.0.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
+The Godot version, `SteelFront-Godot-0.17.0.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
 
 - **Progression in Capture points.** You start with a few units and Cold War equipment, on a map where most flags are neutral. Press U to choose what your side researches with its supply: tanks, helicopters, jets, ships, their modern replacements, and the strikes. More flags mean more supply and a higher unit limit; lost flags and bases lower the limit, but you keep the technology. All aircraft need research, and combat aircraft stay few until you have modern jets or attack helicopters. When you fight as one unit you also pay for vehicles with points, earned by destroying enemies and taking flags. You choose the army sizes in the menu, from 1 to 256 units per side.
 - **Rivers and bridges.** About 270 real rivers cross the map, with 189 bridges where main roads meet them. Two or three heavy bombs bring a bridge down; engineers rebuild it in about 7 minutes once the shelling stops. Without a bridge vehicles and soldiers still get across, but very slowly.
@@ -38,13 +38,15 @@ The Godot version, `SteelFront-Godot-0.16.0.exe`, is the main one now: same map,
 - **Island flags.** Koh Chang, Koh Kut and Koh Kong island have flags. Nobody can drive there: use a landing craft, a helicopter or a transport plane. Supplies for an island come by ship, so its owner needs a working port.
 - **Landing craft.** They carry tanks, trucks and soldiers. Load one at your port or a beach (G), sail to an island and press G at the beach. In Commander mode, select units and right-click the landing craft, then select the craft and right-click a beach. The enemy lands troops too.
 - **River boats** sail on the sea and on rivers, and pass under bridges. Deploy them at a flag or base with a river within 5 km, or at a port.
-- **Sea drones.** Small fast boats full of explosives. Steer one into a ship, or left click to set it off, also under a bridge. Ships shoot at them once they see them, so send several.
+- **Sea drones.** Small fast boats full of explosives. Steer one into a ship, or left click to set it off, also under a bridge. Ships shoot at them within 2 km, one at a time, so send many together.
 - **Loadouts.** Choose air to air, air to ground, SEAD or mixed for fighters, and similar sets for bombers and ships.
 - **Small radars** at bases, flags and on vehicles warn you of drones and aircraft nearby.
 - **Turning radars.** Search radars turn on drone-radar trucks, the Pantsir, the Chinese anti-air vehicle, radar aircraft, ships and base radars. A base radar that is out of action stands still. Flat radar panels, as on the Arleigh Burke or the US M-SHORAD, do not turn in reality either.
 - **Wrecks.** Vehicles burn out, aircraft crash, ships sink and buildings collapse.
 - **Drones.** A drone team flies FPV drones into tanks, by radio (left click) or on a fiber cable (right click), sends hunter drones after enemy drones (E) and looks around with a quadcopter (C). Infantry carry a quadcopter too (E). When a drone is lost, the next one follows. Jammers stop radio drones but not fiber or kamikaze drones; drone radars, hunters and guns stop those. Kamikaze trucks launch five drones up to 150 km (left click: crosshair, right click: nearest enemy base) and reload at a base. Spy drones watch large areas.
 - **Saved games.** Save from the pause screen (Esc) and continue with Load game in the menu. The game also saves by itself every five minutes and when you quit. Missile hunt cannot be saved.
+- **City defence.** You hold the cities of your own country for 30 minutes to 2 hours, alone or as commander. Red attacks one to three cities at a time and grows stronger. Lost cities can be taken back, but nobody of yours may cross the border. Build as many base defences as you can pay for, at bases and cities, and earn supply with mines and factories, which Red bombs. You lose when no city is left.
+- **Sandbox.** No winner, no costs. Pick a side, a country and a unit, click where it should stand, and watch what happens. Red units hold still until you press "Red attacks".
 - **Missile hunt.** Hidden mobile launchers behind the front fire at six of your cities. Each launch marks a rough search area (orange circle). Get there, find the launcher and destroy it before it drives to a new hiding place. Destroy them all to win; lose three cities and you lose.
 - **Fog of war.** Enemy units appear only while one of your own units sees them. Dark areas on the map are unwatched, hollow red circles show where a lost enemy was last seen, and satellite recon (X) reveals one area. Enemy bases are always known.
 
@@ -421,6 +423,13 @@ npm run test:app   # start the real app and measure frame time
 npm run godot      # run the Godot version (see tools/build_godot.mjs for what it needs)
 npm run godot:dist # build the Godot exe into dist/
 ```
+
+### Build the Godot version on another Windows PC
+
+1. Install [Node.js](https://nodejs.org) and Git. Chrome or Edge must be there too: the export runs in it.
+2. Get the source and its packages: `git clone -b marint <address of this repository>`, then `npm install` inside the folder.
+3. Create the folder `tools/.godot`. From the [official Godot 4.8 release](https://godotengine.org/download/archive/4.8-stable/) put these three files in it: `Godot_v4.8-stable_win64.exe` and `Godot_v4.8-stable_win64_console.exe` (Windows, standard version, not .NET), and `windows_release_x86_64.exe` out of the export templates (a `.tpz` file is a zip file).
+4. `npm run godot:dist` writes the exe into `dist/`. To play without building: `npm run godot` (the first time, run `npm run godot -- --import` before it).
 
 See `CLAUDE.md` for the architecture and next steps.
 

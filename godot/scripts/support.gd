@@ -24,6 +24,7 @@ func target(p: Vector3) -> Ent: # only what Blue has spotted
 func secs(u: Ent, p: Vector3) -> float: return u.pos.distance_to(p) / maxf(u.d.spd, 30.0) + (60.0 if u.gnd else 0.0)
 func call_in(p: Vector3) -> int:
 	if cd > 0: g.hud.msg("Air support can be called again in %d s" % ceili(cd), Color(1, .69, .66)); return 0
+	if g.city.closed(Vector2(p.x + Map.ox, p.z + Map.oz)): return 0
 	var t := target(p); var L: Array = g.live.filter(func(u): return idle(u, t))
 	if L.is_empty(): g.hud.msg("No free aircraft with weapons against ground targets", Color(1, .69, .66)); return 0
 	L.sort_custom(func(a, b): return secs(a, p) < secs(b, p)); L = L.slice(0, SEND)

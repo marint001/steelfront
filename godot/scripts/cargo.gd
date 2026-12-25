@@ -65,6 +65,7 @@ func cut(u: Ent) -> void: # shot down under its parachute: the wreck lies below
 func planes(team: int) -> Array: return g.live.filter(func(v): return is_plane(v) and v.team == team and not v.is_player)
 func idle(v: Ent) -> bool: return v.job.is_empty() and v.cargo.is_empty()
 func call_up(L: Array, w: Vector2) -> String: # these units want to be at w; tells the player what happens
+	if g.city.on() and g.city.deep(w.x, w.y): return g.city.NO
 	var team := 0; var b := strip(team, w); if b == null and not dry(w): return "They cannot come down there"
 	var U: Array = L.filter(can_ride); if U.is_empty(): return "Select vehicles or soldiers first, then where they should go"
 	var P: Array = L.filter(func(v): return is_plane(v)); if P.is_empty(): P = planes(team)
@@ -153,6 +154,7 @@ func goal(v: Ent) -> Vector3: # where the AI wants reinforcements: neutral flags
 	var L := []; var h: Dictionary = g.tr.home_base(v); if h.is_empty(): return Vector3.INF
 	for p in g.points:
 		var d := Vector2(p.x - v.pos.x - Map.ox, p.z - v.pos.z - Map.oz).length(); if d > 260000: continue
+		if not g.city.ok(p): continue
 		var s: float = d / 60000.0 + randf() * 1.5
 		if p.owner == v.team: if g.defend[v.team].has(p): s -= .5
 		else: continue

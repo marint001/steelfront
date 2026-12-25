@@ -6,9 +6,14 @@ extends RefCounted
 # Ent.path, routed and pi work like for vehicles. Ent.ord.board: the landing craft a vehicle or soldier is going to; Ent.job on the craft: {wait, t} while it waits for them.
 const C := 500.0; const NEAR := 130.0      # how close they come to a landing craft to board
 const LOADING := 12.0                       # seconds at the port
-const GUNS := {ship = 1400.0, cv = 1400.0, ciws = 1600.0} # these shoot at sea drones that they see
+const GUNS := {ship = 2000.0, cv = 2200.0, ciws = 1600.0} # these shoot at drones that they see
+const DECK := .4                            # Cold War ships only have deck guns, no radar-laid ones
+const SEES := [4000.0, 4500.0, 9000.0]      # radar of a ship against sea drones, small drones and kamikaze drones
+const CLOSE := 500.0                       # nearer than this the big gun of a ship cannot follow a sea drone
+const FUSE := .3                            # share of the missiles of a ship that fail against a kamikaze drone
+const LAY := 3.0                            # a sea drone is small and fast: the AI lays its guns that much worse
 const UP := Vector3(0, 2.5, 0) # where the bow of a sea drone meets a hull
-const HIT := .013                           # chance a second for each of them
+const HIT := [.045, .08, .13]                 # chance a second to stop a sea drone, a small drone, a kamikaze drone
 var g; var grid: AStarGrid2D; var cells := PackedByteArray(); var w := 0; var h := 0; var x0 := 0.0; var z0 := 0.0; var isles: Array = []
 var mouths := {}                            # river: true when it flows into the deep sea
 var t := 0.0; var was := {}
@@ -176,12 +181,12 @@ func goal(u: Ent) -> void: # what a boat without orders does
 	if not A.is_empty(): # up and down the river, more often towards flags the enemy has or attacks
 		for i in 8:
 			var k := clampi(A[1] + roundi(randf_range(-1, 1) * 160), 0, riv_n(A[0]) - 1); var q := riv_pt(A[0], k); var d: float = 9e3
-			for p in g.points: if p.owner != u.team or g.defend[u.team].has(p): d = minf(d, q.distance_to(Vector2(p.x, p.z)))
+			for p in g.points: if g.city.ok(p) and (p.owner != u.team or g.defend[u.team].has(p)): d = minf(d, q.distance_to(Vector2(p.x, p.z)))
 			d *= randf_range(.6, 1.4); if d < bd: bd = d; b = q
 	else:
 		for i in 60:
 			var q: Array = Map.meta.SEA[randi() % int(Map.meta.SEA_N)]; var c := Vector2(q[0], q[1]); if c.distance_to(wd(u.pos)) > 30000: continue
-			var d := 40000.0; for p in g.points: if p.isl: d = minf(d, c.distance_to(Vector2(p.x, p.z)) * (1.0 if p.owner != u.team else 1.6))
+			var d := 40000.0; for p in g.points: if p.isl and g.city.ok(p): d = minf(d, c.distance_to(Vector2(p.x, p.z)) * (1.0 if p.owner != u.team else 1.6))
 			d *= randf_range(.5, 1.5); if d < bd: bd = d; b = c
 	u.goal = Map.local(b.x, b.y)
 func prey(u: Ent) -> Ent: # the ship a sea drone goes for: expensive and close
@@ -196,7 +201,7 @@ func prey(u: Ent) -> Ent: # the ship a sea drone goes for: expensive and close
 func target(u: Ent) -> Dictionary: # the island flag the AI lands at
 	var b := {}; var bd := 1e18
 	for p in g.points:
-		if not p.isl or (p.owner == u.team and not g.defend[u.team].has(p)): continue
+		if not p.isl or not g.city.ok(p) or (p.owner == u.team and not g.defend[u.team].has(p)): continue
 		var d: float = wd(u.pos).distance_to(Vector2(p.x, p.z)) * randf_range(.8, 1.25); if d < bd: bd = d; b = p
 	return b
 func port_of(u: Ent) -> Ent: # its own port when it lies there
@@ -288,15 +293,30 @@ func _show(u: Ent, dt: float) -> void: # the ramp, and what stands on the deck
 		if c.kin != "inf": var l: float = c.r * 1.75 + .4; z -= l; fits = z > D[0] - .6; p = Vector3(0, D[2], z + l / 2)
 		else: fits = z - 1.0 - (k / men) * 1.1 > D[0]; p = Vector3((k % men - (men - 1) / 2.0) * 1.15, D[2], z - .8 - (k / men) * 1.1); k += 1
 		c.node.visible = fits and not c.is_player; if fits: c.node.transform = Transform3D(X.basis, X * p)
-func _guns(dt: float) -> void: # ships and close-in guns against sea drones
-	for u in g.live:
-		if not u.alive or not u.d.has("ram"): continue
-		for e in g.live:
-			if e.team == u.team or not e.alive or e.out or not GUNS.has(e.type) or e.pos.distance_to(u.pos) > GUNS[e.type] or g.spotted[e.team].get(u, 0.0) < g.match_t: continue
-			if g.near_cam(e.pos, 5000):
-				var mp = e.center() + Vector3(0, 4, 0); var d = mp.distance_to(u.pos); for i in 2: g._proj(g.W.phx, e, e.team, mp, ((u.pos - mp).normalized() + g.fx.rv(.014)) * 1100, "tracer", minf(2.4, d / 1100 + .1)).cos = true
-				g.fx.muzzle(mp, 1.6); if randf() < .4: g.fx.sfx("c30", e.pos, .9)
-			if randf() < dt * HIT * (1.6 - e.pos.distance_to(u.pos) / GUNS[e.type]): g.kill(u, e); break
+func threat(e: Ent) -> bool: return e.dom == "drone" and e.wp.dmg > 0 or e.d.has("ram") # a drone that explodes: in the air or on the water
+func radar(e: Ent) -> float: # how far away the radar of a ship finds drones, whatever their stealth
+	return SEES[0] if e.d.has("ram") else 0.0 if e.dom != "drone" else SEES[1] if g.drn.small(e) else SEES[2]
+func _guns(dt: float) -> void: # the close-in guns of ships and bases, one drone at a time: a swarm gets through where a single drone does not
+	var T: Array = g.live.filter(func(u): return u.alive and threat(u)); if T.is_empty(): return
+	for e in g.live:
+		if not e.alive or e.out or not GUNS.has(e.type): continue
+		var b: Ent = null; var bd: float = GUNS[e.type]
+		for u in T:
+			if u.team == e.team or not u.alive or (u.dom == "drone" and not e.unit) or g.spotted[e.team].get(u, 0.0) < g.match_t: continue # the guns of a base aim at flying drones like any other weapon
+			var d: float = e.pos.distance_to(u.pos); if d < bd: bd = d; b = u
+		if b == null: continue
+		if g.near_cam(e.pos, 5000):
+			var mp: Vector3 = e.center() + Vector3(0, 4, 0); for i in 2: g._proj(g.W.phx, e, e.team, mp, ((b.pos + b.vel * bd / 1100 - mp).normalized() + g.fx.rv(.014)) * 1100, "tracer", minf(2.4, bd / 1100 + .1)).cos = true
+			g.fx.muzzle(mp, 1.6); if randf() < .4: g.fx.sfx("c30", e.pos, .9)
+		if randf() < dt * HIT[0 if b.d.has("ram") else 1 if g.drn.small(b) else 2] * (DECK if e.unit and e.gen == 0 else 1.0) * (1.4 - bd / GUNS[e.type]): g.kill(b, e)
+func gun(u: Ent, w: Dictionary, ap: Vector3) -> Vector3: # the fire control of the player's ship: leads the enemy ship or boat closest to the crosshair
+	var b: Ent = null; var ba := .035
+	for e in g.live:
+		if e.team == u.team or not e.alive or e.dom != "sea" or g.spotted[u.team].get(e, 0.0) < g.match_t or e.pos.distance_to(u.pos) > w.rng: continue
+		var a: float = (e.center() - g.cam.position).angle_to(g.cam_dir); if a < ba: ba = a; b = e
+	if b == null: return ap
+	var p: Vector3 = b.center(); for i in 3: p = b.center() + b.vel * (p.distance_to(u.pos) / w.spd * 1.02)
+	return p
 
 # ---------------- the player ----------------
 func hint(u: Ent) -> String: # shown when the player takes one over

@@ -95,6 +95,7 @@ func planes(sel: Array, t: Ent) -> Array: # selected ones, or the nearest free o
 	if not A.is_empty(): return A.filter(func(u): return g.sup_.armed(u, t) and not (u.dom == "jet" and u.op.get("st", "") in ["inb", "final", "in", "serve"]))
 	return g.live.filter(func(u): return g.sup_.idle(u, t))
 func air(at: Vector2, t: Ent, sel: Array) -> int:
+	if g.city.closed(at): return 0
 	var p := place(at); if t == null: t = g.sup_.target(p)
 	var L := planes(sel, t); var mine := sel.any(func(u): return L.has(u))
 	if L.is_empty(): g.hud.msg("The selected aircraft have no bombs or missiles left for this" if sel.any(func(u): return u.cls == "air") else "No free aircraft with weapons against ground targets", BAD); return 0

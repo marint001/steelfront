@@ -16,9 +16,9 @@ func _btn(t: String, f: Callable, hot := false) -> Button:
 	b.add_theme_color_override("font_pressed_color", Color(.1, .1, .06)); if hot: for k in ["font_color", "font_hover_color"]: b.add_theme_color_override(k, Color(.1, .1, .06))
 	b.pressed.connect(f); return b
 func _lab(t: String, s := 16, c := DIM) -> Label: var l := Label.new(); l.text = t; l.add_theme_font_size_override("font_size", s); l.add_theme_color_override("font_color", c); return l
-func _seg(par: Control, title: String, key: String, opts: Array) -> void:
-	par.add_child(_lab(title, 14)); var h := HBoxContainer.new(); par.add_child(h); var grp := ButtonGroup.new()
-	for o in opts: var b := _btn(o[1], func(): g.S[key] = o[0]); b.toggle_mode = true; b.button_group = grp; b.button_pressed = str(g.S[key]) == str(o[0]); h.add_child(b)
+func _seg(par: Control, title: String, key: String, opts: Array, rows := false, done := Callable()) -> void: # rows: as many as it needs
+	par.add_child(_lab(title, 14)); var h: Container = HFlowContainer.new() if rows else HBoxContainer.new(); par.add_child(h); var grp := ButtonGroup.new()
+	for o in opts: var b := _btn(o[1], func(): g.S[key] = o[0]; if done.is_valid(): done.call()); b.toggle_mode = true; b.button_group = grp; b.button_pressed = str(g.S[key]) == str(o[0]); h.add_child(b)
 var pickers := []
 func country(par: Control, changed: Callable) -> void: # US, China or Russia: which equipment to look at and deploy, for a side that has all three
 	var r := HBoxContainer.new(); par.add_child(r); var grp := ButtonGroup.new()
@@ -34,12 +34,16 @@ func _slide(par: Control, title: String, key: String, vals: Array) -> void:
 	for i in vals.size(): if absi(vals[i] - int(g.S[key])) < absi(vals[near] - int(g.S[key])): near = i
 	s.value = near
 	s.value_changed.connect(func(x): g.S[key] = vals[int(x)]; l.text = "%s: %d" % [title, g.S[key]]); par.add_child(s)
+var m_row := {} # parts of the menu that belong to some game modes only
+func _mode_rows() -> void: m_row.hold.visible = g.S.mode == "city"; m_row.prog.visible = g.S.mode in ["capture", "city"]; m_row.start.visible = m_row.prog.visible
 func _menu() -> void:
-	menu = PanelContainer.new(); menu.add_theme_stylebox_override("panel", _sb(Color(.035, .05, .04, .86), 0, 32)); add_child(menu); menu.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE); menu.custom_minimum_size.x = 560; var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 4); v.alignment = BoxContainer.ALIGNMENT_CENTER; menu.add_child(v)
-	v.add_child(_lab("Steel Front", 58, INK)); var s := _lab("The whole Thailand–Cambodia border and 100 km on each side, built from real elevation data. Version %s." % ProjectSettings.get_setting("application/config/version"), 16); s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(s); var fc := [["mix", "All"], ["us", "US"], ["cn", "China"], ["ru", "Russia"]]
+	menu = PanelContainer.new(); menu.add_theme_stylebox_override("panel", _sb(Color(.035, .05, .04, .86), 0, 22)); add_child(menu); menu.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE); menu.custom_minimum_size.x = 664; var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 4); v.alignment = BoxContainer.ALIGNMENT_CENTER; menu.add_child(v)
+	v.add_child(_lab("Steel Front", 50, INK)); var s := _lab("The whole Thailand–Cambodia border and 100 km on each side, built from real elevation data. Version %s." % ProjectSettings.get_setting("application/config/version"), 16); s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(s); var fc := [["mix", "All"], ["us", "US"], ["cn", "China"], ["ru", "Russia"]]
 	_seg(v, "Your role", "role", [["fight", "Fight as one unit"], ["command", "Command the army"]]); var two := func() -> Array: var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 26); v.add_child(r); var a := VBoxContainer.new(); var b := VBoxContainer.new(); r.add_child(a); r.add_child(b); return [a, b]
-	var ar: Array = two.call(); _seg(ar[0], "Your arsenal", "fb", fc); _seg(ar[1], "Enemy arsenal", "fr", fc); _seg(v, "Game mode", "mode", [["capture", "Capture points"], ["destroy", "Destroy infrastructure"], ["hunt", "Missile hunt"]]); var sd: Array = two.call(); _seg(sd[0], "Your side of the border", "side", [["th", "Thai"], ["kh", "Cambodian"]]); _seg(sd[1], "Difficulty", "diff", [[0, "Recruit"], [1, "Regular"], [2, "Veteran"]]); _seg(v, "Capture points starts with", "prog", [[true, "Small force, Cold War equipment"], [false, "Full modern army"]]); _slide(v, "Units per side at the start, with a small force", "start", [1, 2, 3, 5, 8, 10, 15, 20, 30, 40, 60, 80, 100]); _slide(v, "Most units per side (above 128 needs a fast PC)", "size", [1, 2, 4, 8, 16, 24, 32, 48, 64, 80, 96, 128, 160, 192, 256]);
-	var h := HBoxContainer.new(); h.add_child(_btn("  Start  ", func(): menu.hide(); g.start(), true)); h.add_child(_btn("Load game", show_saves)); h.add_child(_btn("How to play", func(): howto.open("First steps"))); v.add_child(h); h = HBoxContainer.new(); h.add_child(_btn("Settings", func(): g.opt.open())); h.add_child(_btn("Licences", func(): lic_box.show())); h.add_child(_btn("Quit", func(): get_tree().quit())); v.add_child(h)
+	var ar: Array = two.call(); _seg(ar[0], "Your arsenal", "fb", fc); _seg(ar[1], "Enemy arsenal", "fr", fc); _seg(v, "Game mode", "mode", [["capture", "Capture points"], ["destroy", "Destroy infrastructure"], ["hunt", "Missile hunt"], ["city", "City defence"], ["sandbox", "Sandbox"]], true, _mode_rows); var sd: Array = two.call(); _seg(sd[0], "Your side of the border", "side", [["th", "Thai"], ["kh", "Cambodian"]]); _seg(sd[1], "Difficulty", "diff", [[0, "Recruit"], [1, "Regular"], [2, "Veteran"]]); m_row = {}; for k in ["hold", "prog"]: m_row[k] = VBoxContainer.new(); m_row[k].add_theme_constant_override("separation", 4); v.add_child(m_row[k])
+	_seg(m_row.hold, "Hold the cities for", "hold", [[30, "30 min"], [60, "1 hour"], [90, "1½ hours"], [120, "2 hours"]]); _seg(m_row.prog, "Both sides start with", "prog", [[true, "Small force, Cold War equipment"], [false, "Full modern army"]]); var sl: Array = two.call(); for q in sl: q.custom_minimum_size.x = 285
+	m_row.start = sl[1]; _slide(sl[1], "Units per side at the start", "start", [1, 2, 3, 5, 8, 10, 15, 20, 30, 40, 60, 80, 100]); _slide(sl[0], "Most units per side (above 128: fast PC)", "size", [1, 2, 4, 8, 16, 24, 32, 48, 64, 80, 96, 128, 160, 192, 256]); _mode_rows()
+	var h := HBoxContainer.new(); h.add_child(_btn("  Start  ", func(): menu.hide(); g.start(), true)); h.add_child(_btn("Load game", show_saves)); h.add_child(_btn("How to play", func(): howto.open("First steps"))); v.add_child(h); h.add_child(_btn("Settings", func(): g.opt.open())); h.add_child(_btn("Licences", func(): lic_box.show())); h.add_child(_btn("Quit", func(): get_tree().quit()))
 	var c := _lab("Elevation: Mapzen Terrain Tiles (SRTM, ETOPO1 and others). Borders and lakes: Natural Earth. Sea areas: Flanders Marine Institute, marineregions.org, CC BY 4.0. Towns: GeoNames, CC BY 4.0. Roads and rivers: © OpenStreetMap contributors, ODbL. The conflict shown is fictional.", 12); c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(c)
 func _spawn() -> void:
 	spawn_box = PanelContainer.new(); spawn_box.add_theme_stylebox_override("panel", _sb(Color(.035, .05, .04, .9), 12, 18)); add_child(spawn_box); spawn_box.hide(); var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 18); spawn_box.add_child(h)
@@ -95,8 +99,8 @@ func escape() -> void:
 	elif army.box.visible: army.close()
 	else: toggle_pause()
 func to_menu() -> void: # the menu is made again because a loaded game may have changed the settings
-	menu.free(); _menu(); move_child(menu, 0); tech_box.hide(); fort.box.hide(); army.close(); end_box.hide(); spawn_box.hide(); pause_box.hide(); g.new_match(true); g.state = "menu"; menu.show(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-func end_text(win: bool) -> void: end_l.text = "%s\n%d min · %d kills · %d deaths" % ["Victory" if win else "Defeat", int(g.match_t / 60), g.stats.kills, g.stats.deaths] + ("\n%d of %d launchers destroyed · %d of %d cities standing\n%d missiles fired, %d stopped" % [g.hunt.total - g.hunt.left(), g.hunt.total, g.hunt.standing(), g.hunt.cities.size(), g.hunt.fired, g.hunt.stopped] if g.hunt.on() else ""); end_l.add_theme_font_size_override("font_size", 26); end_box.reset_size(); spawn_box.hide(); tech_box.hide(); end_box.show(); end_box.position = (size - end_box.size) / 2
+	g.sand.leave(); menu.free(); _menu(); move_child(menu, 0); tech_box.hide(); fort.box.hide(); army.close(); end_box.hide(); spawn_box.hide(); pause_box.hide(); g.new_match(true); g.state = "menu"; menu.show(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+func end_text(win: bool) -> void: end_l.text = "%s\n%d min · %d kills · %d deaths" % ["Victory" if win else "Defeat", int(g.match_t / 60), g.stats.kills, g.stats.deaths] + ("\n%d of %d launchers destroyed · %d of %d cities standing\n%d missiles fired, %d stopped" % [g.hunt.total - g.hunt.left(), g.hunt.total, g.hunt.standing(), g.hunt.cities.size(), g.hunt.fired, g.hunt.stopped] if g.hunt.on() else "\n%d of %d cities held" % [g.city.held(), g.city.towns().size()] if g.city.on() else ""); end_l.add_theme_font_size_override("font_size", 26); end_box.reset_size(); spawn_box.hide(); tech_box.hide(); end_box.show(); end_box.position = (size - end_box.size) / 2
 func fit(b: Control) -> void: # in the middle of the screen, a little smaller when it would not fit
 	b.reset_size(); b.scale = Vector2.ONE * minf(1, minf((size.x - 16) / b.size.x, (size.y - 16) / b.size.y)); b.position = (size - b.size * b.scale) / 2
 func msg(t: String, c := INK) -> void: msg_s = t; msg_c = c; msg_t = 2.6
@@ -229,17 +233,23 @@ func _hunt_bar(mid: Vector2) -> void:
 		var c: Dictionary = g.hunt.cities[i]; var x := mid.x + (i - n / 2.0) * 126; var s: int = g.hunt.inbound(c); draw_style_box(_sb(Color(.35, .08, .04, .85) if s >= 0 else PANEL, 6), Rect2(x + 2, 74, 122, 38))
 		tx(Vector2(x + 10, 91), c.n.left(16), 13, INK if c.hp > 0 else DIM); draw_rect(Rect2(x + 10, 98, 72, 6), Color(1, 1, 1, .15)); draw_rect(Rect2(x + 10, 98, 72 * c.hp / 100, 6), Color(.5, .83, .42) if c.hp > 50 else RED)
 		tx(Vector2(x + 117, 105), "%d s" % s if s >= 0 else "%d%%" % c.hp if c.hp > 0 else "lost", 13, Color(1, .6, .5) if s >= 0 or c.hp <= 0 else DIM, HORIZONTAL_ALIGNMENT_RIGHT, 40)
+func _city_bar(mid: Vector2) -> void:
+	draw_style_box(_sb(PANEL), Rect2(mid.x - 230, 12, 460, 56)); var T: Array = g.city.towns(); var s: int = ceili(g.city.left()); var n := T.size()
+	tx(Vector2(mid.x - 170, 40), "%d/%d" % [g.city.held(), n], 26, BLUE, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x - 170, 59), "cities held", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120)
+	tx(Vector2(mid.x + 170, 40), "%d:%02d" % [s / 60, s % 60], 26, INK, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x + 170, 59), "left to hold", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120)
+	for i in n: draw_circle(Vector2(mid.x - (ceili(n / 2.0) - 1) * 7.5 + (i / 2) * 15, 32 + (i % 2) * 17), 5.5, g.TEAMCSS[T[i].owner] if T[i].owner >= 0 else Color(.6, .6, .6))
 func _draw() -> void:
 	if mm != null: mm.hide()
 	if g == null or g.state == "menu": return
 	var S := size; var mid := S / 2; var u: Ent = g.player; var nb: int = g.points.filter(func(p): return p.owner == 0).size(); var nr: int = g.points.filter(func(p): return p.owner == 1).size()
 	if g.hunt.on(): _hunt_bar(mid)
-	else: draw_style_box(_sb(PANEL), Rect2(mid.x - 230, 12, 460, 56)); tx(Vector2(mid.x - 170, 40), str(maxi(0, g.tickets[0])), 26, BLUE, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x + 170, 40), str(maxi(0, g.tickets[1])), 26, RED, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x - 170, 59), "Blue · %d flags" % nb, 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x + 170, 59), "Red · %d flags" % nr, 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120)
-	for i in g.points.size(): var p: Dictionary = g.points[i]; draw_circle(Vector2(mid.x - 105 + (i / 2) * 15, 32 + (i % 2) * 17), 5.5, g.TEAMCSS[p.owner] if p.owner >= 0 else Color(.6, .6, .6))
+	elif g.city.on(): _city_bar(mid)
+	elif not g.sand.on(): draw_style_box(_sb(PANEL), Rect2(mid.x - 230, 12, 460, 56)); tx(Vector2(mid.x - 170, 40), str(maxi(0, g.tickets[0])), 26, BLUE, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x + 170, 40), str(maxi(0, g.tickets[1])), 26, RED, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x - 170, 59), "Blue · %d flags" % nb, 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x + 170, 59), "Red · %d flags" % nr, 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120)
+	if not g.city.on() and not g.sand.on(): for i in g.points.size(): var p: Dictionary = g.points[i]; draw_circle(Vector2(mid.x - 105 + (i / 2) * 15, 32 + (i % 2) * 17), 5.5, g.TEAMCSS[p.owner] if p.owner >= 0 else Color(.6, .6, .6))
 	if g.tech.on() and g.shot == null: tx(Vector2(mid.x, 88), g.tech.status(), 15, KH, HORIZONTAL_ALIGNMENT_CENTER, 900)
 	if msg_t > 0: tx(Vector2(mid.x, maxf(S.y * .24, 200)), msg_s, clampi(int(32 * 960 / maxf(960, font.get_string_size(msg_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x)), 18, 32), Color(msg_c, minf(1, msg_t)), HORIZONTAL_ALIGNMENT_CENTER, 1000)
 	if g.state == "dead": tx(Vector2(mid.x, mid.y - 20), "Destroyed", 44, RED, HORIZONTAL_ALIGNMENT_CENTER, 600); tx(Vector2(mid.x, mid.y + 14), "by " + killer, 20, INK, HORIZONTAL_ALIGNMENT_CENTER, 600)
-	if not (g.state == "cmd" and g.cmd.big): for i in feeds.size(): var f: Array = feeds[i]; tx(Vector2(S.x - 14, 300 + i * 22), "%s %s %s" % [f[0], f[4], f[2]] if f[1] >= 0 else f[2] + " lost", 15, g.TEAMCSS[f[1]].lightened(.3) if f[1] >= 0 else g.TEAMCSS[f[3]].lightened(.3), HORIZONTAL_ALIGNMENT_RIGHT, 500)
+	if not (g.state == "cmd" and g.cmd.big): for i in feeds.size(): var f: Array = feeds[i]; tx(Vector2(S.x - (444 if g.sand.box != null and g.sand.box.visible and g.state == "cmd" else 14), 300 + i * 22), "%s %s %s" % [f[0], f[4], f[2]] if f[1] >= 0 else f[2] + " lost", 15, g.TEAMCSS[f[1]].lightened(.3) if f[1] >= 0 else g.TEAMCSS[f[3]].lightened(.3), HORIZONTAL_ALIGNMENT_RIGHT, 500)
 	if g.state == "cmd":
 		if g.shot != null: _shot_panel(mid)
 		elif not g.cmd.big: tx(Vector2(mid.x, 130 if g.hunt.on() else 108 if g.tech.on() else 88), g.opt.t("{W} {A} {S} {D} move · {Q} {E} turn · wheel zoom · middle drag tilt · Ctrl+1-9 groups · {T} follow a shot · {C} follow a unit · {M} map · {O} units · {I} deploy · {Space} pause · F1 help"), 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 900)
@@ -276,7 +286,7 @@ func _draw() -> void:
 		if e.team == 0 or not e.alive or e.tgt != u or e.wp.dmg <= 0 or not g.drn.known(e, 0): continue
 		fpv_in = true; var c := proj(e.pos); if c != Vector2.INF: draw_polyline(PackedVector2Array([c + Vector2(0, -13), c + Vector2(13, 0), c + Vector2(0, 13), c + Vector2(-13, 0), c + Vector2(0, -13)]), Color(1, .62, .2), 3, true); tx(c + Vector2(0, 30), km(e.pos.distance_to(u.pos)), 14, Color(1, .7, .4), HORIZONTAL_ALIGNMENT_CENTER, 100)
 	var wn := ""
-	if g.out_t > 0: wn = "OUT OF BOUNDS · turn back %d" % ceili(10 - g.out_t)
+	if g.out_t > 0: wn = "%s · turn back %d" % ["ENEMY COUNTRY" if Map.in_bounds(u.pos) else "OUT OF BOUNDS", ceili(10 - g.out_t)]
 	elif inc: wn = g.opt.t("MISSILE INBOUND · press {F} for flares") if u.d.get("flares", 0) > 0 else "MISSILE INBOUND"
 	elif fpv_in: wn = "DRONE INBOUND"
 	elif g.lock_w > 0: wn = "LOCK WARNING"
@@ -304,7 +314,7 @@ func _draw() -> void:
 	if big:
 		var r: Rect2 = g.guide.frame(); _show_map(r, Vector2(g.guide.view.x, g.guide.view.y), g.guide.view.z); var foot := 9.0; draw_style_box(_sb(PANEL, 6), Rect2(mid.x - 350, r.end.y + foot - 7, 700, 28)); tx(Vector2(mid.x, r.end.y + foot + 13), km(g.guide.view.z) + g.opt.t(" wide · click: marker · right click: remove it · drag: move the map · wheel: zoom · {K} drive there · {M} close"), 14, INK, HORIZONTAL_ALIGNMENT_CENTER, 690)
 	else: _show_map(Rect2(S.x - 254, 14, 240, 240), wp, span); tx(Vector2(S.x - 248, 248), km(span) + " wide", 13)
-	if not help: tx(Vector2(16, 30), g.opt.t("{H} controls · {T} missile camera · {M} map, marker · {K} autopilot · {O} allies · {J} redeploy · F1 how to play · Esc pause" + (" · {U} research · {L} base defences" if g.tech.on() else "")), 13, DIM)
+	if not help: tx(Vector2(16, 30), g.opt.t("{H} controls · {T} missile camera · {M} map, marker · {K} autopilot · {O} allies · {J} redeploy · F1 how to play · Esc pause"), 13, DIM); tx(Vector2(16, 48), g.opt.t("{U} research · {L} base defences") if g.tech.on() else "", 13, DIM)
 	else:
 		draw_style_box(_sb(PANEL), Rect2(14, 12, 500, 480)); var i := 0
 		for l in ["{W} {A} {S} {D} move or drive · mouse aims · LMB / RMB / {E} fire", "Infantry: {Shift} sprint, {Space} jump · sniper, scout: RMB scope", "Helicopters: {Space} up, {C} down", "Jets fly where you look · {W}/{S} throttle · {Shift} afterburner", "{T} camera on your missile, bomb or shell · {Tab} next · {Y} always", "While following: hold left mouse to steer guided weapons", "Lock: keep the crosshair on the enemy, fire when the square is red", "Bombs: the yellow circle shows where they would land", "{F} flares · {R} reload · wheel zoom · {N} mute", "{O} list of your allies, send them anywhere on the map", "{Z} orbital strike · {X} satellite recon · {V} cruise missiles · {P} air support", "{G} get in or out, load or unload · {Q} send allies to crosshair, at sea: escort me", "{B} artillery sight: fires at your map marker or a spotted enemy", "{M} full map, click to put a marker · {K} drives there by itself", "F1 how to play · autopilot {I}: by road or straight off-road", "[ ] minimap zoom · {J} change your unit · F11 fullscreen", "{U} research (Capture points) · Esc pause, save", "Drone team: LMB FPV · RMB fiber FPV · {E} hunter · {C} recon", "Flying a drone: mouse steers · {W}/{S} speed · {T} back to your unit"]: tx(Vector2(28, 38 + i * 24), g.opt.t(l), 15); i += 1

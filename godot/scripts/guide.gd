@@ -31,7 +31,7 @@ func route() -> void:
 	if u.dom == "sea" and u.type != "cv": path = g.nav.route(u, g.nav.fit(u, Vector2(mark.x, mark.z)) if g.nav.boat(u) else Vector2(mark.x, mark.z)); _lengths(); return
 	if u.dom != "ground" or u.off: return
 	var p := here(); if p.distance_to(Vector2(mark.x, mark.z)) < 400: return
-	path = Map.route(p.x, p.y, mark.x, mark.z); _lengths()
+	path = Map.route(p.x, p.y, mark.x, mark.z, g.city.ban(0)); _lengths()
 func _lengths() -> void:
 	var n := path.size() / 2; left.resize(n); var s := 0.0; var q := Vector2(mark.x, mark.z)
 	for i in range(n - 1, -1, -1): var c := Vector2(path[i * 2], path[i * 2 + 1]); s += c.distance_to(q); left[i] = s; q = c
@@ -65,7 +65,7 @@ func key() -> void: # K
 	if not drives(u): g.hud.msg("The autopilot does not steer this one"); return
 	if mark.is_empty():
 		var b := {}; var bd := 1e18
-		if g.S.mode == "capture": for p in g.points: var d := here().distance_to(Vector2(p.x, p.z)); if p.owner != 0 and d > 150 and d < bd: bd = d; b = p
+		if g.S.mode in ["capture", "city"]: for p in g.points: var d := here().distance_to(Vector2(p.x, p.z)); if g.city.ok(p) and p.owner != 0 and d > 150 and d < bd: bd = d; b = p
 		if b.is_empty(): g.hud.msg(g.opt.t("Put a marker on the map first ({M})")); return
 		put(b.x, b.z)
 	if u.dom == "ground" and Map.height(mark.x, mark.z) < .6: g.hud.msg("The marker is in the water", Color(1, .69, .66)); return
@@ -151,7 +151,7 @@ func bearing(x: float, z: float) -> float: return fposmod(rad_to_deg(atan2(x, -z
 func targets() -> Array: # the places the player may want to go to: [direction and distance from the player, place, colour, important], nearest first
 	var p := here(); var A := []
 	if g.S.mode == "destroy": for s in g.sites[1]: if s.structs.any(func(e): return e.alive and not e.aux): A.append([Vector2(s.x, s.z) - p, s, g.TEAMCSS[1], true])
-	for q in g.points: A.append([Vector2(q.x, q.z) - p, q, g.TEAMCSS[q.owner] if q.owner >= 0 else Color(.85, .87, .84), g.S.mode == "capture" and q.owner != 0])
+	for q in g.points: if g.city.ok(q): A.append([Vector2(q.x, q.z) - p, q, g.TEAMCSS[q.owner] if q.owner >= 0 else Color(.85, .87, .84), g.S.mode in ["capture", "city"] and q.owner != 0])
 	A.sort_custom(func(a, b): return a[0].length_squared() < b[0].length_squared()); var n := 0
 	for a in A: if a[3]: n += 1; a[3] = n <= 3
 	return A.filter(func(a): return a[3] or a[0].length() < 25000 or (not mark.is_empty() and Vector2(a[1].x - mark.x, a[1].z - mark.z).length() < 50))

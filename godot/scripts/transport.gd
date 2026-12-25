@@ -195,7 +195,7 @@ func strategy(t: int) -> void: # which flags each side concentrates on
 	var own: Array = g.points.filter(func(p): return p.owner == t); var L := []
 	g.defend[t] = own.filter(func(p): return pw.call(p, 1 - t, 4000.0) > 1.5 * maxf(1, pw.call(p, t, 2500.0) * .6))
 	for p in g.points:
-		if p.owner == t: continue
+		if p.owner == t or not g.city.ok(p): continue
 		var dm := 1e9; var c := Vector2(p.x, p.z)
 		for q in own + g.sites[t]: dm = minf(dm, c.distance_to(Vector2(q.x, q.z)))
 		L.append([dm / 9000 + pw.call(p, 1 - t, 7000.0) * .16 - pw.call(p, t, 14000.0) * .1 - (1.2 if p.owner < 0 else 0.0) + randf() * 1.2, p])

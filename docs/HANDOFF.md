@@ -1,6 +1,6 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-25 (0.16.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-25 (0.17.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
@@ -10,7 +10,7 @@ Written 2026-12-24, last changed 2026-12-25 (0.16.0). Read this together with `C
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.16.0, `dist/SteelFront-Godot-0.16.0.exe` | Playable. All new work goes here |
+| **Godot (main)** | 0.17.0, `dist/SteelFront-Godot-0.17.0.exe` | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
@@ -36,6 +36,7 @@ All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, a
 - Snipers with a scope, scouts with binoculars, jet kamikaze drones, ballistic missiles that dodge, launchers of Thailand and Cambodia
 - Rivers, bridges that can be destroyed, defended and are rebuilt, supply roads; maps that zoom in to 100 m like a satellite picture
 - Landing craft, river boats and sea drones; flags on Koh Chang, Koh Kut and Koh Kong island
+- City defence and Sandbox
 - Saved games: one manual save and two autosaves (not in Missile hunt)
 
 **Known weak spots**
@@ -44,7 +45,6 @@ All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, a
 - Jets on the way home: about half get back (none before 0.12.0). Those that are lost fall to enemy fighters
 - AI jets close to the ground climb before they turn (`clear_of` in `game.gd`, also used in `airops.gd`): with realistic wide turns they flew into hills without it
 - Jamming only breaks the lock of radar missiles; it does not blind radars. There is no laser guidance
-- The autopilot does not steer ships
 - The new planes are above the triangle target up close (24,000 to 36,000); their shapes come from memory. The wings of the B-1B, Tu-160 and Su-17 swing with the speed; those of the Tu-22M3 do not yet. The satellite only reveals enemies, it does not guide missiles
 - Fallen trees and ruined houses come back after loading a save; wrecks do not stop shots; fences and masts are not solid
 - A save does not keep missiles, shells and small drones that are in the air
@@ -99,10 +99,35 @@ Air update (0.13.0): the owner asked for realistic missiles: "please dont make t
 - **Planes** turn with their real G (`PLANE_G`, 9 for modern fighters) and lose speed in hard turns; the AI pulls out of a dive in time for its speed and turn rate.
 - **Defence of planes:** flares 78% against heat seekers, chaff 40% against radar missiles, jamming once per radar missile at 6 km with the chance `ew` of the plane. Tail guns (`tail`): B-52D, H-6, Tu-16 and Tu-22M3.
 
-## Next: city defence and sandbox (0.17.0, asked for on 2026-12-25, not built)
+## City defence and Sandbox (0.17.0; `scripts/city.gd`, `sandbox.gd`; tests `--test=city`, `sandbox`, `citysim`)
 
-- **City defence.** Like Capture points, but the player only defends: lost flags on the own side can be retaken, enemy land cannot be captured or entered. No limit on base defences while there is supply for them. Supply comes from mines and factories that cost supply to build and that the enemy attacks. Our own addition: win by holding out for a chosen time, lose when every city is gone.
-- **Sandbox.** No winner, no limits: place any unit of either side anywhere.
+**City defence**, the owner's rules: like Capture points, but the player only defends. Lost flags on the own side can be retaken, enemy land cannot be captured or entered, base defences have no limit while there is supply, and supply comes from mines and factories that cost supply and that the enemy attacks. Our own addition: win by holding out for 30 to 120 minutes (`S.hold`), lose when every city is gone.
+
+- **Cities** are the flags of Blue's own country (`city.mine`), 14 on either side. Flags of the other country are only starting places of Red, neutral ones are out of play: ask `city.ok(P)`. Tickets are not used.
+- **The border** is the country in `Map.cell & 7`. Ground units stop at it (`bars`), aircraft may cross 5 km (`AIR`), then the player has 10 seconds and AI jets turn back. Orders and air strikes beyond it are refused; shells, missiles and kamikaze drones may cross. `Map.route(..., ban)` keeps Blue off the enemy's roads.
+- **Supply:** `city.income`. A mine costs 45 and earns 0.05 a second, a factory 120 and 0.16 (`make`, `cap` and group `eco` in `detail_forts.js`), both times the factor for the army size. At most 3 mines and 1 factory at a base, 2 and 1 at a city. A damaged one earns nothing. Red bombers, kamikaze trucks and a quarter of its vehicles near by go for them (`raid`, `bomb_target`, `strategic`).
+- **Defences** stand within 2 km of a base and 1.2 km of a city (`TOWN`), every kind except research centres, without a limit (`FREE` in `forts.gd`). Red keeps the normal limits.
+- **Red** may have 1, 1.3 or 1.6 units for each of Blue's, by difficulty (`RED`). Both limits grow until 60% of the time; Blue's falls with every lost city. Red gathers against one to three cities at a time (`update`, `push`): three quarters of its ground units start at the flag closest to them. Before that it was spread along the whole border and hardly attacked.
+- "Full modern army" starts with all research done and with the ready-made base defences; progression is on in either case, because supply and defences need it.
+
+**Sandbox**, the owner's rule: no winner, no limits, any unit of either side anywhere.
+
+- Always seen as commander (the chosen role comes back in the menu). `sand.put` checks the ground only: dry land, deep enough water, inside the battlefield. At most 600 units (`MOST`).
+- Units come from the window at the upper right (key I), 1 to 16 at once; defences belong to the nearest base of their side. "Red attacks" switches Red from holding still to fighting (`act`), "See all of Red" turns the fog off (`eye`).
+- No reinforcements, no strikes by Red, supply and strikes are free. Saved like other matches.
+
+**Tests of 0.17.0:** all 51 parts pass (3 of them speed tests, run alone). Frame time 16.5 ms on the owner's PC. AI against AI (`citysim`, 30 minutes), Red takes 0 to 3 of the 14 cities; no human has played either mode yet.
+
+## Drones against ships (0.17.0; `navy.gd`, test `navy2`, measurements `shipsim`)
+
+The owner noticed on 2026-12-25 that drones hit destroyers too easily. Close-in guns and point-defence missiles only looked at missiles, bombs and shells, never at drones; the ship's radar saw a kamikaze drone at 5.4 km; AI ships fired cruise missiles at sea drones; the player's main gun did not lead a moving boat.
+
+- Now a ship fights one drone at a time with its guns within 2 km (`GUNS`, `HIT`, `threat`), sees sea drones at 4, small drones at 4.5 and kamikaze drones at 9 km (`SEES`), and the main gun of the player aims ahead of the boat closest to the crosshair (`nav.gun`), not closer than 500 m.
+- Hits on a destroyer, before and after: 5 kamikaze drones 39 and 15 of 60, 3 jet drones 31 and 18 of 36, 3 FPV drones 19 and 6 of 36. One sea drone alone 2 of 24, eight at once 13 of 48. Twelve kamikaze drones still damage a modern destroyer badly without sinking it. Cold War destroyers have 40% of that defence (`DECK`).
+
+## Ranges of artillery (asked by the owner on 2026-12-25, not changed)
+
+Tank guns, unguided rockets and the launchers of Thailand and Cambodia are close to their real range. Howitzers (9 to 14 km, real 17 to 40), GMLRS (40, real 70 and more), ATACMS (120, real up to 300), PHL-16 (60, real 280) and Iskander (150, real 500) are cut so that nobody shoots across the map. The AI fires at 70% of the range at most, and only at what its side sees. Suggested, waiting for the owner: GMLRS 70 km and howitzers 18 to 30 km, the long missiles stay cut.
 
 ## Boats and islands (0.16.0; `src/js/navy.js`, `detail_sea.js`, `scripts/navy.gd`; tests `--test=navy`, `navy2`)
 
@@ -110,7 +135,7 @@ Air update (0.13.0): the owner asked for realistic missiles: "please dont make t
 - **The way.** `data/sea.bin` (from the export) has a byte for every 500 m: deep sea, or the land of an island flag. `nav.sea(a, b)` finds a way around coasts with it, also for destroyers and the autopilot (K), which now steers ships and boats. A river is a line that boats follow; most rivers do not reach the sea, so a boat stays on its river.
 - **Island flags** exist in Godot only (`ISLES` in `navy.js`; `isl` on the point). `nav.reach(u)` lists the flags a unit can drive to: use it instead of `g.points` for units on the ground. An island gets supplies while its owner has a working port. With progression on they start neutral. A flag on an island needs a beach that opens to the deep sea.
 - **Landing.** `nav.call_up` brings units and craft together at the nearest beach, `nav.land` puts them ashore. The AI loads at its port (paid like other units), picks an island and lands there.
-- **Sea drones.** Damage 2,800 to 3,100: two sink a destroyer. Ships, carriers and CIWS shoot at those they see within 1.4 km (`GUNS`, `HIT` in `navy.gd`). Measured against a destroyer that sees them (`navy2`): alone 9 of 24 hit, four at once 7 of 32.
+- **Sea drones.** Damage 2,800 to 3,100: two sink a destroyer. How ships defend themselves: see "Drones against ships".
 - **Commander (`missions.gd`, `howto.gd`; test `command2`).** Follow camera (C), artillery and air strikes by button, off-road (`Ent.off`), the How to play window (F1). New unit types need a name in `SHORT` in `command.gd`.
 - **Windows fit every screen:** open them with `hud.fit(box)`; it makes a window smaller when it would not fit.
 - **Strict** also holds for kamikaze trucks now: they fired again by themselves after loading.
@@ -177,7 +202,9 @@ Air update (0.13.0): the owner asked for realistic missiles: "please dont make t
 10. **Small radars, modern APCs, squares around units, transport planes, finer planes: built** (0.11.0), see "Small radars", "Commanding", "Transport planes" and "Detailed models".
 11. **Air update: new planes, realistic missiles, jamming, tail guns, artillery on a marker: built** (0.13.0), see "The air war and rockets".
 12. **Snipers, scouts, jet drones, dodging ballistic missiles, launchers of Thailand and Cambodia: built** (0.14.0), see "Snipers, scouts, jet drones and local launchers".
-13. Recorded sounds.
+13. **Boats, islands, rivers, How to play: built** (0.15.0 and 0.16.0), see "Boats and islands".
+14. **City defence and Sandbox: built** (0.17.0), see "City defence and Sandbox".
+15. Recorded sounds.
 
 ## How progression works
 

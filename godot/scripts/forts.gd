@@ -10,19 +10,24 @@ const GAP := 6.0; const STEEP := 1.8       # metres between two of them; how une
 const SHARE := .2                          # part of its income that a side spends on defences when it builds by itself
 const SEE := {radar = 60000.0, rdo = 30000.0, rdn = 60000.0}; const BASIC := 25000.0 # how far radars find aircraft; BASIC: base radars before "rad2"
 const PAVED := {air = [0, 1, 2, 3, 4, 5], port = [0, 2, 3, 4, 5]} # the parts of a base's footprint (BASE_FOOT in detail_bases.js) that stay clear
-const WANT := {gun = 2, msl = 2, rad = 1, jam = 1, abm = 1, eye = 3}; const NEW := {ciws = 1.5, pd = 1.4, sam = 1.5, rdn = 1.4}
+const WANT := {gun = 2, msl = 2, rad = 1, jam = 1, abm = 1, eye = 3, eco = 2}; const NEW := {ciws = 1.5, pd = 1.4, sam = 1.5, rdn = 1.4}
 var g; var jobs := []; var posts := [{}, {}]; var fund := [0.0, 0.0]; var auto := [true, true]; var plan := [{}, {}]; var full := false; var no_lab := [0.0, 0.0]; var t := 0.0; var now := 0.0 # full: an old saved game, whose bases have all their defences
 func setup(game) -> void: g = game
 func on() -> bool: return g.tech.on()
 func bare() -> bool: return on() and not full # bases without defences
 func clear() -> void:
 	for j in jobs: _unmark(j)
-	jobs = []; posts = [{}, {}]; fund = [0.0, 0.0]; plan = [{}, {}]; no_lab = [0.0, 0.0]; auto = [g.S.role != "command", true]; t = 0.0
+	jobs = []; said = 0.0; posts = [{}, {}]; fund = [0.0, 0.0]; plan = [{}, {}]; no_lab = [0.0, 0.0]; auto = [g.S.role != "command", true]; t = 0.0
 func shift(d: Vector3) -> void: for j in jobs: if is_instance_valid(j.node): j.node.position -= d
 func items() -> Dictionary: return Map.meta.FORT
 func places(tm: int) -> Array: return g.sites[tm] + posts[tm].values()
 func built(S: Dictionary) -> Array: return S.structs.filter(func(e): return e.built and e.alive)
-func most(S: Dictionary) -> int: return SMALL if S.has("post") else MOST
+func most(S: Dictionary) -> int: return FREE if g.city.on() and S.get("tm", 1) == 0 else SMALL if S.has("post") else MOST
+const FREE := 9999 # City defence: as many as you can pay for
+func listed(ty: String) -> bool: return g.city.on() or not items()[ty].has("make") # mines and factories only in City defence
+func area(P: Dictionary) -> float: return g.city.TOWN if g.city.on() and not P.has("id") else POST # around a flag or a bridge
+func fits(ty: String, S: Dictionary) -> bool: return not S.has("post") or items()[ty].has("flag") or (g.city.on() and not S.post.has("id") and ty != "lab") # may it stand at this place? In City defence a city takes everything a base does, but no research centre
+func places_of(S: Dictionary) -> String: return "%d" % used(S) if most(S) == FREE else "%d/%d" % [used(S), most(S)]
 func own(ty: String) -> bool: return items()[ty].has("most") or items()[ty].has("cap") # has a limit of its own and takes no place of a defence
 func used(S: Dictionary) -> int: return built(S).filter(func(e): return not own(e.type)).size() + jobs.filter(func(j): return j.old == null and not own(j.ty) and is_same(j.S, S)).size()
 func count(S: Dictionary, ty: String) -> int: return built(S).filter(func(e): return e.type == ty).size() + jobs.filter(func(j): return j.ty == ty and is_same(j.S, S)).size()
@@ -47,20 +52,20 @@ func saves(tm: int) -> bool: # it is saving up for one
 func job_of(e: Ent):
 	for j in jobs: if j.old == e: return j
 	return null
-func ups(tm: int, e: Ent) -> Array: return items().keys().filter(func(ty): return e.type in items()[ty].get("up", []) and maker(tm, ty) != "" and (not e.site.has("post") or items()[ty].has("flag")))
+func ups(tm: int, e: Ent) -> Array: return items().keys().filter(func(ty): return e.type in items()[ty].get("up", []) and maker(tm, ty) != "" and fits(ty, e.site))
 
 # ---------------- where ----------------
-func post(tm: int, P: Dictionary) -> Dictionary: return posts[tm][P.n] if posts[tm].has(P.n) else {n = P.n, x = P.x, z = P.z, structs = [], post = P}
+func post(tm: int, P: Dictionary) -> Dictionary: return posts[tm][P.n] if posts[tm].has(P.n) else {n = P.n, x = P.x, z = P.z, structs = [], post = P, tm = tm}
 func site_at(tm: int, ty: String, x: float, z: float) -> Dictionary:
 	var b := {}; var bd := REACH
 	for S in g.sites[tm]: var d := Vector2(S.x - x, S.z - z).length(); if d < bd and stands(S): bd = d; b = S
-	if b.is_empty() and items()[ty].has("flag"): for P in g.points: if P.owner == tm and Vector2(P.x - x, P.z - z).length() < POST: return post(tm, P)
+	if b.is_empty() and (items()[ty].has("flag") or g.city.on()): for P in g.points: if P.owner == tm and Vector2(P.x - x, P.z - z).length() < area(P) and fits(ty, {post = P}): return post(tm, P)
 	if b.is_empty() and items()[ty].has("flag"): for P in g.bri.held(tm): if Vector2(P.x - x, P.z - z).length() < POST: return post(tm, P)
 	return b
 func why(tm: int, ty: String, x: float, z: float, sure := false, f := "") -> String: # what is wrong with this place, "" when nothing is. sure: wait until the houses there are known
 	if not known(tm, ty, f): return "Research it first"
 	var S := site_at(tm, ty, x, z)
-	if S.is_empty(): return "Too far from your bases, flags and bridges" if items()[ty].has("flag") else "Only within 2 km of a base"
+	if S.is_empty(): return "Only within 2 km of a base or 1.2 km of a city" if g.city.on() and ty != "lab" else "Too far from your bases, flags and bridges" if items()[ty].has("flag") else "Only within 2 km of a base"
 	if items()[ty].has("most"):
 		if labs(tm, true) >= items()[ty].most: return "You have %d research centres already, the most there can be" % items()[ty].most
 	elif items()[ty].has("cap"):
@@ -143,7 +148,11 @@ func update(dt: float) -> void:
 			for e in S.structs: if e.type == "radar": e.see = SEE.radar if g.tech.any(tm, "rad2") else BASIC
 		if auto[tm] and fmod(t + tm * 2.5, 5.0) < now: think(tm)
 	now = 0.0
-func hurt(e: Ent, amt: float) -> void: if on(): e.site.heat = e.site.get("heat", 0.0) + amt / 1500 # called for every hit on a building: the AI defends what gets attacked
+var said := 0.0
+func hurt(e: Ent, amt: float) -> void: #  called for every hit on a building: the AI defends what gets attacked
+	if not on(): return
+	e.site.heat = e.site.get("heat", 0.0) + amt / 1500
+	if e.team == 0 and e.alive and items().get(e.type, {}).has("make") and g.match_t > said: said = g.match_t + 30; g.hud.msg("%s under attack: %s" % [e.d.n, e.site.n], Color(1, .69, .66))
 
 # ---------------- a side that builds by itself ----------------
 func _build_lab(tm: int) -> void: # at the base furthest from the enemy that has room
@@ -178,8 +187,8 @@ func _plan(tm: int) -> Dictionary:
 		for j in jobs: if j.old == null and j.ty != "lab" and is_same(j.S, S): var k: String = items()[j.ty].g; n[k] = n.get(k, 0) + 1
 		var v: float = (.35 if flag else 1.3 if S.structs.any(func(e): return e.alive and e.type in ["air", "port", "hq"]) else 1.0) * (.5 + 40000 / (40000 + d)) * (1 + minf(S.get("heat", 0.0), 3)); 
 		for ty in items():
-			if ty == "lab" or maker(tm, ty) == "" or (flag and not items()[ty].has("flag")): continue
-			var k: String = items()[ty].g; var c: int = n.get(k, 0); var w: int = 1 if flag else WANT[k] + (1 if k in ["gun", "msl"] and S.get("heat", 0.0) > 1 else 0); var s: float = v * NEW.get(ty, 1.0) * randf_range(.7, 1.3) * ({abm = .6, jam = .6, eye = .5}.get(k, 1.0))
+			if ty == "lab" or maker(tm, ty) == "" or not fits(ty, S) or (items()[ty].has("make") and (tm == 1 or not g.city.on())): continue
+			var k: String = items()[ty].g; var c: int = n.get(k, 0); var w: int = 1 if flag and (tm == 1 or not g.city.on()) else WANT[k] + (1 if k in ["gun", "msl"] and S.get("heat", 0.0) > 1 else 0); var s: float = v * NEW.get(ty, 1.0) * randf_range(.7, 1.3) * ({abm = .6, jam = .6, eye = .5, eco = 1.6}.get(k, 1.0))
 			if not full_of(S, ty) and c < w and s / (1 + c) > bs and no_room.get(spot_key(tm, S, ty), 0.0) <= t: bs = s / (1 + c); b = {ty = ty, S = S, old = null, until = t + 120}
 			for e in built(S): if s * .8 > bs and e.type in items()[ty].get("up", []) and job_of(e) == null: bs = s * .8; b = {ty = ty, S = S, old = e, until = t + 120}
 	return b

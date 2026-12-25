@@ -38,7 +38,7 @@ func list() -> Array: # [slot, title, details], newest first
 		var d := read(s)
 		if d.is_empty(): continue
 		var m := int(d.match_t / 60); var F: Dictionary = g.FAC
-		L.append([s, SLOTS[s], "%s vs %s · %s · %s · %d h %02d min played · %s" % [F[d.S.fb].adj if F.has(d.S.fb) else "All arsenals", F[d.S.fr].adj if F.has(d.S.fr) else "all arsenals", {capture = "Capture points", destroy = "Destroy infrastructure"}[d.S.mode], "commander" if d.S.role == "command" else "one unit", m / 60, m % 60, d.when], d.unix])
+		L.append([s, SLOTS[s], "%s vs %s · %s · %s · %d h %02d min played · %s" % [F[d.S.fb].adj if F.has(d.S.fb) else "All arsenals", F[d.S.fr].adj if F.has(d.S.fr) else "all arsenals", {capture = "Capture points", destroy = "Destroy infrastructure", city = "City defence", sandbox = "Sandbox"}[d.S.mode], "commander" if d.S.role == "command" else "one unit", m / 60, m % 60, d.when], d.unix])
 	L.sort_custom(func(a, b): return a[3] > b[3]); return L
 
 # ---------------- writing ----------------
@@ -56,7 +56,7 @@ func pack() -> Dictionary:
 		var hp: Dictionary = g.haul.pack(e, idx); if not hp.is_empty(): L[-1].haul = hp
 	var C = g.cmd; var W := func(n: String) -> Array: return g.get(n).map(func(l): return l.map(func(p): return p.n))
 	return {ver = VER, when = Time.get_datetime_string_from_system(false, true).left(16), unix = Time.get_unix_time_from_system(), S = g.S.duplicate(), match_t = g.match_t, bleed = g.bleed, tickets = g.tickets.duplicate(), sup = g.sup.duplicate(), abil = g.abil.duplicate(), stats = g.stats.duplicate(), cmd_t = g.cmd_t.duplicate(true), intc = g.intc.duplicate(),
-		points = g.points.map(func(p): return [p.n, p.owner, p.prog]), focus = W.call("focus"), defend = W.call("defend"), ents = L, tech = g.tech.pack().duplicate(true), forts = g.fort.pack() if g.fort.on() else {}, spawn = g.spawn_sel.get("n", ""),
+		points = g.points.map(func(p): return [p.n, p.owner, p.prog]), focus = W.call("focus"), defend = W.call("defend"), ents = L, tech = g.tech.pack().duplicate(true), forts = g.fort.pack() if g.fort.on() or g.sand.on() else {}, sand = g.sand.pack(), spawn = g.spawn_sel.get("n", ""),
 		cam = [g.cam_yaw, g.cam_pitch, g.zoom], cmd = {x = C.x, z = C.z, d = C.d, yaw = C.yaw, pitch = C.pitch, auto = C.auto, reinf = C.reinf}, play = g.state == "play", gone = g.ops.gone.duplicate(true), yard = g.yard.pack(), mark = g.guide.mark.duplicate(), bridges = g.bri.pack()}
 
 # ---------------- reading ----------------
@@ -88,6 +88,7 @@ func load_game(slot: String) -> bool:
 	for k in ["focus", "defend"]: g.set(k, d[k].map(func(l): return g.points.filter(func(p): return l.has(p.n))))
 	g.ops.gone = d.get("gone", [{}, {}]); g.tech.unpack(d.tech); g.yard.unpack(d.get("yard", {})); g.guide.mark = d.get("mark", {}).duplicate(); g.bri.unpack(d.get("bridges", [])); if d.has("forts") and not d.forts.is_empty(): g.fort.unpack(d.forts)
 	g.live = g.ents.filter(func(e): return e.alive and e.in_v == null); var C = g.cmd; var u: Ent = g.player
+	if g.sand.on(): g.sand.begin(); g.sand.unpack(d.get("sand", {}))
 	if g.S.role == "command": C.enter(true); C.auto = d.cmd.auto; C.reinf = d.cmd.reinf; C.yaw = d.cmd.yaw; C.pitch = d.cmd.pitch; C.look(d.cmd.x, d.cmd.z, d.cmd.d)
 	if u != null and d.play:
 		g.player = u; g._origin(u.pos.x + Map.ox, u.pos.z + Map.oz); g.cam_yaw = d.cam[0]; g.cam_pitch = d.cam[1]; g.zoom = d.cam[2]; g.lock_c = null; g.lock_t = 0; g.out_t = 0; g.state = "play"; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

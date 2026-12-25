@@ -1,7 +1,7 @@
 extends RefCounted
 # The window where the player builds base defences (key L): a close-up map of one base or flag, the list of what can be built, and what stands there.
 const BLUE := Color(.36, .68, 1); const BAD := Color(1, .42, .36); const GOOD := Color(.55, .95, .55); const GOLD := Color(1, .82, .3)
-const LETTER := {gun = "G", msl = "M", rad = "R", jam = "J", abm = "B", lab = "L", eye = "S"}
+const LETTER := {gun = "G", msl = "M", rad = "R", jam = "J", abm = "B", lab = "L", eye = "S", eco = "P"}
 var h; var g; var box: PanelContainer; var map: Control; var head: Label; var sel_l: Label; var hint: Label; var list: GridContainer; var acts: HBoxContainer; var btn := {}; var auto_b: Button; var close_b: Button
 var S := {}; var span := 4400.0; var c := Vector2.ZERO; var armed := ""; var pick = null; var mouse := Vector2.INF; var t := 0.0; var ground: ImageTexture; var seen := []; var sig := "" # S: the base or flag in view; pick: a built defence or a building site
 func setup(hud) -> void:
@@ -36,8 +36,8 @@ func _first() -> Dictionary: # where the player is, or the last place they looke
 func show(s: Dictionary) -> void:
 	S = s; pick = null; mouse = Vector2.INF; t = 0
 	if S.is_empty(): return
-	c = Vector2(S.x, S.z); span = g.fort.POST * 2.4 if S.has("post") else g.fort.REACH * 2.15
-	if armed != "" and S.has("post") and not Map.meta.FORT[armed].has("flag"): armed = ""
+	c = Vector2(S.x, S.z); span = g.fort.area(S.post) * 2.4 if S.has("post") else g.fort.REACH * 2.15
+	if armed != "" and not g.fort.fits(armed, S): armed = ""
 	_ground()
 func _ground() -> void: # the land around it, drawn from the heights: water, slopes that are too steep, fields, forest
 	var n := 140; var im := Image.create(n, n, false, Image.FORMAT_RGB8); var H := PackedFloat32Array(); H.resize((n + 1) * (n + 1)); var k := span / n; var x0 := c.x - span / 2; var z0 := c.y - span / 2
@@ -66,17 +66,18 @@ func _refresh() -> void:
 	elif S.has("post"): S = F.post(0, S.post)
 	if pick is Ent and not pick.alive: pick = null
 	if pick is Dictionary and not F.jobs.any(func(j): return is_same(j, pick)): pick = null
-	head.text = "Supply %d, +%.1f per second   ·   %s: %d of %d" % [g.sup[0], g.tech.income(0), S.get("n", "no base left"), F.used(S) if not S.is_empty() else 0, F.most(S) if not S.is_empty() else 0]; auto_b.set_pressed_no_signal(F.auto[0])
+	head.text = "Supply %d, +%.1f per second   ·   %s: %s" % [g.sup[0], g.tech.income(0), S.get("n", "no base left"), F.places_of(S).replace("/", " of ") if not S.is_empty() else "0"] + ("   ·   %d mines and factories: +%.1f" % [g.city.works().size(), g.city.made() * g.tech.k()] if g.city.on() else ""); auto_b.set_pressed_no_signal(F.auto[0])
 	var s2 := "" # the list of places is only made again when it changes
-	for s in L: s2 += "%s %d/%d%s|" % [s.n, F.used(s), F.most(s), is_same(s, S) or (s.n == S.n and s.has("post") == S.has("post"))]
+	for s in L: s2 += "%s %s%s|" % [s.n, F.places_of(s), is_same(s, S) or (s.n == S.n and s.has("post") == S.has("post"))]
 	if s2 != sig:
 		sig = s2
 		for q in list.get_children(): list.remove_child(q); q.queue_free()
 		for s in L:
-			var b: Button = h._btn("%s %d/%d" % [s.n, F.used(s), F.most(s)], show.bind(s), s.n == S.n and s.has("post") == S.has("post")); b.custom_minimum_size = Vector2(124, 25); b.clip_text = true; b.tooltip_text = "%s: %s" % ["Bridge" if s.has("post") and s.post.has("id") else "Flag" if s.has("post") else "Base", s.n]; b.add_theme_font_size_override("font_size", 12); list.add_child(b)
+			var b: Button = h._btn("%s %s" % [s.n, F.places_of(s)], show.bind(s), s.n == S.n and s.has("post") == S.has("post")); b.custom_minimum_size = Vector2(124, 25); b.clip_text = true; b.tooltip_text = "%s: %s" % ["Bridge" if s.has("post") and s.post.has("id") else "Flag" if s.has("post") else "Base", s.n]; b.add_theme_font_size_override("font_size", 12); list.add_child(b)
 			for q in ["normal", "hover", "pressed"]: var sb: StyleBoxFlat = b.get_theme_stylebox(q).duplicate(); sb.set_content_margin_all(3); b.add_theme_stylebox_override(q, sb)
 	for ty in btn:
-		var I: Dictionary = F.items()[ty]; var d: Dictionary = g.FAC[g.fac(0)].sdef[ty]; var b: Button = btn[ty]; var kn: bool = F.known(0, ty); var here: bool = not S.has("post") or I.has("flag"); var pr: int = F.price(ty); var no: String = g.opt.t("research it first, {U}") if not kn else "not at a flag" if not here else ""
+		btn[ty].visible = F.listed(ty); if not F.listed(ty): continue
+		var I: Dictionary = F.items()[ty]; var d: Dictionary = g.FAC[g.fac(0)].sdef[ty]; var b: Button = btn[ty]; var kn: bool = F.known(0, ty); var here: bool = F.fits(ty, S); var pr: int = F.price(ty); var no: String = g.opt.t("research it first, {U}") if not kn else ("only at a base" if ty == "lab" else "not at a bridge") if not here and g.city.on() else "not at a flag" if not here else ""
 		b.text = "%s    %s\n%s" % [d.n, no if no != "" else "%d supply, %s%s" % [pr, h._mins(I.t), " · %d of %d here" % [F.count(S, ty), F.cap(S, ty)] if I.has("cap") and not S.is_empty() else ""], I.info]; b.tooltip_text = I.info; b.disabled = not kn or not here or S.is_empty(); var col: Color = h.DIM if b.disabled else BAD.lightened(.3) if g.sup[0] < pr else h.INK; b.add_theme_color_override("font_color", col); b.add_theme_color_override("font_disabled_color", h.DIM); b.get_theme_stylebox("normal").bg_color = Color(.84, .78, .56, .34) if armed == ty else Color(1, 1, 1, .08)
 	for q in acts.get_children(): acts.remove_child(q); q.queue_free()
 	if pick is Ent:
@@ -109,7 +110,7 @@ func _input(e: InputEvent) -> void:
 			g.fort.start(0, armed, w.x, w.y); g.fx.beep(950)
 			if g.sup[0] < g.fort.price(armed): armed = ""
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
-			var full: float = g.fort.POST * 2.4 if S.has("post") else g.fort.REACH * 2.15; var n := clampf(span * (.75 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.334), 300, full); c = w + (c - w) * n / span; span = n
+			var full: float = g.fort.area(S.post) * 2.4 if S.has("post") else g.fort.REACH * 2.15; var n := clampf(span * (.75 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.334), 300, full); c = w + (c - w) * n / span; span = n
 			var m := (full - n) / 2; c = c.clamp(Vector2(S.x - m, S.z - m), Vector2(S.x + m, S.z + m)); _ground()
 func _poly(e: Ent, R: Array, col: Color) -> void: # [x0, z0, x1, z1] in model coordinates
 	var P := PackedVector2Array(); for q in [[0, 1], [2, 1], [2, 3], [0, 3]]: var w: Vector3 = g.rep.world(e, Vector3(R[q[0]], 0, R[q[1]])); P.append(at(w.x + Map.ox, w.z + Map.oz))
@@ -118,7 +119,7 @@ func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, map.size); map.draw_rect(r, Color(.06, .09, .11))
 	if S.is_empty() or ground == null: return
 	var F = g.fort; var k := map.size.x / span; map.draw_texture_rect(ground, r, false); h.draw_roads(map, r, c.x, c.y, span, maxf(2, 8 * k)); g.bri.draw_map(h, map, r, at, k, span, false); var flag: bool = S.has("post"); var tags := []
-	map.draw_arc(at(S.x, S.z), (F.POST if flag else F.REACH) * k, 0, TAU, 96, Color(1, 1, 1, .35), 1.5, true)
+	map.draw_arc(at(S.x, S.z), (F.area(S.post) if flag else F.REACH) * k, 0, TAU, 96, Color(1, 1, 1, .35), 1.5, true)
 	for T in g.sites: for s in T: for e in s.structs:
 		if not r.grow(2000 * k).has_point(at(e.pos.x + Map.ox, e.pos.z + Map.oz)) or e.built: continue
 		if F.PAVED.has(e.type): for i in F.PAVED[e.type]: _poly(e, g.foot[e.type][i], Color(.42, .43, .42))

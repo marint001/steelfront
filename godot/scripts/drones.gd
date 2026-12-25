@@ -203,7 +203,7 @@ func strategic(u: Ent) -> Ent: # what a kamikaze truck aims at: bases in reach, 
 	for e in g.live:
 		if e.team == u.team or e.cls == "air" or (e.unit and (not known(e, u.team) or not e.kin in ["spg", "mlrs", "aa", "jam", "dradar"])): continue
 		var d: float = e.pos.distance_to(u.pos)
-		if d < r: L.append([d * randf_range(.7, 1.6), e])
+		if d < r: L.append([d * randf_range(.7, 1.6) * (.5 if e.built and g.fort.items()[e.type].has("make") else 1.0), e])
 	if L.is_empty(): return null
 	L.sort_custom(func(a, b): return a[0] < b[0]); return L[0][1]
 func goal(u: Ent) -> Vector3: # support vehicles stay with the army, the truck fires from the edge of a base
@@ -219,6 +219,7 @@ func goal(u: Ent) -> Vector3: # support vehicles stay with the army, the truck f
 	if u.d.has("orbit"): # spy drones spread out over the places that matter
 		var L := []
 		for p in g.points:
+			if not g.city.ok(p): continue
 			var c: Vector3 = g.ppos(p); var d := c.distance_to(u.pos)
 			if d > 160000 or g.live.any(func(e): return e != u and e.team == u.team and e.d.has("orbit") and not e.d.has("radar") and e.goal != Vector3.INF and e.goal.distance_to(c) < 25000): continue
 			if g.sites[1 - u.team].any(func(s): return Vector2(s.x - p.x, s.z - p.z).length() < 30000 and s.structs.any(func(e): return e.alive and e.type == "sam")): d += 90000

@@ -225,8 +225,8 @@ func on_road(x: float, z: float, m: float) -> bool:
 	for q in range(0, l.size(), 2):
 		if _seg(l[q], l[q + 1], x, z)[0] < ROADW[re[l[q]].cls] * .5 + m: return true
 	return false
-func _search(A: Dictionary, B: Dictionary) -> Array:
-	var key := int(A.e) * 8192 + int(B.e)
+func _search(A: Dictionary, B: Dictionary, ban := 0) -> Array: # ban: a country (cell & 7) to keep out of where there is any other way
+	var key := (int(A.e) * 8192 + int(B.e)) * 8 + ban
 	if rcache.has(key): return rcache[key]
 	var g := {}; var prev := {}; var pe := {}; var done := {}; var heap: Array = []
 	var ea: Dictionary = re[A.e]; var eb: Dictionary = re[B.e]
@@ -257,7 +257,7 @@ func _search(A: Dictionary, B: Dictionary) -> Array:
 		if n == eb.a and g[n] + B.s < gc: gc = g[n] + B.s; goal = n
 		if n == eb.b and g[n] + eb.len - B.s < gc: gc = g[n] + eb.len - B.s; goal = n
 		for k in radj[n]:
-			var E: Dictionary = re[k]; var m: int = E.b if E.a == n else E.a; var c: float = g[n] + E.len * ROADCOST[E.cls] + E.get("gap", 0) * GAP
+			var E: Dictionary = re[k]; var m: int = E.b if E.a == n else E.a; var c: float = g[n] + E.len * ROADCOST[E.cls] + E.get("gap", 0) * GAP + (E.len * 12 if ban > 0 and _in(E, ban) else 0.0)
 			if c < g.get(m, 1e18): g[m] = c; prev[m] = n; pe[m] = k; push.call(m, c + hf.call(m))
 	var out: Array = []
 	if goal >= 0:
@@ -269,6 +269,9 @@ func _search(A: Dictionary, B: Dictionary) -> Array:
 		out.reverse()
 	rcache[key] = out
 	return out
+func _in(E: Dictionary, land: int) -> bool: # does this road touch the country?
+	if not E.has("land"): var s := 0; for i in range(0, E.p.size(), 2): s |= 1 << (cell(E.p[i], E.p[i + 1]) & 7); E.land = s
+	return E.land & 1 << land != 0
 func _slice(E: Dictionary, s0: float, s1: float, out: PackedFloat64Array) -> void:
 	var m: int = E.cum.size()
 	if s1 >= s0:
@@ -278,7 +281,7 @@ func _slice(E: Dictionary, s0: float, s1: float, out: PackedFloat64Array) -> voi
 		for i in range(m - 1, -1, -1):
 			if E.cum[i] < s0 - 1 and E.cum[i] > s1 + 1: out.append(E.p[i * 2]); out.append(E.p[i * 2 + 1])
 # world waypoints [x,z,...] along the roads, empty when driving straight is better
-func route(x0: float, z0: float, x1: float, z1: float) -> PackedFloat64Array:
+func route(x0: float, z0: float, x1: float, z1: float, ban := 0) -> PackedFloat64Array:
 	var none := PackedFloat64Array(); var D := Vector2(x1 - x0, z1 - z0).length()
 	if D < 900: return none
 	var lim := minf(12000, D * .6); var A := nearest_road(x0, z0, lim)
@@ -288,7 +291,7 @@ func route(x0: float, z0: float, x1: float, z1: float) -> PackedFloat64Array:
 	var out := PackedFloat64Array([A.x, A.z]); var ea: Dictionary = re[A.e]; var eb: Dictionary = re[B.e]
 	if A.e == B.e: _slice(ea, A.s, B.s, out)
 	else:
-		var P := _search(A, B)
+		var P := _search(A, B, ban)
 		if P.is_empty(): return none
 		_slice(ea, A.s, 0.0 if P[0][0] == ea.a else ea.len, out); out.append(rn[P[0][0]][0]); out.append(rn[P[0][0]][1])
 		for i in range(1, P.size()):

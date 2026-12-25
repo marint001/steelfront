@@ -18,7 +18,7 @@ var panel: PanelContainer; var tmap: Control; var bt := {}; var l_sel: Label; va
 
 func setup(game, hud, tr) -> void:
 	g = game; h = hud; T = tr; set_anchors_and_offsets_preset(PRESET_FULL_RECT); theme = hud.theme; hide(); _panel()
-	tmap = Control.new(); tmap.clip_contents = true; add_child(tmap); tmap.draw.connect(_draw_map); tmap.gui_input.connect(_map_input)
+	tmap = Control.new(); tmap.clip_contents = true; add_child(tmap); tmap.draw.connect(_draw_map); tmap.gui_input.connect(_map_input); g.sand.setup(h)
 
 # ---------------- panel ----------------
 func _b(par: Control, id: String, t: String, f: Callable, toggle := false) -> void:
@@ -39,7 +39,7 @@ func _panel() -> void:
 	l_auto = _wrap(h._lab("", 13)); l_auto.custom_minimum_size.y = 36; v.add_child(l_auto)
 	v.add_child(h._lab("Select all of one kind, in the area the map shows", 14)); var ty := _grid(v, 4); _b(ty, "t*", "All", func(): pick_type("*")); bt["t*"].tooltip_text = "Selects every unit of yours inside the area of the map at the lower right. Zoom that map out with the wheel to get more of them"
 	for k in g.ALL: _b(ty, "t" + k, SHORT[k], func(): pick_type(k)); bt["t" + k].add_theme_font_size_override("font_size", 12); bt["t" + k].custom_minimum_size.y = 24
-	l_sup = h._lab("", 16, h.INK); v.add_child(l_sup); var by := _grid(v, 2); _b(by, "buy", g.opt.t("{I}  Deploy units"), func(): h.army.toggle("new")); bt.buy.tooltip_text = "Choose a unit, then click the flag or base where it should start. Building takes 10 to 90 seconds. Units in the reserve start at once and replace losses"
+	l_sup = h._lab("", 16, h.INK); v.add_child(l_sup); var by := _grid(v, 2); _b(by, "buy", g.opt.t("{I}  Deploy units"), func(): deploy()); bt.buy.tooltip_text = "Choose a unit, then click the flag or base where it should start. Building takes 10 to 90 seconds. Units in the reserve start at once and replace losses"
 	_b(by, "reinf", "Auto-reinforce", func(): reinf = not reinf, true); var tw := _grid(v, 3); _b(tw, "army", g.opt.t("{O}  Units"), func(): h.army.toggle()); _b(tw, "tech", g.opt.t("{U}  Research"), func(): h.toggle_tech()); _b(tw, "fort", g.opt.t("{L}  Defences"), func(): h.fort.toggle())
 	v.add_child(h._lab("Strikes: press one, then click the target", 14)); var fi := _grid(v, 2)
 	for k in FIRE: _b(fi, "s" + k, FIRE[k], func(): call_fire(k), true)
@@ -50,6 +50,9 @@ func _panel() -> void:
 	var sp := _grid(v, 4); _b(sp, "still", "Pause", func(): g.still = not g.still, true)
 	bt.still.tooltip_text = "Stops the battle. You can still look around, give orders and buy units."
 	for k in [1, 2, 4]: _b(sp, "x%d" % k, "%d×" % k, func(): speed = k; g.still = false, true)
+func deploy() -> void: # the button and I
+	if g.sand.on(): g.sand.toggle()
+	else: h.army.toggle("new")
 func keys_changed() -> void: # the player chose other keys
 	for q in [["hold", "{H}  Hold"], ["rel", "{R}  Act freely"], ["home", "{B}  Base, repair"], ["unl", "{G}  Unload"], ["find", "{F}  Find"], ["shell", "{K}  Tanks shell"], ["lift", "{P}  Airlift"], ["tech", "{U}  Research"], ["fort", "{L}  Defences"], ["army", "{O}  Units"], ["buy", "{I}  Deploy units"], ["fol", "{C}  Follow"]]: bt[q[0]].text = g.opt.t(q[1])
 func _refresh() -> void:
@@ -65,6 +68,8 @@ func _refresh() -> void:
 	for k in FIRE: bt["s" + k].set_pressed_no_signal(armed == k)
 	for k in ["hold", "rel", "home", "unl", "find"]: bt[k].disabled = sel.is_empty()
 	bt.lift.disabled = sel.is_empty(); bt.lift.set_pressed_no_signal(armed == "lift"); bt.pos.disabled = sel.size() != 1; l_auto.text = AUTON[auto][1]; l_sup.text = "Supply %d · units %d/%d" % [int(g.sup[0]), T.team_count(0), g.cap(0)] + (" (+%d)" % g.yard.coming(0) if g.yard.coming(0) > 0 else "") + (" · +%.1f/s" % g.tech.income(0) if g.tech.on() else "")
+	if g.sand.on(): l_sup.text = "Everything is free"
+	bt.reinf.visible = not g.sand.on()
 	for i in 3: bt["a%d" % i].set_pressed_no_signal(auto == i)
 	for k in [1, 2, 4]: bt["x%d" % k].set_pressed_no_signal(speed == k and not g.still)
 	bt.still.set_pressed_no_signal(g.still)
@@ -144,7 +149,7 @@ func way(u: Ent, D: Vector2) -> PackedVector2Array: # from the unit to D, along 
 	var a := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); var L := PackedVector2Array([a]); var R := PackedFloat64Array(); var from := 0
 	if u.dom == "ground" and u.routed: R = u.path; from = u.pi
 	elif u.dom == "ground" and g.still and not u.off and (u.kin != "inf" or a.distance_to(D) > 2000): # it looks for its road when the battle goes on; show it already
-		if not routes.has(u) or routes[u][0] != D: routes[u] = [D, Map.route(a.x, a.y, D.x, D.y)]
+		if not routes.has(u) or routes[u][0] != D: routes[u] = [D, Map.route(a.x, a.y, D.x, D.y, g.city.ban(0))]
 		R = routes[u][1]
 	for i in range(from, R.size() - 1, 2): L.append(Vector2(R[i], R[i + 1]))
 	L.append(D); return L
@@ -214,11 +219,12 @@ func _near_world(w: Vector2, f: Callable, r: float) -> Ent: # on the map
 func _ground(at: Vector2) -> Vector2: # world x, z under the pointer
 	var n: Vector3 = g.cam.project_ray_normal(at); var o: Vector3 = g.cam.position; var t: float = g.ground_ray(o, n, 90000); return Vector2.INF if t < 0 else Vector2(o.x + n.x * t + Map.ox, o.z + n.z * t + Map.oz)
 func order(w: Vector2, tgt: Ent = null) -> int:
-	var L := sel.filter(selectable); var side := ceili(sqrt(L.size())); var n := 0; var dry := false; var empty := false; var isle := false
+	var L := sel.filter(selectable); var side := ceili(sqrt(L.size())); var n := 0; var dry := false; var empty := false; var isle := false; var shut := false
 	if L.is_empty(): return 0
 	for i in L.size():
 		var u: Ent = L[i]; if u.type == "cargo" and u.cargo.is_empty(): empty = true; continue
 		g.haul.leave_out(u); var p := w; var gap := 16.0 if u.dom == "ground" else 500.0 if u.dom == "sea" else 70.0
+		if (tgt == null or u.cls == "air") and g.city.shut(u, Map.local(w.x, w.y)): shut = true; continue
 		if tgt == null and L.size() > 1: p += Vector2(i % side - (side - 1) / 2.0, i / side - (side - 1) / 2.0) * gap
 		if tgt == null and u.dom == "ground" and g.nav.isle(p.x, p.y) != g.nav.isle(u.pos.x + Map.ox, u.pos.z + Map.oz): isle = true; continue
 		if tgt == null and u.dom == "sea" and not g.nav.boat(u) and (Map.height(p.x, p.y) > -8 if u.type != "cv" else not g.ops.deep(Map.local(p.x, p.y))):
@@ -226,7 +232,7 @@ func order(w: Vector2, tgt: Ent = null) -> int:
 			for q in Map.meta.SEA: var e := c.distance_squared_to(Vector2(q[0], q[1])); if e < bd and (u.type != "cv" or g.ops.deep(Map.local(q[0], q[1]))): bd = e; p = Vector2(q[0], q[1])
 		if tgt == null and u.dom == "ground" and (Map.height(p.x, p.y) < .4 or Map.cell(p.x, p.y) & 16 == 0): dry = true; continue
 		u.ord = T.order_at(p.x, p.y, tgt); u.rtb = false; u.lk = 0; g.ops.recall(u); g.pick_goal(u); n += 1
-	if n == 0: h.msg(g.opt.t("The plane is empty: select what it should carry, press {P}, then click where to") if empty else "Water in between: use a landing craft, a helicopter or a transport plane" if isle else "Ground units cannot go there" if dry else "No unit can take that order", Color(1, .69, .66))
+	if n == 0: h.msg(g.opt.t("The plane is empty: select what it should carry, press {P}, then click where to") if empty else g.city.NO if shut else "Water in between: use a landing craft, a helicopter or a transport plane" if isle else "Ground units cannot go there" if dry else "No unit can take that order", Color(1, .69, .66))
 	else: pings.append([w, .6, Color(1, .33, .27) if tgt != null else Color(.62, .96, .62)])
 	ui_t = 0; map_t = 0; return n
 func escort() -> void: # the button: from the carrier or from the destroyers
@@ -309,6 +315,7 @@ func _strike(w: Vector2, t: Ent = null) -> void: # t: the enemy under the mouse
 		if (g.mis.artillery(w, t, sel) if q == "art" else g.mis.air(w, t, sel)) > 0: pings.append([w, .8, Color(1, .33, .27)])
 		return
 	if armed == "lift": _lift(w); return
+	if armed in g.sand.TOOLS: g.sand.click(w, 9 * vspan / tmap.size.x if tmap.get_rect().has_point(_mouse()) else maxf(15, d * .03)); return
 	var k := armed; armed = ""; g.aim = Map.local(w.x, w.y, maxf(0, Map.height(w.x, w.y))); g.use_ability(k); ui_t = 0
 func starts(ty: String) -> Array: # the flags and bases where this unit can start now
 	var need: String = {sea = "port", jet = "air"}.get(g.udef(0, ty).dom, "")
@@ -472,7 +479,7 @@ func _process(dt: float) -> void:
 	for p in pings: p[1] -= dt
 	pings = pings.filter(func(p): return p[1] > 0); panel.visible = g.shot == null; tmap.visible = g.shot == null
 	if tip != null: tip_t -= dt; tip.visible = tip_t > 0 and not big and g.shot == null
-	_map_rect(); _hover(); if routes.size() > 0 and not g.still: routes = {}
+	g.sand.tick(dt); _map_rect(); _hover(); if routes.size() > 0 and not g.still: routes = {}
 	ui_t -= dt; map_t -= dt; tag_t -= dt
 	if ui_t <= 0: ui_t = .3; _refresh()
 	if map_t <= 0: map_t = .1 if armed == "" else 0.0; tmap.queue_redraw()
@@ -480,13 +487,14 @@ func _process(dt: float) -> void:
 func _mouse() -> Vector2: return get_local_mouse_position() if mouse_at == Vector2.INF else mouse_at
 func _hover() -> void: # which of your units is under the mouse
 	hover = null; foe = null; var p := _mouse()
-	if g.shot != null or h.army.box.visible or h.tech_box.visible or h.fort.box.visible or not drag.is_empty() or panel.get_rect().has_point(p): return
+	if g.shot != null or h.army.box.visible or h.tech_box.visible or h.fort.box.visible or not drag.is_empty() or panel.get_rect().has_point(p) or g.sand.over(p): return
 	if tmap.get_rect().has_point(p):
 		hover = _near_world(_to_world(p - tmap.position), selectable, 10 * vspan / tmap.size.x)
 		if hover == null and not sel.is_empty(): foe = _near_world(_to_world(p - tmap.position), seen, 9 * vspan / tmap.size.x)
 	else:
 		hover = _nearest(p, selectable, 30); if hover == null and not sel.is_empty(): foe = _nearest(p, seen, 26)
 func hint() -> String: # what the mouse does right now
+	if armed in g.sand.TOOLS: return g.sand.hint()
 	if armed != "": return "%s: left click the target · right click cancels" % (FIRE[armed] if FIRE.has(armed) else "Airlift" if armed == "lift" else STR[armed])
 	if not drag.is_empty(): return ""
 	if fol != null: return g.opt.t("Following %s · middle button turns the view · wheel zooms · {C} stops" % fol.d.n)
@@ -497,8 +505,10 @@ func _aim_tag(o: CanvasItem, p: Vector2) -> void: # next to the mouse while a st
 	if armed == "art" and Time.get_ticks_msec() > q_t:
 		q_t = Time.get_ticks_msec() + 200; var m := _mouse(); var w := _to_world(m - tmap.position) if tmap.get_rect().has_point(m) else _ground(m); var L: Array = g.mis.guns(sel)
 		q_s = "" if w == Vector2.INF else "%d of %d in range" % [g.mis.in_range(w, L), L.size()]
+	if armed == "put" and Time.get_ticks_msec() > q_t: q_t = Time.get_ticks_msec() + 100; var m := _mouse(); var w := _to_world(m - tmap.position) if tmap.get_rect().has_point(m) else _ground(m); q_s = "" if w == Vector2.INF else g.sand.why(g.sand.pick, w.x, w.y)
+	if armed == "put" and q_s == "": o.draw_circle(p, 6, g.TEAMCSS[g.sand.team]); o.draw_arc(p, 15, 0, TAU, 24, g.TEAMCSS[g.sand.team], 2, true); return
 	o.draw_arc(p, 15, 0, TAU, 24, Color(1, .45, .35), 2, true); for a in 4: var v := Vector2.from_angle(a * PI / 2); o.draw_line(p + v * 9, p + v * 21, Color(1, .45, .35), 2, true)
-	if armed == "art": h.tx(p + Vector2(0, 40), q_s, 15, Color(1, .8, .7), HORIZONTAL_ALIGNMENT_CENTER, 200, o)
+	if armed == "art" or armed == "put": h.tx(p + Vector2(0, 40), q_s, 15, Color(1, .8, .7), HORIZONTAL_ALIGNMENT_CENTER, 200, o)
 func _tip() -> void: # once, the first time somebody commands
 	if tip != null: tip.queue_free(); tip = null
 	if not g.opt.v.tip: return
@@ -523,7 +533,7 @@ func _draw() -> void:
 		var s: float = h.half(e); h.square(self, q, s + 5, SEL); draw_rect(Rect2(q.x - 14, q.y - s - 12, 28, 4), Color(0, 0, 0, .6)); draw_rect(Rect2(q.x - 14, q.y - s - 12, 28 * e.hp / e.d.hp, 4), Color(.5, .83, .42))
 	h.marks(self, near, g.cam.position, _mouse(), sel)
 	if not big: h.tx(Vector2(size.x / 2, 152 if g.hunt.on() else 130 if g.tech.on() else 110), hint(), 16, Color(1, .8, .7) if armed != "" else h.INK, HORIZONTAL_ALIGNMENT_CENTER, 900, self)
-	if armed != "" and not tmap.get_rect().has_point(_mouse()) and not panel.get_rect().has_point(_mouse()): _aim_tag(self, _mouse())
+	if armed != "" and not tmap.get_rect().has_point(_mouse()) and not panel.get_rect().has_point(_mouse()) and not g.sand.over(_mouse()): _aim_tag(self, _mouse())
 	h.draw_leads(self); if hover != null and not tmap.get_rect().has_point(_mouse()): tag(self, _mouse(), hover, size)
 	if g.still: h.tx(Vector2(size.x / 2, size.y * .2), "PAUSED", 34, h.KH, HORIZONTAL_ALIGNMENT_CENTER, 600, self); h.tx(Vector2(size.x / 2, size.y * .2 + 24), g.opt.t("You can still give orders · {Space} continues"), 15, h.INK, HORIZONTAL_ALIGNMENT_CENTER, 600, self)
 	for p in pings: var q: Vector2 = h.proj(Map.local(p[0].x, p[0].y, maxf(0, Map.height(p[0].x, p[0].y)))); if q != Vector2.INF: draw_arc(q, 10 + p[1] * 40, 0, TAU, 32, p[2], 2.5, true)

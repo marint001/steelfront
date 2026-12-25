@@ -32,10 +32,11 @@ var done := [{}, {}]; var queue := [[], []]; var run := [{}, {}]; var auto := [f
 var pts := 0.0 # the player's own points. run: projects that are paid for, id -> seconds left; without a free place they wait and lose nothing
 
 func setup(game) -> void: g = game
-func on() -> bool: return g.S.mode == "capture" and bool(g.S.prog) and not g.demo
+func on() -> bool: return (g.S.mode == "capture" and bool(g.S.prog) or g.S.mode == "city") and not g.demo # City defence needs supply and base defences also with a full modern army
 func reset() -> void:
 	done = [{}, {}]; queue = [[], []]; run = [{}, {}]; auto = [false, true]; pts = 6.0
 	for t in 2: for f in countries(t): for id in FREE: give(t, id, f)
+	if g.city.on() and not g.S.prog: for t in 2: for p in all(t): done[t][p] = true
 func k() -> float: return clampf(g.S.size / 64.0, .25, 4) # bigger armies earn and spend more, so research keeps its weight
 
 # ---------------- projects and countries ----------------
@@ -72,14 +73,16 @@ func strike_ok(t: int, id: String, f := "") -> bool: return not on() or has(t, i
 func price(t: int, ty: String, f := "") -> int: return int(Map.meta.COST_OLD[ty] if gen(t, ty, f) == 0 else Map.meta.COST[ty])
 func limit(t: int) -> int:
 	if not on(): return int(g.S.size)
+	if g.city.on(): return g.city.limit(t)
 	var b: int = g.sites[t].filter(func(s): return s.structs.any(func(e): return e.alive and not e.aux)).size(); var f := flags(t)
 	if b + f == 0: return 0
 	return maxi(1, roundi(g.S.start * b / float(g.sites[t].size()) + (g.S.size - g.S.start) * clampf((f - HOME) / GROW, 0, 1)))
 func flags(t: int) -> int: return g.points.filter(func(p): return p.owner == t).size()
-func income(t: int) -> float: return k() * (.3 + .04 * g.bri.flow(t))
+func income(t: int) -> float: return k() * (g.city.income(t) if g.city.on() else .3 + .04 * g.bri.flow(t))
 func storage() -> float: return 600.0 * k()
 func bleed() -> float: return 10.0 if on() else 5.0 # seconds between ticket losses: these matches last two hours or more
 func start_owner(p: Dictionary) -> int: # the HOME flags nearest to each side's own bases
+	if g.city.on(): return g.city.owner(p)
 	for t in 2:
 		var near := func(q: Dictionary) -> float:
 			var b := 1e18
@@ -173,7 +176,7 @@ func status() -> String: # one line for the HUD
 	return "Units %d/%d   Supply %d   %s%s" % [g.tr.team_count(0) + (1 if g.S.role == "fight" else 0), limit(0), int(g.sup[0]), "Points %d   " % int(pts) if personal() else "", r]
 
 # ---------------- the player's own points ----------------
-func personal() -> bool: return on() and g.S.role == "fight"
+func personal() -> bool: return on() and g.S.role == "fight" and bool(g.S.prog)
 func fee(ty: String) -> int: return 0 if ty == "inf" else price(0, ty) * 2
 func can_pay(ty: String) -> bool: return not personal() or pts >= fee(ty)
 func reward(e: Ent) -> void:

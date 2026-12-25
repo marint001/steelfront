@@ -2,7 +2,7 @@ extends Node3D
 # Steel Front, Godot version: match, units, weapons, AI, player. Data comes from the Electron game (tools/export_godot.mjs).
 const TEAMCSS := [Color(.36, .65, 1), Color(1, .36, .3)]
 const DIFFS := [{spread = .035, react = .6, rof = 1.8, dmg = .6}, {spread = .02, react = 1.0, rof = 1.3, dmg = 1.0}, {spread = .011, react = 1.5, rof = 1.05, dmg = 1.3}]
-var S := {side = "th", fb = "mix", fr = "mix", size = 64, diff = 1, mode = "capture", role = "fight", prog = true, start = 10}
+var S := {side = "th", fb = "mix", fr = "mix", size = 64, diff = 1, mode = "capture", role = "fight", prog = true, start = 10, hold = 60}
 var DF: Dictionary = DIFFS[1]
 var W: Dictionary; var FAC: Dictionary; var ORDER: Array; var ALL: Array # ALL: every unit type; ORDER: those Blue can have, without the launchers of the other country
 var world; var fx; var hud; var cmd; var tr; var fog; var hunt; var tech; var save; var drn; var opt; var ld; var eye_; var sup := [20.0, 20.0]; var focus := [[], []]; var defend := [[], []]; var strat_t := [0.0, 7.0]; var fix_t := 0.0; var ally := {x = 0.0, z = 0.0, t = 0.0}
@@ -29,7 +29,7 @@ func udef(t: int, ty: String, gen := -1, f := "") -> Dictionary: # f: country, o
 	var F: Dictionary = FAC[f if f != "" else fac(t)]; return F.odef[ty] if gen == 0 and F.odef.has(ty) else F.def[ty]
 
 func _ready() -> void:
-	W = Map.meta.W; FAC = Map.meta.FAC; ALL = Map.meta.ORDER.duplicate(); ORDER = ALL.duplicate(); scp = load("res://scripts/scope.gd").new(); scp.g = self; _environment()
+	W = Map.meta.W; FAC = Map.meta.FAC; ALL = Map.meta.ORDER.duplicate(); ORDER = ALL.duplicate(); scp = load("res://scripts/scope.gd").new(); scp.g = self; city = load("res://scripts/city.gd").new(); city.g = self; sand = load("res://scripts/sandbox.gd").new(); sand.g = self; _environment()
 	world = Node3D.new(); world.set_script(load("res://scripts/world.gd")); add_child(world); world.setup()
 	fx = Node3D.new(); fx.set_script(load("res://scripts/fx.gd")); add_child(fx); fx.setup(world.grain, cam)
 	for f in Map.meta.FLAGS: points.append(_flag(f))
@@ -61,7 +61,7 @@ func ppos(P: Dictionary) -> Vector3: return Map.local(P.x, P.z, P.h)
 func new_match(is_demo: bool, fill := true) -> void: # fill = false: a saved game puts the units in
 	ORDER = ALL.filter(func(k): return FAC.us.def[k].get("side", side(0)) == side(0)); demo = is_demo; still = false; for e in ents: if is_instance_valid(e.node): e.node.queue_free()
 	for p in projs: _free_proj(p)
-	wr.clear(); rep.clear(); col.clear(); fort.clear(); ops.clear(); yard.clear(); guide.clear(); sup_.clear(); war.clear(); bri.clear(); mis.clear()
+	wr.clear(); rep.clear(); col.clear(); city.clear(); fort.clear(); ops.clear(); yard.clear(); guide.clear(); sup_.clear(); war.clear(); bri.clear(); mis.clear()
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null
 	threats = []; grid.clear(); projs.clear(); ents.clear(); live.clear(); player = null; shot = null; match_t = 0; bleed = 0; save.mine = false; save.t = save.EVERY; tech.reset(); tickets = [2000, 2000]; for q in recon: q.t = 0.0
@@ -72,7 +72,7 @@ func new_match(is_demo: bool, fill := true) -> void: # fill = false: a saved gam
 	for t in 2:
 		sites[t] = []
 		for s in Map.meta.SITES[side(t)]:
-			var st := {n = s.n, x = float(s.x), z = float(s.z), structs = []}; sites[t].append(st)
+			var st := {n = s.n, x = float(s.x), z = float(s.z), structs = [], tm = t}; sites[t].append(st)
 			for it in s["items"]:
 				if fort.bare() and it.ty in ["sam", "ciws", "pd", "abm"]: continue # built during the match, see forts.gd
 				var e := make_struct(it.ty, t, it.x, it.z, it.yaw, FACS[sites[t].size() % 3] if mixed(t) else ""); e.site = st; st.structs.append(e)
@@ -90,14 +90,16 @@ func _notification(what: int) -> void: # closing the window or Alt+F4 keeps the 
 func _exit_tree() -> void: # drop every reference that forms a loop, so nothing outlives the engine
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null
-	mis.clear(); mis.g = null; threats = []; projs = []; ents = []; live = []; wr.clear(); wr.g = null; rep.clear(); rep.g = null; ops.clear(); ops.g = null; haul.g = null; nav.clear(); nav.g = null; yard.clear(); yard.g = null; sup_.clear(); sup_.g = null; war.clear(); war.g = null; guide.clear(); guide.g = null; bri.g = null; sat.clear(); sat.g = null; world.grass.g = null; fort.clear(); fort.g = null; eye_.clear(); eye_.g = null; col.clear(); col.g = null; world.col = null; opt.g = null; art.g = null; art.tgt = null; grid = {}; pool = {}; sites = [[], []]; spotted = [{}, {}]; points = []; focus = [[], []]; defend = [[], []]; spawn_sel = {}; player = null; shot = null; lock_c = null; cmd.sel = []; cmd.groups = {}; tr.g = null; hunt.clear(); hunt.g = null; fog.contacts = {}; fog.g = null; tech.g = null; save.g = null; drn.clear(); drn.g = null
-func cap(t: int) -> int: return maxi(0, tech.limit(t) - (0 if t == 1 or demo or S.role == "command" else 1))
+	mis.clear(); mis.g = null; threats = []; projs = []; ents = []; live = []; wr.clear(); wr.g = null; rep.clear(); rep.g = null; ops.clear(); ops.g = null; haul.g = null; nav.clear(); nav.g = null; yard.clear(); yard.g = null; sup_.clear(); sup_.g = null; war.clear(); war.g = null; guide.clear(); guide.g = null; bri.g = null; sat.clear(); sat.g = null; world.grass.g = null; city.g = null; sand.g = null; fort.clear(); fort.g = null; eye_.clear(); eye_.g = null; col.clear(); col.g = null; world.col = null; opt.g = null; art.g = null; art.tgt = null; grid = {}; pool = {}; sites = [[], []]; spotted = [{}, {}]; points = []; focus = [[], []]; defend = [[], []]; spawn_sel = {}; player = null; shot = null; lock_c = null; cmd.sel = []; cmd.groups = {}; tr.g = null; hunt.clear(); hunt.g = null; fog.contacts = {}; fog.g = null; tech.g = null; save.g = null; drn.clear(); drn.g = null
+func cap(t: int) -> int: return sand.MOST if sand.on() else maxi(0, tech.limit(t) - (0 if t == 1 or demo or S.role == "command" else 1))
+var city # City defence, see city.gd
+var sand # Sandbox, see sandbox.gd
 var sat # maps that are zoomed in, see sat.gd
 var nav # boats, landing craft, sea drones, see navy.gd
 var bri # bridges and supplies, see bridges.gd
 var mis # artillery and air strikes of the commander, see missions.gd
 var still := false # the battle stands still, but you can look around and give orders
-func autonomy(t: int) -> int: return cmd.auto if t == 0 and S.role == "command" and not demo else 2
+func autonomy(t: int) -> int: return sand.act if t == 1 and sand.on() else cmd.auto if t == 0 and S.role == "command" and not demo else 2
 func _origin(x: float, z: float) -> void: # move the local origin, keeping everything where it is in the world
 	var d := Vector3(x - Map.ox, 0, z - Map.oz); Map.ox = x; Map.oz = z
 	for e in ents: e.pos -= d; e.last -= d; e.ex -= Vector3.ZERO; if e.goal != Vector3.INF: e.goal -= d
@@ -111,7 +113,9 @@ func _origin(x: float, z: float) -> void: # move the local origin, keeping every
 	if shot and shot.at != Vector3.INF: shot.at -= d; shot.cp -= d
 	aim -= d; cam.position -= d; fx.shift(d); world.position = Vector3(-x, 0, -z)
 func start() -> void:
-	S.start = mini(S.start, S.size); fort.full = false; new_match(false)
+	S.start = mini(S.start, S.size); fort.full = city.on() and not S.prog
+	if S.mode == "sandbox": sand.enter()
+	new_match(false, S.mode != "sandbox"); if sand.on(): sand.begin()
 	if S.role == "command": cmd.enter(true)
 	else: open_spawn()
 func open_spawn() -> void:
@@ -127,7 +131,7 @@ func open_spawn() -> void:
 func _near_flag(x: float, z: float, f: Callable) -> Array:
 	var b = null; var bd := 1e18
 	for p in points:
-		if not f.call(p): continue
+		if not f.call(p) or (p.owner < 0 and not city.ok(p)): continue
 		var d: float = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)
 		if d < bd: bd = d; b = p
 	return [b, bd]
@@ -186,6 +190,7 @@ func _front_site(t: int, ty: String) -> Dictionary:
 	L = L.map(func(s): return [_near_flag(s.x, s.z, func(f): return f.owner != t)[1], s]); L.sort_custom(func(a, b): return a[0] < b[0]); return L[0][1] if randf() < .7 else L[randi() % mini(3, L.size())][1]
 func ai_place(t: int, ty: String) -> Dictionary: # where the AI starts a new unit
 	var dom: String = udef(t, ty).dom; var sp := {}
+	if t == 1 and city.on() and dom in ["ground", "heli"] and randf() < .75: sp = city.gather(); if not sp.is_empty(): return sp
 	if dom == "ground" or dom == "heli":
 		if dom == "ground" and randf() < .65: var f := _front_flag(t); if not f.is_empty(): sp = {kind = "flag", n = f.n, x = f.x, z = f.z}
 		if sp.is_empty(): var s := _front_site(t, ty); if not s.is_empty(): sp = {kind = "site", n = s.n, x = s.x, z = s.z, site = s}
@@ -200,7 +205,7 @@ func ai_spawn(t: int) -> void:
 	if n * 2 >= c and tech.saving(t): return # above half strength, research comes first
 	var best := ""; var bd := -1e9
 	for ty in ALL:
-		if not avail(t, ty, tech.maker(t, ty)) or not tech.air_ok(t, ty, cnt) or cnt.get(ty, 0) >= ops.most(t, ty, true) or (ty in ops.BACK and ops.full(t, ty) != "") or (ty == "ship" and cnt.get(ty, 0) >= maxi(1, roundi(c * .05))) or (ty in ["bomber", "uavl", "sbomb"] and cnt.get(ty, 0) >= maxi(1, roundi(c * .025))) or (ty in ["kam", "uav", "jam", "dradar", "kamj", "dti", "d11a", "phl3", "rm70", "lcu", "rboat", "usv"] and cnt.get(ty, 0) >= maxi(1, roundi(c * .04))) or (ty in ["lcu", "usv"] and S.mode != "capture"): continue
+		if not avail(t, ty, tech.maker(t, ty)) or not tech.air_ok(t, ty, cnt) or cnt.get(ty, 0) >= ops.most(t, ty, true) or (ty in ops.BACK and ops.full(t, ty) != "") or (ty == "ship" and cnt.get(ty, 0) >= maxi(1, roundi(c * .05))) or (ty in ["bomber", "uavl", "sbomb"] and cnt.get(ty, 0) >= maxi(1, roundi(c * .025))) or (ty in ["kam", "uav", "jam", "dradar", "kamj", "dti", "d11a", "phl3", "rm70", "lcu", "rboat", "usv"] and cnt.get(ty, 0) >= maxi(1, roundi(c * .04))) or (ty in ["lcu", "usv"] and not S.mode in ["capture", "city"]): continue
 		var d: float = Map.meta.MIX[ty] * c - cnt.get(ty, 0) + randf() * .4 + ops.want(t, ty, cnt)
 		if d > bd: bd = d; best = ty
 	if best == "": return
@@ -404,7 +409,7 @@ func _step_proj(p: Dictionary, dt: float) -> bool: # false = finished
 				continue
 			var c: Vector3 = e.center(); if c.distance_squared_to(b) > (sl + e.r + 10) * (sl + e.r + 10): continue
 			if seg_d2(a, b, c) < pow(e.r + (2.5 if w.dt == "cannon" and e.dom == "drone" else 0.0), 2):
-				if e.dom == "drone" and w.k == "missile" and randf() < drn.FUSE_MISS: p.tgt = null; p.dead = true; shot_result(p, "MISS", false); fx.boom(p.pos, 4); return false # small and low: the fuse often fails
+				if e.dom == "drone" and w.k == "missile" and randf() < (nav.FUSE if p.owner is Ent and p.owner.dom == "sea" else drn.FUSE_MISS): p.tgt = null; p.dead = true; shot_result(p, "MISS", false); fx.boom(p.pos, 4); return false # small and low: the fuse often fails
 				impact(p, e, "unit"); return false
 	var br: Dictionary = bri.shot(a, b); if not br.is_empty() and (wall == Vector3.INF or a.distance_to(br.at) < a.distance_to(wall)): p.pos = br.at; impact(p, null, "bridge", br.b); return false
 	if wall != Vector3.INF: col.strike(p); return false
@@ -574,6 +579,7 @@ func ai_weapon(u: Ent, e: Ent, dist: float, los: bool, need_ready := true) -> in
 	for i in u.w.size():
 		var w: Dictionary = u.w[i]; if not can_hit(w, e) or dist > ai_range(u, w) or (need_ready and (u.rel[i] > 0 or u.ammo[i] <= 0)) or (not los and not indirect(w)): continue
 		if w.k == "drone" and need_ready and not drn.ready(u, w): continue
+		if u.dom == "sea" and e.d.has("ram") and (w.k == "missile" or (w.k == "shell" and dist < nav.CLOSE)): continue # no cruise missile for a sea drone, and up close the big gun cannot follow it
 		var f: float = w.dmg * Map.meta.DMUL[w.dt][e.cls]; if w.strat and e.unit and e.cls != "ship": f *= .2
 		if w.k == "missile" and e.cls == "soft": f *= .3
 		if w.k == "drone" and w.grp == "attack": f *= .85 if w.drone == "d_fiber" else .01 if drn.jam_known(u.team, e.pos) else 1.0
@@ -596,7 +602,8 @@ func pick_target(u: Ent) -> void:
 		var d2 := e.pos.distance_squared_to(u.pos); if d2 > m2 or (d2 > 490000 * pow(scp.veil(e), 2) and e.unit and sp.get(e, 0.0) < match_t): continue
 		if e.dom == "drone" and ((d2 > 90000 and sp.get(e, 0.0) < match_t) or (d2 > 250000 and not gunner) or (u.dom == "jet" and drn.small(e))): continue
 		if ops.let_go(u, e): continue
-		var d := sqrt(d2); if not e.unit and S.mode == "capture" and d > 4000 and ai_weapon(u, e, d, false, false) < 0: continue
+		var d := sqrt(d2); if city.no(u, e.pos): continue
+		if not e.unit and S.mode in ["capture", "city"] and d > 4000 and ai_weapon(u, e, d, false, false) < 0: continue
 		if ai_weapon(u, e, d, true, false) < 0 and not (u.dom == "jet" and e.cls != "air" and d < 6000 and ld.bombs(u)): continue
 		c.append([d * ld.bias(u, e) * ops.care(u, e) * (1.8 if not e.unit else 1.0) * (.8 if e == u.tgt else 1.0), e, d])
 	c.sort_custom(func(a, b): return a[0] < b[0]); var best: Ent = null; var los := true
@@ -623,15 +630,17 @@ func pick_goal(u: Ent) -> void:
 			var q: Array = Map.meta.SEA[randi() % int(Map.meta.SEA_N)]; var g := Map.local(q[0], q[1]); if g.distance_to(u.pos) > 45000 or (int(q[2]) != (0 if side(1 - u.team) == "th" else 1) and randf() < .6): continue
 			u.goal = g; return
 		u.goal = u.pos; return
-	var can: Array = nav.reach(u); var c := can.filter(func(p): return p.owner != u.team); if S.mode == "destroy":
+	if u.team == 1 and city.on() and u.kin != "inf" and randf() < .25: var w: Ent = city.raid(u, city.HUNT); if w != null: u.goal = w.pos + Vector3(randf_range(-60, 60), 0, randf_range(-60, 60)); return
+	var can: Array = nav.reach(u).filter(city.ok); var c := can.filter(func(p): return p.owner != u.team); if S.mode == "destroy":
 		var L := []; for s in sites[1 - u.team]: for e in s.structs: if e.alive and not e.aux: L.append([e.pos.distance_squared_to(u.pos), e])
 		if not L.is_empty(): L.sort_custom(func(a, b): return a[0] < b[0]); u.goal = (L[0] if randf() < .65 else L[randi() % mini(3, L.size())])[1].pos + Vector3(randf_range(-60, 60), 0, randf_range(-60, 60)); return
 	if u.team == 0 and hunt.on() and randf() < .4: var ld: Vector3 = hunt.lead(u); if ld != Vector3.INF: u.goal = ld; return
 	if u.team == 0 and ally.t > 0 and not demo: var q := Map.local(ally.x, ally.z); q.y = Map.ghw(q); if q.distance_to(u.pos) < 25000: u.goal = q + Vector3(randf_range(-30, 30), 0, randf_range(-30, 30)); return
 	var df: Array = defend[u.team].filter(func(p): return p.owner == u.team and p in can and ppos(p).distance_to(u.pos) < 20000); var fc: Array = focus[u.team].filter(func(p): return p.owner != u.team and p in can and ppos(p).distance_to(u.pos) < 80000)
-	if not df.is_empty() and randf() < .3: c = df
+	if not df.is_empty() and randf() < (.7 if u.team == 0 and city.on() else .3): c = df
 	elif not fc.is_empty() and randf() < .6: c = fc
 	elif c.is_empty() or randf() < .12: c = can.filter(func(p): return p.owner == u.team)
+	if u.team == 1 and city.on() and u.dom != "sea" and randf() < .8: var wv: Array = city.wave(u); if not wv.is_empty() and wv[0] in can: c = wv
 	if c.is_empty(): c = can if not can.is_empty() else points
 	c = c.map(func(p): return [ppos(p).distance_squared_to(u.pos), p]); c.sort_custom(func(a, b): return a[0] < b[0]); var P: Dictionary = c[0][1] if randf() < .7 else c[randi() % mini(3, c.size())][1]
 	u.goal_p = P; u.goal = ppos(P) + Vector3(randf_range(-25, 25), 0, randf_range(-25, 25))
@@ -653,7 +662,7 @@ func ai_shoot(u: Ent, dt: float) -> void:
 		if u.bp > 0: u.bp -= dt; return
 		u.bc += 1; if u.bc > 8: u.bc = 0; u.bp = randf_range(.6, 1.4)
 	if w.k != "missile": c += t.vel * dist / maxf(w.spd, 300) * (2.5 if w.indirect else 1.0)
-	if w.lock == "": c += fx.rv(minf(dist, 6000) * DF.spread * (drn.spread(u) if t.dom == "drone" else 1.0) * (1.6 * scp.aid(u.team, c) if w.indirect else SNIPE if u.type == "snip" else 1.0) * (1.25 if t.is_player else 1.0)) * Vector3(1, .4, 1)
+	if w.lock == "": c += fx.rv(minf(dist, 6000) * DF.spread * (drn.spread(u) if t.dom == "drone" else nav.LAY if t.d.has("ram") else 1.0) * (1.6 * scp.aid(u.team, c) if w.indirect else SNIPE if u.type == "snip" else 1.0) * (1.25 if t.is_player else 1.0)) * Vector3(1, .4, 1)
 	fire(u, i, c, t if w.lock != "" else null)
 func ai_ground(u: Ent, dt: float) -> void:
 	var t := u.tgt; var stop := false; var slow := 1.0
@@ -676,7 +685,7 @@ func drive(u: Ent, dt: float, stop: bool, slow: float, staying: bool) -> void: #
 	elif dd < 14: u.goal += Vector3(randf_range(-30, 30), 0, randf_range(-30, 30))
 	if not u.routed: col.goal(u); dx = u.goal.x - u.pos.x; dz = u.goal.z - u.pos.z; dd = sqrt(dx * dx + dz * dz)
 	if not u.routed and u.off: u.routed = true; u.pi = 0; u.path = PackedFloat64Array() # told to go straight across country
-	if not u.routed: u.routed = true; u.pi = 0; if u.kin != "inf" or dd > 2000: u.path = Map.route(u.pos.x + Map.ox, u.pos.z + Map.oz, u.goal.x + Map.ox, u.goal.z + Map.oz)
+	if not u.routed: u.routed = true; u.pi = 0; if u.kin != "inf" or dd > 2000: u.path = Map.route(u.pos.x + Map.ox, u.pos.z + Map.oz, u.goal.x + Map.ox, u.goal.z + Map.oz, city.ban(u.team))
 	var road := false
 	while u.pi < u.path.size():
 		var wx := u.path[u.pi] - Map.ox; var wz := u.path[u.pi + 1] - Map.oz; var k := maxi(0, u.pi - 2); var kx := u.path[k] - Map.ox; var kz := u.path[k + 1] - Map.oz; var sx := wx - kx; var sz := wz - kz; var l := maxf(1, sqrt(sx * sx + sz * sz)); var ex := wx - u.pos.x + sz / l * 2.2; var ez := wz - u.pos.z - sx / l * 2.2; var ed := sqrt(ex * ex + ez * ez)
@@ -685,7 +694,7 @@ func drive(u: Ent, dt: float, stop: bool, slow: float, staying: bool) -> void: #
 		dx = ex; dz = ez; road = u.pi > 0; break
 	if not u.is_player and not u.cargo.is_empty() and (dd < 90 or (u.ord.is_empty() and t != null and t.alive and t.cls != "air" and u.pos.distance_to(t.pos) < 600)): tr.unload_all(u, true)
 	var des := atan2(dx, dz)
-	for k in 7: var q := u.pos + Vector3(sin(des), 0, cos(des)) * 16; if Map.open(q) and Map.in_bounds(q) and (u.kin == "inf" or Map.gh(q) - u.pos.y < 13): break; des += .6 * u.side
+	for k in 7: var q := u.pos + Vector3(sin(des), 0, cos(des)) * 16; if Map.open(q) and Map.in_bounds(q) and not city.bans(u, q) and (u.kin == "inf" or Map.gh(q) - u.pos.y < 13): break; des += .6 * u.side
 	u.av_t -= dt; if u.av_t <= 0: col.steer(u, des, minf(dd, sqrt(dx * dx + dz * dz)), road)
 	if u.av < 100: des = u.av
 	var sp: float = 0.0 if stop else u.d.spd * slow * (.45 if dd < 30 else 1.0) * (1.25 if road and u.kin != "inf" else 1.0); var df := angle_difference(u.yaw, des)
@@ -743,7 +752,7 @@ func ai_jet(u: Ent, dt: float) -> void:
 			if gun and u.fwd.angle_to(to) < .07 and dist < 900: fire(u, 0, u.pos + u.fwd * 600, null)
 			if dist < 330 or alt < 140: u.egress = 5; u.ex = Vector3(to.x, 0, to.z).normalized()
 	else: des = (Vector3(u.goal.x, gh_ + 500, u.goal.z) - u.pos).normalized(); if Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z).length() < 400: pick_goal(u)
-	if not Map.in_bounds(u.pos): des = Vector3(u.goal.x - u.pos.x, 0, u.goal.z - u.pos.z).normalized(); des.y = .1
+	if not Map.in_bounds(u.pos) or city.shut(u, u.pos): des = Vector3(u.goal.x - u.pos.x, 0, u.goal.z - u.pos.z).normalized(); des.y = .1
 	if alt < 150 and des.y < .25: des.y = .5
 	if u.pos.y > gh_ + 3000: des.y = minf(des.y, -.2)
 	des = clear_of(u, des, gh_)
@@ -773,7 +782,8 @@ func drop_flares(u: Ent) -> void:
 # ================= movement =================
 func ground_move(u: Ent, dt: float) -> void:
 	var inf := u.kin == "inf"; var low := 1.2 if inf else .9; var slow: float = bri.wade(u); var n: Vector3 = u.pos + Vector3(u.vel.x, 0, u.vel.z) * dt * slow; n.y = u.pos.y; var h := Map.stand(n, low)
-	if (h > (-.6 if inf else .4) or Map.open(n)) and (inf or (h - Map.stand(u.pos, low)) / maxf(.01, Vector2(n.x - u.pos.x, n.z - u.pos.z).length()) < .9): u.pos.x = n.x; u.pos.z = n.z
+	if city.bars(u, n): u.speed *= .5
+	elif (h > (-.6 if inf else .4) or Map.open(n)) and (inf or (h - Map.stand(u.pos, low)) / maxf(.01, Vector2(n.x - u.pos.x, n.z - u.pos.z).length()) < .9): u.pos.x = n.x; u.pos.z = n.z
 	else: u.speed *= .5
 	u.ct -= dt; if u.ct <= 0: col.ground(u, dt)
 	var g := Map.stand(u.pos, low); if inf: u.vy -= 22 * dt; u.pos.y += u.vy * dt; if u.pos.y <= g: u.pos.y = g; u.vy = 0
@@ -867,7 +877,7 @@ func player_update(dt: float) -> void:
 			fly(u, cam_dir if shot == null and drn.fly == null else Vector3(u.fwd.x, .3 if u.pos.y - Map.ghw(u.pos + u.vel * 4) < 350 else .01, u.fwd.z).normalized(), dt); u.throttle = tb
 		"sea": u.speed += ((d.spd if f > 0 else -d.spd * .3 if f < 0 else u.speed * .995) - u.speed) * dt * .25; u.yaw -= s * d.turn * dt * clampf(absf(u.speed) / 6, .3, 1); ship_move(u, dt); aim_at(u, aim); if not u.w.is_empty() and u.w[0].k == "shell": u.aim_pitch = ballistic(u.center(), aim, u.w[0].spd, u.w[0].g)[1]
 	if not u.alive: return
-	if Map.in_bounds(u.pos): out_t = 0
+	if Map.in_bounds(u.pos) and (u.cls != "air" or not city.shut(u, u.pos)): out_t = 0
 	else:
 		out_t += dt
 		if out_t > 10: kill(u, null); return
@@ -896,7 +906,9 @@ func player_update(dt: float) -> void:
 		if u.kin == "mlrs" and not art.laid(u) and ready_w(u, i) and u.up_t < 4.9 and art.hint < match_t: art.hint = match_t + 5; hud.msg("Raising the launcher")
 		var w: Dictionary = u.w[i]
 		if w.k == "drone" and w.grp in ["attack", "quad"] and drn.busy(u, w) != null: drn.take(drn.busy(u, w)); return
-		var ap := aim if not (u.dom == "jet" and w.k == "bullet") else u.pos + u.fwd * 800; if fire(u, i, ap, lock_c if w.lock != "" and lock_ok and can_hit(w, lock_c) and lock_c.pos.distance_to(u.pos) <= w.rng else null) and w.lock != "": lock_t = 0
+		var ap := aim if not (u.dom == "jet" and w.k == "bullet") else u.pos + u.fwd * 800
+		if u.dom == "sea" and w.k == "shell": ap = nav.gun(u, w, ap)
+		if fire(u, i, ap, lock_c if w.lock != "" and lock_ok and can_hit(w, lock_c) and lock_c.pos.distance_to(u.pos) <= w.rng else null) and w.lock != "": lock_t = 0
 	if key(KEY_F) and u.flares > 0 and u.flare_cd <= 0: drop_flares(u)
 func ground_ray(o: Vector3, d: Vector3, mx: float) -> float:
 	var pr := 0.0; var t := 2.0
@@ -976,7 +988,7 @@ func _keydown(k: Key) -> void:
 	if k == KEY_U and tech.on() and state in ["spawn", "play", "cmd"] and not get_tree().paused: hud.toggle_tech(); return
 	if k == KEY_L and fort.on() and state in ["spawn", "play", "cmd"] and not get_tree().paused: hud.fort.toggle(); return
 	if k == KEY_O and state in ["play", "cmd"] and not get_tree().paused: hud.army.toggle(); return
-	if k == KEY_I and state == "cmd" and not get_tree().paused: hud.army.toggle("new"); return
+	if k == KEY_I and state == "cmd" and not get_tree().paused: cmd.deploy(); return
 	if state == "spawn": var i := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0, KEY_MINUS].find(k); if i >= 0: deploy(ORDER[i])
 	if state == "cmd" and not get_tree().paused:
 		if k == KEY_ESCAPE:
@@ -1067,12 +1079,15 @@ func step(dt: float) -> void:
 	for e in live: var g := Vector2i(floori(e.pos.x / 800), floori(e.pos.z / 800)); if grid.has(g): grid[g].append(e)
 	else: grid[g] = [e]
 	for t in 2:
-		spawn_t[t] -= dt; if spawn_t[t] <= 0: spawn_t[t] = minf(2.5, 40.0 / S.size); if t == 1 or demo or S.role != "command" or cmd.reinf: ai_spawn(t)
+		spawn_t[t] -= dt; if spawn_t[t] <= 0: spawn_t[t] = minf(2.5, 40.0 / S.size); if not sand.on() and (t == 1 or demo or S.role != "command" or cmd.reinf): ai_spawn(t)
 		sup[t] = minf(tech.storage() if tech.on() else 150.0, sup[t] + dt * (tech.income(t) if tech.on() else S.size / 64.0 * (.5 + .04 * bri.flow(t))) * ([.8, 1.0, 1.25][S.diff] if t == 1 else 1.0))
 		strat_t[t] -= dt; if strat_t[t] <= 0: strat_t[t] = randf_range(14, 20); tr.strategy(t)
-		recon[t].t = maxf(0, recon[t].t - dt); if t == 1 or demo or (state == "cmd" and cmd.auto == 2): _commander(t, dt)
+		recon[t].t = maxf(0, recon[t].t - dt); if sand.on(): continue
+		if t == 1 or demo or (state == "cmd" and cmd.auto == 2): _commander(t, dt)
 	fix_t -= dt; ally.t -= dt; if fix_t <= 0: fix_t = .5; tr.repair(.5)
 	if hunt.on(): hunt.update(dt)
+	if sand.on(): sand.step()
+	if city.on(): city.update(dt)
 	tech.update(dt); bri.update(dt); yard.update(dt); guide.update(dt); sup_.update(dt); war.update(dt); fort.update(dt); drn.update(dt); scp.update(dt); eye_.update(dt)
 	if not demo: fog.update(dt)
 	_spot(dt); for k in abil: abil[k] = maxf(0, abil[k] - dt)
@@ -1148,6 +1163,7 @@ func _spot(_dt: float) -> void: # a few targets per frame, so the cost is even
 			if o.dom == "drone" or (o.d.has("orbit") and not o.gnd): r = drn.sight(o, e)
 			if dr and o.type == "aa": r *= 2.5 # its own radar
 			if not e.gnd: r = maxf(r * e.stealth * scp.veil(e), minf(r, 4000.0) if e.dom == "jet" else 0.0) # a radar finds a stealth plane late, eyes do not
+			if o.dom == "sea" and o.unit and not nav.boat(o): r = maxf(r, nav.radar(e))
 			var tune := false
 			if seek and (o.type == "dradar" or (o.type == "rdn" and not o.out)): r = maxf(r, drn.RADAR); tune = true
 			if o.radar and eye_.sees(o, e): r = maxf(r, eye_.range_of(e)); tune = true
@@ -1165,6 +1181,7 @@ func _commander(t: int, dt: float) -> void:
 		else: salvo(t, e.pos, null)
 func _capture(dt: float) -> void:
 	for P in points:
+		if not city.ok(P): continue
 		var c := ppos(P); var n := 0; var g := Vector2i(floori(c.x / 800), floori(c.z / 800))
 		for i in range(-1, 2): for j in range(-1, 2):
 			for e in grid.get(g + Vector2i(i, j), []): if e.alive and e.dom == "ground" and Vector2(e.pos.x - c.x, e.pos.z - c.z).length_squared() < 1764: n += 1 if e.team == 0 else -1
@@ -1178,7 +1195,8 @@ func _capture(dt: float) -> void:
 	if S.mode == "destroy":
 		for t in 2: if not sites[t].any(func(s): return s.structs.any(func(e): return e.alive and not e.aux)): end_match(t == 1); return
 		return
-	if S.mode == "hunt": return
+	if S.mode == "hunt" or sand.on(): return
+	if city.on(): city.check(); return
 	bleed += dt; if bleed > tech.bleed(): bleed = 0; var a := points.filter(func(p): return p.owner == 0).size() - points.filter(func(p): return p.owner == 1).size(); if a > 0: tickets[1] -= a
 	else: tickets[0] += a
 	if tickets[0] <= 0: end_match(false)
