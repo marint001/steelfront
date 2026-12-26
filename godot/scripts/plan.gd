@@ -19,6 +19,7 @@ func carries(u: Ent) -> bool:
 func shooters() -> Array:
 	if g.state == "play" and g.player != null: return [g.player] if g.player.alive and g.player.in_v == null and carries(g.player) else []
 	var S: Array = g.cmd.sel.filter(func(u): return g.cmd.selectable(u) and carries(u)); return S if not S.is_empty() else g.live.filter(func(u): return g.cmd.selectable(u) and carries(u))
+func ours() -> Array: return shooters()
 func stock() -> Dictionary: # weapon name: [ready now, loading, units, range]
 	var S := {}
 	for u in shooters(): for i in u.w.size():

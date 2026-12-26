@@ -1,8 +1,9 @@
 extends RefCounted
 # Damage to bases. Every hit on a building is remembered where it landed: it shows as a hole, and engineers mend the hits one by one. A building below
 # half its strength stops working until it is mended; bombs on a runway or a quay close it. A destroyed building is lost for the whole match.
-const QUIET := 45.0 # seconds without a new hit before the engineers start
-const FULL := 600.0 # seconds to mend a building that is almost gone; twice as long without a working headquarters at the base
+const QUIET := 30.0 # seconds without a new hit before the engineers start
+const FULL := 360.0 # seconds to mend a building that is almost gone; twice as long without a working headquarters at the base
+const PART := .35; const SOON := 15.0 # base defences: part of the time it takes to build one, and seconds without a hit. Mending is always faster than building a new one
 const DOWN := .5; const UP := .65 # stops working below, works again above this part of its strength
 const HEAVY := 12.0 # metres of splash that make a crater
 const RUN := {air = [[-1350, -423, 1350, -377]], port = [[-330, -20, 330, 62], [-184, 60, -156, 302], [156, 60, 184, 302]]} # runway, quay and piers in model coordinates (src/js/detail_bases.js)
@@ -39,11 +40,14 @@ func why(team: int, ty: String, sp := {}) -> String: # the reason in words, "" w
 	if L.is_empty(): return "%s destroyed" % g.FAC[g.fac(team)].sdef[need].n
 	var b := 1e9; var c: Ent = null; for e in L: var q := eta(e); if q < b: b = q; c = e
 	return "%s %s" % [NAME[c.type].capitalize() + " closed," if c.shut and not c.out else c.d.n + " damaged,", mins(b)]
+func full(e: Ent) -> float: # seconds to mend it when it is almost gone
+	var I: Dictionary = Map.meta.FORT.get(e.type, {}); return FULL if I.is_empty() or I.has("make") else I.t * PART
+func quiet(e: Ent) -> float: return SOON if full(e) < FULL else QUIET
 func rate(e: Ent) -> float: # engineers work half as fast without a working headquarters; most bases never had one of their own
 	var H: Array = e.site.get("structs", []).filter(func(s): return s.type == "hq"); return .5 if not H.is_empty() and not H.any(func(s): return works(s)) and e.type != "hq" else 1.0
 func eta(e: Ent) -> float: # seconds until it works again when nobody hits it
 	if works(e, true): return 0.0
-	var s := maxf(0, QUIET - e.quiet); var hp := e.hp; var n := craters(e); var r := rate(e)
+	var s := maxf(0, quiet(e) - e.quiet); var hp := e.hp; var n := craters(e); var r := rate(e)
 	for h in e.hits:
 		if not ((e.out and hp < e.d.hp * UP) or (e.shut and n > SHUT[e.type][1])): break
 		s += h.work / r; hp += h.hp; if h.run: n -= 1
@@ -54,7 +58,7 @@ func craters(e: Ent) -> int: return e.hits.filter(func(h): return h.run).size()
 # ---------------- hits ----------------
 func hit(e: Ent, amt: float, at: Vector3, w: Dictionary, by) -> void: # the damage itself is already taken off
 	var sp: float = w.get("splash", 0.0); var q := local(e, at if at != Vector3.INF else e.center()); q.y = maxf(q.y, 0); g.fort.hurt(e, amt); var run: bool = sp >= HEAVY and w.get("dt", "") == "he" and on_run(e, q, sp * .15); e.quiet = 0
-	var h := {x = q.x, y = q.y, z = q.z, r = clampf(sp * .24, 1.0, 8.0), hp = amt, work = maxf(amt / e.d.hp * FULL, sp * 2.5 if run else 0.0), run = run}
+	var h := {x = q.x, y = q.y, z = q.z, r = clampf(sp * .24, 1.0, 8.0), hp = amt, work = maxf(amt / e.d.hp * full(e), sp * 2.5 if run else 0.0), run = run}
 	var near = null; var bd := (4.0 if amt < e.d.hp * .02 else 0.0) if e.hits.size() < MOST else 1e9 # bullets on one spot are one hit; when the list is full the closest takes it
 	if not run or e.hits.size() >= MOST:
 		for o in e.hits: var d := Vector3(o.x - q.x, o.y - q.y, o.z - q.z).length(); if d < bd and (not run or o.run): bd = d; near = o
@@ -83,7 +87,7 @@ func update(dt: float) -> void:
 		if g.near_cam(e.pos, 6000) and randf() < dt * minf(6, e.hits.size()): # smoke from the holes
 			var h: Dictionary = e.hits[randi() % e.hits.size()]; if h.r > 2.5: g.fx.emit(0, world(e, Vector3(h.x, h.y + 1, h.z)), Vector3(randf_range(-.5, .5), 3, randf_range(-.5, .5)), 6, h.r * .35, h.r * 1.5, Color(.08, .075, .07, .45), .3, .4)
 		if not tick: continue
-		e.quiet += s; if e.quiet < QUIET: continue
+		e.quiet += s; if e.quiet < quiet(e): continue
 		var h: Dictionary = e.hits[0]; h.work -= s * rate(e); if h.work > 0: continue
 		e.hp = minf(e.d.hp, e.hp + h.hp); e.hits.remove_at(0); if h.has("pit"): _free_pit(h.pit)
 		if e.hits.is_empty(): e.hp = e.d.hp

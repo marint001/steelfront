@@ -18,7 +18,7 @@ func idle(u: Ent, t: Ent) -> bool:
 func target(p: Vector3) -> Ent: # only what Blue has spotted
 	var b: Ent = null; var bd := NEAR
 	for e in g.live:
-		if e.team != 1 or not e.alive or e.cls == "air" or e.dom == "drone" or (e.unit and g.spotted[0].get(e, 0.0) < g.match_t): continue
+		if e.team != 1 or not e.alive or e.cls == "air" or e.dom == "drone" or not g.fog.known(e): continue
 		var d: float = e.pos.distance_to(p); if d < bd: bd = d; b = e
 	return b
 func secs(u: Ent, p: Vector3) -> float: return u.pos.distance_to(p) / maxf(u.d.spd, 30.0) + (60.0 if u.gnd else 0.0)

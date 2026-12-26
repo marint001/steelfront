@@ -9,7 +9,7 @@ const HOME := 5            # flags each side starts with, the ones closest to it
 const GROW := 10.0         # flags beyond that for the full unit limit
 const FREE := ["inf1", "hmv1", "aa1"]
 const DRONES := {quad = "Recon quadcopter", fiber = "Fiber FPV drone", hunter = "Hunter drone"} # equipment for units that carry drones
-const WORKS := {gun1 = "aaa", gun2 = "ciws", msl1 = "msl", msl2 = "pd", bat2 = "sam", abm2 = "abm", rad2 = "rdn", jms2 = "jmst", rds2 = "rds", wat1 = "wtow", atg1 = "atgm", mor1 = "mort", rkp1 = "rkp"} # what the player may place at bases, see forts.gd
+const WORKS := {gun1 = "aaa", gun2 = "ciws", msl1 = "msl", msl2 = "pd", bat2 = "sam", abm2 = "abm", rad2 = "rdn", jms2 = "jmst", rds2 = "rds", wat1 = "wtow", atg1 = "atgm", mor1 = "mort", rkp1 = "rkp", dep1 = "dep"} # what the player may place at bases, see forts.gd
 const STRIKES := {x = "Satellite recon", v = "Cruise missile salvo", z = "Orbital strike"}
 # id = unit type + 1 (Cold War) or 2 (modern), or the key of a strike: [supply, seconds, needs]
 const TREE := {
@@ -24,8 +24,10 @@ const TREE := {
 	snip1 = [45, 120, []], scout1 = [35, 100, []], snip2 = [90, 210, ["snip1", "inf2"]], scout2 = [80, 210, ["scout1", "inf2"]],
 	lcu1 = [60, 150, []], lcu2 = [170, 330, ["lcu1", "tank1"]], rboat1 = [45, 120, []], rboat2 = [110, 240, ["rboat1"]], usv2 = [150, 300, ["rboat1", "quad"]],
 	kam2 = [160, 270, ["fpv2"]], kamj2 = [200, 330, ["kam2"]], uav2 = [100, 210, ["quad"]], uavl2 = [240, 360, ["uav2"]], awacs2 = [220, 360, ["jet1", "rad2"]], cv2 = [560, 1140, ["ship2", "jet1"]],
-	gun1 = [40, 120, []], msl1 = [90, 210, ["gun1"]], rad2 = [110, 240, ["msl1"]], gun2 = [150, 300, ["msl1"]], msl2 = [160, 300, ["msl1", "rad2"]], bat2 = [260, 420, ["msl2"]], abm2 = [300, 480, ["bat2"]], jms2 = [90, 180, ["jam2"]], rds2 = [45, 120, ["quad"]], wat1 = [50, 150, []], atg1 = [50, 150, []], mor1 = [45, 120, []], rkp1 = [110, 240, ["mor1", "mlrs1"]], apc2 = [90, 240, ["hmv2"]], cargo1 = [110, 240, ["uh601"]], cargo2 = [230, 420, ["cargo1", "uh602"]],
+	gun1 = [40, 120, []], msl1 = [90, 210, ["gun1"]], rad2 = [110, 240, ["msl1"]], gun2 = [150, 300, ["msl1"]], msl2 = [160, 300, ["msl1", "rad2"]], bat2 = [260, 420, ["msl2"]], abm2 = [300, 480, ["bat2"]], jms2 = [90, 180, ["jam2"]], rds2 = [45, 120, ["quad"]], wat1 = [50, 150, []], atg1 = [50, 150, []], mor1 = [45, 120, []], rkp1 = [110, 240, ["mor1", "mlrs1"]], dep1 = [80, 180, ["spg1"]], apc2 = [90, 240, ["hmv2"]], cargo1 = [110, 240, ["uh601"]], cargo2 = [230, 420, ["cargo1", "uh602"]],
 	x = [85, 180, []], v = [225, 360, ["ship1"]], z = [560, 750, ["mlrs2", "x"]]}
+const PRIZE := .5 # part of the price of what a side destroys that it gets as supply
+const BASE := .5; const FLAG := .06 # supply a second: always, and for every flag that is connected to a base
 const LOW := .75; const HIGH := 1.3; const SPREAD := 1.5 # stronger equipment costs more to research: strength ^ SPREAD, between LOW and HIGH times the cost above. Strengths: Map.meta.POWER, made by tools/arsenal.mjs
 var g
 var done := [{}, {}]; var queue := [[], []]; var run := [{}, {}]; var auto := [false, true]
@@ -78,7 +80,11 @@ func limit(t: int) -> int:
 	if b + f == 0: return 0
 	return maxi(1, roundi(g.S.start * b / float(g.sites[t].size()) + (g.S.size - g.S.start) * clampf((f - HOME) / GROW, 0, 1)))
 func flags(t: int) -> int: return g.points.filter(func(p): return p.owner == t).size()
-func income(t: int) -> float: return k() * (g.city.income(t) if g.city.on() else .3 + .04 * g.bri.flow(t))
+func income(t: int) -> float: return k() * (g.city.income(t) if g.city.on() else BASE + FLAG * g.bri.flow(t))
+func bounty(e: Ent, t: int) -> int: # supply for the side that destroyed it
+	if not on() or e.extra or e.dom == "drone": return 0
+	if e.unit: return maxi(1, roundi((Map.meta.COST_OLD if e.gen == 0 else Map.meta.COST).get(e.type, 4) * PRIZE))
+	return roundi(g.fort.price(e.type) * PRIZE) if g.fort.items().has(e.type) else roundi(30 * k())
 func storage() -> float: return 600.0 * k()
 func bleed() -> float: return 10.0 if on() else 5.0 # seconds between ticket losses: these matches last two hours or more
 func start_owner(p: Dictionary) -> int: # the HOME flags nearest to each side's own bases
@@ -105,6 +111,9 @@ func title(t: int, id: String, tag := true) -> String: # tag: with the country, 
 	var p := key(t, id); id = ident(p); if STRIKES.has(id): return STRIKES[id]
 	var F: Dictionary = g.FAC[land(p)]; var n: String = DRONES[id] if DRONES.has(id) else F.sdef[WORKS[id]].n if WORKS.has(id) else F["def" if id.ends_with("2") else "odef"][id.left(-1)].n
 	return "%s (%s)" % [n, TAG[land(p)]] if tag and g.mixed(t) else n
+func unit_of(id: String) -> Dictionary: # the unit a project gives your side; {} for strikes, buildings and what soldiers carry
+	if STRIKES.has(id) or DRONES.has(id) or WORKS.has(id): return {}
+	return g.FAC[land(key(0, id))]["def" if id.ends_with("2") else "odef"].get(id.left(-1), {})
 func needs(t: int, p: String) -> Array: # what has to be finished first: of the same country, or of any country for a strike
 	var L := []
 	for r in TREE[ident(p)][2]:

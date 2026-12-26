@@ -5,12 +5,15 @@ extends RefCounted
 # one follows after `prep` seconds, until the magazine is empty.
 #   radio drones (FPV, hunter, quadcopter) crash near an enemy jammer, spy drones go blind there
 #   fiber and kamikaze drones cannot be jammed: guns, hunter drones and (kamikaze only) missiles stop them
+#   kamikaze drones fly to a place chosen before the launch and nothing changes it afterwards: no radar, no camera. For a moving target
+#   `ahead` works out where it will be if it keeps its speed and heading; if it turns or stops, the drone misses
 #   small drones are hard to see; a drone radar shows them to its whole side and makes guns near it aim better
 const GUNNERS := ["aa", "dradar", "jam"] # vehicles that look for drones; others only shoot at close ones
 const RADAR := 9000.0
 const LOUD := 8000.0   # jammers and radars transmit, so the enemy finds them from this far
 var FUSE_MISS := .5  # share of missiles that fail against a kamikaze drone
-const RELOAD := 45.0   # seconds at a base to load a kamikaze truck
+var DIVE := {d_kam = 400.0, d_kamj = 700.0} # metres before its place a kamikaze drone starts to dive. Later is steeper, so fewer end in a tree (`--test=kamsim`); the jet turns too wide for that
+const RELOAD := 60.0   # seconds at a base to load a kamikaze truck
 var g; var list: Array[Ent] = []; var fly: Ent = null; var t := 0.0; var jams := [[], []]; var radars := [[], []]; var warn := 0.0
 var stats := {} # type: [launched, hits, jammed, shot or hunted], both sides together
 func clear() -> void: list = []; fly = null; jams = [[], []]; radars = [[], []]; stats = {}
@@ -39,12 +42,24 @@ func launch(u: Ent, w: Dictionary, ap: Vector3, tgt: Ent) -> bool:
 	if u.is_player and w.grp == "hunter":
 		tgt = prey(u, w.rng)
 		if tgt == null: g.hud.msg("No enemy drone detected within %s" % g.hud.km(w.rng), Color(1, .69, .66)); return false
+	if w.base:
+		if tgt != null: ap = ahead(u, w, tgt)
+		if u.is_player and Vector2(ap.x - u.pos.x, ap.z - u.pos.z).length() > w.rng: g.hud.msg("Too far: %s away, the drone reaches %s" % [g.hud.km(ap.distance_to(u.pos)), g.hud.km(w.rng)], Color(1, .69, .66)); return false
 	var e: Ent = g.make_unit(w.drone, u.team, u.pos + Vector3(0, 3.5, 0), u.aim_yaw, false, 1, u.fac); e.extra = true; e.own = u; e.wp = w; e.tgt = tgt; e.bat = e.d.bat; e.stealth = e.d.stealth; e.speed = w.spd * .4; e.fwd = Vector3(sin(e.yaw) * .8, .6, cos(e.yaw) * .8).normalized(); e.vel = e.fwd * e.speed
 	e.px = {w = w, team = e.team, owner = u, pos = e.pos, vel = e.vel, tgt = null, tpt = ap, dead = false, gone = false, cos = false, itgt = null, city = null, off = Vector3.ZERO, drone = e}
 	list.append(e); _count(e.type, 0)
 	if u.is_player and w.grp in ["attack", "quad"]: take(e)
 	elif u.is_player and w.drone == "d_hunt": g.hud.msg("Hunter drone after %s" % tgt.d.n)
 	return true
+func eta(u: Ent, w: Dictionary, p: Vector3) -> float: # seconds a kamikaze drone needs from the truck to p: the turn after the launch, the way there, the faster dive at the end
+	var d := Vector2(p.x - u.pos.x, p.z - u.pos.z).length(); var a := absf(angle_difference(u.aim_yaw, atan2(p.x - u.pos.x, p.z - u.pos.z)))
+	var dv: float = DIVE[w.drone]; return maxf(0, d - dv) / w.spd + minf(d, dv) / (w.spd * 1.25) + (a - sin(a)) * .65 / g.udef(u.team, w.drone, 1, u.fac).turn + .6 # it turns while it is still slow: measured, test `pilot` case 5
+func ahead(u: Ent, w: Dictionary, e: Ent) -> Vector3: # where e will be when the drone arrives, judged by its speed and heading now
+	if not e.unit or Vector2(e.vel.x, e.vel.z).length() < 1: return e.center()
+	var v := Vector3(e.vel.x, 0, e.vel.z); var p := e.pos
+	for i in 8: p = e.pos + v * eta(u, w, p)
+	if e.dom != "sea": p.y = Map.stand(p)
+	return p + Vector3(0, e.cy, 0)
 func take(e: Ent) -> void: # fly it yourself
 	fly = e; g.shot = null; g.cam_yaw = atan2(e.fwd.x, e.fwd.z); g.cam_pitch = 0.0; g.lock_c = null; e.throttle = .7
 	g.hud.msg("%s · T back to your unit" % e.d.n)
@@ -109,7 +124,7 @@ func step(e: Ent, dt: float) -> void:
 		_: _fpv(e, dt)
 	if not e.alive: return
 	if g.col.drone(e, dt): return
-	e.px.pos = e.pos; e.px.vel = e.vel; e.px.tgt = e.tgt
+	e.px.pos = e.pos; e.px.vel = e.vel; e.px.tgt = null if e.wp.base else e.tgt
 	if e.pos.y < Map.ghw(e.pos) + .3:
 		e.pos.y = Map.ghw(e.pos) + .3
 		if e.wp.dmg > 0: detonate(e, null)
@@ -166,11 +181,9 @@ func _quad(e: Ent, dt: float) -> void:
 		var c: Vector3 = e.px.tpt; var h := Vector3(c.x - e.pos.x, 0, c.z - e.pos.z); v = h.limit_length(sp) if h.length() > 40 else Vector3.ZERO; v.y = clampf(maxf(gr, Map.ghw(e.pos + v * 3)) + e.d.alt - e.pos.y, -6, 9)
 		if v.length() > 5: e.fwd = Vector3(v.x, 0, v.z).normalized()
 	e.vel = e.vel.lerp(v, minf(1, dt * 1.5)); e.pos += e.vel * dt; e.yaw = atan2(e.fwd.x, e.fwd.z); e.speed = e.vel.length()
-func _kam(e: Ent, dt: float) -> void: # flies to px.tpt, which the player can move while following it
-	if e.tgt != null and not e.tgt.unit and e.tgt.alive and e.px.tpt.distance_to(e.tgt.pos) < 60: e.px.tpt = e.tgt.center()
-	if e.tgt != null and e.tgt.unit and e.tgt.alive and e.own != null and e.own.is_player and known(e.tgt, e.team): e.px.tpt = e.tgt.center() + e.tgt.vel * minf(30, e.pos.distance_to(e.tgt.pos) / maxf(30, e.speed)) # the player locked it: the drone follows it while somebody sees it
+func _kam(e: Ent, dt: float) -> void: # flies to px.tpt, fixed at the launch. e.tgt is only for warnings, never for steering
 	var c: Vector3 = e.px.tpt; var a := e.pos; var dh := Vector2(c.x - e.pos.x, c.z - e.pos.z).length()
-	if dh > 700: _cruise(e, c, e.wp.spd, dt)
+	if dh > DIVE[e.type]: _cruise(e, c, e.wp.spd, dt)
 	else: _move(e, c - e.pos, e.wp.spd * 1.25, dt)
 	if dh > 900: return
 	for q in g.live: if q.team != e.team and q.cls != "air" and q.alive and g.touches(q, a, e.pos, q.r * .7 + 2): detonate(e, q); return
@@ -183,6 +196,7 @@ func detonate(e: Ent, hit: Ent) -> void:
 	if hit != null: g.damage(hit, w.dmg * Map.meta.DMUL[w.dt][hit.cls], o); _count(e.type, 1); good = true; tx = ("HIT " if hit.alive else "DESTROYED ") + hit.d.n
 	var r: Array = g.splash(e.pos, w, o, e.team, hit)
 	if hit == null and r[0] > 0: good = true; _count(e.type, 1); tx = "SPLASH HIT · %d target%s" % [r[0], "s" if r[0] > 1 else ""]
+	if good: g.raid.struck(e.px)
 	g.fx.boom(e.pos, maxf(4, w.splash * .6)); _end(e, tx, good)
 func lose(e: Ent, why: String) -> void: if e.alive: e.px.dead = true; _end(e, "%s: %s" % [e.d.n, why], false)
 func shot_down(e: Ent, by) -> void: # called by g.kill
@@ -216,7 +230,7 @@ func strategic(u: Ent) -> Ent: # what a kamikaze truck aims at: bases in reach, 
 	if u.tgt != null and u.tgt.alive: return u.tgt
 	var L := []; var r: float = u.w[0].rng * .9
 	for e in g.live:
-		if e.team == u.team or e.cls == "air" or (e.unit and (not known(e, u.team) or not e.kin in ["spg", "mlrs", "aa", "jam", "dradar"])): continue
+		if e.team == u.team or e.cls == "air" or ((e.unit or e.aux) and not known(e, u.team)) or (e.unit and not e.kin in ["spg", "mlrs", "aa", "jam", "dradar"]): continue
 		var d: float = e.pos.distance_to(u.pos)
 		if d < r: L.append([d * randf_range(.7, 1.6) * (.5 if e.built and g.fort.items()[e.type].has("make") else 1.0), e])
 	if L.is_empty(): return null
@@ -250,9 +264,7 @@ func _reload(u: Ent, dt: float) -> void: # a kamikaze truck: empty, home, load, 
 	if u.ammo[0] > 0: u.wt = 0; return
 	if not u.is_player and not u.rtb and not u.ord.get("keep", false):
 		u.rtb = true; u.ord = {}; u.tgt = null; g.tr.rethink(u)
-	var near := false
-	for s in g.sites[u.team]: for e in s.structs: if e.alive and not e.out and not e.aux and Vector2(e.pos.x - u.pos.x, e.pos.z - u.pos.z).length() < 260: near = true
-	if not near: u.wt = 0; return
+	if not g.fort.depot(u.team, u, 260): u.wt = 0; return
 	u.wt += dt
 	if u.wt < RELOAD: return
 	u.wt = 0; u.ammo[0] = int(u.w[0].mag); u.rel[0] = 0.0; u.rtb = false
@@ -266,7 +278,9 @@ func spy(u: Ent, dt: float) -> void: # circles over its goal
 	if u.goal == Vector3.INF: g.pick_goal(u)
 	u.throttle = .6; var o := Vector3(u.pos.x - u.goal.x, 0, u.pos.z - u.goal.z); var r: float = u.d.orbit; var c := u.goal
 	if o.length() < r * 2.5: c = u.goal + o.normalized().rotated(Vector3.UP, .7) * r
-	var des := Vector3(c.x - u.pos.x, 0, c.z - u.pos.z).normalized(); var gr := maxf(Map.ghw(u.pos), Map.ghw(u.pos + u.vel * 8)); des.y = clampf((gr + u.d.alt - u.pos.y) * .002, -.15, .3)
+	if o.length() > 20000: c = g.awy.next(u, u.goal)
+	var des: Vector3 = g.awy.hold(u, c - u.pos); if u.d.has("fly") and (u.speed < u.d.minSpd * 1.6 or g.awy.level(u) - u.pos.y > 200): u.throttle = 1.0
+	if u.pos.y < Map.ghw(u.pos + u.vel * 8) + 200: des.y = .3
 	g.fly(u, des.normalized(), dt)
 func sight(o: Ent, e: Ent) -> float: # how far a drone sees e; nothing while jammed
 	if o.d.has("radar"): return 0.0 if e.gnd else o.d.radar[0] * (.3 if e.dom == "drone" else 1.0) if e.cls == "air" else o.d.radar[1] if e.cls == "ship" else 0.0 # an AWACS finds aircraft and ships, never what is on the ground

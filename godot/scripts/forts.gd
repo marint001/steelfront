@@ -10,7 +10,7 @@ const GAP := 6.0; const STEEP := 1.8       # metres between two of them; how une
 const SHARE := .25                         # part of its income that a side spends on defences when it builds by itself
 const SEE := {radar = 60000.0, rdo = 30000.0, rdn = 60000.0}; const BASIC := 25000.0 # how far radars find aircraft; BASIC: base radars before "rad2"
 const PAVED := {air = [0, 1, 2, 3, 4, 5], port = [0, 2, 3, 4, 5]} # the parts of a base's footprint (BASE_FOOT in detail_bases.js) that stay clear
-const WANT := {gun = 2, msl = 2, rad = 1, jam = 1, abm = 1, eye = 3, eco = 2, gnd = 3, ind = 2, wat = 1}; const NEW := {ciws = 1.5, pd = 1.4, sam = 1.5, rdn = 1.4}
+const WANT := {gun = 2, msl = 2, rad = 1, jam = 1, abm = 1, eye = 3, eco = 2, gnd = 3, ind = 2, wat = 1, dep = 0}; const NEW := {ciws = 1.5, pd = 1.4, sam = 1.5, rdn = 1.4}
 var g; var jobs := []; var posts := [{}, {}]; var fund := [0.0, 0.0]; var auto := [true, true]; var plan := [{}, {}]; var full := false; var no_lab := [0.0, 0.0]; var t := 0.0; var now := 0.0 # full: an old saved game, whose bases have all their defences
 func setup(game) -> void: g = game
 func on() -> bool: return g.tech.on()
@@ -32,6 +32,18 @@ func own(ty: String) -> bool: return items()[ty].has("most") or items()[ty].has(
 func used(S: Dictionary) -> int: return built(S).filter(func(e): return not own(e.type)).size() + jobs.filter(func(j): return j.old == null and not own(j.ty) and is_same(j.S, S)).size()
 func count(S: Dictionary, ty: String) -> int: return built(S).filter(func(e): return e.type == ty).size() + jobs.filter(func(j): return j.ty == ty and is_same(j.S, S)).size()
 func cap(S: Dictionary, ty: String) -> int: return int(items()[ty].cap[1 if S.has("post") else 0])
+func groups(S: Dictionary) -> Dictionary: # what stands there: air defences, which share the places, and everything with a limit of its own
+	var r := {air = used(S), own = 0}; for e in built(S): if own(e.type): r.own += 1
+	return r
+func aim(e: Ent) -> Dictionary: # what one of these buildings is shooting at now: {n: its name, p: where, d: metres}, {} for nothing
+	if not e.alive or e.out: return {}
+	var x = null
+	if not e.sh.is_empty():
+		for q in e.sh.guns: if q.tgt != null: x = q.tgt; break
+		if x == null: for o in e.sh.air: if not o.gone and not o.dead: x = o.itgt if o.itgt != null else o.tgt; if x != null: break
+	if x == null and e.tgt != null and e.tgt.alive and not e.w.is_empty() and g.ai_weapon(e, e.tgt, e.tgt.pos.distance_to(e.pos), e.los, false) >= 0: x = e.tgt
+	if x is Dictionary: return {n = x.w.n, p = x.pos, d = x.pos.distance_to(e.pos)} if not x.gone and not x.dead else {}
+	return {n = x.d.n, p = x.center(), d = x.pos.distance_to(e.pos)} if x != null and x.alive else {}
 func full_of(S: Dictionary, ty: String) -> bool: return count(S, ty) >= cap(S, ty) if items()[ty].has("cap") else used(S) >= most(S)
 func stands(S: Dictionary) -> bool: return S.has("post") or S.structs.any(func(e): return e.alive and not e.aux)
 func known(tm: int, ty: String, f := "") -> bool: var id: String = items()[ty].tech; return id == "" or g.tech.has(tm, id, f) # f: country, else the one the side has picked
@@ -40,6 +52,11 @@ func maker(tm: int, ty: String, f := "") -> String: # a country that has it: f i
 func price(ty: String, old: Ent = null) -> int:
 	var k := clampf(g.tech.k(), .4, 1.5); return maxi(1, roundi((items()[ty].cost - (items()[old.type].cost * .5 if old != null else 0.0)) * k))
 func worth(e: Ent) -> int: return int(price(e.type) * .5 * e.hp / e.d.hp) # what you get back for taking it down
+func serves(e: Ent, u: Ent) -> bool: # does this building repair and load vehicles? The ones of a base, and supply depots
+	return e.alive and not e.out and e.type != "radar" and e.type != "sam" and (not e.aux or (e.type == "dep" and u.dom in ["ground", "heli"]))
+func depot(tm: int, u: Ent, r: float) -> bool: # is one that works close enough to it?
+	for S in places(tm): for e in S.structs: if serves(e, u) and Vector2(e.pos.x - u.pos.x, e.pos.z - u.pos.z).length() < r: return true
+	return false
 func labs(tm: int, all := false) -> int: # research centres that work; all: also damaged ones and building sites
 	var n := 0
 	for S in g.sites[tm]: for e in S.structs: if e.type == "lab" and e.alive and (all or not e.out): n += 1
@@ -70,7 +87,7 @@ func why(tm: int, ty: String, x: float, z: float, sure := false, f := "") -> Str
 		if labs(tm, true) >= items()[ty].most: return "You have %d research centres already, the most there can be" % items()[ty].most
 	elif items()[ty].has("cap"):
 		if full_of(S, ty): return "%s has %d of these already, the most there can be" % [S.n, cap(S, ty)]
-	elif used(S) >= most(S): return "%s is full (%d of %d)" % [S.n, used(S), most(S)]
+	elif used(S) >= most(S): return "%s already has %d of %d air defences" % [S.n, used(S), most(S)]
 	var r: float = g.FAC.us.sdef[ty].r; var h := Map.height(x, z); var lo := h; var hi := h
 	for i in 8: var q := Map.height(x + cos(i * PI / 4) * r, z + sin(i * PI / 4) * r); lo = minf(lo, q); hi = maxf(hi, q)
 	if lo < 1.0: return "Too close to the water"
@@ -132,8 +149,9 @@ func update(dt: float) -> void:
 		if j.S.has("post") and j.S.post.owner == 1 - j.t: _forget(j); continue
 		j.left -= dt
 		if j.left > 0: continue
+		var seen: bool = j.old != null and g.spotted[1 - j.t].get(j.old, 0.0) == INF
 		if j.old != null: _gone(j.old)
-		_forget(j); var e := put(j.ty, j.t, j.x, j.z, j.yaw, j.f, j.S)
+		_forget(j); var e := put(j.ty, j.t, j.x, j.z, j.yaw, j.f, j.S); if seen: g.spotted[1 - j.t][e] = INF
 		if j.t == 0: g.hud.feed("%s: %s ready" % [j.S.n, e.d.n], 0, "", 0, "")
 	for tm in 2:
 		for n in posts[tm].keys(): # a flag that falls takes its defences with it
@@ -189,7 +207,7 @@ func _plan(tm: int) -> Dictionary:
 		var v: float = (.35 if flag else 1.3 if S.structs.any(func(e): return e.alive and e.type in ["air", "port", "hq"]) else 1.0) * (.5 + 40000 / (40000 + d)) * (1 + minf(S.get("heat", 0.0), 3)); 
 		for ty in items():
 			if ty == "lab" or maker(tm, ty) == "" or not fits(ty, S) or (items()[ty].has("make") and (tm == 1 or not g.city.on())): continue
-			var k: String = items()[ty].g; var c: int = n.get(k, 0); var w: int = (2 if k == "gnd" else 1) if flag and (tm == 1 or not g.city.on()) else WANT[k] + (1 if k in ["gun", "msl"] and S.get("heat", 0.0) > 1 else 0); var s: float = v * NEW.get(ty, 1.0) * randf_range(.7, 1.3) * ({abm = .6, jam = .6, eye = .5, eco = 1.6, gnd = .9, ind = .6, wat = 1.1}.get(k, 1.0))
+			var k: String = items()[ty].g; var c: int = n.get(k, 0); var w: int = (1 if flag and d < 40000 else 0) if k == "dep" else (2 if k == "gnd" else 1) if flag and (tm == 1 or not g.city.on()) else WANT[k] + (1 if k in ["gun", "msl"] and S.get("heat", 0.0) > 1 else 0); var s: float = v * NEW.get(ty, 1.0) * randf_range(.7, 1.3) * ({abm = .6, jam = .6, eye = .5, eco = 1.6, gnd = .9, ind = .6, wat = 1.1}.get(k, 1.0))
 			if not full_of(S, ty) and c < w and s / (1 + c) > bs and no_room.get(spot_key(tm, S, ty), 0.0) <= t: bs = s / (1 + c); b = {ty = ty, S = S, old = null, until = t + 120}
 			for e in built(S): if s * .8 > bs and e.type in items()[ty].get("up", []) and job_of(e) == null: bs = s * .8; b = {ty = ty, S = S, old = e, until = t + 120}
 	return b

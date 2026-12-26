@@ -7,7 +7,7 @@ const PRESETS := {low = {scale = 70, aa = 0, shadow = 1, trees = 1200, detail = 
 const SHADOW := [[], [2048, 300, 0], [4096, 450, 1], [4096, 700, 2], [8192, 1200, 3]] # atlas size, distance in metres, softness
 const KEYS := [
 	["Moving", [[KEY_W, "Forward, more throttle"], [KEY_S, "Back, less throttle"], [KEY_A, "Left"], [KEY_D, "Right"], [KEY_SHIFT, "Sprint, afterburner"], [KEY_SPACE, "Jump, climb. Commander: pause"], [KEY_C, "Down, weapon 4. Commander: follow"], [KEY_G, "Get in or out, unload"], [KEY_I, "Off-road. Commander: deploy"], [KEY_P, "Air support. Commander: airlift"]]],
-	["Fighting", [[KEY_E, "Third weapon"], [KEY_R, "Reload"], [KEY_F, "Flares"], [KEY_B, "Artillery and bomb sight"], [KEY_Q, "Send allies"], [KEY_O, "List of units"], [KEY_F2, "Plan a missile attack"], [KEY_Z, "Orbital strike"], [KEY_X, "Satellite recon"], [KEY_V, "Cruise missile salvo"]]],
+	["Fighting", [[KEY_E, "Third weapon"], [KEY_R, "Reload"], [KEY_F, "Flares"], [KEY_B, "Artillery and bomb sight"], [KEY_Q, "Send allies"], [KEY_O, "List of units"], [KEY_F2, "Plan a missile attack"], [KEY_F3, "Drone raid"], [KEY_Z, "Orbital strike"], [KEY_X, "Satellite recon"], [KEY_V, "Cruise missile salvo"]]],
 	["Camera and screens", [[KEY_T, "Missile camera"], [KEY_TAB, "Next missile. Commander: newest unit"], [KEY_Y, "Follow every shot. Commander: patrol"], [KEY_M, "Map"], [KEY_U, "Research"], [KEY_L, "Base defences"], [KEY_J, "Redeploy"], [KEY_H, "Show controls"], [KEY_N, "Mute"], [KEY_K, "Autopilot, Shift: go home. Commander: tanks shell"]]]]
 const FIXED := [KEY_DELETE, KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F1, KEY_F11, KEY_CTRL, KEY_ALT, KEY_META, KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_MINUS, KEY_EQUAL, KEY_BRACKETLEFT, KEY_BRACKETRIGHT]
 var g; var v := STD.duplicate(); var file := "user://settings.cfg"; var to := {}; var from := {}; var texts := {}; var box: PanelContainer; var body: VBoxContainer; var tab := "Graphics"; var wait := 0; var fps_l: Label; var fps_t := 0.0; var note := ""
@@ -130,7 +130,7 @@ func show_box() -> void:
 	else:
 		_slide("Mouse speed", "sens", 10, 300, 5, "%"); _pick("Mouse up and down", "inv", [[false, "Normal"], [true, "Reversed"]]); body.add_child(g.hud._lab("Click a key, then press the new one. Esc cancels." if note == "" else note, 15, g.hud.KH)); var cols := HBoxContainer.new(); cols.add_theme_constant_override("separation", 26); body.add_child(cols)
 		for s in KEYS:
-			var col := VBoxContainer.new(); cols.add_child(col); col.add_child(g.hud._lab(s[0], 15))
+			var col := VBoxContainer.new(); col.add_theme_constant_override("separation", 2); cols.add_child(col); col.add_child(g.hud._lab(s[0], 15))
 			for q in s[1]:
 				var k: int = q[0]; var h := HBoxContainer.new(); col.add_child(h); var l: Label = g.hud._lab(q[1], 15, g.hud.INK); l.custom_minimum_size.x = 190; h.add_child(l)
 				var b: Button = g.hud._btn("..." if wait == k else nm(k), func(): wait = k; note = "Press the new key for \"%s\"" % q[1]; show_box(), wait == k); b.custom_minimum_size.x = 96; b.add_theme_font_size_override("font_size", 15); h.add_child(b)

@@ -15,7 +15,7 @@ Object.assign(W,{
  m21:{n:'M21 sniper rifle',k:'bullet',dmg:95,dt:'small',spd:850,rof:.8,mag:20,rel:3,rng:850,spread:.0008,snd:'c30'},
  t79s:{n:'Type 79 sniper rifle',k:'bullet',dmg:95,dt:'small',spd:830,rof:.8,mag:10,rel:2.8,rng:850,spread:.0009,snd:'c30'},
  svd:{n:'SVD Dragunov',k:'bullet',dmg:95,dt:'small',spd:830,rof:.8,mag:10,rel:2.6,rng:900,spread:.0008,snd:'c30'},
- kamj_us:{n:'Barracuda-500 jet drone',k:'drone',drone:'d_kamj',guide:'point',base:true,rof:3,mag:3,rel:45,dmg:620,dt:'he',splash:15,spd:200,rng:150000},
+ kamj_us:{n:'Barracuda-500 jet drone',k:'drone',drone:'d_kamj',guide:'point',base:true,rof:3,mag:3,rel:60,dmg:620,dt:'he',splash:15,spd:200,rng:150000},
  dti302:{n:'DTI-1G 302mm guided rocket',k:'missile',guide:'point',dmg:1500,dt:'he',splash:34,spd:1300,rof:3,mag:4,rel:75,rng:150000,turn:1.4,loft:.5,snd:'launch',vls:true,ballistic:true,look:'phl'},
  acc160:{n:'Accular 160mm guided rockets',k:'missile',guide:'point',dmg:480,dt:'he',splash:19,spd:800,rof:.8,mag:10,rel:26,rng:40000,turn:1.5,loft:.45,snd:'launch',vls:true,ballistic:true,look:'gmlrs'},
  extra306:{n:'EXTRA 306mm guided rockets',k:'missile',guide:'point',dmg:1250,dt:'he',splash:30,spd:1300,rof:2,mag:4,rel:65,rng:150000,turn:1.4,loft:.5,snd:'launch',vls:true,ballistic:true,look:'tornado'},

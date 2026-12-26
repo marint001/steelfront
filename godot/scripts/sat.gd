@@ -16,7 +16,7 @@ func zoom(n: float, inward: bool, most: float) -> float: return clampf(n * (.72 
 func _mat(path: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = load(path); for k in ["hmap", "cover", "noise_tex", "grain", "half_size", "zmask", "zlist"]: m.set_shader_parameter(k, g.world.tmat.get_shader_parameter(k))
 	return m
-func ground(o: CanvasItem, size: Vector2, cx: float, cz: float, sp: float) -> Texture2D: # the picture for one map
+func ground(o: CanvasItem, size: Vector2, cx: float, cz: float, sp: float, houses := HOUSES) -> Texture2D: # the picture for one map
 	var id := o.get_instance_id(); var px := Vector2i(size.ceil()); var c := Vector2(cx, cz)
 	if not views.has(id):
 		var vp := SubViewport.new(); vp.disable_3d = true; vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; g.add_child(vp); var land := ColorRect.new(); land.material = _mat("res://shaders/sat.gdshader"); vp.add_child(land)
@@ -26,9 +26,9 @@ func ground(o: CanvasItem, size: Vector2, cx: float, cz: float, sp: float) -> Te
 		V.box = see.grow(sp * .6); var o0: Vector2 = V.box.position; V.org = o0; V.water.mesh = _rivers(V.box.grow(300), o0); V.water.material.set_shader_parameter("from", o0); fresh = true
 		for t in V.has: for n in V.has[t]: n.queue_free()
 		V.has = {}
-	if sp <= HOUSES: fresh = _things(V, see) or fresh
-	V.things.visible = sp <= HOUSES
-	var key := [c, sp, px, sp <= HOUSES]
+	if sp <= houses: fresh = _things(V, see) or fresh
+	V.things.visible = sp <= houses
+	var key := [c, sp, px, sp <= houses]
 	if key != V.key or fresh:
 		V.key = key; V.vp.size = px; V.land.size = px; var m: ShaderMaterial = V.land.material; m.set_shader_parameter("at", c); m.set_shader_parameter("area", Vector2(px) / k); m.set_shader_parameter("m", 1 / k); V.water.material.set_shader_parameter("m", 1 / k); V.all.position = Vector2(px) / 2 + (V.org - c) * k; V.all.scale = Vector2.ONE * k; V.vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	return V.vp.get_texture()

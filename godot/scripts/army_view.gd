@@ -5,7 +5,7 @@ extends RefCounted
 const GOLD := Color(1, .82, .3); const GOOD := Color(.62, .96, .62); const BAD := Color(1, .5, .42)
 const KIND := {all = "All", wait = "Waiting", move = "On the way", fight = "Fighting", hurt = "Damaged"}
 const COL := {n = 34.0, hp = 262.0, what = 346.0, place = 566.0}; const HEAD := {n = "Unit", hp = "Health", what = "Doing", place = "Near"}
-const NEWROW := 19.0; const NC := {k = 12.0, n = 104.0, c = 318.0, b = 392.0, h = 438.0, r = 500.0, s = 580.0}; const NH := {k = "Type", n = "Unit", c = "Costs", b = "Time", h = "You have", r = "Reserve", s = ""}; const PLUS := 44.0 # from the minus to the plus of the reserve
+const NEWROW := 19.0; const NC := {k = 12.0, n = 100.0, v = 282.0, c = 356.0, b = 424.0, h = 466.0, r = 526.0, s = 606.0}; const NH := {k = "Type", n = "Unit", v = "Speed", c = "Costs", b = "Time", h = "You have", r = "Reserve", s = ""}; const PLUS := 44.0 # from the minus to the plus of the reserve
 const ROW := 26.0; const W := 760.0; const H := 546.0; const MAP := 640.0
 var h; var g; var C; var box: PanelContainer; var head: Label; var types: GridContainer; var kinds: HBoxContainer; var list: Control; var bar: VScrollBar; var map: Control; var hint: Label; var still_b: Button; var close_b: Button; var bt := {}; var tb := {}; var kb := {}
 var page := "units"; var units: VBoxContainer; var shop: VBoxContainer; var goods: Control; var acts: HBoxContainer; var works: Label; var kits: HBoxContainer; var kitl: Label; var tip: Label; var kit_of := ""; var tabs := {}; var pick := "tank"; var can: Array = []; var why := {}; var have := {}; var over: Ent = null # can: places where pick can start
@@ -41,6 +41,16 @@ func _small(par: Control, s: String, f: Callable, w: float) -> Button:
 func keys_changed() -> void: close_b.text = g.opt.t("Close  {O}" if page == "units" else "Close  {I}") if g.opt != null else "Close"
 static func about(d: Dictionary) -> String: # what an aircraft is good and bad at: src/js/flight.js
 	return "Strong: %s.  Weak: %s." % [d.fly.pro, d.fly.con] if d.has("fly") else ""
+static func speed(d: Dictionary) -> Array: # [top speed, the whole story]. The same factors as in game.gd: drive, _player, fastest
+	var k := func(v: float) -> int: return roundi(v * 3.6)
+	if not d.has("spd"): return ["", ""]
+	match d.dom:
+		"jet":
+			var ab: bool = d.has("fly") and d.fly.dry < 1; var top: int = k.call(d.maxSpd * (1.15 if ab else 1.0)); return ["%d km/h" % top, "Speed: %d km/h, normally %d." % [top, k.call(d.spd)] if not ab else "Speed: %d km/h with afterburner, normally %d." % [top, k.call(d.spd)]]
+		"heli": return ["%d km/h" % k.call(d.spd), "Speed: %d km/h, %d with Shift when you fly it." % [k.call(d.spd), k.call(d.spd * 1.3)]]
+		"sea": return ["%d km/h" % k.call(d.spd), "Speed: %d km/h (%d knots)." % [k.call(d.spd), roundi(d.spd * 1.944)]]
+	if d.spd < 10: return ["%d km/h" % k.call(d.spd), "Speed: %d km/h on foot, %d when you sprint yourself." % [k.call(d.spd), k.call(d.spd * 1.7)]]
+	return ["%d / %d km/h" % [k.call(d.spd), k.call(d.spd * 1.25)], "Speed: %d km/h on roads and with Shift, %d across country." % [k.call(d.spd * 1.25), k.call(d.spd)]]
 func _say(s: String, c := GOOD) -> void: said = s; said_c = c
 
 func toggle(p := "units") -> void:
@@ -57,7 +67,7 @@ func _all_places() -> void: # show every flag and base of yours
 func _fit() -> void: h.fit(box)
 func open() -> void:
 	if not g.state in ["play", "cmd"]: return
-	h.plan.close(); C = g.cmd; over = null; h._pickers(); if g.state == "play": page = "units"
+	h.plan.close(); h.raid.close(); C = g.cmd; over = null; h._pickers(); if g.state == "play": page = "units"
 	if h.tech_box.visible: h.toggle_tech()
 	if h.fort.box.visible: h.fort.toggle()
 	from = g.state; type = "*"; kind = "all"; last = null; said = ""; drag = {}; bar.value = 0
@@ -124,7 +134,7 @@ func _kits() -> void: # the loadouts of the chosen unit
 	for b in kits.get_children(): if b.has_meta("eye"): b.set_pressed_no_signal(b.get_meta("eye") == g.eye_.want)
 	for b in kits.get_children(): if b.has_meta("k"): b.set_pressed_no_signal(b.get_meta("k") == g.ld.chosen(pick))
 	kitl.text = "%s: %s" % [Map.meta.LOADS.info[g.ld.chosen(pick)], g.ld.text(pick, g.ld.chosen(pick))] if not O.is_empty() else "Warns of drones within 3 km and aircraft within 8 km, and helps guns to hit drones." if eye else g.udef(0, pick).role
-	tip.text = "" if eye else about(g.udef(0, pick))
+	tip.text = (speed(g.udef(0, pick))[1] + "  " + ("" if eye else about(g.udef(0, pick)))).strip_edges()
 func _draw_goods() -> void:
 	var f := func(x: float, y: float, s: String, w: float, c: Color) -> void: goods.draw_string(h.font, Vector2(x, y + 15), _cut(s, w), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
 	goods.draw_rect(Rect2(Vector2.ZERO, goods.size), Color(0, 0, 0, .3)); goods.draw_rect(Rect2(0, 0, goods.size.x, NEWROW), Color(.13, .16, .12)); for k in NC: f.call(NC[k], 0, NH[k], 120, h.DIM)
@@ -132,7 +142,7 @@ func _draw_goods() -> void:
 		var k: String = g.ORDER[i]; var y: float = (i + 1) * NEWROW; var d: Dictionary = g.udef(0, k); var no: String = why.get(k, ""); var c: Color = h.INK if no == "" else h.DIM
 		if k == pick: goods.draw_rect(Rect2(0, y, goods.size.x, NEWROW - 1), Color(GOLD, .24))
 		elif i % 2 == 1: goods.draw_rect(Rect2(0, y, goods.size.x, NEWROW - 1), Color(1, 1, 1, .035))
-		f.call(NC.k, y, C.SHORT[k], 100, c); f.call(NC.n, y, d.n, NC.c - NC.n - 8, c); f.call(NC.c, y, "%d supply" % g.tech.price(0, k) if g.tech.gen(0, k) >= 0 else "locked", 80, c); f.call(NC.b, y, "now" if g.ros.instant(k) else "%d s" % g.yard.TIME[k], 44, c); f.call(NC.h, y, str(have.get(k, 0)), 50, c); _stock_cell(k, y); f.call(NC.s, y, no if no != "" else d.role, goods.size.x - NC.s - 6, BAD.lightened(.2) if no != "" else h.DIM)
+		f.call(NC.k, y, C.SHORT[k], 100, c); f.call(NC.n, y, d.n, NC.v - NC.n - 6, c); f.call(NC.v, y, speed(d)[0], NC.c - NC.v - 4, c); f.call(NC.c, y, "%d supply" % g.tech.price(0, k) if g.tech.gen(0, k) >= 0 else "locked", 80, c); f.call(NC.b, y, "now" if g.ros.instant(k) else "%d s" % g.yard.TIME[k], 44, c); f.call(NC.h, y, str(have.get(k, 0)), 50, c); _stock_cell(k, y); f.call(NC.s, y, no if no != "" else d.role, goods.size.x - NC.s - 6, BAD.lightened(.2) if no != "" else h.DIM)
 func _stock_cell(k: String, y: float) -> void: # minus, how many stand ready (and are being built), plus
 	var n: int = g.yard.held(0, k, g.fac(0)); var m: int = g.yard.making(0, k, g.fac(0)); var more: bool = C.no_stock(k) == ""
 	for q in [[0.0, "−", n + m > 0], [PLUS, "+", more]]: goods.draw_rect(Rect2(NC.r + q[0], y + 1, 20, 18), Color(1, 1, 1, .16 if q[2] else .04)); goods.draw_string(h.font, Vector2(NC.r + q[0], y + 15), q[1], HORIZONTAL_ALIGNMENT_CENTER, 20, 15, h.INK if q[2] else h.DIM)
@@ -200,6 +210,8 @@ func aimed(p: Vector2) -> Array: # what a click at p means: [world place, enemy 
 	for q in g.points: var d := w.distance_to(Vector2(q.x, q.z)); if d < bd: bd = d; P = q
 	if not P.is_empty(): return [Vector2(P.x, P.z), null, "Go to " + P.n]
 	var e: Ent = C._near_world(w, C.seen, 9 * k); if e != null: return [Vector2(e.pos.x + Map.ox, e.pos.z + Map.oz), e, "Attack " + e.d.n]
+	if C.sel.any(C.T.soldier): # soldiers and a transport of yours
+		var v: Ent = C._near_world(w, func(q): return q.team == 0 and C.T.lifts(q) and not q.is_player, minf(9 * k, 600)); if v != null: return [w, null, "Get into " + v.d.n, v]
 	return [w, null, "Go here, " + C.place(w.x, w.y)]
 func _map_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
@@ -222,7 +234,9 @@ func _send(p: Vector2) -> void:
 		if u != null: C.sel = [u]; last = u
 		else: _say("Select units in the list first", BAD)
 		return
-	var A := aimed(p); var b := beat; beat = false; if b: A[1] = null; A[2] = "Patrol near " + C.place(A[0].x, A[0].y).get_slice(",", 0)
+	var A := aimed(p); var b := beat; beat = false
+	if A.size() > 3 and not b: var k: int = C.aboard(C.sel.filter(C.T.soldier), [A[3]]); _say(h.msg_s, GOOD if k > 0 else BAD); return
+	if b: A[1] = null; A[2] = "Patrol near " + C.place(A[0].x, A[0].y).get_slice(",", 0)
 	var n: int = C.order(A[0], A[1], b); if n == 0: _say(h.msg_s, BAD); return
 	var a2: String = A[2]; var left: int = C.sel.size() - n; _say("%d %s: %s%s" % [n, "unit" if n == 1 else "units", a2.left(1).to_lower() + a2.substr(1), " · %d cannot go there" % left if left > 0 else ""])
 func _draw_places() -> void: # deploying: where the chosen unit can start

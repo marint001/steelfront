@@ -1,6 +1,6 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-26 (0.20.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-26 (0.22.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
@@ -10,10 +10,14 @@ Written 2026-12-24, last changed 2026-12-26 (0.20.0). Read this together with `C
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.20.0, `dist/SteelFront-Godot-0.20.0.exe` | Playable. All new work goes here |
+| **Godot (main)** | 0.22.0, `dist/SteelFront-Godot-0.22.0.exe` | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
+
+0.22.0: 75 parts of the self-test were run on 2026-12-26 from the source, 72 passed at once. `place` did not wait long enough on a busy computer (check corrected, passes). `posts --case=4` fails about one time in six, on 0.20.0 as well, because it picks a random place. `board` as before. `perf` 16.7 ms. On the .exe `core` and `travel` (cases 0, 3, 6) pass.
+
+0.21.0: 64 parts of the self-test were run on 2026-12-26 from the source, those that failed were corrected and passed again, except `board`: run as a whole it fails three checks (deploy page, respawn page), on 0.20.0 as well, while its cases pass one by one. `core`, `convoy` (case 5), `squad` (case 2), `place`, `supply` and `raid` were also run on the .exe. Frame time as before. In `calmsim` units changed their goal 47 times instead of 23 (about 60 units, 15 minutes): one run each.
 
 0.20.0: all parts of the self-test passed on 2026-12-26 from the source, some after a repeat (tests that depended on the frame rate or on chance were corrected), and `core`, `pilot`, `bridge` (case 1), `posts` (case 1) and `roster` on the .exe. `orders` on the .exe fails now and then: the test inside it leaves Red's S-400 standing, which shoots at the patrol; corrected in the source. Still open: `loads2` fails about one time in three ("ru a2a destroys a jet"), in 0.19.2 as well.
 
@@ -124,12 +128,75 @@ Air update (0.13.0): the owner asked for realistic missiles: "please dont make t
 
 **Tests of 0.17.0:** all 51 parts pass (3 of them speed tests, run alone). Frame time 16.5 ms on the owner's PC. AI against AI (`citysim`, 30 minutes), Red takes 0 to 3 of the 14 cities; no human has played either mode yet.
 
-## The player as a pilot, target lock, data link (0.20.0; `scripts/pilot.gd`, `g.pil`; test `pilot`, `--case=0..4`)
+## What the owner asked for after 0.21.0 (0.22.0)
+
+**Cruising height** (`scripts/airway.gd`, `g.awy`; test `travel`, `--case=0..2`)
+
+- Planes used to follow the ground 500 m above it, so height and nose went up and down with every hill. Now they climb to a height above the sea and stay there: 2 to 7 km, `CRUISE` in `src/js/flight.js` (`fly.cru`), at most 55% of their ceiling. Over high mountains `awy.level` goes up once and comes down only when it is worth it. Measured: within about 10 m, the nose moves less than 1 degree.
+- They go down late: attack planes and bombers for the attack, transport planes for the drop (320 m), everybody for the landing (`awy.descent`). Bombers still drop from 600 m (`BOMB_H` in `game.gd`).
+- `awy.slope` never asks a slow plane to climb: heavy planes got slow and stayed slow. Low down the ground ahead comes first. A plane sees as much ground from high up as before from low down (`_spot`).
+
+**The way around air defence** (test `travel --case=3`)
+
+- Planes and helicopters stay 1.5 km outside the reach of all missiles against aircraft that their side knows (`awy.danger`): buildings once found, vehicles and ships for 90 s after the last sight. With full armies the missile sites every base has from the start count as known. Whoever flies higher than a launcher reaches passes over it. Soldiers' missiles are left out.
+- It stops as soon as the unit has a target. A target inside the reach is approached with as much of a bow as possible.
+- `Ent.direct` sends a unit straight there: button <Straight on> in Commander mode, key I for the player's autopilot (`awy.straight`). Both sides' AI flies around.
+- `awy.route` is A* over the corners around the circles in the way. It replaces the one in `cargo.gd`.
+
+**Points at the start** (test `travel --case=6`): 1,000, 2,000, 3,000, 4,000 or any number from 100 to 20,000, for both sides (`S.pts`, menu row for Capture points only).
+
+**Not done:** rockets that correct towards a moving target. Tried and taken out again, nothing of it is in the code.
+
+## What the owner asked for after playing 0.20.0 (0.21.0)
+
+**Soldiers who fight** (`scripts/squad.gd`, `g.sqd`; test `squad`, `--case=0..5`)
+
+- Before: soldiers opened fire at 70% of the range, 280 m for the rockets of the Cold War, while a tank shoots at 1.6 km. They kept walking past what they could hit. Now they use the full range, stop when a weapon that works is in reach, and go for enemies within 1.3 km by themselves (`ord.hunt`, the interrupted order is in `ord.orig` and comes back). Never against Hold, a plain move order or Strict, except after they had to get out of a vehicle.
+- A soldier who stands still and does not fire is seen from 55% of the distance (`STILL`, in `scope.veil`). No missiles at single soldiers.
+- Carriers and trucks let their soldiers out when they meet the enemy (`contact`): 1.2 km, or as far as the soldiers' weapons reach. A carrier with a plain move order drives on.
+- Modern carriers have an anti-tank missile: Stryker with Javelin (CROWS-J), Type 08 with HJ-73C, BTR with Kornet (in reality that is the BTR-87, not the 82A). The Cold War ones have none.
+
+**Escorts and formations** (`scripts/convoy.gd`, `g.cvy`; test `convoy`, `--case=0..6`)
+
+- `cvy.pair(u, v)` says who may protect whom: fighters any plane or helicopter; destroyers and river boats ships and landing craft; attack helicopters helicopters, vehicles and boats; vehicles vehicles. Order `ord.esc` as before. Ships still use `guard` in `transport.gd`, the others `cvy.near` and `cvy.jet`. An escort goes only for enemies near what it protects (`NEAR`).
+- A destroyer whose place is too shallow waits in the nearest deep water (`cvy.deep`). River boats go all the way to the beach.
+- The AI sends a fighter with bombers, transport planes and AWACS (`ord.auto`), at most a third of its fighters.
+- Ground units that get one order together share `ord.grp`: speed of the slowest, whoever is ahead waits, column on roads, wedge, line or column across country and on arrival. Nobody waits for one who is more than 1.5 km behind or has stood still for 40 seconds.
+
+**Defence window** (`fort_view.gd`; test `place`): satellite picture with houses, trees and base buildings; with a defence chosen, green and red show where it fits, worked out with the same `fort.why` as the click. `fort.aim(e)` says what a defence shoots at: a red line in the window, on the maps and in the 3D view. The number at a place counts air defences only; the tooltip says so.
+
+**Supply** (test `supply`)
+
+- Half the price of everything a side destroys (`PRIZE`), for both sides, and more income (`BASE`, `FLAG` in `tech.gd`). In `techsim` 29 to 31 of 39 projects are done after 60 minutes, 22 before.
+- Supply depot (`dep` in `detail_forts.js`, project `dep1`): one at every base, flag and bridge. Loads kamikaze trucks and repairs vehicles and helicopters. Ask `fort.depot(team, u, r)`.
+- Defences are repaired in 35% of their build time, starting 15 seconds after the last hit (other buildings 30). Kamikaze trucks load for 60 seconds, like a C-RAM.
+
+**Drone raid** (`raid.gd`, `raid_view.gd`, key F3; test `raid`): a list of targets, one drone each in turn, until the player stops it; trucks load by themselves in between. A yellow circle on the maps shows how far the drones reach.
+
+**Fog of war:** a defence that was seen once stays known (`g.fog.known(e)`, `find`, `look`), also in saves. Use `fog.known`, not `spotted`, for buildings.
+
+**Smaller things:** satellite recon is placed on the big map (M, X, click). Helicopters and all transports drop flares by themselves. The units table shows two speeds, off and on the road; the player's vehicle now also gets the road speed without Shift.
+
+**Ideas that came up:** guided rockets that correct towards a moving target in the last seconds; smoke grenades for carriers and tanks; recorded sounds.
+
+## Soldiers into trucks, APCs and helicopters by order, speeds (0.20.0; `transport.gd`, `command.gd`; test `board`, `--case=0..2`)
+
+Asked by the owner on 2026-12-26: they could not order infantry into a truck.
+
+- **Commander**: right click on an own transport with soldiers selected (`_guard`, `aboard`), G or its button (`load_or_unload`: soldiers find the nearest transport within 5 km, an empty transport picks up soldiers within 2 km), or a click on it on the map of the list of units (`aimed`).
+- `tr.call_up(soldiers, transports)` gives the transport a `job` with `seat` and an order with `lift`, the soldiers an order with `board`; `_load` runs four times a second. The transport drives to those more than 120 m away (`NEARBY`), group after group. Another order for the transport ends it (`call_off`). Loaded, its order has `full`: it waits and does not unload, a helicopter hovers.
+- As the driver, G loads within 70 m as before and calls soldiers from 250 m.
+- Fault corrected: in Strict, a loaded transport without orders let its soldiers out at once, so a new APC was empty.
+- **Speed**: panel in the camera behind a unit (`_speed_tag`), in the text of one selected unit, and on the pages for deploying, respawning and research (`army_view.speed`: top speed, on roads for vehicles, with afterburner for jets; it repeats the factors of `drive`, `_player` and `fastest` in `game.gd`).
+
+## The player as a pilot, target lock, data link (0.20.0; `scripts/pilot.gd`, `g.pil`; test `pilot`, `--case=0..6`)
 
 Asked by the owner on 2026-12-25 after playing 0.19.2.
 
 - **Lock**: Ctrl takes the enemy closest to the crosshair that Blue sees (`under`, `take`, `pin`), red box, for every kind of unit. Missiles, guided bombs, rockets and artillery go for it, and a weapon that flies to a point follows it (`_proj.mark`). A click on an enemy on the big map does the same (`guide.foe_at`). The fog of war still holds: a target nobody sees any more is lost.
 - **Kamikaze truck and FPV drones**: the target is the lock, then the marker on the map, then the crosshair (`drone_aim`); the HUD names it.
+- **Kamikaze drones do not track** (owner, 2026-12-26: they fly to a place chosen before the launch, they have navigation but no radar, and they are for bases and buildings). `px.tpt` is fixed in `launch`; for a moving target `drn.ahead` takes its speed and heading at that moment and the flight time (`eta`, within 1 s), for the player, the commander and the AI. `e.tgt` of such a drone only serves warnings. In a drone truck a click on the big map also picks buildings (`guide.foe_at`); the map shows the lock as a red box and the place as a yellow cross. Test `pilot`, cases 5 and 6.
+- The propeller drone dives from 400 m instead of 700 m (`DIVE`): from 3.5 km, 88 instead of 84 of 89 arrive at random places near the flags, the others hit trees or hills; undefended buildings 14 of 14 before and after (`--test=kamsim`, `--dive=700`, `--jet`).
 - **Flying**: the lever sets thrust, not speed, so turns and climbs cost speed; the plane banks before it turns; A and D roll. A half circle at full pull costs an F-4 about 280 km/h and an F-16 about the same. AI planes still use `fly` in `game.gd` with the same thrust and drag.
 - **Autopilot**: K in the air keeps course and height (or flies to the marker), Shift+K flies home and lands. The old fault "autopilot off and the plane is on the ground" was an `else` bound to the wrong `if` in `airops._manual`.
 - **Bomb sight**: line and circle where the bomb lands now, B looks through the sight, and with a locked target the bomb drops by itself while the button is held (`release`).

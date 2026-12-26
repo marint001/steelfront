@@ -25,17 +25,20 @@ func toggle() -> void:
 	else: open()
 func open() -> void:
 	if not g.state in ["play", "cmd"]: return
-	if g.state == "play" and P.shooters().is_empty(): h.msg("Your unit has no guided missiles against ground targets or ships", P.BAD); return
-	if g.state == "cmd" and P.shooters().is_empty(): h.msg("None of these units has guided missiles against ground targets or ships" if not g.cmd.sel.is_empty() else "You have no ships, launchers or soldiers with guided missiles", P.BAD); return
-	h.army.close(); if h.tech_box.visible: h.toggle_tech()
+	if P.ours().is_empty(): h.msg(_none(), P.BAD); return
+	for q in [h.army, h.plan, h.raid]: if q != self: q.close()
+	if h.tech_box.visible: h.toggle_tech()
 	if h.fort.box.visible: h.fort.toggle()
 	from = g.state; drag = {}; first = 0; if from == "play": g.still = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_all(); close_b.text = g.opt.t("Close  {F2}"); box.show(); _refresh(); box.move_to_front(); h.fit(box)
+	_all(); close_b.text = g.opt.t("Close  " + _key()); box.show(); _refresh(); box.move_to_front(); h.fit(box)
+func _none() -> String: return "Your unit has no guided missiles against ground targets or ships" if g.state == "play" else "None of these units has guided missiles against ground targets or ships" if not g.cmd.sel.is_empty() else "You have no ships, launchers or soldiers with guided missiles"
+func _key() -> String: return "{F2}"
+func _word() -> String: return "missiles"
 func close() -> void:
 	if not box.visible: return
 	box.hide(); drag = {}; if from == "play": g.still = false; if g.state == "play": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 func _all() -> void: # shows the shooters and what the longest missile reaches
-	var L: Array = P.shooters(); var r := Rect2(Vector2(L[0].pos.x + Map.ox, L[0].pos.z + Map.oz), Vector2.ZERO); var far := 0.0
+	var L: Array = P.ours(); var r := Rect2(Vector2(L[0].pos.x + Map.ox, L[0].pos.z + Map.oz), Vector2.ZERO); var far := 0.0
 	for u in L:
 		r = r.expand(Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz)); for i in u.w.size(): if P.fits(u, i): far = maxf(far, u.w[i].rng)
 	vc = r.get_center(); span = clampf(maxf(r.size.x, r.size.y) * 1.1 + minf(far, 120000) * 2.1, 3000, Map.full); _clamp()
@@ -78,8 +81,9 @@ func _list_input(e: InputEvent) -> void:
 	if e.button_index == MOUSE_BUTTON_WHEEL_UP: first -= 1; t = 0
 	if e.button_index != MOUSE_BUTTON_LEFT: return
 	var i := first + int(e.position.y / ROW); if i < 0 or i >= P.targets.size(): return
-	var T: Dictionary = P.targets[i]; var x: float = e.position.x; t = 0; var k := 5 if e.shift_pressed else 1
-	if x >= X.off: P.targets.remove_at(i)
+	var T: Dictionary = P.targets[i]; t = 0; _press(T, e.position.x, 5 if e.shift_pressed else 1)
+func _press(T: Dictionary, x: float, k: int) -> void: # a click in the row of T
+	if x >= X.off: P.targets.erase(T)
 	elif x >= X.kind: P.turn_kind(T)
 	elif x >= X.more: P.more(T, k)
 	elif x >= X.less and x < X.less + 24: P.more(T, -k)
@@ -125,5 +129,5 @@ func _draw_map() -> void:
 	for j in P.jobs: var a := _at(Vector2(j.u.pos.x + Map.ox, j.u.pos.z + Map.oz)); map.draw_line(a, _at(Vector2(j.T.x, j.T.z)), Color(BAD, .5), 1.2, true)
 	if mouse != Vector2.INF and not drag.has("on"):
 		var T := _mark(mouse); var A := _aimed(mouse); var q := _at(A[0]) if T.is_empty() else _at(Vector2(T.x, T.z)); map.draw_arc(q, 15, 0, TAU, 28, Color.WHITE, 1.8, true)
-		h.tx(Vector2(clampf(q.x, 150, MAP - 150), q.y - 22 if q.y > 44 else q.y + 36), A[2] if T.is_empty() else "%s: %d missiles" % [P.name_(T), T.n], 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 320, map)
+		h.tx(Vector2(clampf(q.x, 150, MAP - 150), q.y - 22 if q.y > 44 else q.y + 36), A[2] if T.is_empty() else "%s: %d %s" % [P.name_(T), T.n, _word()], 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 320, map)
 	h.tx(Vector2(10, MAP - 10), "%s wide · wheel zoom · drag to move" % h.km(span), 12, h.DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, map)

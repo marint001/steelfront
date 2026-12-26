@@ -18,7 +18,7 @@ func buttons(u: Ent, b: Array) -> Array: return [b[0], b[2], b[3], false] if u.d
 func names(u: Ent) -> Array: var e: String = g.opt.t("{E}"); var c: String = g.opt.t("{C}"); return ["LMB", e, c, ""] if u.d.has("scope") else ["LMB", "RMB", e, c]
 func zero(u: Ent, w: Dictionary, d: float) -> float: return d / w.spd / w.spd if u.d.has("scope") else 0.0 # raises the rifle so that the bullet lands where the scope points (bullets fall with 2 m/s²)
 
-func veil(e: Ent) -> float: return e.d.hide if e.d.has("hide") and e.loud < g.match_t else 1.0 # how much closer others have to come to see him
+func veil(e: Ent, eyes := true) -> float: return 1.0 if e.loud >= g.match_t else e.d.hide if e.d.has("hide") else g.sqd.STILL if eyes and e.kin == "inf" and absf(e.speed) < .5 and (not e.is_player or Vector2(e.vel.x, e.vel.z).length() < .5) else 1.0 # how much closer others have to come to see him
 func update(dt: float) -> void:
 	t -= dt; if t > 0: return
 	t = .5; for i in 2: scouts[i] = g.live.filter(func(e): return e.team == i and e.d.has("eyes"))
@@ -41,7 +41,7 @@ func draw(o: Control) -> void:
 func under() -> Ent: # the spotted enemy at the crosshair, if nothing stands in front of him
 	var b: Ent = null; var ba := .012; var at: float = g.aim.distance_to(g.cam.position)
 	for e in g.live:
-		if e.team == 0 or not e.alive or (e.unit and g.spotted[0].get(e, 0.0) < g.match_t): continue
+		if e.team == 0 or not e.alive or not g.fog.known(e): continue
 		var c: Vector3 = e.center() - g.cam.position; if c.length() > at + 30 and at < 20000: continue
 		var a := c.angle_to(g.cam_dir); if a < maxf(ba, e.r / maxf(1, c.length())): b = e; ba = minf(ba, a)
 	return b

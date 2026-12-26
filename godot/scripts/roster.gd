@@ -82,6 +82,7 @@ func worth(u: Ent) -> int:
 	var c: float = (Map.meta.COST_OLD if u.gen == 0 else Map.meta.COST).get(u.type, 0); return int(floorf(c * (NEAR if near(u) else FAR) * clampf(u.hp / u.d.hp, 0, 1) + .5))
 func bar(u: Ent) -> String: # why it cannot go now, "" when it can
 	if u.extra or u.is_player: return "%s does not belong to the army" % u.d.n
+	if u.job.has("seat"): return "%s is picking up soldiers" % u.d.n
 	if not u.fall.is_empty() or not u.job.is_empty() or u.ride != null: return "%s is on its way with a transport plane" % u.d.n
 	if not u.cargo.is_empty() and (u.dom != "ground" or Map.wet(u.pos)): return "%s has units on board, unload them first" % u.d.n
 	if u.type == "cv" and g.live.any(func(e): return e.op.get("b") == u): return "Aircraft are on or near %s" % u.d.n
