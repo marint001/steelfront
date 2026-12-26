@@ -6,7 +6,7 @@ Single-player 3D military sandbox. Blue Force (you, with or without AI allies) f
 
 Double-click `SteelFront-0.4.0-portable.exe`. Windows may show a SmartScreen warning because the exe is unsigned: click **More info → Run anyway**.
 
-The Godot version, `SteelFront-Godot-0.25.0.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
+The Godot version, `SteelFront-Godot-0.26.0.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
 
 - **Progression in Capture points.** You start with a few units and Cold War equipment, on a map where most flags are neutral. Press U to choose what your side researches with its supply: tanks, helicopters, jets, ships, their modern replacements, and the strikes. More flags mean more supply and a higher unit limit; lost flags and bases lower the limit, but you keep the technology. All aircraft need research, and combat aircraft stay few until you have modern jets or attack helicopters. When you fight as one unit you also pay for vehicles with points, earned by destroying enemies and taking flags. You choose the army sizes in the menu, from 1 to 256 units per side.
 - **Rivers and bridges.** About 270 real rivers cross the map, with 189 bridges where main roads meet them. Two or three heavy bombs bring a bridge down; engineers rebuild it in about 7 minutes once the shelling stops. Without a bridge vehicles and soldiers still get across, but very slowly.
@@ -55,7 +55,11 @@ The Godot version, `SteelFront-Godot-0.25.0.exe`, is the main one now: same map,
 - **Hide from radar.** Below 1,500 m hills hide your aircraft, and the screen says whether the enemy sees you. HAWK, S-75, HQ-9B, S-400 and similar missiles lose you when their radar is destroyed or you get behind a hill.
 - **Radars that switch off.** When an anti-radar missile comes, a radar may go silent for 30 to 60 seconds. The missile then mostly misses, but the battery is blind and cannot shoot.
 - **All defences in one list.** Targets, range, ammunition, reload, damage, health, price, limits, research, build and repair time: in the game under F1, "All defences", and [below](#defences-and-buildings-of-bases-and-flags).
-- **Faster large battles.** Vehicles far from the camera with no enemy near, and guided missiles far from everything, are calculated every third step with the time added up. They need as long and hit as before. "Every step" in the settings (Graphics, "Units and missiles far away") brings the old way back.
+- **Nobody shoots at what his side has not found.** Rocket launchers, howitzers and ships choose only targets by themselves that one of their units has found or sees. Your orders always count.
+- **Spy drones can be shot down.** Guns fire at the light spy drone within 3.5 km, and a missile battery takes it when nothing else is in the air.
+- **What both sides lost.** The end screen counts soldiers, vehicles, aircraft, ships, defences, buildings and drones of both armies. The pause screen shows the enemy losses you know about.
+- **Soldiers on board.** Choose how many soldiers ride in a new truck, APC or helicopter, from none to all seats.
+- **Faster large battles.** Vehicles far from the camera with no enemy near, and guided missiles far from everything, are calculated every third step with the time added up. They need as long and hit as before. "Every step" in the settings (Speed, "Units and missiles far away") brings the old way back. The game also remembers who is where and how high the ground is instead of asking again and again (Speed, "Large battles").
 - **Ways through bases and harbours.** Vehicles find a way between the buildings, for example out of a harbour to a transport plane.
 - **New units wait for you.** As commander, a new unit stays 2 minutes at its base or flag (settings: never to 5 minutes) before it decides for itself.
 - **Drone trucks that load by themselves.** An empty kamikaze drone truck goes to the nearest base or supply depot, loads, and returns to its place, also on hold. Everything else on the ground loads where it stands.

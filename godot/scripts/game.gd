@@ -241,7 +241,7 @@ func make_unit(ty: String, t: int, p: Vector3, yaw: float, pl := false, gen := -
 	if e.dom == "jet": e.speed = e.d.spd; e.vel = e.fwd * e.speed
 	ents.append(e); sync(e, 0); return e
 func _common(e: Ent) -> void:
-	e.kin = kind(e.type); e.hp = e.d.hp; e.r = e.d.r; e.cy = e.d.get("cy", e.r * .45); e.cls = e.d.get("cls", "struct"); e.m = Models.build(e.fac, e.type + ("_old" if e.gen == 0 else ""), e.team, e.team == 1 and (mixed(0) or S.fb == e.fac)); e.node = e.m.root; add_child(e.node); e.t = randf() * .5
+	e.kin = kind(e.type); e.hp = e.d.hp; e.r = e.d.r; e.cy = e.d.get("cy", e.r * .45); e.cls = e.d.get("cls", "struct"); e.m = Models.build(e.fac, e.type + ("_old" if e.gen == 0 else ""), e.team, e.team == 1 and (mixed(0) or S.fb == e.fac)); e.node = e.m.root; add_child(e.node); e.t = randf() * .5; big_t = 0.0 # everybody finds it from the next step on
 	for w in ld.weapons(e.type, e.fac, e.gen, e.kit if e.unit else "mix", e.d.w): e.missiles = e.missiles or (w.k == "missile" and w.lock != ""); e.w.append(w); e.cool.append(0.0); e.rel.append(0.0); e.ammo.append(int(w.mag)); if not w.grp in ["quad", "hunter"]: e.max_r = maxf(e.max_r, w.rng * (1.0 if not e.unit else sto.AT if e.dom == "jet" and sto.far(w) else .8))
 func make_struct(ty: String, t: int, wx: float, wz: float, yaw: float, f := "") -> Ent:
 	var e := Ent.new(); e.unit = false; e.type = ty; e.fac = f if f != "" else fac(t); e.d = FAC[e.fac].sdef[ty]; e.team = t; e.yaw = yaw; e.aux = e.d.get("aux", false); _common(e); e.dom = "struct"; e.see = fort.SEE.get(ty, 8000.0); e.radar = ty in ["rds", "ciws"]; e.pos = Map.local(wx, wz, Map.height(wx, wz)); e.node.position = e.pos; e.node.rotation.y = yaw; e.aim_pitch = .7

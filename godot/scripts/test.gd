@@ -6,6 +6,8 @@ func ok(n: String, c: bool, info := "") -> void:
 	print("PASS " if c else "FAIL ", n, "  ", info)
 	if not c: fails += 1
 func frames(n: int) -> void: for i in n: await get_tree().process_frame
+func spot_(n: int) -> void: # who sees whom, n times, for units that were just made or moved
+	g.big_t = 0.0; g._sort_big(0.0); for i in n: g._spot(.05)
 func sim(sec: float) -> void: # fast-forward
 	for i in int(sec / .05):
 		g.step(.05)
@@ -410,7 +412,7 @@ func watch() -> void: # small radars and the armoured carrier: scripts/watch.gd
 	g.live = g.live.filter(func(e): return e.alive)
 	var heard := func(e: Ent) -> bool:
 		g.spotted[0].clear()
-		for i in g.live.size() / 10 + 2: g._spot(0)
+		spot_(g.live.size() / 10 + 2)
 		return g.spotted[0].get(e, 0.0) > g.match_t
 	for c in [["d_quad", 2500.0, true], ["d_quad", 3500.0, false], ["heli", 7000.0, true], ["heli", 9500.0, false]]: var e: Ent = air.call(c[0], c[1]); var got: bool = heard.call(e); ok("%s at %.1f km %s" % [c[0], c[1] / 1000, "found" if c[2] else "not found"], got == c[2]); e.alive = false; g.live.erase(e); e.node.queue_free()
 	var qd: Ent = air.call("d_quad", 2000.0); heard.call(qd); E.t = 0; E.update(.1); ok("it warns, with the direction", E.last.contains(": drone ") and E.last.contains(" km to the east") and g.hud.msg_s == E.last, E.last); var said: String = E.last; E.last = ""; E.t = 0; E.update(.1); ok("but only once", E.last == "" and said != ""); ok("guns there aim better", g.drn.cued(0, r.pos)); qd.alive = false; g.live.erase(qd); qd.node.queue_free(); r.out = true; ok("a broken one sees nothing", not E.sees(r, air.call("heli", 500.0)))
@@ -578,7 +580,7 @@ func special() -> void: # snipers and scouts: scope, hiding, better eyes, help f
 	# hiding: seen from close by, or for some seconds after a shot
 	u.loud = -1.0; var far: float = X.veil(u); u.loud = g.match_t + 3; ok("hidden until he fires", is_equal_approx(far, u.d.hide) and X.veil(u) == 1.0)
 	for q in [[false, "quiet"], [true, "after a shot"]]:
-		g.spotted[1].clear(); u.loud = g.match_t + 99 if q[0] else -1.0; e.pos = P; g.live.assign([u, e]); for i in 30: g._spot(.05)
+		g.spotted[1].clear(); u.loud = g.match_t + 99 if q[0] else -1.0; e.pos = P; g.live.assign([u, e]); spot_(30)
 		ok("%s: %s from %d m" % [q[1], "seen" if q[0] else "not seen", P.distance_to(u.pos)], g.spotted[1].has(u) == (q[0] or P.distance_to(u.pos) < 1800 * u.d.hide))
 	e.alive = false; e.node.queue_free(); g.redeploy(); await frames(3); quiet()
 	# scouts see further than riflemen, from the same place
@@ -586,7 +588,7 @@ func special() -> void: # snipers and scouts: scope, hiding, better eyes, help f
 	for ty in ["inf", "scout"]:
 		var o: Ent = post(ty, 0, Vector3.ZERO); var t: Ent = post("tank", 1, Vector3(0, 0, 0)); o.d = o.d; var best := 0.0
 		for d in range(1000, 9000, 500):
-			o.pos = Vector3(0, 3000, 0); t.pos = Vector3(0, 3000, d); g.spotted[0].clear(); g.live.assign([o, t]); for i in 12: g._spot(.05)
+			o.pos = Vector3(0, 3000, 0); t.pos = Vector3(0, 3000, d); g.spotted[0].clear(); g.live.assign([o, t]); spot_(12)
 			if g.spotted[0].has(t): best = d
 		S[ty] = best; o.alive = false; t.alive = false; o.node.queue_free(); t.node.queue_free()
 	ok("scouts see 2.5 times further", S.scout >= S.inf * 2.2, str(S))
@@ -2418,8 +2420,8 @@ func _posts_tower() -> void:
 			g.live.erase(t); g.ents.erase(t); t.alive = false; t.node.queue_free()
 		return n > 0
 	ok("vehicles at 15 km", sees.call("tank", 15000.0)); ok("cars at 15 km", sees.call("hmv", 15000.0)); ok("not at 21 km", not sees.call("tank", 21000.0)); ok("soldiers at 6 km", sees.call("inf", 6000.0)); ok("not at 9 km", not sees.call("inf", 9000.0)); ok("helicopters at 20 km", sees.call("heli", 20000.0))
-	var t := _foe("tank", w + Vector2(0, 4500)); for i in 60: g._spot(.05)
-	ok("the side sees it", g.spotted[0].get(t, 0.0) >= g.match_t and g.fog.contacts.has(t)); g.spotted[0].clear(); e.out = true; for i in 60: g._spot(.05)
+	var t := _foe("tank", w + Vector2(0, 4500)); spot_(60)
+	ok("the side sees it", g.spotted[0].get(t, 0.0) >= g.match_t and g.fog.contacts.has(t)); g.spotted[0].clear(); e.out = true; spot_(60)
 	ok("not when it is out of action", g.spotted[0].get(t, 0.0) < g.match_t); g.cam.position = e.pos + Vector3(24, 16, 30); g.cam.look_at(e.pos + Vector3(0, 12, 0)); await snap("posts_tower"); g.live.append_array(L); g.set_process(true)
 func _posts_guard() -> void:
 	var G = g.grd; var w := _flat(); g._origin(w.x, w.y); g.set_process(false); for u in g.live.duplicate(): if u.unit: g.live.erase(u); g.ents.erase(u); u.alive = false; u.node.queue_free()
@@ -3625,7 +3627,7 @@ func _w_cruise(w: Vector2) -> void: # a truck and a silo with cruise missiles
 	# silo: planned by the player, and by itself
 	_w_clear(); X.clear(); X.rest = [1e9, 1e9]; var s: Ent = null
 	for f in g.FACS:
-		s = g.fort.put("silo", 0, g.sites[0][0].x + 300, g.sites[0][0].z + 300, 0.0, f, g.sites[0][0]); g.step(.05); var S: Dictionary = g.sites[1][0]; var e: Ent = S.structs.filter(func(q): return q.alive and not q.aux)[0]; g.cmd.sel = []; g.pln.clear(); g.pln.targets = [{e = e, x = S.x, z = S.z, n = 2, w = ""}]; var sees_it: bool = g.pln.shooters().has(s); var n: int = g.pln.launch(); var got := []
+		s = g.fort.put("silo", 0, g.sites[0][0].x + 300, g.sites[0][0].z + 300, 0.0, f, g.sites[0][0]); g.step(.05); var S: Dictionary = g.sites[1].filter(func(q): return q.structs.any(func(o): return o.alive and not o.aux))[0]; var e: Ent = S.structs.filter(func(q): return q.alive and not q.aux)[0]; g.cmd.sel = []; g.pln.clear(); g.pln.targets = [{e = e, x = S.x, z = S.z, n = 2, w = ""}]; var sees_it: bool = g.pln.shooters().has(s); var n: int = g.pln.launch(); var got := []
 		for i in 700:
 			g.step(.05); if i % 40 == 0: await frames(1)
 			for p in g.projs: if p.owner == s and not got.any(func(q): return is_same(q, p)): got.append(p)

@@ -1,156 +1,29 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-27 (0.25.0, and the list of what comes next). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-27 (0.26.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
-> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. Build the list "Next to build: asked by the owner on 2026-12-27", starting with the faults, and ask me its questions first.
+> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.26.0 is finished; read "Next to build" and ask me what comes next.
 
-## Next to build: asked by the owner on 2026-12-27 after playing 0.25.0 (for 0.26.0)
+## Next to build
 
-Nothing in this section is built yet. The causes come from the code of 0.25.0; numbers marked "measured" come from a test in a temporary copy. Everything counts for both sides, Blue and Red.
+Nothing is waiting: everything from the list of 2026-12-27 is in 0.26.0, except number 6, which the owner decided to leave as it is. Ask the owner what comes next. Open ideas:
 
-| # | What the owner said | Kind | Size |
-|---|---|---|---|
-| 1 | Rocket launchers fire at defences and bases nobody has scouted, and the target is not on the map | Fault, cause found | Small |
-| 2 | Base and flag defences never shoot at the small spy drone | Fault, cause found | Medium |
-| 3 | The end screen shows 2 deaths and 3 or 4 kills after a big battle | Counts only the owner's own unit | Small |
-| 4 | Choose how many soldiers ride in a new helicopter, truck or APC | New | Medium |
-| 5 | Slower reloading: infantry RPG, anti-tank missiles of tanks and APCs, rocket launchers | Balance | Small |
-| 6 | Two research projects at a time are too slow | Balance | Small |
-| 7 | Smaller arrow icon of the rocket launcher on the map and in the game | Look | Small |
-| 8 | Faster game in large battles | Choice of three ways, see the end | Medium to very large |
-
-Build in this order: 1, 2 and 3 first, then 4 to 7. Number 8 only after the owner has chosen a way.
-
-### Answers of the owner (2026-12-27)
-
-1. **Base buildings:** rocket launchers fire at them by themselves only when something of their own side sees them, or on an order.
-2. **Spy drone:** guns, and also missiles: when the drone is the only threat in the area, a missile may engage it, as soon as it is detected, at up to 10 to 15 km.
-3. **Modern soldiers:** Javelin, HJ-12 and Kornet reload in 12 s.
-4. **Research:** stays as it is: one project at the start, one more for each research centre. Number 6 below is **not** built.
-5. **Icon:** the small triangle on every flying rocket.
-6. **Speed:** way 1, after the faults.
-
-0.25.0 has to stay available: git tag `v0.25.0` and `dist/SteelFront-Godot-0.25.0.exe`. Never overwrite either.
-
-### 1. Rocket launchers fire at what nobody has seen
-
-- **Cause:** `pick_target` in `game.gd` asks "has our side spotted it?" only for units (`... and e.unit and sp.get(e, 0.0) < match_t`). Buildings and defences are never checked. Every unit has this fault, but only weapons that need no line of sight show it from far away: rocket launchers, and in the same way howitzers and ships.
-- **Measured:** a HIMARS that just appeared fired after 0.7 to 1.7 s at defences 12 to 24 km away that Blue had not found (a ZU-23-2, a Tor-M2, a Palma). It looks up to 96 km far, because it also carries an ATACMS.
-- **Plan:** a defence (`e.aux`) has to be found first, like in `knows` in `cruise.gd`: `g.spotted[team].get(e, 0.0) >= g.match_t`; a found defence stays known (`INF`). For the other base buildings see question 1; `fog.look` runs only for defences today, so "in sight now" has to be added for them. An order of the player always counts. Look at `bomb_target` in `repairs.gd` too: bombers choose base buildings that nobody sees.
-- **Check:** new test with a hidden post at 12 km, a hidden vehicle and a base nobody scouted: no shot for 90 s. Then the target is spotted: it fires. The same with Red as the shooter. Run `battle` and `techsim` before and after, because Red must now scout Blue's posts as well.
-
-### 2. Nobody shoots at the light spy drone (ScanEagle, ASN-15, ZALA; `d_lite`)
-
-- **Measured**, 30 minutes with Red drones watching a Blue position. "Drone seconds" adds up all drones within 6 km, so it can be more than 1,800:
-
-| Blue position | Drone seconds within 6 km | Seen | A gun aimed | Missile fired |
-|---|---|---|---|---|
-| 2 Vulcan guns, C-RAM, Stryker with Stingers | 2,228 | 14 | 0 | 0 |
-| The same and a drone radar | 2,226 | 2,226 | 0 | 0 |
-| The same and HAWK, short-range missiles, Patriot | 2,229 | 2,229 | 0 | 0 |
-
-- **Three causes at once:**
-  1. It is hard to see: `stealth:.09` in `src/js/lite.js`. A gun without a radar sees it at 720 m, and it flies 700 m high.
-  2. It stays out of reach: `reach` and `safe` in `lite.gd` keep it away from every gun its side knows. It never came closer than 2,818 m; the guns reach 2,200 to 2,600 m.
-  3. Missiles are not allowed: `drn.small(e)` in `can_hit` (`game.gd`) and in `_launcher` (`shield.gd`) leaves all small drones to the guns.
-- **Plan:**
-  - Anti-aircraft guns, C-RAM and anti-aircraft vehicles notice it at about 4 km without a drone radar, and earlier with one.
-  - Against this drone the guns reach about 3,500 m with a low chance to hit. `aaa` aims through `pick_target` and `ai_shoot`, where `drn.spread` makes guns 13 to 15 times less exact against drones; C-RAM uses `_guns` in `shield.gd` (`q`, first number).
-  - The drone must not simply keep a larger distance: leave `reach` in `lite.gd` below the new reach of the guns, or let it learn about a gun only when that gun fires at it.
-  - Goal: guns are seen firing at it, and a drone over a defended flag survives a few minutes, not 30. It must stay useful, because howitzers and the commander depend on it.
-- **Check:** the table above again. `--test=lite --case=4` expects today that the drone stays out of reach of the gun, so that check has to change. Run `drones`, `dronesim` and `shield`, so that FPV and kamikaze drones do not become easier or harder to stop.
-
-### 3. Kills on the end screen
-
-- **How it counts now:** `kill` in `game.gd` adds a kill only when the unit the owner is steering makes it (`by.is_player`), and a death only when that unit dies. Everything the army, the defences and the strikes of the commander destroy is left out. So "2 deaths, 3 or 4 kills" was right for the units the owner steered, but useless for a commander.
-- **Plan:** count for both sides in `kill`: soldiers, vehicles, aircraft, ships, defences, buildings and drones, lost and destroyed. The end screen (`end_text` in `hud.gd`) shows a table "Your army / Enemy" and below it "You yourself: kills, deaths" when the owner steered a unit. Show the same table during the match on the pause screen, but there only the enemy losses Blue knows about.
-- Watch out: a loss without a shooter (crash, fuel, river) is still a loss; passengers go through `kill` one by one; drones leave the function early; `stats` is already saved, so older saves need the new numbers added.
-- **Check:** destroy a known list of units for both sides, compare the table, save and load.
-
-### 4. How many soldiers ride in a new transport
-
-- **Now:** fixed in `squad_size` (`transport.gd`): 7 in a helicopter, 8 in an APC and a transport plane, 3 in a truck. The seats are 10 in modern helicopters, 8 in old ones and in APCs, 4 in modern trucks. The first carriers of the Cold War (M113, Type 63, BTR-60) have 8 seats but also get only 3 soldiers.
-- **Plan:** a row "Soldiers on board" on the deploy page (key I, `_kits` in `army_view.gd`, next to "Small radar") with − and +, from 0 to all seats. The choice is remembered for each type and shows the price: each soldier costs supply like one that is deployed alone. If supply or the unit limit is too low, say how many got in.
-- It has to go through `cmd.buy`, `yard.begin` (new field in the job, also for the reserve), `yard.out` and `load_squad`, and into `save.gd`. Transport helicopters that fetch new soldiers by themselves (`airlift`) take the same number. The AI and automatic reinforcements keep the present numbers.
-- As one unit the player picks a transport in the respawn window (`hud.gd`), which fills it with `load_squad(player, ...)` in `game.gd`: offer the same choice there.
-- **Check:** 0, 3 and all seats for a truck, an APC and a helicopter, at once and from the reserve, with too little supply, and after loading a save. Look at the page on a small window.
-
-### 5. Reload times
-
-Change them in `src/js`, then `node tools/export_godot.mjs` and `node tools/spec_tables.mjs`. The times are `rel`, in seconds, for the whole magazine.
-
-| Weapon | File | Now | Proposed |
-|---|---|---|---|
-| M72 LAW, Type 69 RPG, RPG-7 (`law`, `rpg69`, `rpg7`) | `oldunits.js` | 6, 5, 5 | 10 |
-| Javelin, HJ-12, Kornet of soldiers (`jav`, the others inherit it) | `core.js` | 7 | 12 |
-| Launcher added to a carrier, Cold War (`tow_a`, `hj73_a`, `mal_a`) | `extras.js` | 18, 16, 16 | 24, 22, 22 |
-| The same, modern (`tow2_a`, `hj8_a`, `kor_a`) | `extras.js` | 16, 15, 18 | 22, 20, 24 |
-| Stryker and Type 08 (`jav_v`, `hj73`) | `detail_lift.js` | 16, 16 | 22 |
-| BTR-82A, two missiles (`korn_v`) | `detail_lift.js` | 26 | 36 |
-| T-90M, two missiles through the gun (`refl`) | `factions.js` | 18 | 25 |
-| HIMARS, PHL-16, Tornado-S (`gmlrs`, `phl`, `tornado`) | `core.js`, `factions.js` | 14, 18, 24 | 20, 24, 30 |
-| M270, Type 81, Grad (`m26`, `r122c`, `grad`) | `oldunits.js` | 26, 40, 40 | 32, 46, 46 |
-| Their large missiles: ATACMS, 750 mm, Iskander (`atacms`, `fd480`, `isk`) | `core.js`, `factions.js` | 40, 48, 46 | 50, 58, 56 |
-
-- Not asked for, so leave them alone: anti-tank and rocket posts at bases (`tow2p`, `hj8p`, `kornp`, `m26p`, `r122p`, `gradp`), helicopters, and the local launchers of Thailand and Cambodia, which already need 22 to 75 s. Weapons that are copied from one in the table inherit the new time: check them after the export.
-- **Check:** export, tables in the README, sentences with times in `howto.gd`, then `weapons`, `squad`, `rockets`, `arms`. Soldiers now lose more often against tanks: compare `battle` before and after.
-
-### 6. Research
-
-- **Now:** one project at a time and one more for each working research centre, at most two (`slots` in `tech.gd`, `lab` in `detail_forts.js`: 110 supply, 180 s, window L). So three are already possible; the owner had two. The owner's match with 3,000 points lasted about an hour and a half, while the times were made for two hours and more.
-- **Plan:** `slots` starts at 2, so up to 4 with both centres. Projects also cost supply, so more places alone may change little: measure with `techsim` how much of the time supply is missing, and only then lower the times or prices of `TREE` (try 20% less time).
-- **Goal:** in a match with 3,000 points everything important is researched after 60 to 70 minutes, and the Cold War still lasts about 20 minutes. Red gets the same.
-- Correct the text of the research centre ("2 at most"), `howto.gd`, `CLAUDE.md` and the section "How progression works". Tests `tech`, `forts`, `save`, simulation `techsim`.
-
-### 7. Smaller rocket triangles
-
-- Drawn in `alarm.gd`: `draw_map` (4.5 for rockets, 6 for heavy missiles) and `draw` in the 3D view (5.5 and 8), both through `tri`, with a black edge of 1.6. A salvo of 12 rockets draws 12 triangles on top of each other.
-- **Plan:** a size of its own for rockets of launchers: 3 on the map, 3.5 in 3D, edge 1. Keep cruise and ballistic missiles as they are, and never touch the big triangle on a missile that hunts the player (`hud.gd`).
-- **Check:** pictures of a salvo on the small map, the big map and in 3D, before and after.
-
-### 8. Speed of large battles: three ways
-
-**Why it is slow:** all rules run one after another on one processor core (`step` in `game.gd`). That core is full while the other 23 threads of the owner's PC wait, so processor and graphics card look idle. 0.25.0 already calculates far units only every third step (table of frame rates in the section about 0.25.0): 74 frames per second with 128 units per side, 38 with 256, and 21 and 10 at 4x speed.
-
-**Simply adding threads makes it slower.** Measured with a small imitation of vehicles that look ahead and choose targets, 480 units, owner's PC:
-
-| Threads | Units stored as now (`Ent` objects) | Numbers in packed lists |
-|---|---|---|
-| 1 | 35 ms | 16 ms |
-| 2 | 28 ms | 8.1 ms |
-| 4 | 28 ms | 4.8 ms |
-| 8 | 71 ms | 2.6 ms |
-| 24 | 210 ms | 1.5 ms |
-
-The threads fight over the reference counters of shared objects and dictionaries. In packed lists (`PackedFloat32Array` and similar, copied for each task) the same work is twice as fast on one core and about ten times faster on 24 threads.
-
-**Where the time went** (0.24.0, 256 units per side, 4x speed, 113 ms of rules per frame): vehicles driving 32.6, choosing targets 11.3, shells and missiles 10.2, jets 7.3, automatic defence 6.6, soldiers, drones and tanks thinking 6.1, moving the models 4.7, who sees whom 3.7, choosing goals 3.3, helicopters 3.0. Measure this again on the current version first.
-
-| | What changes | Difficulty | Speed in large battles (estimate) |
-|---|---|---|---|
-| **Way 1, recommended** | Only vehicles looking ahead, choosing targets and who sees whom move to packed lists and several cores | Medium. The rules stay the same | 1.3 to 1.6 times |
-| **Way 2** | Also missiles, planes, helicopters and automatic defence, one at a time | Hard. These change each other all the time | About 2 times |
-| **Way 3** | Rewrite all rules, for example in C++ (about 11,600 lines in 50 files) | Very hard. Many new faults, a harder build for Windows and Mac, slower work on new features | Perhaps 5 times or more |
-
-**How to build way 1:**
-
-1. The main thread copies positions, teams, ranges and "spotted until" into packed lists. Tasks of `WorkerThreadPool` only read them and write their own results. The main thread applies the results in a fixed order. A task never touches an `Ent`, a node, `randf()` or a dictionary of the game.
-2. One part at a time, each measured by itself: first the packed lists on one core, then several threads (6 to 8 to begin with). A part that wins nothing goes out again.
-3. A switch in the settings brings the old way back, like "Every step" (`few`).
-4. The same results as before: `far`, `travel`, `yards`, `shield` and `battle` both ways, `lateperf` before and after with 64, 128 and 256 units at 1x and 4x speed, always alone. Test on a PC with fewer cores too: the owner's second one is an i5-13400F.
-
-Way 1 is the first half of way 2, so nothing is lost by starting there. If the owner plays with up to 128 units at 1x speed, it is not urgent. Until then these help: fewer units per side, 1x or 2x speed, and "Units and missiles far away" not on "Every step".
+- **Research:** one project at the start, one more for each of two research centres, so three at most. The owner first believed it was four and wants to keep it for now.
+- **Still faster large battles:** what way 1 did not win, and why, is in the section about 0.26.0. Drawing on its own processor (`rendering/driver/threads/thread_model=2`) made a large battle 27.1 → 20.1 ms per picture, but Godot 4.8 crashes with it (`--test=emcon --case=2`, every time) and calls it experimental itself. Try it again with a newer Godot; it needs one line in `project.godot`.
+- **Rare misses of guided rockets:** about one run in four of `weapons --case=1` has one ATACMS or GMLRS of 30 that lands 15 to 20 m off (median 1.3 m). 0.25.0 does the same. The owner's rule is 5 m. Perhaps a tree or a house in front of the random place stops it (`col.shot`); not examined yet.
 
 ## Where we are
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.25.0, `dist/SteelFront-Godot-0.25.0.exe` | Playable. All new work goes here |
+| **Godot (main)** | 0.26.0, `dist/SteelFront-Godot-0.26.0.exe` | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
+
+0.26.0: every part of the self-test was run on 2026-12-27 from the source, 138 and 6 more cases, at most five at once, `perf`, `grass` and `trees` alone. 133 passed at once. `support` and `posts --case=2` asked who sees whom right after making a unit (new units now count from the next step, and the tests sort them in), `weapons --case=5` aimed at a base without buildings (test corrected), `loads2` depends on chance; all four passed when repeated. `board` and `alarm` pass case by case and fail as a whole, in 0.25.0 too. `convoy --case=0` and `1` had failed in 0.25.0 as well for the same reason as `support`.
 
 0.25.0: every part of the self-test was run on 2026-12-26 from the source, 141 with all cases, at most six at once, `perf`, `grass` and `trees` alone. 135 passed at once. `fresh` and `drones` found two faults of the drone trucks and `shield` an outdated test, all corrected and passed three times. `loads2` ("ru a2a destroys a jet", about one time in three, since 0.19.2), `lite --case=0` (launch posts of the AI) and `repair` (bombers) depend on chance and passed when repeated.
 
@@ -297,6 +170,46 @@ All rules count for both sides. The page "Radars, airlift" of How to play (F1) e
 
 **The complete list of defences** (`tools/def_list.mjs`): made from the tables in `src/js` and the constants in `repairs.gd`, `tech.gd`, `forts.gd` and `alarm.gd`; the export stops when it cannot find one of them. It goes into `Map.meta.DEFS` (page "All defences" of How to play, button <Complete list> in the defences window; prices follow the size of the army in a match) and into the README. Never write these numbers by hand.
 
+## What the owner asked for after playing 0.25.0 (0.26.0)
+
+0.25.0 stays available: git tag `v0.25.0` and `dist/SteelFront-Godot-0.25.0.exe`. Never overwrite either.
+
+**Answers of the owner (2026-12-27):** rocket launchers fire at base buildings only when their side sees them, or on an order. Missiles may engage the light spy drone when it is the only threat, up to 10 to 15 km. Javelin, HJ-12 and Kornet of soldiers reload in 12 s. Research stays as it is. Smaller triangle on every flying rocket. Speed: way 1.
+
+**Nobody fires at what his side has not found** (`fog.target(tm, e)` in `fog.gd`; test `unseen`, `--case=0..1`): `pick_target` checked only units, so launchers, howitzers and ships fired at hidden posts from up to 96 km. Now a defence has to be found, and any other base building has to be in sight (`fog.inview`, kept 8 s). Both sides. Orders always count. Planes, cruise missiles and kamikaze trucks still attack base buildings, whose places everybody knows. A plane with anti-radar missiles finds a radar that transmits within the range of its missile, unless a hill hides it (`_hears`). Losses of enemy defences that Blue never found are not announced.
+
+**The light spy drone gets shot at** (`HEARS`, `FLAK`, `spy_`, `missile` in `drones.gd`; `calm`, `LITE` in `shield.gd`; test `spy`, `--case=0..8`, `--secs=`)
+
+- Guns and anti-aircraft vehicles notice it at 4 km, missile batteries at 10 to 15 km. Guns shoot at it up to 3.5 km. A battery fires one missile at a time, and only when nothing else flies within 30 km. C-RAM keeps half of its magazine for missiles.
+- 30 minutes of drones over a position, shot down of those that came: two guns 2 of 3, C-RAM 2 of 4, guns and a Stryker 3 of 8, the same with a drone radar 3 of 3, HAWK 7 of 8, Patriot 9 of 9. Near a missile battery one lives 14 to 73 s, so `lite.gd` now prefers places away from known batteries (`sams`) and does not return at once to where one was lost. FPV and kamikaze drones are as hard to stop as before.
+- The player still cannot lock it with Ctrl.
+
+**Losses** (`g.lost(e, by)`, `g.LOST`, `hud.losses`; test `losses`): the end screen and the pause screen show what both sides lost in seven rows (soldiers, vehicles, aircraft, ships, defences, buildings, drones), and "You yourself" below. During the match only the enemy losses Blue has seen. Saves from 0.25.0 start at 0.
+
+**Soldiers on board** (`tr.men`, `wanted`, `squad`, `lack`, `Ent.men`; test `riders`): the deploy page (I) and the respawn window set how many soldiers start in a new truck, APC or transport helicopter, 0 to all seats, remembered per type and saved. Each costs supply when the transport starts; the game says how many got in when supply or the unit limit is too low. Helicopters fetch the same number each time, with 0 they wait at their base. The AI and automatic reinforcements keep 3, 8 and 7. Transport planes have no such choice.
+
+**Reload times** (`rel` in `src/js`): RPGs 10 s, Javelin, HJ-12 and Kornet 12 s, missiles of carriers 20 to 24 s (two on the BTR-82A 36 s), T-90M 25 s, rocket launchers 20 to 46 s, their large missiles 50 to 58 s. Posts at bases, helicopters and the launchers of Thailand and Cambodia are unchanged; the rocket outposts copy their weapon but have their own `rel`.
+
+**Smaller triangles** for rockets of launchers (`alm.salvo(w)`; test `salvo`): 3 on the maps, 3.5 in 3D. Cruise and ballistic missiles and the triangle on a missile that hunts the player are unchanged. The 3D view draws triangles only on enemy rockets, so on own salvos the change shows on the maps.
+
+**Way 1: large battles run faster** (`_sort_big`, `_most`, `_spot`, `drive`, `ground_move`, `sync` in `game.gd`; tests `fast`, `stepperf`)
+
+- Who sees whom: places and the longest possible view of everybody are in packed lists (`pp`, `pr`), and only those who are near enough are asked. Test `fast` compares both ways: exactly the same units are seen.
+- Heights: a vehicle asked for the height of the ground up to ten times in each step. Now it remembers the place under it, its slope and the free way ahead (`Ent.at_x`, `nat`, `wa`).
+- Without a switch, because nothing can differ: automatic defences are looked up once per unit (`Ent.prot`, `shd.crew`), soldiers look for enemies only in the squares near them.
+- **Several processors were measured and left out**, as agreed for parts that win nothing. The packed lists made the search so cheap (250 units in 7 µs) that starting other processors costs more than it saves. Height lookups on 4 to 8 processors were only 2.4 times faster, and too few of them are left: half a millisecond at best.
+- **The way back**: settings, page "Speed", "Large battles": "As before" (`fast`). In tests `--slow`; `stepperf --both` switches between the two ways in one battle, which is the only fair comparison, because two battles never run the same.
+- Frames per second at 1x / 4x speed on the owner's PC, both versions measured on 2026-12-27, everything modern, 5 minutes into a battle (`lateperf`). Less than the 1.3 to 1.6 times that were estimated for way 1:
+
+| Units per side | 0.25.0 | 0.26.0 |
+|---|---|---|
+| 64 | 137 / 45 | 159 / 56 |
+| 128 | 73 / 20 | 74 / 24 |
+| 256 | 37 / 10 | 43 / 12 |
+
+- What is left is spread over many small parts (256 units, 12 ms for a step): vehicles 2.5, missiles and shells 1.0, jets 0.9, moving the models 0.7, automatic defence 0.6, choosing targets 0.5, helicopters 0.5, who sees whom 0.4. A lot more speed needs way 2 or 3: moving whole parts such as missiles or planes to packed lists and other processors, or rewriting the rules in C++ (perhaps 5 times, with a harder build and many new faults).
+- `dronesim` and `techsim` give the same picture as 0.25.0: as many tanks lost to FPV drones, a match with progression ends after 60 to 67 minutes in the fast simulation.
+
 ## What the owner asked for after 0.24.0 (0.25.0)
 
 **Large battles run faster, and the old way can be switched back on** (`step`, `upd_projs`, `far_off`, `far_shot`, `around` in `game.gd`; test `far`, `--case=0..1`, measurement `lateperf`)
@@ -304,7 +217,7 @@ All rules count for both sides. The page "Radars, airlift" of How to play (F1) e
 - All rules of the battle run in `step()` on one processor core; only scenery, map pictures and collision tiles use others. With 24 threads that core is full while the computer shows about 5% load, and the graphics card waits for it (2 to 3 ms per frame, whatever the size of the battle). 4x speed does the whole work four times per frame.
 - Now every third step only, with the time added up (`Ent.due`, `p.due`): ground units and buildings without a target, further than 3.5 km from the camera, not hit in the last 15 s and not part of a fire mission; guided missiles further than 9 km from the camera and with no enemy in reach (`big`, squares of 5 km). Everything else as before: shells, rockets on an arc, your own unit, whatever attacks you, aircraft.
 - Choosing a target looks only through the squares near the unit (`around`), not through everybody.
-- **The way back**: settings, Graphics, "Units and missiles far away": "Every step" (`few`). In tests `--every`. The 0.24.0 .exe is still in `dist` as well.
+- **The way back**: settings, Speed, "Units and missiles far away": "Every step" (`few`). In tests `--every`. The 0.24.0 .exe is still in `dist` as well.
 - Frames per second at 1x / 4x speed, owner's PC (Ryzen with 24 threads, RX 9070 XT), in a window, everything modern, 5 minutes into a battle:
 
 | Units per side | 0.24.0 | 0.25.0 "Every step" | 0.25.0 |
@@ -537,7 +450,7 @@ Tank guns, unguided rockets and the launchers of Thailand and Cambodia are close
 - **Windows fit every screen:** open them with `hud.fit(box)`; it makes a window smaller when it would not fit.
 - **Strict** also holds for kamikaze trucks now: they fired again by themselves after loading.
 - **Tests of 0.16.0:** 48 parts, 37 passed in the first full run. It found windows that were too tall, a wrong starting place in a test and the truck above; all parts pass after the fixes. Frame time 16.5 ms on the owner's PC.
-- **FPS limit.** Settings, Graphics: a slider from 30 to 240 (right end: no limit) and a field for an exact number.
+- **FPS limit.** Settings, Speed: a slider from 30 to 240 (right end: no limit) and a field for an exact number.
 
 ## Rivers, bridges and close maps (0.15.0; `scripts/bridges.gd`, `sat.gd`, `tools/build_rivers.mjs`, `carve_rivers.mjs`; tests `--test=rivers`, `maps`)
 
@@ -603,7 +516,7 @@ Tank guns, unguided rockets and the launchers of Thailand and Cambodia are close
 14. **City defence and Sandbox: built** (0.17.0), see "City defence and Sandbox".
 15. **Defence against several threats at once, planned missile attacks: built** (0.18.0), see "Automatic defence" and "Planned missile attacks".
 16. **Flight performance of every aircraft: built** (0.19.0), see "How aircraft fly". Asked for on 2026-12-25: engine power, climb, speed, turn and energy like the real ones, simplified, each with a clear strength and weakness. The owner also asked whether there are flaps, landing gear, brakes and throttle.
-17. **The list of 2026-12-27: next**, see "Next to build" at the top.
+17. **The list of 2026-12-27: built** (0.26.0), see "What the owner asked for after playing 0.25.0".
 18. Recorded sounds.
 
 ## How progression works
