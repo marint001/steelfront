@@ -2,7 +2,7 @@
 
 Single-player 3D military sandbox, inspired by sandbox war games like Neo Warfare X but fully original. The player fights as Blue Force, alone or with AI allies, against a Red Force AI. Each side uses a US, Chinese or Russian arsenal. The player fights as one unit or commands the whole army (Commander mode). It ships as a native desktop app (Windows .exe) built with Electron around a Three.js game.
 
-**Start here:** `docs/HANDOFF.md` has the current state, the owner's decisions, how progression works, and the build order (recorded sounds are next).
+**Start here:** `docs/HANDOFF.md` has the current state, the owner's decisions, how progression works, and the build order (next: the list "Next to build" at its top).
 
 ## Goals from the owner (keep these in mind)
 
