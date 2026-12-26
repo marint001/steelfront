@@ -6,7 +6,7 @@ DR.ORDER.push('cargo');DR.MIX.cargo=.02;DR.NEED.cargo='air';DR.COST.cargo=9;DR.C
 DR.def.cargo={n:'Transport Plane',role:'Carries vehicles and soldiers, drops them by parachute',cls:'air',hp:1500,spd:195,minSpd:72,maxSpd:235,turnR:.4,r:14,cy:0,dom:'jet',w:[],alt:900,big:1,most:6,tickets:3,flares:16,hold:14,camD:80,camH:17};
 Object.assign(DR.u.us,{cargo:{n:'C-17A Globemaster III',hold:18,hp:1700},cargo_old:{n:'C-130H Hercules',hold:7,spd:140,minSpd:58,maxSpd:165,r:13,hp:1000,camD:62,camH:13}});
 Object.assign(DR.u.cn,{cargo:{n:'Y-20A',hold:16,hp:1550},cargo_old:{n:'Y-8C',hold:7,spd:140,minSpd:60,maxSpd:165,r:13,hp:950,camD:62,camH:13}});
-Object.assign(DR.u.ru,{cargo:{n:'Il-76MD',hold:14,hp:1450},cargo_old:{n:'An-12BP',hold:7,spd:145,minSpd:60,maxSpd:170,r:13,hp:980,camD:62,camH:13}});
+Object.assign(DR.u.ru,{cargo:{n:'Il-76MD',hold:16,hp:1450},cargo_old:{n:'An-12BP',hold:7,spd:145,minSpd:60,maxSpd:170,r:13,hp:980,camD:62,camH:13}});
 BUILD_DR.cargo_old=t=>BUILD_DR.cargo(t);
 BUILD_DR.cargo=t=>{const P=pal(t),g=grp();cy(g,2.6,2.6,34,P.air,0,0,0,PI/2,0,12);cone(g,2.6,5,P.air,0,0,19.5,12);flatShape([[0,7],[23,-4],[23,-7],[0,-3],[-23,-7],[-23,-4]],.5,P.air,g).position.y=2.4;bx(g,.5,8,5,P.air,0,5,-17);bx(g,16,.4,3.4,P.air,0,9,-19);for(const s of[-1,1])for(const x of[7,13])cy(g,1,1,4.6,P.dark,s*x,.8,3,PI/2);bx(g,5.4,.1,1.4,P.acc,0,2.6,-9);return{g,mz:[]};};
 

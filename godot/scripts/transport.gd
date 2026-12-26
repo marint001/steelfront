@@ -59,7 +59,7 @@ func home_base(u: Ent) -> Dictionary:
 	var b := {}; var bd := 1e18
 	for s in g.sites[u.team]:
 		if not s.structs.any(func(e): return e.alive and not e.aux): continue
-		var d: float = Map.local(s.x, s.z).distance_squared_to(u.pos)
+		var d: float = Map.local(s.x, s.z).distance_squared_to(u.pos) + (0.0 if s.structs.any(func(e): return g.fort.serves(e, u)) else 1e12) # one that works comes first
 		if d < bd: bd = d; b = s
 	if u.dom in ["ground", "heli"]: for s in g.fort.posts[u.team].values(): # a supply depot at a flag or a bridge
 		var d: float = Map.local(s.x, s.z).distance_squared_to(u.pos); if d < bd and s.structs.any(func(e): return g.fort.serves(e, u)): bd = d; b = s
@@ -86,7 +86,7 @@ func repair(dt: float) -> void: # units near a friendly base or port
 
 # transport helicopters: carry infantry to the goal, land, unload, fly home for the next squad
 func airlift(u: Ent, dt: float) -> void:
-	var full := not u.cargo.is_empty(); var free: bool = not u.ord.is_empty() or g.autonomy(u.team) > 0
+	var full := not u.cargo.is_empty(); var free: bool = not u.ord.is_empty() or g.autonomy(u.team) > 0 and u.rest <= g.match_t
 	if not full and not u.rtb and u.ord.is_empty() and free: u.rtb = true; u.goal = Vector3.INF
 	if u.goal == Vector3.INF: g.pick_goal(u)
 	var d := Vector3(u.goal.x - u.pos.x, 0, u.goal.z - u.pos.z); var dd := maxf(1, d.length()); var gr: float = Map.ghw(u.pos); var h := u.pos.y - gr; if dd > 2500: var W: Vector3 = g.awy.next(u, u.goal); d = Vector3(W.x - u.pos.x, 0, W.z - u.pos.z).normalized() * dd
@@ -262,7 +262,7 @@ func calm(u: Ent) -> bool: # true: it has something to do and does not change it
 		if g.nav.lander(u) or u.d.has("ram") or u.type == "cv" and u.hp < u.d.hp * .6: return false
 		if u.goal == Vector3.INF: u.goal = u.pos; u.routed = false; u.path = PackedFloat64Array() # keeps station
 		return true
-	if g.hunt.on() or u.type in ["fpv", "jam", "dradar"] or u.kin == "kam" or not (u.dom == "ground" or u.type == "heli"): return false
+	if g.hunt.on() or u.type in ["fpv", "jam", "dradar"] or u.kin in ["kam", "crz"] or not (u.dom == "ground" or u.type == "heli"): return false
 	if g.S.mode == "destroy": # the building it was going for still stands
 		return u.goal != Vector3.INF and g.sites[1].any(func(s): return s.structs.any(func(e): return e.alive and not e.aux and Vector2(e.pos.x - u.goal.x, e.pos.z - u.goal.z).length() < 130))
 	var P := u.goal_p; var none := u.goal == Vector3.INF or P.is_empty(); var can: Array = g.nav.reach(u).filter(g.city.ok); var skip := {}

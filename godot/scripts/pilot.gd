@@ -195,7 +195,7 @@ func release(u: Ent, w: Dictionary) -> bool: # hold the button over a locked tar
 # ---------------- on the screen ----------------
 const HOT := Color(1, .2, .16); const LINK := 5.0
 func high(u: Ent) -> bool: return g.shot != null or g.drn.fly != null or (u != null and u.cls == "air") or (u != null and u.in_v != null and u.in_v.cls == "air") # looking from the air: the data link shows everything
-func link(h: Control, o: CanvasItem, from: Vector3, at: Vector2, skip = null) -> Array: # small marks for far units, and the near ones that get the usual square
+func link(h: Control, o: CanvasItem, from: Vector3, at: Vector2, skip = null) -> Array: # small squares for far units, and the near ones that get the usual square
 	var near := []; var pick: Ent = null; var best := 60.0; var L := []; var all: bool = high(g.player)
 	for e in g.live:
 		if e == skip or e == g.drn.fly or not e.alive: continue
@@ -208,10 +208,7 @@ func link(h: Control, o: CanvasItem, from: Vector3, at: Vector2, skip = null) ->
 		L.append([e, c]); var m := c.distance_to(at); if m < best: best = m; pick = e
 	shown = L.size()
 	for q in L:
-		var e: Ent = q[0]; var c: Vector2 = q[1]; var col: Color = g.TEAMCSS[e.team].lightened(.2); var P: PackedVector2Array
-		if e.cls == "air": P = PackedVector2Array([c + Vector2(0, -LINK - 1), c + Vector2(LINK, LINK), c + Vector2(-LINK, LINK), c + Vector2(0, -LINK - 1)])
-		elif e.team == 0: P = PackedVector2Array([c + Vector2(-LINK, -LINK), c + Vector2(LINK, -LINK), c + Vector2(LINK, LINK), c + Vector2(-LINK, LINK), c + Vector2(-LINK, -LINK)])
-		else: P = PackedVector2Array([c + Vector2(0, -LINK - 1), c + Vector2(LINK + 1, 0), c + Vector2(0, LINK + 1), c + Vector2(-LINK - 1, 0), c + Vector2(0, -LINK - 1)])
+		var e: Ent = q[0]; var c: Vector2 = q[1]; var col: Color = g.TEAMCSS[e.team].lightened(.2); var P := PackedVector2Array([c + Vector2(-LINK, -LINK), c + Vector2(LINK, -LINK), c + Vector2(LINK, LINK), c + Vector2(-LINK, LINK), c + Vector2(-LINK, -LINK)])
 		o.draw_polyline(P, Color(0, 0, 0, .55), 3.5); o.draw_polyline(P, col, 1.6, true)
 		if e == pick: h.tx(c + Vector2(0, -11), e.d.n, 13, col.lightened(.3), HORIZONTAL_ALIGNMENT_CENTER, 300, o); h.tx(c + Vector2(0, 20), h.km(e.pos.distance_to(from)), 12, col.lightened(.3), HORIZONTAL_ALIGNMENT_CENTER, 120, o)
 	return near
@@ -221,7 +218,7 @@ func edge(h: Control, w: Vector3) -> Array: # [place on the screen, true when it
 	var v: Vector3 = g.cam.global_basis.inverse() * (w - g.cam.position); var q := Vector2(v.x, -v.y); if v.z > 0: q.y += absf(v.z) * .3
 	if q.length() < .001: q = Vector2(0, 1)
 	q = q.normalized(); return [mid + q * minf(lim.x / maxf(.001, absf(q.x)), lim.y / maxf(.001, absf(q.y))), true, q]
-func _arrow(h: Control, c: Vector2, q: Vector2, col: Color) -> void: var n := q.orthogonal(); h.draw_colored_polygon(PackedVector2Array([c + q * 26, c + q * 13 + n * 9, c + q * 13 - n * 9]), col)
+func _arrow(h: Control, c: Vector2, q: Vector2, col: Color) -> void: var n := q.orthogonal(); h.draw_polyline(PackedVector2Array([c + q * 15 + n * 9, c + q * 25, c + q * 15 - n * 9]), col, 3, true)
 func ready_with(u: Ent) -> String: # the button and the weapon for the locked enemy
 	for i in u.w.size(): if u.w[i].lock != "" and u.ammo[i] > 0 and fits(u, u.w[i]) == "": return "%s  %s" % [g.scp.names(u)[i], u.w[i].n]
 	return ""

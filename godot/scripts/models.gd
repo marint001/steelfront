@@ -83,6 +83,7 @@ func build(fac: String, type: String, team: int, tan := false) -> Dictionary:
 	if rich and not cache.has(key): cache[key] = S.nodes.map(func(n): return [_detail_mesh(n.hi), _detail_mesh(n.lo)])
 	if not cache.has(key): cache[key] = S.nodes.map(func(n): return _mesh(n, team, tan))
 	var out := {maxE = S.maxE, mz = [], gy = S.get("gy", 1.0)}; var by := {}; if S.has("rp"): out.rp = S.rp
+	if S.has("rp2"): out.rp2 = S.rp2 # a second place on the roof, for the anti-tank missile (extras.gd)
 	if S.has("sweep"): out.sweep = S.sweep # wings that swing, parts w1 and w2
 	for i in S.nodes.size():
 		var n: Dictionary = S.nodes[i]; var o := MeshInstance3D.new()

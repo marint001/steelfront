@@ -2,11 +2,12 @@ extends RefCounted
 # Loadouts of jets, bombers and ships. The tables are in src/js/loads.js; "mix" is the unit's own weapon list.
 const KINDS := {jet = "Fighters", bomber = "Bombers", ship = "Ships", cas = "Attack planes", lfgt = "Light fighters", hfgt = "Heavy fighters", sbomb = "Supersonic bombers"}
 const EMIT := ["radar", "sam", "ciws", "pd", "abm", "msl", "rdo", "rdn", "jmst", "aa", "dradar", "jam", "ship", "rds", "wtow"] # they radiate, so anti-radar missiles find them
-const ODDS := {cas = {mix = .55, a2g = .45}, lfgt = {mix = .3, a2a = .3, a2g = .25, sead = .15}, hfgt = {mix = .25, a2a = .5, a2g = .25}, sbomb = {mix = .4, bomb = .3, guided = .2, ship = .1}, jet = {mix = .3, a2a = .3, a2g = .25, sead = .15}, bomber = {mix = .4, bomb = .3, guided = .2, ship = .1}, ship = {mix = .5, air = .2, land = .15, ship = .15}} # what the AI picks
+const ODDS := {cas = {mix = .55, a2g = .45}, lfgt = {mix = .3, a2a = .3, a2g = .25, sead = .15}, hfgt = {mix = .25, a2a = .5, a2g = .25}, sbomb = {mix = .35, bomb = .25, guided = .15, ship = .1, land = .25}, jet = {mix = .3, a2a = .3, a2g = .25, sead = .15}, bomber = {mix = .35, bomb = .25, guided = .15, ship = .1, land = .25}, ship = {mix = .5, air = .2, land = .15, ship = .15}} # what the AI picks
 var g; var sel := {}; var made := {} # sel: what the player chose, by unit type
 func table(ty: String, f: String, gen: int) -> Dictionary: return Map.meta.LOADS.sets.get(f, {}).get(ty + ("_old" if gen == 0 else ""), {})
 func options(ty: String, f: String, gen: int) -> Array: var S := table(ty, f, gen); return [] if S.is_empty() else ["mix"] + S.keys()
 func valid(ty: String, f: String, gen: int, k: String) -> String: return k if table(ty, f, gen).has(k) else "mix"
+func ready(t: int, ty: String, f: String, gen: int) -> Array: return options(ty, f, gen).filter(func(k): return k != "land" or ty == "ship" or g.tech.strike_ok(t, g.sto.PROJECT, f)) # cruise missiles of bombers need research
 func title(k: String) -> String: return Map.meta.LOADS.names.get(k, k)
 func weapons(ty: String, f: String, gen: int, k: String, own: Array) -> Array: # own: the unit's normal weapons, used for "mix"
 	var L: Array = table(ty, f, gen).get(k, []); if L.is_empty(): return own.map(func(q): return g.W[q])
@@ -19,17 +20,17 @@ func text(ty: String, k: String) -> String: # what the player gets, "4 × AIM-9X
 	var f: String = g.fac(0); var gen: int = maxi(0, g.tech.gen(0, ty)); var out := []
 	for w in weapons(ty, f, gen, valid(ty, f, gen, k), g.udef(0, ty).w): out.append(w.n if w.k in ["bullet", "shell"] else "%d × %s" % [w.mag, w.n])
 	return " · ".join(out)
-func mine(ty: String) -> Array: return options(ty, g.fac(0), maxi(0, g.tech.gen(0, ty))) # loadouts the player can choose for what the side builds now
-func chosen(ty: String) -> String: return valid(ty, g.fac(0), maxi(0, g.tech.gen(0, ty)), sel.get(ty, "mix"))
+func mine(ty: String) -> Array: return ready(0, ty, g.fac(0), maxi(0, g.tech.gen(0, ty))) # loadouts the player can choose for what the side builds now
+func chosen(ty: String) -> String: var k: String = sel.get(ty, "mix"); return k if mine(ty).has(k) else "mix"
 func for_ai(t: int, ty: String, f: String, gen: int) -> String:
-	var O := options(ty, f, gen); var sum := 0.0; if O.is_empty(): return "mix"
+	var O := ready(t, ty, f, gen); var sum := 0.0; if O.is_empty(): return "mix"
 	if not g.live.any(func(e): return e.team != t and e.type in ["ship", "cv"]): O.erase("ship") # nothing to hunt
 	for k in O: sum += ODDS[ty].get(k, 0.0)
 	var r := randf() * sum
 	for k in O: r -= ODDS[ty].get(k, 0.0); if r <= 0: return k
 	return "mix"
 # ---------------- what they are used against ----------------
-func emits(e: Ent) -> bool: return (e.type in EMIT or e.cls == "ship") and not e.out
+func emits(e: Ent) -> bool: return (e.type in EMIT or e.cls == "ship") and not e.out and not g.emc.off(e)
 func bombs(u: Ent) -> bool: return u.w.any(func(w): return w.k == "bomb")
 func bias(u: Ent, e: Ent) -> float: # below 1: rather this target
 	match u.kit:

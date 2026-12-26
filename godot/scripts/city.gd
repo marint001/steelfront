@@ -1,6 +1,6 @@
 extends RefCounted
 # City defence (g.city): Blue holds the cities of its own country for a chosen time. Lost cities can be taken back, enemy land can neither be taken nor entered.
-# Mines and factories (`make` in src/js/detail_forts.js) earn supply, and Red goes for them. There is no limit on base defences, see most() in forts.gd.
+# Mines and factories (`make` in src/js/detail_forts.js) earn supply, and Red goes for them. There is no limit on air defences, see cap() in forts.gd.
 # Flags of the other country are only places where Red starts; neutral ones are out of play. Red grows during the match, and so does Blue's own limit.
 const TOWN := 1200.0      # metres around a city where defences, mines and factories may stand
 const AIR := 5000.0       # aircraft may cross the border this far, a jet cannot turn on the spot

@@ -1,21 +1,23 @@
 extends RefCounted
 # The window where the player builds base defences (key L): a close-up map of one base or flag, the list of what can be built, and what stands there.
 const BLUE := Color(.36, .68, 1); const BAD := Color(1, .42, .36); const GOOD := Color(.55, .95, .55); const GOLD := Color(1, .82, .3)
-const LETTER := {gun = "G", msl = "M", rad = "R", jam = "J", abm = "B", lab = "L", eye = "S", eco = "P", gnd = "T", ind = "A", wat = "W", dep = "D"}
-var h; var g; var box: PanelContainer; var map: Control; var head: Label; var sel_l: Label; var hint: Label; var list: GridContainer; var acts: HBoxContainer; var btn := {}; var auto_b: Button; var close_b: Button
+const LETTER := {gun = "G", msl = "M", rad = "R", jam = "J", abm = "B", lab = "L", eye = "S", eco = "P", gnd = "T", ind = "A", wat = "W", dep = "D", spy = "U", crz = "C"}
+var h; var g; var box: PanelContainer; var map: Control; var head: Label; var sel_l: Label; var hint: Label; var list: GridContainer; var acts: HBoxContainer; var btn := {}; var auto_b: Button; var mute_b: Button; var close_b: Button; var cond_b: Button; var gr: GridContainer; var over: Control; var scroll: ScrollContainer; var chips := [] # over: the condition of every defence, in place of the list of what can be built; chips: [rectangle, place, defence or building site]
 var S := {}; var span := 4400.0; var c := Vector2.ZERO; var armed := ""; var pick = null; var mouse := Vector2.INF; var t := 0.0; var drag := false; var seen := []; var sig := "" # S: the base or flag in view; pick: a built defence or a building site
 func setup(hud) -> void:
 	h = hud; g = h.g; box = h._box("Base defences"); var v: VBoxContainer = box.get_child(0); v.get_child(0).queue_free(); v.add_theme_constant_override("separation", 6)
 	var top := HBoxContainer.new(); v.add_child(top); var tl: Label = h._lab("Base defences", 30, h.INK); top.add_child(tl); head = h._lab("", 16, h.INK); head.size_flags_horizontal = Control.SIZE_EXPAND_FILL; head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; top.add_child(head)
-	auto_b = h._btn("Build for me", func(): g.fort.auto[0] = not g.fort.auto[0]; t = 0); auto_b.toggle_mode = true; auto_b.tooltip_text = "Your side spends a quarter of its supply income on defences by itself"; top.add_child(auto_b); close_b = h._btn("", toggle, true); top.add_child(close_b)
+	var all_b: Button = h._btn("Complete list", func(): h.howto.open(h.howto.ALL)); all_b.tooltip_text = "Every defence with its targets, range, ammunition, reload time, damage, health, price and repair time"; top.add_child(all_b)
+	auto_b = h._btn("Build for me", func(): g.fort.auto[0] = not g.fort.auto[0]; t = 0); auto_b.toggle_mode = true; auto_b.tooltip_text = "Your side spends a quarter of its supply income on defences by itself"; top.add_child(auto_b); mute_b = h._btn("Radars may switch off", func(): g.opt.v.mute = not g.opt.v.mute; g.opt.save_file(); t = 0); mute_b.toggle_mode = true; mute_b.tooltip_text = "When an anti-radar missile comes, a radar or a missile battery sometimes switches off for 30 to 60 seconds, so that the missile misses. It is blind that long. Not pressed: always on"; top.add_child(mute_b); cond_b = h._btn("Condition", func(): _cond(not scroll.visible)); cond_b.toggle_mode = true; cond_b.tooltip_text = "Health and ammunition of all your defences, at every base and flag"; top.add_child(cond_b); close_b = h._btn("", toggle, true); top.add_child(close_b)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 16); v.add_child(row)
 	map = Control.new(); map.custom_minimum_size = Vector2(700, 700); map.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; map.clip_contents = true; map.draw.connect(_draw); map.gui_input.connect(_input); map.mouse_exited.connect(func(): mouse = Vector2.INF); row.add_child(map)
 	var r := VBoxContainer.new(); r.custom_minimum_size.x = 700; r.add_theme_constant_override("separation", 5); row.add_child(r)
 	list = GridContainer.new(); list.columns = 5; r.add_child(list); h.country(r, func(): t = 0)
-	var gr := GridContainer.new(); gr.columns = 2; r.add_child(gr)
+	gr = GridContainer.new(); gr.columns = 2; r.add_child(gr)
 	for ty in Map.meta.FORT:
 		var b: Button = h._btn("", func(): arm(ty)); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true; b.custom_minimum_size = Vector2(348, 48); b.add_theme_font_size_override("font_size", 13); gr.add_child(b); btn[ty] = b
 		for s in ["normal", "hover", "pressed", "disabled"]: b.add_theme_stylebox_override(s, h._sb(Color(1, 1, 1, .2 if s == "hover" else .08), 6, 5))
+	scroll = ScrollContainer.new(); scroll.custom_minimum_size = Vector2(700, 480); scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; scroll.hide(); over = Control.new(); over.draw.connect(_overview); over.gui_input.connect(_chip); over.mouse_filter = Control.MOUSE_FILTER_PASS; over.size_flags_horizontal = Control.SIZE_EXPAND_FILL; scroll.add_child(over); r.add_child(scroll)
 	sel_l = h._lab("", 15, h.INK); sel_l.custom_minimum_size = Vector2(640, 22); sel_l.clip_text = true; r.add_child(sel_l); acts = HBoxContainer.new(); acts.custom_minimum_size.y = 34; r.add_child(acts)
 	hint = h._lab("", 14); hint.custom_minimum_size = Vector2(640, 40); hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; r.add_child(hint); keys_changed()
 func keys_changed() -> void: close_b.text = g.opt.t("Close  {L}") if g.opt != null else "Close"
@@ -54,10 +56,37 @@ func at(x: float, z: float) -> Vector2: return (Vector2(x, z) - c) * map.size.x 
 func spot(p: Vector2) -> Vector2: return (p - map.size / 2) * span / map.size.x + c
 func arm(ty: String) -> void: armed = "" if armed == ty else ty; pick = null; t = 0
 
+# ---------------- condition of every defence ----------------
+const CHIP := Vector2(170, 42)
+func _cond(on: bool) -> void:
+	if on: scroll.custom_minimum_size.y = maxf(gr.size.y, 300); armed = ""; chips = []
+	scroll.visible = on; gr.visible = not on; cond_b.set_pressed_no_signal(on); t = 0
+func _chips() -> void: # where everything is drawn
+	chips = []; var y := 0.0
+	for s in _all():
+		var L: Array = g.fort.built(s) + g.fort.jobs.filter(func(j): return j.t == 0 and j.old == null and j.S.n == s.n and j.S.has("post") == s.has("post")); if L.is_empty(): continue
+		chips.append([Rect2(0, y, 680, 22), s, null]); y += 24
+		for i in L.size(): chips.append([Rect2(Vector2(i % 4 * CHIP.x, y + i / 4 * CHIP.y), CHIP - Vector2(4, 4)), s, L[i]])
+		y += ceili(L.size() / 4.0) * CHIP.y + 8
+	over.custom_minimum_size.y = maxf(y, 40); over.queue_redraw()
+func _overview() -> void:
+	if chips.is_empty(): h.tx(Vector2(4, 24), "You have not built any defences yet", 15, h.DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, over)
+	for q in chips:
+		var r: Rect2 = q[0]; var s: Dictionary = q[1]
+		if q[2] == null: var w: String = g.cnd.total(s); h.tx(r.position + Vector2(2, 17), s.n, 15, h.INK, HORIZONTAL_ALIGNMENT_LEFT, -1, over); h.tx(r.position + Vector2(r.size.x, 17), w if w != "" else "all ready", 13, GOLD if w != "" else GOOD, HORIZONTAL_ALIGNMENT_RIGHT, 460, over); continue
+		var c := r.position + Vector2(15, 19); over.draw_rect(r, Color(1, 1, 1, .16 if is_same(q[2], pick) else .07)); var e = q[2]
+		if e is Dictionary: over.draw_circle(c, 9, Color(.6, .6, .56)); h.tx(c + Vector2(0, 5), LETTER[g.fort.items()[e.ty].g], 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 30, over); over.draw_string(h.font, r.position + Vector2(30, 15), g.FAC[e.f].sdef[e.ty].n, HORIZONTAL_ALIGNMENT_LEFT, 132, 12, h.DIM); over.draw_string(h.font, r.position + Vector2(30, 31), "building, %s" % h._mins(e.left), HORIZONTAL_ALIGNMENT_LEFT, 132, 12, h.DIM); continue
+		if not e.alive: continue
+		var C: Dictionary = g.cnd.of(e); over.draw_circle(c, 9, g.cnd.tint(C).darkened(.25)); h.tx(c + Vector2(0, 5), LETTER[g.fort.items()[e.type].g], 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 30, over)
+		over.draw_string(h.font, r.position + Vector2(30, 15), e.d.n, HORIZONTAL_ALIGNMENT_LEFT, 132, 12, h.INK); g.cnd.bars(over, r.position + Vector2(68, 23), 74, C, 4.0); over.draw_string(h.font, r.position + Vector2(108, 32), "%s" % g.cnd.word(C), HORIZONTAL_ALIGNMENT_RIGHT, 54, 12, g.cnd.tint(C))
+func _chip(e: InputEvent) -> void: # a click shows it on the map
+	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT): return
+	for q in chips: if q[0].has_point(e.position): show(q[1]); pick = q[2]; if pick != null: var w := Vector2(pick.pos.x + Map.ox, pick.pos.z + Map.oz) if pick is Ent else Vector2(pick.x, pick.z); span = minf(span, 1500.0); c = w; return
+
 # ---------------- list and buttons ----------------
-func count(s: Dictionary) -> String: # what the number at a place means
+func count(s: Dictionary) -> String: # what stands at a place
 	if s.is_empty(): return ""
-	var F = g.fort; var q: Dictionary = F.groups(s); return ("%d air defences" % q.air if F.most(s) == F.FREE else "%d of %d air defences" % [q.air, F.most(s)]) + (" · %d other" % q.own if q.own > 0 else "")
+	var F = g.fort; var q: Dictionary = F.groups(s); return "%d air defence%s" % [q.air, "" if q.air == 1 else "s"] + (" · %d other" % q.own if q.own > 0 else "")
 func tick(dt: float) -> void:
 	if not box.visible: return
 	if not g.state in ["play", "cmd", "spawn"] or not g.fort.on(): box.hide(); return
@@ -71,28 +100,29 @@ func _refresh() -> void:
 	elif S.has("post"): S = F.post(0, S.post)
 	if pick is Ent and not pick.alive: pick = null
 	if pick is Dictionary and not F.jobs.any(func(j): return is_same(j, pick)): pick = null
-	head.text = "Supply %d, +%.1f per second   ·   %s: %s" % [g.sup[0], g.tech.income(0), S.get("n", "no base left"), count(S)] + ("   ·   %d mines and factories: +%.1f" % [g.city.works().size(), g.city.made() * g.tech.k()] if g.city.on() else ""); auto_b.set_pressed_no_signal(F.auto[0])
+	head.text = "Supply %d, +%.1f per second   ·   %s: %s" % [g.sup[0], g.tech.income(0), S.get("n", "no base left"), count(S) + (" · " + g.cnd.total(S) if g.cnd.total(S) != "" else "")] + ("   ·   %d mines and factories: +%.1f" % [g.city.works().size(), g.city.made() * g.tech.k()] if g.city.on() else ""); auto_b.set_pressed_no_signal(F.auto[0]); mute_b.set_pressed_no_signal(g.opt.v.mute)
 	var s2 := "" # the list of places is only made again when it changes
-	for s in L: s2 += "%s %s%s|" % [s.n, F.places_of(s), is_same(s, S) or (s.n == S.n and s.has("post") == S.has("post"))]
+	for s in L: s2 += "%s %d%s|" % [s.n, F.used(s), is_same(s, S) or (s.n == S.n and s.has("post") == S.has("post"))]
 	if s2 != sig:
 		sig = s2
 		for q in list.get_children(): list.remove_child(q); q.queue_free()
 		for s in L:
-			var b: Button = h._btn("%s %s" % [s.n, F.places_of(s)], show.bind(s), s.n == S.n and s.has("post") == S.has("post")); b.custom_minimum_size = Vector2(124, 25); b.clip_text = true; b.tooltip_text = "%s: %s\n%s.\nCounted: guns, missiles, radars and jammers against aircraft, also while they are being built. A base has room for 8, a flag or a bridge for 2.\nNot counted, each with a limit of its own: small radar, watchtower, machine gun, anti-tank, mortar and rocket posts, supply depot, research centre." % ["Bridge" if s.has("post") and s.post.has("id") else "Flag" if s.has("post") else "Base", s.n, count(s)]; b.add_theme_font_size_override("font_size", 12); list.add_child(b)
+			var b: Button = h._btn("%s %d" % [s.n, F.used(s)], show.bind(s), s.n == S.n and s.has("post") == S.has("post")); b.custom_minimum_size = Vector2(124, 25); b.clip_text = true; b.tooltip_text = "%s: %s\n%s.\nThe number counts guns, missiles, radars and jammers against aircraft, also while they are being built.\nEvery kind of defence has a limit of its own, more at a base than at a flag or bridge: see the list on the right." % ["Bridge" if s.has("post") and s.post.has("id") else "Flag" if s.has("post") else "Base", s.n, count(s)]; b.add_theme_font_size_override("font_size", 12); list.add_child(b)
 			for q in ["normal", "hover", "pressed"]: var sb: StyleBoxFlat = b.get_theme_stylebox(q).duplicate(); sb.set_content_margin_all(3); b.add_theme_stylebox_override(q, sb)
+	if scroll.visible: _chips()
 	for ty in btn:
 		btn[ty].visible = F.listed(ty); if not F.listed(ty): continue
 		var I: Dictionary = F.items()[ty]; var d: Dictionary = g.FAC[g.fac(0)].sdef[ty]; var b: Button = btn[ty]; var kn: bool = F.known(0, ty); var here: bool = F.fits(ty, S); var pr: int = F.price(ty); var no: String = g.opt.t("research it first, {U}") if not kn else ("only at a base" if ty == "lab" else "not at a bridge") if not here and g.city.on() else "not at a flag" if not here else ""
-		b.text = "%s    %s\n%s" % [d.n, no if no != "" else "%d supply, %s%s" % [pr, h._mins(I.t), " · %d of %d here" % [F.count(S, ty), F.cap(S, ty)] if I.has("cap") and not S.is_empty() else ""], I.info]; b.tooltip_text = I.info; b.disabled = not kn or not here or S.is_empty(); var col: Color = h.DIM if b.disabled else BAD.lightened(.3) if g.sup[0] < pr else h.INK; b.add_theme_color_override("font_color", col); b.add_theme_color_override("font_disabled_color", h.DIM); b.get_theme_stylebox("normal").bg_color = Color(.84, .78, .56, .34) if armed == ty else Color(1, 1, 1, .08)
+		b.text = "%s    %s\n%s" % [d.n, no if no != "" else "%d supply, %s%s" % [pr, h._mins(I.t), "" if not I.has("cap") or S.is_empty() else " · %d here" % F.count(S, ty) if F.cap(S, ty) == F.FREE else " · %d of %d here" % [F.count(S, ty), F.cap(S, ty)]], g.opt.t(I.info)]; b.tooltip_text = g.opt.t(I.info); b.disabled = not kn or not here or S.is_empty(); var col: Color = h.DIM if b.disabled else BAD.lightened(.3) if g.sup[0] < pr else h.INK; b.add_theme_color_override("font_color", col); b.add_theme_color_override("font_disabled_color", h.DIM); b.get_theme_stylebox("normal").bg_color = Color(.84, .78, .56, .34) if armed == ty else Color(1, 1, 1, .08)
 	for q in acts.get_children(): acts.remove_child(q); q.queue_free()
 	if pick is Ent:
-		var e: Ent = pick; var j = F.job_of(e); sel_l.text = "%s · %d%% health%s" % [e.d.n, ceili(e.hp / e.d.hp * 100), " · being replaced, %s left" % h._mins(j.left) if j != null else " · out of action, %s" % g.rep.mins(g.rep.eta(e)) if e.out else _aim(e)]
+		var e: Ent = pick; var j = F.job_of(e); sel_l.text = "%s · %d%% health%s" % [e.d.n, ceili(e.hp / e.d.hp * 100), " · being replaced, %s left" % h._mins(j.left) if j != null else " · %s%s" % [g.cnd.of(e).s, "" if e.out else _aim(e)]]
 		if j == null: for ty in F.ups(0, e): var f: String = F.maker(0, ty, g.fac(0) if F.known(0, ty) else e.fac); _act("Replace with %s (%d)" % [g.FAC[f].sdef[ty].n, F.price(ty, e)], func(): if not F.start(0, ty, 0, 0, e, f): g.hud.msg("Not enough supply", BAD))
 		else: _act("Stop the work", func(): F.cancel(j))
 		_act("Take down (+%d)" % F.worth(e), func(): F.sell(e); pick = null)
 	elif pick is Dictionary: var j: Dictionary = pick; sel_l.text = "Building %s · %s left" % [g.FAC[j.f].sdef[j.ty].n, h._mins(j.left)]; _act("Cancel, money back", func(): F.cancel(j); pick = null)
-	else: var o = _near(mouse) if mouse != Vector2.INF and armed == "" else null; sel_l.text = "%s · %d%% health%s" % [o.d.n, ceili(o.hp / o.d.hp * 100), _aim(o)] if o is Ent else ""
-	hint.text = "Click where it is green to build it, red places are blocked. Right-click to stop. Wheel zooms, middle button moves the map." if armed != "" else "Pick a defence and click on the map, or click a blue mark to replace it or take it down. A red line shows what a defence is shooting at. Defences are not units and cost no tickets. A flag or bridge that is lost takes its defences with it."
+	else: var o = _near(mouse) if mouse != Vector2.INF and armed == "" else null; sel_l.text = "%s · %d%% health%s" % [o.d.n, ceili(o.hp / o.d.hp * 100), " · " + g.cnd.of(o).s + ("" if o.out else _aim(o))] if o is Ent else ""
+	hint.text = "Click where it is green to build it, red places are blocked. Right-click to stop. Wheel zooms, middle button moves the map." if armed != "" else "All your defences: green is health, blue ammunition, gold while it loads. Magazines fill up again by themselves. Click one to see it on the map; there you can also replace it or take it down." if scroll.visible else "Pick a defence and click on the map, or click a blue mark to replace it or take it down. Bars: green health, blue ammunition, gold while it loads. A red line shows what a defence is shooting at. Defences are not units and cost no tickets. A flag or bridge that is lost takes its defences with it."
 func _aim(e: Ent) -> String: # what it is doing
 	if e.w.is_empty() and e.sh.is_empty(): return ""
 	var q: Dictionary = g.fort.aim(e); return " · shooting at %s, %s" % [q.n, h.km(q.d)] if not q.is_empty() else " · no target in range"
@@ -147,7 +177,7 @@ func _draw() -> void:
 	if flag: map.draw_circle(at(S.x, S.z), 7, Color.WHITE); map.draw_circle(at(S.x, S.z), 5, g.TEAMCSS[0]); h.tx(at(S.x, S.z) + Vector2(0, -12), S.n, 13, h.INK, HORIZONTAL_ALIGNMENT_CENTER, 200, map)
 	for s in F.places(0): for e in F.built(s): var q: Dictionary = F.aim(e); if not q.is_empty(): _shoots(r, at(e.pos.x + Map.ox, e.pos.z + Map.oz), at(q.p.x + Map.ox, q.p.z + Map.oz), q)
 	for s in F.places(0): for e in F.built(s): if e.r * 2 * k > 20: g.sat.stamp(map, e, at(e.pos.x + Map.ox, e.pos.z + Map.oz), k)
-	for s in F.places(0): for e in F.built(s): _mark(at(e.pos.x + Map.ox, e.pos.z + Map.oz), e.type, BLUE if not e.out else GOLD, is_same(e, pick), e.r * k); if is_same(e, pick): _range(at(e.pos.x + Map.ox, e.pos.z + Map.oz), e.type, k)
+	for s in F.places(0): for e in F.built(s): _mark(at(e.pos.x + Map.ox, e.pos.z + Map.oz), e.type, BLUE if not e.out else GOLD, is_same(e, pick), e.r * k); g.cnd.bars(map, at(e.pos.x + Map.ox, e.pos.z + Map.oz) + Vector2(0, 13), 22, g.cnd.of(e)); if is_same(e, pick): _range(at(e.pos.x + Map.ox, e.pos.z + Map.oz), e.type, k)
 	for j in F.jobs: if j.t == 0: var p := at(j.x, j.z); _mark(p, j.ty, Color(.75, .75, .7), pick is Dictionary and is_same(j, pick), 0); map.draw_arc(p, 14, -PI / 2, -PI / 2 + TAU * (1 - j.left / F.items()[j.ty].t), 32, GOLD, 3, true)
 	if armed != "" and mouse != Vector2.INF:
 		var w := spot(mouse); var no: String = F.why(0, armed, w.x, w.y); if no == "" and g.sup[0] < F.price(armed): no = "Needs %d supply" % F.price(armed)

@@ -31,7 +31,7 @@ func open() -> void:
 	if h.fort.box.visible: h.fort.toggle()
 	from = g.state; drag = {}; first = 0; if from == "play": g.still = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_all(); close_b.text = g.opt.t("Close  " + _key()); box.show(); _refresh(); box.move_to_front(); h.fit(box)
-func _none() -> String: return "Your unit has no guided missiles against ground targets or ships" if g.state == "play" else "None of these units has guided missiles against ground targets or ships" if not g.cmd.sel.is_empty() else "You have no ships, launchers or soldiers with guided missiles"
+func _none() -> String: return "Your unit has no guided missiles against ground targets or ships" if g.state == "play" else "None of these units has guided missiles against ground targets or ships" if not g.cmd.sel.is_empty() else "You have no ships, silos, launchers or soldiers with guided missiles"
 func _key() -> String: return "{F2}"
 func _word() -> String: return "missiles"
 func close() -> void:
@@ -51,7 +51,7 @@ func _refresh() -> void:
 	S = P.shooters(); got = P.share().got; var A: Dictionary = P.stock(); var want := 0; var have := 0; for T in P.targets: want += T.n
 	for n in got: have += n
 	var parts := []; for k in A: parts.append("%s: %d ready%s, reaches %s" % [k, A[k][0], ", %d %s loading" % [A[k][1], "unit" if A[k][1] == 1 else "units"] if A[k][1] > 0 else "", h.km(A[k][3])])
-	info.text = "%s\n%s" % ["Your %s" % S[0].d.n if from == "play" and not S.is_empty() else "%d %s take part" % [S.size(), "selected units" if g.cmd.sel.any(func(u): return S.has(u)) else "units"], "  ·  ".join(parts)]
+	info.text = "%s\n%s" % ["Your %s" % S[0].d.n if from == "play" and S.size() == 1 else "%d %s take part" % [S.size(), "selected units" if g.cmd.sel.any(func(u): return S.has(u)) else "units"], "  ·  ".join(parts)] + ("  ·  Planes fly to where they can launch first" if from == "cmd" and S.any(func(u): return u.dom == "jet") else "")
 	tog.text = "All arrive together" if P.together else "Each as soon as possible"; tog.set_pressed_no_signal(P.together); keep.text = "Missiles are kept for the plan" if P.keep else "Units may use them meanwhile"; keep.set_pressed_no_signal(P.keep)
 	still_b.text = "Continue battle" if g.still else "Pause battle"; still_b.set_pressed_no_signal(g.still); still_b.visible = from == "cmd"
 	go.text = "Launch %d missile%s" % [have, "" if have == 1 else "s"] if have > 0 else "Launch"; go.disabled = have == 0; none.disabled = P.targets.is_empty(); stop.visible = not P.jobs.is_empty(); stop.text = "Stop, %d not launched yet" % P.jobs.size()

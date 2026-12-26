@@ -3,30 +3,31 @@
 // Used by the Godot version only (godot/scripts/forts.gd has the rules). `FORT.items` is what can be built, `FORT.def` the new structures,
 // `FORT.u` their names and weapons per country; tools/export_godot.mjs merges them into the exported tables.
 // items: cost in supply (scaled with the army size), t seconds to build, tech = research id, up = what it can replace, flag = may also stand at a flag,
-// g = group for the AI, r = the range shown on the map in metres
+// g = group for the AI, r = the range shown on the map in metres, cap = how many of this type at a base and at a flag or bridge (City defence: no limit on air defences)
 const FORT={
  items:{
-  aaa:{cost:14,t:60,tech:'gun1',flag:1,g:'gun',r:2400,info:'Shoots at aircraft, not at missiles'},
-  ciws:{cost:26,t:75,tech:'gun2',flag:1,g:'gun',r:2400,up:['aaa'],info:'Also shoots down missiles, bombs and rockets'},
-  msl:{cost:24,t:90,tech:'msl1',g:'msl',r:24000,info:'Long range against aircraft, cannot stop missiles'},
-  pd:{cost:30,t:90,tech:'msl2',flag:1,g:'msl',r:7000,up:['msl'],info:'Short range, stops aircraft and missiles'},
-  sam:{cost:55,t:120,tech:'bat2',g:'msl',r:40000,up:['msl'],info:'Long range, also stops missiles within 14 km'},
-  abm:{cost:70,t:150,tech:'abm2',g:'abm',r:90000,info:'Stops ballistic missiles only'},
-  rdo:{cost:14,t:60,tech:'',g:'rad',r:30000,info:'Finds aircraft within 30 km'},
-  rdn:{cost:28,t:90,tech:'rad2',g:'rad',r:60000,up:['rdo'],info:'Finds aircraft within 60 km and drones within 9 km'},
-  jmst:{cost:22,t:75,tech:'jms2',flag:1,g:'jam',r:2000,info:'Radio drones fail within 2 km'},
+  aaa:{cost:14,t:60,tech:'gun1',flag:1,g:'gun',r:2400,cap:[6,3],info:'Shoots at aircraft, not at missiles'},
+  ciws:{cost:26,t:75,tech:'gun2',flag:1,g:'gun',r:2400,cap:[4,2],up:['aaa'],info:'Also shoots down missiles, cruise missiles, bombs, rockets'},
+  msl:{cost:24,t:90,tech:'msl1',flag:1,g:'msl',r:24000,cap:[3,1],info:'Long range against aircraft, cannot stop missiles'},
+  pd:{cost:30,t:90,tech:'msl2',flag:1,g:'msl',r:7000,cap:[3,2],up:['msl'],info:'Short range, stops aircraft and missiles'},
+  sam:{cost:55,t:120,tech:'bat2',flag:1,g:'msl',r:40000,cap:[2,1],up:['msl'],info:'Long range, also stops missiles within 14 km'},
+  abm:{cost:70,t:150,tech:'abm2',g:'abm',r:90000,cap:[1,0],info:'Stops ballistic missiles only'},
+  rdo:{cost:14,t:60,tech:'',flag:1,g:'rad',r:30000,cap:[1,1],info:'Finds aircraft within 30 km, cruise missiles 20 km'},
+  rdn:{cost:28,t:90,tech:'rad2',flag:1,g:'rad',r:60000,cap:[1,1],up:['rdo'],info:'Aircraft 60 km, cruise missiles 30 km, drones 9 km'},
+  jmst:{cost:22,t:75,tech:'jms2',flag:1,g:'jam',r:2000,cap:[1,1],info:'Radio drones fail within 2 km'},
   // the watchtower: finds ground forces, so a side does not need spy drones everywhere. Ranges in godot/scripts/watch.gd
   wtow:{cost:30,t:75,tech:'wat1',flag:1,g:'wat',r:20000,cap:[1,1],info:'Sees vehicles within 20 km, soldiers 8 km, aircraft 25 km'},
-  // against ground forces: they have limits of their own, so they never take the place of an air defence. near (weapons) = too close to fire
+  // against ground forces. near (weapons) = too close to fire
   mgp:{cost:6,t:30,tech:'',flag:1,g:'gnd',r:1900,cap:[6,3],info:'Stops soldiers, cars and carriers, slow against tanks'},
   atgm:{cost:16,t:45,tech:'atg1',flag:1,g:'gnd',r:4000,cap:[4,2],info:'Guided missiles that destroy tanks within 4 km'},
   mort:{cost:14,t:45,tech:'mor1',flag:1,g:'ind',r:7000,cap:[4,2],info:'Shells spotted ground forces within 7 km, over hills'},
   rkp:{cost:60,t:120,tech:'rkp1',g:'ind',r:20000,cap:[2,0],info:'Rockets at spotted ground forces, up to 20 km or more'},
   // a depot in the field: loads drone trucks and mends vehicles and helicopters around it, also at a flag that was taken
   dep:{cost:40,t:90,tech:'dep1',flag:1,g:'dep',r:260,cap:[1,1],info:'Loads drone trucks, repairs vehicles and helicopters near it'},
-  // cap = its own limit at a base and at a flag; it takes none of the places for defences
+  // launches light spy drones that look after themselves (godot/scripts/lite.gd, src/js/lite.js)
+  dpad:{cost:10,t:40,tech:'lite',flag:1,g:'spy',r:14000,cap:[1,1],info:'Its spy drone watches enemies and artillery targets by itself'},
   rds:{cost:5,t:30,tech:'rds2',flag:1,g:'eye',r:3000,cap:[8,4],info:'Warns: drones 3-10 km, aircraft and incoming fire 8 km'},
-  // most = so many for the whole side; it takes none of the places for defences
+  // most = so many for the whole side
   lab:{cost:110,t:180,tech:'',g:'lab',r:0,most:2,info:'One more research project at the same time. 2 at most'},
   // City defence only (godot/scripts/city.gd): make = supply a second, before the factor for the army size; cap as above
   mine:{cost:45,t:60,tech:'',g:'eco',r:0,cap:[3,2],make:.05,info:'Earns supply. The enemy goes for it'},

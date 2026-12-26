@@ -118,7 +118,7 @@ func upgrade(L: Array) -> String: # hands the old one in; the new one is built a
 		if b == "" and not g.avail(0, u.type, u.fac): b = g.rep.why(0, u.type)
 		if b != "": no = b; continue
 		var o: Dictionary = u.ord; var k := {} if o.is_empty() or o.tgt != null or o.ret or o.esc != null else {x = o.x, z = o.z, keep = o.keep, stay = o.stay, pat = o.pat}
-		var at := {x = u.pos.x + Map.ox, z = u.pos.z + Map.oz, why = "upgrade", ord = k, n = "·"}; var eye: bool = u.radar and g.eye_.known(0); if not free: g.sup[0] += worth(u)
+		var at := {x = u.pos.x + Map.ox, z = u.pos.z + Map.oz, why = "upgrade", ord = k, n = "·", atm = u.atm and g.ext.known(0, u.fac)}; var eye: bool = u.radar and g.eye_.known(0); if not free: g.sup[0] += worth(u)
 		go_away(u); g.yard.begin(0, u.type, u.fac, g.ld.valid(u.type, u.fac, 1, u.kit), eye, at); n += 1; nm = g.udef(0, u.type, 1, u.fac).n
 	g.cmd.ui_t = 0; g.cmd.map_t = 0; if n == 0: return no
 	return "%s on order, the old %s handed in" % [nm if n == 1 else "%d modern units" % n, "one is" if n == 1 else "ones are"] + ("" if no == "" else ". " + no)

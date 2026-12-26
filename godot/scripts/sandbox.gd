@@ -4,7 +4,7 @@ extends RefCounted
 # Units stand in `ents` like all others. Base defences go to the nearest base of their side with `built` set, so forts.gd saves and removes them.
 const MOST := 600         # units in the air, at sea and on the ground; more than that is too slow on any PC
 const GAP := {ground = 18.0, heli = 60.0, jet = 140.0, sea = 90.0} # metres between several placed at once
-const TOOLS := ["put", "del"] # cmd.armed: place a unit, take one away
+const TOOLS := ["put", "del", "rlink", "rcut", "rbend"] # cmd.armed: place a unit, take one away, change the roads (roads.gd)
 const BAD := Color(1, .69, .66)
 var g; var h; var team := 0; var fac := "us"; var gen := 1; var n := 1; var pick := ""; var act := 0; var eye := true; var was := ""
 var box: PanelContainer; var btn := {}; var info: Label; var t := 0.0
@@ -81,10 +81,11 @@ func wipe(tm: int) -> void: # all units of a side
 	var k := 0; for e in g.ents.duplicate(): if e.unit and e.alive and e.team == tm and e.dom != "drone": drop(e); k += 1
 	g.hud.msg("%d %s units removed" % [k, ["blue", "red"][tm]]); t = 0
 func click(w: Vector2, r: float) -> void: # what a left click does while something is armed
+	if g.rfx.TOOLS.has(g.cmd.armed): g.rfx.click(w, r); return
 	if g.cmd.armed == "put": put(w); return
 	var e := near(w, r); if e == null: g.hud.msg("Nothing there to remove", BAD); return
 	g.hud.msg("%s removed" % e.d.n); drop(e); t = 0
-func hint() -> String: return "Left click: place %s · right click: stop" % title(pick) if g.cmd.armed == "put" else "Left click: remove a unit or defence · right click: stop"
+func hint() -> String: return g.rfx.hint() if g.rfx.TOOLS.has(g.cmd.armed) else "Left click: place %s · right click: stop" % title(pick) if g.cmd.armed == "put" else "Left click: remove a unit or defence · right click: stop"
 
 # ---------------- window ----------------
 func setup(hud) -> void:
@@ -97,19 +98,23 @@ func setup(hud) -> void:
 	v.add_child(h._lab("Pick a unit, then click on the ground or the map", 13)); a = _row(v, 4)
 	for k in g.ALL: _b(a, "u" + k, g.cmd.SHORT[k], func(): arm(k))
 	v.add_child(h._lab("Defences", 13)); a = _row(v, 4)
-	for k in things(): _b(a, "u" + k, {aaa = "AA gun", ciws = "CIWS", msl = "Old SAM", pd = "Short SAM", sam = "Long SAM", abm = "ABM", rdo = "Radar", rdn = "Big radar", jmst = "Jammer", rds = "Small radar"}.get(k, k), func(): arm(k))
+	for k in things(): _b(a, "u" + k, {aaa = "AA gun", ciws = "CIWS", msl = "Old SAM", pd = "Short SAM", sam = "Long SAM", abm = "ABM", rdo = "Radar", rdn = "Big radar", jmst = "Jammer", rds = "Small radar", wtow = "Watchtower", mgp = "MG post", atgm = "AT post", mort = "Mortar", rkp = "Rockets", dep = "Depot", dpad = "Drone post", silo = "Missile silo"}.get(k, k), func(): arm(k))
 	a = _row(v, 3); _b(a, "del", "Remove", func(): arm("")); _b(a, "w0", "Clear Blue", func(): wipe(0)); _b(a, "w1", "Clear Red", func(): wipe(1))
+	v.add_child(h._lab("Roads: changes count in every mode", 13)); a = _row(v, 4); for k in g.rfx.TOOLS: _b(a, k, g.rfx.TOOLS[k], func(): road(k))
+	_b(a, "rundo", "Take back", func(): g.rfx.undo())
+	btn.rlink.tooltip_text = "Click where the new road starts, then where it bends and where it ends. It joins the roads it touches and gets a bridge over a river"; btn.rcut.tooltip_text = "Click a road: the part between two junctions goes"; btn.rbend.tooltip_text = "Click a sharp bend to make it rounder"; btn.rundo.tooltip_text = "Takes back your last change of the roads, also from earlier games"
 	a = _row(v, 2); _b(a, "act", "Red attacks", func(): act = 0 if act == 2 else 2; _turn()); _b(a, "eye", "See all of Red", func(): eye = not eye)
 	btn.act.tooltip_text = "Off: red units hold their place and only shoot at what they see. On: they fight like in a match"; btn.eye.tooltip_text = "Off: fog of war, you see red units only when a blue one sees them"
 func _row(par: Control, k: int) -> GridContainer: var c := GridContainer.new(); c.columns = k; c.add_theme_constant_override("h_separation", 4); c.add_theme_constant_override("v_separation", 3); par.add_child(c); return c
 func _b(par: Control, id: String, s: String, f: Callable) -> void:
-	var b: Button = h._btn(s, func(): f.call(); t = 0); b.clip_text = true; b.toggle_mode = not id in ["close", "w0", "w1"]; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size = Vector2(64, 24); b.add_theme_font_size_override("font_size", 12); par.add_child(b); btn[id] = b
+	var b: Button = h._btn(s, func(): f.call(); t = 0); b.clip_text = true; b.toggle_mode = not id in ["close", "w0", "w1", "rundo"]; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size = Vector2(64, 24); b.add_theme_font_size_override("font_size", 12); par.add_child(b); btn[id] = b
 	for q in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(q, h._sb([Color(1, 1, 1, .08), Color(1, 1, 1, .2), h.KH][["normal", "hover", "pressed"].find(q)], 5, 3))
 func _turn() -> void: for e in g.live: if e.unit and e.team == 1: g.tr.rethink(e)
 func toggle() -> void: box.visible = not box.visible; t = 0; if not box.visible: g.cmd.disarm()
 func arm(k: String) -> void: # "" takes things away
 	var a := "del" if k == "" else "put"; var same: bool = g.cmd.armed == a and pick == k
 	pick = k; g.cmd.armed = "" if same else a; g.cmd.ui_t = 0; t = 0
+func road(k: String) -> void: pick = ""; g.rfx.pts.clear(); g.cmd.armed = "" if g.cmd.armed == k else k; g.cmd.ui_t = 0; t = 0
 func tick(dt: float) -> void: # every frame, from the commander
 	if box == null: return
 	if not on(): box.hide(); return
@@ -119,6 +124,8 @@ func tick(dt: float) -> void: # every frame, from the commander
 	info.text = "Sandbox · Blue %d · Red %d" % c
 	var P := {t0 = team == 0, t1 = team == 1, g0 = gen == 0, g1 = gen == 1, act = act == 2, eye = eye, del = g.cmd.armed == "del"}
 	for f in g.FACS: P["f" + f] = fac == f
+	for k in g.rfx.TOOLS: P[k] = g.cmd.armed == k
+	btn.rundo.disabled = Map.fixes.is_empty() and g.rfx.pts.is_empty(); if not g.rfx.TOOLS.has(g.cmd.armed): g.rfx.pts.clear()
 	for k in [1, 4, 9, 16]: P["n%d" % k] = n == k
 	for k in g.ALL + things(): P["u" + k] = g.cmd.armed == "put" and pick == k; btn["u" + k].tooltip_text = title(k)
 	for k in P: btn[k].set_pressed_no_signal(P[k])

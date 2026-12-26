@@ -1,11 +1,9 @@
 extends RefCounted
-# Snipers and scouts: looking through a rifle scope or binoculars (hold the right mouse button), staying hidden, and scouts who correct artillery fire.
+# Snipers and scouts: looking through a rifle scope or binoculars (hold the right mouse button) and staying hidden. How scouts correct artillery fire: spotter.gd.
 # Data: `scope`, `hide` and `eyes` in src/js/special.js. A unit with a scope fires with LMB, E and C, because RMB is the scope.
 const EYE := 2.05    # metres above the ground
 const LOUD := 5.0    # seconds a shot gives a hidden soldier away
-const NEAR := 4500.0 # metres; a scout this close to the target corrects the artillery
-const BETTER := .55  # what is left of the spread of artillery then
-var g; var on := false; var mag := 6.0; var scouts := [[], []]; var t := 0.0
+var g; var on := false; var mag := 6.0
 func can(u: Ent) -> bool: return u != null and u.alive and u.in_v == null and u.d.has("scope") and u.fall.is_empty()
 func look() -> void: # every frame, before the camera moves
 	var was := on; on = can(g.player) and g.state == "play" and g.shot == null and g.drn.fly == null and not g.hud.block_fire and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
@@ -14,16 +12,13 @@ func look() -> void: # every frame, before the camera moves
 func view() -> void: var p: Vector3 = g.player.pos + Vector3(0, EYE, 0); p.y = maxf(p.y, Map.ghw(p) + 1.2); g.cam.position = p
 func wheel(f: float) -> void: mag = clampf(mag / f, 2, g.player.d.scope)
 func slow() -> float: return 1.3 / mag if on else 1.0 # the mouse moves the picture as fast as without the scope
-func buttons(u: Ent, b: Array) -> Array: return [b[0], b[2], b[3], false] if u.d.has("scope") else b
-func names(u: Ent) -> Array: var e: String = g.opt.t("{E}"); var c: String = g.opt.t("{C}"); return ["LMB", e, c, ""] if u.d.has("scope") else ["LMB", "RMB", e, c]
+func buttons(u: Ent, b: Array) -> Array:
+	if u.dom == "heli" and u.w.size() > 3: var a: bool = g.lock_c != null and g.lock_c.cls == "air"; return [b[0], b[1] and not a, b[2], b[1] and a] # C is "down": RMB fires the missile against aircraft while one is locked
+	return [b[0], b[2], b[3], false] if u.d.has("scope") else b
+func names(u: Ent) -> Array: var e: String = g.opt.t("{E}"); var c: String = g.opt.t("{C}"); return ["LMB", e, c, ""] if u.d.has("scope") else ["LMB", "RMB", e, "RMB" if u.dom == "heli" else c]
 func zero(u: Ent, w: Dictionary, d: float) -> float: return d / w.spd / w.spd if u.d.has("scope") else 0.0 # raises the rifle so that the bullet lands where the scope points (bullets fall with 2 m/s²)
 
 func veil(e: Ent, eyes := true) -> float: return 1.0 if e.loud >= g.match_t else e.d.hide if e.d.has("hide") else g.sqd.STILL if eyes and e.kin == "inf" and absf(e.speed) < .5 and (not e.is_player or Vector2(e.vel.x, e.vel.z).length() < .5) else 1.0 # how much closer others have to come to see him
-func update(dt: float) -> void:
-	t -= dt; if t > 0: return
-	t = .5; for i in 2: scouts[i] = g.live.filter(func(e): return e.team == i and e.d.has("eyes"))
-func watched(tm: int, p: Vector3) -> bool: return scouts[tm].any(func(e): return e.alive and e.in_v == null and e.pos.distance_squared_to(p) < NEAR * NEAR)
-func aid(tm: int, p: Vector3) -> float: return BETTER if watched(tm, p) else 1.0
 
 func draw(o: Control) -> void:
 	var u: Ent = g.player; var S: Vector2 = o.size; var m := S / 2; var R := S.y * .43; var far := S.length(); var ink := Color(0, 0, 0, .9); var glass: bool = u.d.has("eyes")

@@ -2,13 +2,14 @@ extends RefCounted
 # Automatic defence of ships and bases (g.shd). Every close-in gun and every missile launcher picks its own target, the one that arrives first.
 # Tables: src/js/shield.js (Map.meta.SHIELD). Works by itself, also on the ship the player steers. Nothing here changes what a radar sees.
 # Ent.sh: {guns: [{k, left (seconds of fire in the magazine), rel, tgt, sw, idle}], air: interceptors on their way, near: second launcher, deck: what the main gun shoots at, hand: when the player last fired it}
-const SCAN := .2; const SWING := .35         # seconds between two looks at the sky; a gun needs this long to turn to the next target
+const SCAN := .2; const SWING := .35         # seconds between two looks at the sky; a gun needs this long to turn to the next target, not to a first one that a radar found in time
 const ARC := 2.45                            # half the angle a gun on a ship can turn, from the way it faces
 const QUIET := 20.0                          # without a target for this long the crew fills the magazine up again
 const LATER := {plane = 14.0, slow = 9.0}    # planes and slow drones may wait that many seconds longer than what flies fast
 const SLOW := .5                             # share of the missiles that slow drones may use up; small drones get none, they are left to the guns
 const DECK := [500.0, 9000.0, 5000.0]        # the main gun against boats: from, to; against flying drones: to
 const FLAK := [.035, .055, .03]              # chance of one shell to stop a small, a slow and a jet drone
+const CRUISE := 1.4                         # guns hit cruise missiles that much better than others: large, straight and without tricks
 const HAND := 5.0                            # the player's main gun shoots by itself when it was not fired for so long
 const SURF := 28000.0                        # missiles against aircraft reach ships only this far, and do this share of their damage
 const SURF_DMG := .5
@@ -32,12 +33,14 @@ func update(dt: float) -> void:
 		var D := table(e); if D.is_empty() or not e.alive or e.out: continue
 		var busy: bool = not g.threats.is_empty() or not foes[e.team].is_empty(); if e.sh.is_empty() and not busy: continue
 		state(e); if D.has("guns"): _guns(e, D, dt, scan and busy)
-		if D.has("msl"): _launcher(e, D.msl, e, dt, scan and busy)
+		if D.has("msl"): _launcher(e, D.msl, e, dt, scan and busy and not g.emc.off(e))
 		if D.has("near"): _launcher(e, D.near, e.sh.near, dt, scan and busy)
 		if scan and e.type == "ship": _deck(e)
 func _look() -> void:
 	g.threats = g.projs.filter(func(p): return not p.dead and not p.cos and p.itgt == null and (p.w.k == "missile" or p.w.k == "bomb" or p.w.k == "rocket" or p.w.indirect) and not (p.tgt and p.tgt.cls == "air"))
 	claims = {}; for p in g.projs: if p.tgt != null and not p.dead: claims[p.tgt] = claims.get(p.tgt, 0) + 1
+	for p in g.threats: p.aimed = 0
+	for e in g.live: if not e.sh.is_empty() and e.alive: for q in e.sh.guns: if q.tgt is Dictionary: q.tgt.aimed = q.tgt.get("aimed", 0) + 1 # guns of one place share the work
 	foes = [[], []]
 	for u in g.live:
 		if u.unit and not u.alive or u.in_v != null or not u.fall.is_empty(): continue
@@ -65,13 +68,19 @@ func _guns(e: Ent, D: Dictionary, dt: float, scan: bool) -> void:
 		if q.tgt != null and not _good(e, q, K, q.tgt): q.tgt = null
 		if scan and not L.is_empty(): # nobody else shoots at it yet; with nothing left over two guns take the same one
 			var best = null; var bs := 1e18
-			for c in L: if _good(e, q, K, c[1]): var s: float = c[0] * (1.0 if c[1] is Dictionary or K.p > 0 else .8) + 6.0 * G.filter(func(o) -> bool: return o != q and o.tgt != null and is_same(o.tgt, c[1]) and gun(o.k).p > 0).size() - (1.5 if q.tgt != null and is_same(q.tgt, c[1]) else 0.0); if s < bs: bs = s; best = c[1]
-			if best != null and (q.tgt == null or not is_same(q.tgt, best)): q.tgt = best; q.sw = SWING
+			for c in L: if _good(e, q, K, c[1]): var s: float = c[0] * (1.0 if c[1] is Dictionary or K.p > 0 else .8) + 6.0 * _taken(G, q, c[1]) - (1.5 if q.tgt != null and is_same(q.tgt, c[1]) else 0.0); if s < bs: bs = s; best = c[1]
+			if best != null and (q.tgt == null or not is_same(q.tgt, best)): q.sw = 0.0 if best is Dictionary and q.tgt == null and q.idle > 1 and g.alm.early(best) else SWING; _aims(q, best)
 		if q.tgt == null:
 			q.idle += dt; if q.idle > QUIET and q.left < K.secs: q.left = minf(K.secs, q.left + K.secs / K.rel * dt)
 			continue
 		q.idle = 0.0; if q.sw > 0: q.sw -= dt; continue
 		_burst(e, q, K, dt); if q.left <= 0: q.left = 0.0; q.rel = K.rel
+func _taken(G: Array, q: Dictionary, x) -> int: # how many other guns shoot at it already
+	if x is Dictionary: return x.get("aimed", 0) - (1 if q.tgt != null and is_same(q.tgt, x) else 0)
+	return G.filter(func(o) -> bool: return o != q and o.tgt != null and is_same(o.tgt, x) and gun(o.k).p > 0).size()
+func _aims(q: Dictionary, x) -> void:
+	if q.tgt is Dictionary: q.tgt.aimed = q.tgt.get("aimed", 1) - 1
+	q.tgt = x; if x is Dictionary: x.aimed = x.get("aimed", 0) + 1
 func _good(e: Ent, q: Dictionary, K: Dictionary, x) -> bool:
 	var pos: Vector3 = x.pos
 	if x is Dictionary:
@@ -87,7 +96,7 @@ func _burst(e: Ent, q: Dictionary, K: Dictionary, dt: float) -> void: # fires on
 		if q.at != Vector3.INF: mp = e.pos + q.at.rotated(Vector3.UP, e.yaw)
 		elif not e.unit and not e.m.mz.is_empty(): mp = e.m.mz[0][0].global_transform * e.m.mz[0][1]
 		var c: Vector3 = x.pos if x is Dictionary else x.center(); g._proj(g.W.phx, e, e.team, mp, ((c + x.vel * d / 1100 - mp).normalized() + g.fx.rv(.012)) * 1100, "tracer", minf(2.4, d / 1100 + .25)).cos = true; g.fx.muzzle(mp, 1.6 if K.p > 0 else .7); if randf() < .3: g.fx.sfx(K.snd, e.pos, .9 if K.p > 0 else .5)
-	if x is Dictionary: if randf() < dt * K.p * g.hardness(x) * near: g.shoot_down(x, e); q.tgt = null
+	if x is Dictionary: if randf() < dt * K.p * g.hardness(x) * (CRUISE if g.alm.kind(x.w) == "cruise" else 1.0) * near: g.shoot_down(x, e); q.tgt = null
 	if x is Dictionary: return
 	if x.dom == "drone" or x.d.has("ram"):
 		if randf() < dt * K.q[0 if x.d.has("ram") else 1 if g.drn.small(x) else 2] * (near + .15): g.kill(x, e); q.tgt = null

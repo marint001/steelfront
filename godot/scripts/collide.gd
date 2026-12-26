@@ -291,7 +291,7 @@ func goal(u: Ent) -> void: # nobody drives or lands inside a building
 func shot(p: Dictionary, a: Vector3, b: Vector3, h: float) -> Vector3: # where this step's path meets something first, or INF. h: ground height at b
 	var x := a.x + Map.ox; var z := a.z + Map.oz; var kb := Vector2i(floori((b.x + Map.ox) / T), floori((b.z + Map.oz) / T)); var ka := Vector2i(floori(x / T), floori(z / T)); var low := minf(a.y, b.y); var base: bool = (bt.has(kb) and low < bt[kb]) or (bt.has(ka) and low < bt[ka])
 	hs = 0; hi = -1; if low > h + TALL and not base: return Vector3.INF
-	var d := b - a; hd = 1.0; var n := ceili(sqrt(d.x * d.x + d.z * d.z) / 12.0); var last := Vector2i(1 << 30, 0); var own: bool = p.owner is Ent and not p.owner.unit; var fat := 0.0 if p.w.k == "bullet" else .25
+	var d := b - a; hd = 1.0; var n := ceili(sqrt(d.x * d.x + d.z * d.z) / 12.0); var last := Vector2i(1 << 30, 0); var own: bool = p.owner is Ent and not p.owner.unit or p.has("base"); var fat := 0.0 if p.w.k == "bullet" else .25
 	for s in n + 1:
 		var f := float(s) / maxi(n, 1); var px := x + d.x * f; var pz := z + d.z * f; var c := Vector2i(floori(px / C), floori(pz / C)); if c == last: continue
 		last = c; var k := Vector2i(floori(px / T), floori(pz / T))

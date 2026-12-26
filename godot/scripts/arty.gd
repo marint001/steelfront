@@ -4,6 +4,7 @@ extends RefCounted
 const RAISE := .85; const FLAT := .3; const LAY := .34; const TURN := .8 # launcher elevation (radians), raising and turning speed (radians a second)
 const DODGE := 1500.0 # metres above the target; lower down a ballistic missile flies straight at it
 const NEAR := 700.0 # metres; closer than this a tank shoots directly
+const SURE := 2.0 # metres left and right of the aim point: what a guided weapon misses by
 const KH := Color(.94, .9, .55)
 var g; var on := false; var tgt: Ent = null; var pt := Vector3.INF; var hint := 0.0; var sel := 0; var tof := 0.0; var old_ := [] # the player's artillery sight
 func setup(game) -> void: # an indirect HE round for every tank gun: a weaker charge, so that the low mount of the gun is enough
@@ -14,6 +15,7 @@ func setup(game) -> void: # an indirect HE round for every tank gun: a weaker ch
 		if w.k != "shell" or w.dt != "at": continue
 		var h := w.duplicate(); h.key = k + "_he"; h.n = w.n + ", HE over hills"; h.dt = "he"; h.indirect = true; h.g = 22.0; h.rng = 6000.0 if old.has(k) else 8500.0; h.dmg = roundf(w.dmg * .62); h.splash = 11.0 if old.has(k) else 13.0; h.rof = w.rof * 1.7; h.spread = .0022 if old.has(k) else .0014
 		h.spd = sqrt(h.g * h.rng * 1.06 / sin(2 * .28)); g.W[h.key] = h
+func exact(w: Dictionary) -> bool: return w.k == "missile" and w.guide == "point" and w.scatter <= 0 # guided to a place; unguided rockets have `scatter`
 func he(u: Ent) -> Dictionary: return g.W.get(u.w[0].key + "_he", {}) if u.type == "tank" and not u.w.is_empty() else {}
 func reach(u: Ent, e: Ent) -> bool: # may this tank shell that target? only what its side can see right now
 	if e == null or not e.alive or e.team == u.team or e.cls == "air" or e.in_v != null: return false
@@ -67,8 +69,9 @@ func shoot(i := 0) -> bool:
 	if pt == Vector3.INF: return say(g.opt.t("No target: set a marker on the map ({M}) or aim at a spotted enemy"))
 	var w := gun(u, i); var d := u.pos.distance_to(pt); lay(u, pt)
 	if d > w.rng: return say("Out of range: %s away, %s reaches %s" % [g.hud.km(d), w.n, g.hud.km(w.rng)])
-	if d < NEAR: return say("Too close for indirect fire")
+	if d < maxf(NEAR, w.near): return say("Too close for indirect fire")
 	if u.kin == "mlrs" and not laid(u): u.up_t = 5.0; return say("Raising the launcher") if absf(u.lay - want(u)) > .1 else false
+	if w.indirect or w.scatter > 0: g.spt.aid(u, pt, tgt)
 	return g.fire(u, i, pt, null, w if u.type == "tank" else {})
 
 # ---------------- rockets that fly an arc: the motor burns for a few seconds, then they fall like a thrown stone ----------------
@@ -152,18 +155,17 @@ func fly(p: Dictionary, dt: float) -> void:
 	else:
 		p.vel /= 1 + p.vel.length() * p.k * air(p.pos.y) * dt
 		if p.vel.y < 0: # coming down. Guided ones steer to the aim point with their fins; for the others this only takes out rounding, the spread is already in tpt
-			var hgt: float = maxf(0, p.pos.y - p.tpt.y); var t: float = maxf(.4, (p.vel.y + sqrt(p.vel.y * p.vel.y + 2 * g.GRAV * hgt)) / g.GRAV); var e := Vector3(p.tpt.x - p.pos.x - p.vel.x * t, 0, p.tpt.z - p.pos.z - p.vel.z * t); p.vel += (e * 2.4 / (t * t)).limit_length((maxf(w.gl, 2.0) if w.gl > 0 else 2.0) * g.GRAV) * dt
+			var hgt: float = maxf(0, p.pos.y - p.tpt.y); var t: float = (p.vel.y + sqrt(p.vel.y * p.vel.y + 2 * g.GRAV * hgt)) / g.GRAV; var e := Vector3(p.tpt.x - p.pos.x - p.vel.x * t, 0, p.tpt.z - p.pos.z - p.vel.z * t); p.vel += (e * 2.4 / maxf(.16, t * t)).limit_length((maxf(w.gl, 2.0) if w.gl > 0 else 2.0) * g.GRAV) * dt
 			if p.jk > g.match_t and hgt > DODGE and t > 3: p.vel += Vector3(-p.vel.z, 0, p.vel.x).normalized() * (w.jink * g.GRAV * sin(p.age * TAU / 2.4) * dt) # weaves while an interceptor is close; the fins bring it back on course
 	p.vel.y -= g.GRAV * dt; p.spd = p.vel.length()
 
 # ---------------- AI tanks: only while they stand still and have nothing to shoot at directly ----------------
 func think(u: Ent) -> void:
 	var w := he(u); if w.is_empty(): return
-	var was := u.far; var o: Ent = u.ord.get("tgt"); var direct: bool = u.tgt != null and u.tgt.alive and g.ai_weapon(u, u.tgt, u.pos.distance_to(u.tgt.pos), u.los) >= 0
+	var o: Ent = u.ord.get("tgt"); var direct: bool = u.tgt != null and u.tgt.alive and g.ai_weapon(u, u.tgt, u.pos.distance_to(u.tgt.pos), u.los) >= 0
 	if direct: u.far = null; return
 	if o != null and reach(u, o): u.far = o
 	elif not reach(u, u.far) or randf() < .03: u.far = _pick(u)
-	if u.far != was: u.corr = 0
 func _pick(u: Ent) -> Ent:
 	var b: Ent = null; var bd: float = he(u).rng
 	for e in g.spotted[u.team]:
@@ -175,8 +177,8 @@ func tank(u: Ent, dt: float) -> void:
 	if u.far == null or u.speed > 1.0 or not reach(u, u.far): return
 	if u.tgt != null and u.tgt.alive and u.los: return
 	var p := lead(u, u.far); lay(u, p); u.lk += dt
-	if u.lk > 2.0 / g.DF.react and g.ready_w(u, 0): # the scout corrects the fire: every shot lands closer, down to a quarter of the first error
-		g.fire(u, 0, p + g.fx.rv(minf(u.pos.distance_to(p), 6000) * g.DF.spread * 1.4 * maxf(.25, 1.0 / (1.0 + .4 * u.corr))) * Vector3(1, 0, 1), null, he(u)); u.corr += 1
+	if u.lk > 2.0 / g.DF.react and g.ready_w(u, 0): # whoever watches the target corrects the fire, see spotter.gd
+		g.fire(u, 0, p + g.fx.rv(minf(u.pos.distance_to(p), 6000) * g.DF.spread * 1.4 * g.spt.aid(u, p, u.far)) * Vector3(1, 0, 1), u.far, he(u))
 
 # ---------------- rocket launchers ----------------
 func want(u: Ent) -> float: return clampf(u.up_el, 0, u.m.maxE) if u.up_t > 0 else 0.0
@@ -198,7 +200,7 @@ func draw(o: Control) -> void:
 	for e in marks():
 		var c: Vector2 = o.proj(e.center()); if c == Vector2.INF: continue
 		var s := maxf(11, o.half(e) * 1.5)
-		var col := KH if e == tgt else Color(1, .55, .45, .9); o.draw_polyline(PackedVector2Array([c + Vector2(0, -s), c + Vector2(s, 0), c + Vector2(0, s), c + Vector2(-s, 0), c + Vector2(0, -s)]), col, 3.0 if e == tgt else 1.6, true)
+		var col := KH if e == tgt else Color(1, .55, .45, .9); o.square(o, c, s, col, 3.0 if e == tgt else 1.6)
 		o.tx(c + Vector2(0, -s - 6), "%s  %s" % [e.d.n, o.km(e.pos.distance_to(g.player.pos))], 14, col, HORIZONTAL_ALIGNMENT_CENTER, 300)
 	var mid: Vector2 = o.size / 2; o.draw_arc(mid, 46, 0, TAU, 48, KH, 2, true)
 	if pt == Vector3.INF: o.tx(mid + Vector2(0, 74), g.opt.t("ARTILLERY SIGHT · up to %s · marker on the map ({M}) or crosshair on a spotted enemy" % o.km(far(g.player))), 15, KH, HORIZONTAL_ALIGNMENT_CENTER, 800); return
@@ -206,6 +208,7 @@ func draw(o: Control) -> void:
 	for i in g.player.w.size():
 		var w := gun(g.player, i); if w.is_empty(): continue
 		o.tx(mid + Vector2(0, y), "%s  %s: %s" % [["LMB", "RMB", g.opt.t("{E}"), g.opt.t("{C}")][i], w.n, "in range" if d <= w.rng else "%s too far" % o.km(d - w.rng)], 14, Color(.7, .95, .7) if d <= w.rng else Color(1, .62, .55), HORIZONTAL_ALIGNMENT_CENTER, 700); y += 18
+	var sw := gun(g.player, sel); if sw.get("indirect", false) and not sw.get("smart", false) or sw.get("scatter", 0.0) > 0: o.tx(mid + Vector2(0, y), g.spt.line(g.player, pt, tgt), 14, KH, HORIZONTAL_ALIGNMENT_CENTER, 800)
 func draw_map(o: CanvasItem, r: Rect2, P: Callable) -> void: # how far the guns reach
 	if not works(): return
 	var x: float = g.player.pos.x + Map.ox; var z: float = g.player.pos.z + Map.oz; var c: Vector2 = P.call(x, z); var S := {}

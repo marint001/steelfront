@@ -1,16 +1,17 @@
 extends RefCounted
 # Base defences in a match with progression: bases start with only their buildings, everything else is researched, paid for with supply and placed on the map.
-# What can be built is in src/js/detail_forts.js (`FORT.items`). A defence stands within REACH of a base, a small one also at a flag the side holds.
+# What can be built is in src/js/detail_forts.js (`FORT.items`). A defence stands within REACH of a base, most of them also at a flag the side holds.
+# Every type has a limit of its own at a base and at a flag (`cap`), there is no common one. In City defence Blue's air defences have none.
 # Everything built here has `built` and `aux` set, so it never counts as a unit, an objective or a ticket loss. It stands in the `structs` of its base,
 # Research centres ("lab") are built the same way, at a base; each one that works lets the side research one more project at a time, see tech.gd.
 # or of a "post" when it stands at a flag; posts are not bases, so only code that goes through places() finds them.
 const REACH := 2000.0; const POST := 350.0 # metres around a base, around a flag
-const MOST := 8; const SMALL := 2          # how many at a base, at a flag
+const AIR := ["gun", "msl", "abm", "rad", "jam"] # the groups that are air defences
 const GAP := 6.0; const STEEP := 1.8       # metres between two of them; how uneven the ground may be
 const SHARE := .25                         # part of its income that a side spends on defences when it builds by itself
 const SEE := {radar = 60000.0, rdo = 30000.0, rdn = 60000.0}; const BASIC := 25000.0 # how far radars find aircraft; BASIC: base radars before "rad2"
 const PAVED := {air = [0, 1, 2, 3, 4, 5], port = [0, 2, 3, 4, 5]} # the parts of a base's footprint (BASE_FOOT in detail_bases.js) that stay clear
-const WANT := {gun = 2, msl = 2, rad = 1, jam = 1, abm = 1, eye = 3, eco = 2, gnd = 3, ind = 2, wat = 1, dep = 0}; const NEW := {ciws = 1.5, pd = 1.4, sam = 1.5, rdn = 1.4}
+const WANT := {gun = 3, msl = 3, rad = 1, jam = 1, abm = 1, eye = 3, eco = 2, gnd = 3, ind = 2, wat = 1, dep = 0, spy = 0, crz = 1}; const NEW := {ciws = 1.5, pd = 1.4, sam = 1.5, rdn = 1.4, dpad = 2.4}
 var g; var jobs := []; var posts := [{}, {}]; var fund := [0.0, 0.0]; var auto := [true, true]; var plan := [{}, {}]; var full := false; var no_lab := [0.0, 0.0]; var t := 0.0; var now := 0.0 # full: an old saved game, whose bases have all their defences
 func setup(game) -> void: g = game
 func on() -> bool: return g.tech.on()
@@ -22,18 +23,17 @@ func shift(d: Vector3) -> void: for j in jobs: if is_instance_valid(j.node): j.n
 func items() -> Dictionary: return Map.meta.FORT
 func places(tm: int) -> Array: return g.sites[tm] + posts[tm].values()
 func built(S: Dictionary) -> Array: return S.structs.filter(func(e): return e.built and e.alive)
-func most(S: Dictionary) -> int: return FREE if g.city.on() and S.get("tm", 1) == 0 else SMALL if S.has("post") else MOST
-const FREE := 9999 # City defence: as many as you can pay for
+const FREE := 9999 # City defence: as many air defences as you can pay for
+func endless(S: Dictionary) -> bool: return g.city.on() and S.get("tm", 1) == 0
 func listed(ty: String) -> bool: return g.city.on() or not items()[ty].has("make") # mines and factories only in City defence
 func area(P: Dictionary) -> float: return g.city.TOWN if g.city.on() and not P.has("id") else POST # around a flag or a bridge
-func fits(ty: String, S: Dictionary) -> bool: return not S.has("post") or items()[ty].has("flag") or (g.city.on() and not S.post.has("id") and ty != "lab") # may it stand at this place? In City defence a city takes everything a base does, but no research centre
-func places_of(S: Dictionary) -> String: return "%d" % used(S) if most(S) == FREE else "%d/%d" % [used(S), most(S)]
-func own(ty: String) -> bool: return items()[ty].has("most") or items()[ty].has("cap") # has a limit of its own and takes no place of a defence
-func used(S: Dictionary) -> int: return built(S).filter(func(e): return not own(e.type)).size() + jobs.filter(func(j): return j.old == null and not own(j.ty) and is_same(j.S, S)).size()
+func fits(ty: String, S: Dictionary) -> bool: return not S.has("post") or items()[ty].has("flag") or (g.city.on() and not S.post.has("id") and ty != "lab" and (air(ty) or items()[ty].get("cap", [1, 1])[1] > 0)) # may it stand at this place? In City defence a city takes everything a base does, but no research centre
+func air(ty: String) -> bool: return items()[ty].g in AIR
+func used(S: Dictionary) -> int: return built(S).filter(func(e): return air(e.type)).size() + jobs.filter(func(j): return j.old == null and air(j.ty) and is_same(j.S, S)).size() # air defences, also those being built
 func count(S: Dictionary, ty: String) -> int: return built(S).filter(func(e): return e.type == ty).size() + jobs.filter(func(j): return j.ty == ty and is_same(j.S, S)).size()
-func cap(S: Dictionary, ty: String) -> int: return int(items()[ty].cap[1 if S.has("post") else 0])
-func groups(S: Dictionary) -> Dictionary: # what stands there: air defences, which share the places, and everything with a limit of its own
-	var r := {air = used(S), own = 0}; for e in built(S): if own(e.type): r.own += 1
+func cap(S: Dictionary, ty: String) -> int: return FREE if air(ty) and endless(S) else int(items()[ty].cap[1 if S.has("post") else 0]) # the most of this type there
+func groups(S: Dictionary) -> Dictionary: # what stands there: air defences and the rest
+	var r := {air = used(S), own = 0}; for e in built(S): if not air(e.type): r.own += 1
 	return r
 func aim(e: Ent) -> Dictionary: # what one of these buildings is shooting at now: {n: its name, p: where, d: metres}, {} for nothing
 	if not e.alive or e.out: return {}
@@ -44,7 +44,7 @@ func aim(e: Ent) -> Dictionary: # what one of these buildings is shooting at now
 	if x == null and e.tgt != null and e.tgt.alive and not e.w.is_empty() and g.ai_weapon(e, e.tgt, e.tgt.pos.distance_to(e.pos), e.los, false) >= 0: x = e.tgt
 	if x is Dictionary: return {n = x.w.n, p = x.pos, d = x.pos.distance_to(e.pos)} if not x.gone and not x.dead else {}
 	return {n = x.d.n, p = x.center(), d = x.pos.distance_to(e.pos)} if x != null and x.alive else {}
-func full_of(S: Dictionary, ty: String) -> bool: return count(S, ty) >= cap(S, ty) if items()[ty].has("cap") else used(S) >= most(S)
+func full_of(S: Dictionary, ty: String) -> bool: return items()[ty].has("cap") and count(S, ty) >= cap(S, ty)
 func stands(S: Dictionary) -> bool: return S.has("post") or S.structs.any(func(e): return e.alive and not e.aux)
 func known(tm: int, ty: String, f := "") -> bool: var id: String = items()[ty].tech; return id == "" or g.tech.has(tm, id, f) # f: country, else the one the side has picked
 func maker(tm: int, ty: String, f := "") -> String: # a country that has it: f if it does, else any; "" when none
@@ -69,7 +69,7 @@ func saves(tm: int) -> bool: # it is saving up for one
 func job_of(e: Ent):
 	for j in jobs: if j.old == e: return j
 	return null
-func ups(tm: int, e: Ent) -> Array: return items().keys().filter(func(ty): return e.type in items()[ty].get("up", []) and maker(tm, ty) != "" and fits(ty, e.site))
+func ups(tm: int, e: Ent) -> Array: return items().keys().filter(func(ty): return e.type in items()[ty].get("up", []) and maker(tm, ty) != "" and fits(ty, e.site) and not full_of(e.site, ty))
 
 # ---------------- where ----------------
 func post(tm: int, P: Dictionary) -> Dictionary: return posts[tm][P.n] if posts[tm].has(P.n) else {n = P.n, x = P.x, z = P.z, structs = [], post = P, tm = tm}
@@ -85,9 +85,7 @@ func why(tm: int, ty: String, x: float, z: float, sure := false, f := "") -> Str
 	if S.is_empty(): return "Only within 2 km of a base or 1.2 km of a city" if g.city.on() and ty != "lab" else "Too far from your bases, flags and bridges" if items()[ty].has("flag") else "Only within 2 km of a base"
 	if items()[ty].has("most"):
 		if labs(tm, true) >= items()[ty].most: return "You have %d research centres already, the most there can be" % items()[ty].most
-	elif items()[ty].has("cap"):
-		if full_of(S, ty): return "%s has %d of these already, the most there can be" % [S.n, cap(S, ty)]
-	elif used(S) >= most(S): return "%s already has %d of %d air defences" % [S.n, used(S), most(S)]
+	elif full_of(S, ty): return "%s has %d of these already, the most there can be" % [S.n, cap(S, ty)]
 	var r: float = g.FAC.us.sdef[ty].r; var h := Map.height(x, z); var lo := h; var hi := h
 	for i in 8: var q := Map.height(x + cos(i * PI / 4) * r, z + sin(i * PI / 4) * r); lo = minf(lo, q); hi = maxf(hi, q)
 	if lo < 1.0: return "Too close to the water"
@@ -138,7 +136,7 @@ func sell(e: Ent) -> void:
 func put(ty: String, tm: int, x: float, z: float, yaw: float, f: String, S: Dictionary) -> Ent:
 	var e: Ent = g.make_struct(ty, tm, x, z, yaw, f); e.aux = true; e.built = true; e.site = S; S.structs.append(e); return e
 func _gone(e: Ent) -> void: # taken away without a bang
-	e.site.structs.erase(e); g.ents.erase(e); g.live.erase(e); g.col.drop(e); e.alive = false
+	e.site.structs.erase(e); g.ents.erase(e); g.live.erase(e); g.col.drop(e); g.lan.changed(e.pos.x + Map.ox, e.pos.z + Map.oz); e.alive = false
 	if is_instance_valid(e.node): e.node.queue_free()
 	e.release()
 func update(dt: float) -> void:
@@ -186,7 +184,7 @@ func spot_key(tm: int, S: Dictionary, ty: String) -> String: return "%d %s %s %s
 func think(tm: int) -> void:
 	if saves(tm): _build_lab(tm)
 	var P: Dictionary = plan[tm]
-	if P.is_empty() or t > P.until or (P.old != null and not P.old.alive) or not stands(P.S) or (P.S.has("post") and P.S.post.owner != tm) or (P.old == null and full_of(P.S, P.ty)): P = _plan(tm); plan[tm] = P
+	if P.is_empty() or t > P.until or (P.old != null and not P.old.alive) or not stands(P.S) or (P.S.has("post") and P.S.post.owner != tm) or full_of(P.S, P.ty): P = _plan(tm); plan[tm] = P
 	if P.is_empty(): return
 	var c := price(P.ty, P.old)
 	if fund[tm] < c or g.sup[tm] < c: return
@@ -207,10 +205,15 @@ func _plan(tm: int) -> Dictionary:
 		var v: float = (.35 if flag else 1.3 if S.structs.any(func(e): return e.alive and e.type in ["air", "port", "hq"]) else 1.0) * (.5 + 40000 / (40000 + d)) * (1 + minf(S.get("heat", 0.0), 3)); 
 		for ty in items():
 			if ty == "lab" or maker(tm, ty) == "" or not fits(ty, S) or (items()[ty].has("make") and (tm == 1 or not g.city.on())): continue
-			var k: String = items()[ty].g; var c: int = n.get(k, 0); var w: int = (1 if flag and d < 40000 else 0) if k == "dep" else (2 if k == "gnd" else 1) if flag and (tm == 1 or not g.city.on()) else WANT[k] + (1 if k in ["gun", "msl"] and S.get("heat", 0.0) > 1 else 0); var s: float = v * NEW.get(ty, 1.0) * randf_range(.7, 1.3) * ({abm = .6, jam = .6, eye = .5, eco = 1.6, gnd = .9, ind = .6, wat = 1.1}.get(k, 1.0))
-			if not full_of(S, ty) and c < w and s / (1 + c) > bs and no_room.get(spot_key(tm, S, ty), 0.0) <= t: bs = s / (1 + c); b = {ty = ty, S = S, old = null, until = t + 120}
+			var k: String = items()[ty].g; var c: int = n.get(k, 0); var w: int = (1 if flag and d < 40000 else 0) if k in ["dep", "spy"] else (2 if k == "gnd" else 1) if flag and (tm == 1 or not g.city.on()) else WANT[k] + (1 if k in ["gun", "msl"] and S.get("heat", 0.0) > 1 else 0); var s: float = v * NEW.get(ty, 1.0) * randf_range(.7, 1.3) * ({abm = .6, jam = .6, rad = .8, eye = .5, eco = 1.6, gnd = .9, ind = .6, wat = 1.1, crz = .5}.get(k, 1.0))
+			if full_of(S, ty) or (k == "spy" and crowded(tm, S)): continue
+			if c < w and s / (1 + c) > bs and no_room.get(spot_key(tm, S, ty), 0.0) <= t: bs = s / (1 + c); b = {ty = ty, S = S, old = null, until = t + 120}
 			for e in built(S): if s * .8 > bs and e.type in items()[ty].get("up", []) and job_of(e) == null: bs = s * .8; b = {ty = ty, S = S, old = e, until = t + 120}
 	return b
+func crowded(tm: int, S: Dictionary) -> bool: # one drone watches 14 km around its post: the AI builds no second one close by, and six for a side
+	var L := []; for e in g.live: if e.type == "dpad" and e.team == tm and e.alive: L.append(Vector2(e.pos.x + Map.ox, e.pos.z + Map.oz))
+	for j in jobs: if j.ty == "dpad" and j.t == tm: L.append(Vector2(j.S.x, j.S.z))
+	return L.size() >= 6 or L.any(func(q): return q.distance_to(Vector2(S.x, S.z)) < 15000)
 func spot(tm: int, ty: String, S: Dictionary, f := "") -> Vector2: # a free place near the buildings, guns closest
 	var L: Array = S.structs.filter(func(e): return e.alive and not e.aux)
 	for i in 60:

@@ -5,7 +5,7 @@ extends RefCounted
 const GOLD := Color(1, .82, .3); const GOOD := Color(.62, .96, .62); const BAD := Color(1, .5, .42)
 const KIND := {all = "All", wait = "Waiting", move = "On the way", fight = "Fighting", hurt = "Damaged"}
 const COL := {n = 34.0, hp = 262.0, what = 346.0, place = 566.0}; const HEAD := {n = "Unit", hp = "Health", what = "Doing", place = "Near"}
-const NEWROW := 19.0; const NC := {k = 12.0, n = 100.0, v = 282.0, c = 356.0, b = 424.0, h = 466.0, r = 526.0, s = 606.0}; const NH := {k = "Type", n = "Unit", v = "Speed", c = "Costs", b = "Time", h = "You have", r = "Reserve", s = ""}; const PLUS := 44.0 # from the minus to the plus of the reserve
+var NEWROW := 19.0; const NC := {k = 12.0, n = 100.0, v = 282.0, c = 356.0, b = 424.0, h = 466.0, r = 526.0, s = 606.0}; const NH := {k = "Type", n = "Unit", v = "Speed", c = "Costs", b = "Time", h = "You have", r = "Reserve", s = ""}; const PLUS := 44.0 # from the minus to the plus of the reserve
 const ROW := 26.0; const W := 760.0; const H := 546.0; const MAP := 640.0
 var h; var g; var C; var box: PanelContainer; var head: Label; var types: GridContainer; var kinds: HBoxContainer; var list: Control; var bar: VScrollBar; var map: Control; var hint: Label; var still_b: Button; var close_b: Button; var bt := {}; var tb := {}; var kb := {}
 var page := "units"; var units: VBoxContainer; var shop: VBoxContainer; var goods: Control; var acts: HBoxContainer; var works: Label; var kits: HBoxContainer; var kitl: Label; var tip: Label; var kit_of := ""; var tabs := {}; var pick := "tank"; var can: Array = []; var why := {}; var have := {}; var over: Ent = null # can: places where pick can start
@@ -31,7 +31,8 @@ func setup(hud) -> void:
 	var b := HBoxContainer.new(); acts = b; b.custom_minimum_size.y = 28; r.add_child(b); works = h._lab("", 14, h.DIM); works.custom_minimum_size = Vector2(MAP, 24); works.clip_text = true; b.add_child(works); tip = h._lab("", 14, h.INK); tip.custom_minimum_size = Vector2(MAP, 40); tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; r.add_child(tip)
 	acts2 = HBoxContainer.new(); acts2.custom_minimum_size.y = 28; r.add_child(acts2)
 	for q in [["all", "Select all", _all], ["none", "Clear", func(): C.sel = []], ["hold", "Hold", func(): C.hold(); _say("Holding position")], ["rel", "Act freely", func(): C.release(); _say("They decide for themselves")], ["home", "Base, repair", func(): C.go_home(); _say("Returning to base")], ["eye", "Radar", _radar], ["pos", "Control", _control]]: bt[q[0]] = _small(b, q[1], q[2], 87)
-	for q in [["pat", "Patrol", func(): beat = not beat; said = ""], ["ret", "Retire", func(): _say(g.ros.press("retire"))], ["up", "Upgrade", func(): _say(g.ros.press("up"))]]: bt[q[0]] = _small(acts2, q[1], q[2], 145)
+	for q in [["pat", "Patrol", func(): beat = not beat; said = ""], ["ret", "Retire", func(): _say(g.ros.press("retire"))], ["up", "Upgrade", func(): _say(g.ros.press("up"))], ["atm", "Anti-tank missile", _atm], ["gsh", "Guided shells", _gsh]]: bt[q[0]] = _small(acts2, q[1], q[2], 122)
+	bt.atm.tooltip_text = "Fit an anti-tank missile on the selected trucks and carriers that have none, %d supply each" % g.ext.COST; bt.gsh.tooltip_text = "Four guided shells for each selected modern howitzer, %d supply each. They hit within 5 m, but only an enemy your side sees now" % g.ext.SET
 	bt.pat.toggle_mode = true; bt.pat.tooltip_text = "Then click a place on the map: they keep moving around in the area there and never leave it for good"
 	bt.all.tooltip_text = "Every unit in the list, also those you have to scroll to"; bt.eye.tooltip_text = "Fit a small radar on the selected ground vehicles, 1 supply each. It warns of drones within 3 km and aircraft within 8 km"; bt.home.tooltip_text = "Send them to the nearest base for repairs"; bt.pos.tooltip_text = "Take the wheel of the selected unit yourself"
 func _small(par: Control, s: String, f: Callable, w: float) -> Button:
@@ -81,6 +82,8 @@ func close() -> void:
 	if from == "play": g.still = false; if g.state == "play": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 func _all() -> void: C.sel = L.map(func(q): return q[0])
 func _radar() -> void: var n: int = g.eye_.buy(C.sel); _say("%d vehicle%s got a small radar" % [n, "" if n == 1 else "s"] if n > 0 else "Research small radars first" if not g.eye_.known(0) else "No supply, or none of these can carry one", GOOD if n > 0 else BAD)
+func _atm() -> void: var n: int = g.ext.buy(C.sel); _say("%d carrier%s got an anti-tank missile" % [n, "" if n == 1 else "s"] if n > 0 else "Research the anti-tank missile post first" if not g.ext.known(0) else "No supply, or none of these can carry one", GOOD if n > 0 else BAD)
+func _gsh() -> void: var n: int = g.ext.load_(C.sel); _say("%d howitzer%s loaded guided shells" % [n, "" if n == 1 else "s"] if n > 0 else "Research guided shells first" if not g.ext.ready(0) else "No supply, or no modern howitzer that needs some", GOOD if n > 0 else BAD)
 func _control() -> void:
 	if C.sel.size() == 1 and g.state == "cmd": var u: Ent = C.sel[0]; close(); C.possess(u)
 
@@ -113,25 +116,28 @@ func _refresh() -> void:
 	for k in ["none", "hold", "rel", "home", "pat", "ret"]: bt[k].disabled = n == 0
 	if n == 0: beat = false
 	var old: Array = C.sel.filter(g.ros.modern); bt.up.disabled = old.is_empty(); bt.pat.set_pressed_no_signal(beat); bt.ret.text = "Sure? +%d supply" % g.ros.total(C.sel) if g.ros.ask == "retire" else "Retire"; bt.up.text = "Sure? −%d supply" % g.ros.cost(old) if g.ros.ask == "up" else "Upgrade"; bt.ret.tooltip_text = C.bt.ret.tooltip_text; bt.up.tooltip_text = C.bt.up.tooltip_text
-	bt.eye.disabled = not C.sel.any(g.eye_.can)
+	bt.eye.disabled = not C.sel.any(g.eye_.can); bt.atm.disabled = not C.sel.any(g.ext.can); bt.gsh.disabled = not C.sel.any(g.ext.room)
 	bt.all.disabled = L.is_empty(); bt.pos.disabled = n != 1
 	if page == "new": _refresh_new(cnt); return
 	bar.max_value = L.size() * ROW; bar.page = H - ROW; bar.step = 1; bar.visible = bar.max_value > bar.page
 	hint.text = said if said != "" else "Click units in the list, then click the map to send them there." if n == 0 else "Click the middle of the area where they should patrol." if beat else "Click the map to send %s there, or click an enemy to attack it." % ("this unit" if n == 1 else "these %d units" % n); hint.add_theme_color_override("font_color", said_c if said != "" else h.INK)
 	list.queue_redraw()
 func _refresh_new(cnt: Dictionary) -> void:
-	goods.custom_minimum_size.y = NEWROW * (g.ORDER.size() + 1); have = cnt; for k in g.ORDER: why[k] = C.no_buy(k)
+	NEWROW = minf(19.0, 646.0 / (g.ORDER.size() + 1)); goods.custom_minimum_size.y = NEWROW * (g.ORDER.size() + 1); have = cnt; for k in g.ORDER: why[k] = C.no_buy(k)
 	can = C.starts(pick) if g.tech.gen(0, pick) >= 0 else []; var tm: int = C.T.team_count(0); head.text = "Supply %d%s   ·   %d of %d units   ·   reserve %d of %d" % [g.sup[0], " (+%.1f per second)" % g.tech.income(0) if g.tech.on() else "", tm, g.cap(0), g.yard.held(0), g.yard.room(0)]; works.text = g.yard.line(); works.tooltip_text = works.text
 	var no: String = why[pick]; var nm: String = g.udef(0, pick).n; hint.text = said if said != "" else "%s: %s" % [nm, no] if no != "" else ("Click a green place on the map to deploy the %s there" % nm + (" from the reserve." if g.yard.held(0, pick, g.fac(0)) > 0 else ". It is there at once." if g.ros.instant(pick) else ", ready in %d s." % g.yard.TIME[pick])) if not can.is_empty() else "%s: no place to start it" % nm
 	hint.add_theme_color_override("font_color", said_c if said != "" else BAD if no != "" or can.is_empty() else h.INK); _kits(); goods.queue_redraw()
 func _kits() -> void: # the loadouts of the chosen unit
-	var O: Array = g.ld.mine(pick) if g.tech.gen(0, pick) >= 0 else []; var eye: bool = g.eye_.fits(pick) and g.eye_.known(0); var id := "%s %s %s %s" % [pick, g.fac(0), O, eye]
+	var O: Array = g.ld.mine(pick) if g.tech.gen(0, pick) >= 0 else []; var eye: bool = g.eye_.fits(pick) and g.eye_.known(0); var atm: bool = g.ext.fits(pick) and g.ext.known(0); var gsh: bool = g.ext.guns(pick) and g.ext.ready(0); var id := "%s %s %s %s %s %s" % [pick, g.fac(0), O, eye, atm, gsh]
 	if id != kit_of:
 		kit_of = id; for c in kits.get_children(): kits.remove_child(c); c.queue_free()
 		if not O.is_empty(): kits.add_child(h._lab("Loadout", 15, h.KH))
 		for k in O: var b := _small(kits, g.ld.title(k), func(): g.ld.sel[pick] = k; said = "", 118); b.toggle_mode = true; b.set_meta("k", k); b.tooltip_text = Map.meta.LOADS.info[k]
 		if eye: kits.add_child(h._lab("Small radar", 15, h.KH)); for q in [[false, "Without"], [true, "Fitted (+1)"]]: var b := _small(kits, q[1], func(): g.eye_.want = q[0], 118); b.toggle_mode = true; b.set_meta("eye", q[0])
+		for e in [[atm, "want", "Anti-tank missile", g.ext.COST], [gsh, "want_s", "Guided shells", g.ext.SET]]:
+			if e[0]: kits.add_child(h._lab(e[2], 15, h.KH)); for q in [[false, "Without"], [true, "Four (+%d)" % e[3] if e[1] == "want_s" else "Fitted (+%d)" % e[3]]]: var b := _small(kits, q[1], func(): g.ext.set(e[1], q[0]), 118); b.toggle_mode = true; b.set_meta("ext", [e[1], q[0]])
 	for b in kits.get_children(): if b.has_meta("eye"): b.set_pressed_no_signal(b.get_meta("eye") == g.eye_.want)
+	for b in kits.get_children(): if b.has_meta("ext"): b.set_pressed_no_signal(b.get_meta("ext")[1] == g.ext.get(b.get_meta("ext")[0]))
 	for b in kits.get_children(): if b.has_meta("k"): b.set_pressed_no_signal(b.get_meta("k") == g.ld.chosen(pick))
 	kitl.text = "%s: %s" % [Map.meta.LOADS.info[g.ld.chosen(pick)], g.ld.text(pick, g.ld.chosen(pick))] if not O.is_empty() else "Warns of drones within 3 km and aircraft within 8 km, and helps guns to hit drones." if eye else g.udef(0, pick).role
 	tip.text = (speed(g.udef(0, pick))[1] + "  " + ("" if eye else about(g.udef(0, pick)))).strip_edges()
@@ -172,7 +178,7 @@ func _draw_list() -> void:
 		elif i % 2 == 1: list.draw_rect(Rect2(0, y, list.size.x, ROW - 1), Color(1, 1, 1, .035))
 		list.draw_rect(Rect2(9, y + 6, 13, 13), GOLD if on else Color(1, 1, 1, .5), on, -1.0 if on else 1.5)
 		if on: list.draw_polyline(PackedVector2Array([Vector2(11.5, y + 12.5), Vector2(14.5, y + 15.5), Vector2(19.5, y + 9)]), Color(.1, .1, .06), 2, true)
-		var k: float = clampf(u.hp / u.d.hp, 0, 1); f.call(COL.n, y, u.d.n + (" · " + g.ld.title(u.kit) if u.kit != "mix" else " · radar" if u.radar and u.unit else "") + (" (+%d)" % u.cargo.size() if not u.cargo.is_empty() else ""), COL.hp - COL.n - 8, h.INK); list.draw_rect(Rect2(COL.hp, y + 9, 66, 7), Color(1, 1, 1, .15)); list.draw_rect(Rect2(COL.hp, y + 9, 66 * k, 7), Color(.5, .83, .42) if k > .5 else GOLD if k > .25 else BAD)
+		var k: float = clampf(u.hp / u.d.hp, 0, 1); f.call(COL.n, y, u.d.n + (" · " + g.ld.title(u.kit) if u.kit != "mix" else (" · radar" if u.radar and u.unit else "") + (" · anti-tank missile" if u.atm else "") + (" · %d guided shells" % g.ext.left(u) if g.ext.slot(u) >= 0 else "")) + (" (+%d)" % u.cargo.size() if not u.cargo.is_empty() else ""), COL.hp - COL.n - 8, h.INK); list.draw_rect(Rect2(COL.hp, y + 9, 66, 7), Color(1, 1, 1, .15)); list.draw_rect(Rect2(COL.hp, y + 9, 66 * k, 7), Color(.5, .83, .42) if k > .5 else GOLD if k > .25 else BAD)
 		f.call(COL.what, y, q[1], COL.place - COL.what - 8, GOLD if q[2] == "wait" else Color(1, .72, .66) if q[2] == "fight" else h.INK); f.call(COL.place, y, q[3], list.size.x - COL.place - 6, h.DIM)
 	if L.is_empty(): h.tx(Vector2(list.size.x / 2, 90), "No units here", 16, h.DIM, HORIZONTAL_ALIGNMENT_CENTER, 400, list)
 	list.draw_rect(Rect2(0, 0, list.size.x, ROW), Color(.13, .16, .12))

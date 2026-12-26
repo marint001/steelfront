@@ -303,6 +303,9 @@ icpt:S(4.5,true,{m:sk(0x5b666e),P:lo=>[[0,.01],[.02,.022],[.5,.075,1],[.95,.11,1
 rod:S(6,false,{m:me(0x55585c),P:lo=>[[0,.012],[.04,.035],...ogive(.04,.035,1.1,.15,lo,.6),[5.85,.15],[6,.13]],paint:[[0,.45,me(0x3a3230)],[.45,.75,me(0x5e4a40)],[2.0,2.06,BRASS],[5.1,5.14,GUN]],seam:[1.1,1.6,3.0,4.4],fins:[[4,45,.34,5.2,5.62,5.94,5.94,{t:.022,m:me(0x44474a),root:1}]],bolt:[[1.62,14],[5.12,14]],txt:[[2.2,155,4],[2.2,25,4]],ink:pl(0xb8bcbc)}),
 // tank dart without its sabot: thin rod with grooves and five swept fins
 shell_ap:S(.75,false,{m:me(0x6a6d70),P:lo=>[[0,.0012],[.055,.0095],[.075,.0125,1],...(lo?[]:Array.from({length:14},(q,i)=>[[.2+i*.02,.0135,1],[.206+i*.02,.0115,1],[.214+i*.02,.0115,1],[.22+i*.02,.0135,1]]).flat()),[.63,.0135,1],[.66,.0155,1],[.735,.0155],[.75,.012]],paint:[[0,.075,ALU],[.2,.48,me(0x4b4d50)],[.63,.75,ALU]],fins:[[5,90,.058,.635,.712,.744,.744,{t:.0026,m:ALU,r0:.013}]],back:RED,seam:[.078]}),
+// guided shell (Excalibur, GP155, Krasnopol): four small steering fins at the nose, six folded out at the tail
+shell_gd:S(1.0,false,{m:OLIVE,P:lo=>[[0,.012],[.02,.02],[.05,.024,1],...ogive(.05,.026,.4,.0775,lo),[.94,.0775],[1.0,.066]],paint:[[0,.05,TV],[.05,.2,GUN],[.42,.45,YEL],[.74,.77,me(0x9a5a33)]],seam:[.2,.4,.7,.9],back:GUN,
+ fins:[[4,45,.15,.24,.29,.33,.33,{t:.006,m:GUN,hub:.5}],[6,0,.16,.86,.93,.985,.985,{t:.006,m:MGREY,root:1}]],txt:[[.5,155,3],[.5,25,3]],bolt:[[.215,8],[.72,10]],ink:pl(0xc9c08a)}),
 shell_he:SHELL(.8,.0775,{m:OLIVE,nl:.46,band:[.655,.69],fuze:.085,mark:YEL}),
 shell_nav:SHELL(.62,.065,{m:sk(0x7a8084),nl:.36,band:[.5,.53],fuze:.07,mark:YEL,base:1}),
 };

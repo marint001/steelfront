@@ -1,10 +1,12 @@
 extends RefCounted
 # Planned missile attacks (g.pln): pick targets, say how many missiles each one gets, then launch everything at once. The window is plan_view.gd (key F2).
-# Cruise and anti-ship missiles of ships, rocket launchers with guided rockets or ballistic missiles, and soldiers and vehicles with guided missiles take part.
+# Cruise and anti-ship missiles of ships, cruise missiles of trucks and silos (cruise.gd), rocket launchers with guided rockets or ballistic missiles, and soldiers and vehicles with guided missiles take part.
+# Planes with stand-off missiles (standoff.gd) take part too: all bombers, fighters only when they are selected. They fly to their launch point first, everything else waits for them.
 # Commander: the selected units, or without a selection every one that has such missiles. As one unit: the unit you control. Enemies nobody sees are never followed.
 const LEAD := 3.0         # seconds until the first launch
 const RAISE := 9.0        # a rocket launcher needs these to stop and raise its tubes
 const GIVE_UP := 45.0     # a missile that could not be fired for so long stays on board
+const PATIENT := 300.0    # the same for a plane, which may have to fly around air defence
 const MOST := 24          # missiles for one target
 const BAD := Color(1, .69, .66)
 var g; var targets: Array = []; var jobs: Array = []; var held := {}; var together := true; var keep := true # targets: {e, x, z, n, w (weapon name, "" = any)}; jobs: {u, i, T, at}; held: rocket launchers that stand still for it, [its order, the order before]
@@ -12,13 +14,14 @@ func clear() -> void: targets = []; jobs = []; held = {}
 
 # ---------------- who and what ----------------
 func fits(u: Ent, i: int) -> bool: # a guided missile against the ground or ships
-	var w: Dictionary = u.w[i]; return w.k == "missile" and not w.base and (w.guide == "point" and w.gl > 0 or w.lock == "ground") and u.dom in ["sea", "ground"]
+	var w: Dictionary = u.w[i]; if u.dom == "jet": return g.sto.far(w)
+	return w.k == "missile" and not w.base and (w.guide == "point" and w.gl > 0 or w.lock == "ground") and (u.dom in ["sea", "ground"] or u.type == "silo")
 func carries(u: Ent) -> bool:
 	for i in u.w.size(): if fits(u, i): return true
 	return false
 func shooters() -> Array:
-	if g.state == "play" and g.player != null: return [g.player] if g.player.alive and g.player.in_v == null and carries(g.player) else []
-	var S: Array = g.cmd.sel.filter(func(u): return g.cmd.selectable(u) and carries(u)); return S if not S.is_empty() else g.live.filter(func(u): return g.cmd.selectable(u) and carries(u))
+	if g.state == "play" and g.player != null: return ([g.player] if g.player.alive and g.player.in_v == null and carries(g.player) else []) + g.crz.silos(0)
+	var S: Array = g.cmd.sel.filter(func(u): return g.cmd.selectable(u) and carries(u)); return S if not S.is_empty() else g.live.filter(func(u): return g.cmd.selectable(u) and not g.fgt(u) and carries(u)) + g.crz.silos(0)
 func ours() -> Array: return shooters()
 func stock() -> Dictionary: # weapon name: [ready now, loading, units, range]
 	var S := {}
@@ -33,7 +36,8 @@ func keeps(u: Ent, w: Dictionary) -> bool: # the unit does not use this weapon o
 	if targets.is_empty() and jobs.is_empty(): return false
 	if u.team != 0 or w.k != "missile" or w.lock == "air" or u.dom in ["jet", "heli"]: return false
 	return jobs.any(func(j): return j.u == u and u.w[j.i].n == w.n) or (keep and not targets.is_empty() and w.rng > 9000 and (w.guide == "point" or w.anti))
-func busy(u: Ent) -> bool: return held.has(u) # a launcher that waits for its moment; it looks for no other target
+func busy(u: Ent) -> bool: return held.has(u) # a launcher or a plane that waits for its moment; it looks for no other target
+func flies(u: Ent) -> bool: return held.has(u) and not job(u).is_empty()
 
 # ---------------- the list of targets ----------------
 func at(T: Dictionary) -> Vector3: # where it is, as far as Blue knows
@@ -53,8 +57,10 @@ func can(u: Ent, i: int, T: Dictionary) -> bool:
 	if not fits(u, i): return false
 	var w: Dictionary = u.w[i]; if T.w != "" and w.n != T.w: return false
 	if T.e != null and not g.can_hit(w, T.e): return false
+	if u.dom == "jet" and (T.e != null and T.e.unit and w.lock == "" or u.type == "cargo" or u.hp < u.d.hp * g.ops.HURT): return false
 	if T.e == null and w.lock != "": return false
-	var p := at(T); var d := Vector2(p.x - u.pos.x, p.z - u.pos.z).length(); if d > w.rng * .98 or d < (g.art.NEAR if w.ballistic else 150.0): return false
+	var p := at(T); var d := Vector2(p.x - u.pos.x, p.z - u.pos.z).length(); if u.dom == "jet" and not u.is_player: return true # it flies there
+	if d > w.rng * .98 or d < (g.art.NEAR if w.ballistic else maxf(150.0, w.near)): return false
 	return w.guide == "point" or u.dom == "sea" or (T.e != null and g.eye(u, T.e)) # soldiers have to see it
 func _choices(T: Dictionary) -> Array: # [unit, weapon number, weapon] of everything that reaches it
 	var L := []; for u in shooters(): for i in u.w.size(): if can(u, i, T): L.append([u, i, u.w[i]])
@@ -74,7 +80,7 @@ func share() -> Dictionary: # {L: launches [{u, i, T, fly}], got: missiles for e
 			for q in C:
 				var u: Ent = q[0]; var k := "%d/%d" % [u.get_instance_id(), q[1]]; if not left.has(k): left[k] = 0 if u.rel[q[1]] > 0 else u.ammo[q[1]] - taken(u, q[1])
 				if left[k] <= 0: continue
-				var s: float = load.get(u, 0) * 3.0 + (0.0 if q[2].anti else 40.0 if T.e != null and T.e.cls == "ship" else 0.0) + (3000.0 / maxf(1, q[2].dmg) if big else q[2].dmg / 100.0) + q[2].rng / 1e5 # heavy ones for buildings and ships, light ones for vehicles; shared among all who can
+				var s: float = load.get(u, 0) * 3.0 + (0.0 if q[2].anti else 40.0 if T.e != null and T.e.cls == "ship" else 0.0) + (3000.0 / maxf(1, q[2].dmg) if big else q[2].dmg / 100.0) + q[2].rng / 1e5 + (25.0 if u.dom == "jet" else 0.0) # heavy ones for buildings and ships, light ones for vehicles; shared among all who can
 				if s < bs: bs = s; best = q
 			if best.is_empty(): break
 			var b: Ent = best[0]; left["%d/%d" % [b.get_instance_id(), best[1]]] -= 1; load[b] = load.get(b, 0) + 1; L.append({u = b, i = best[1], T = T, fly = _fly(b, best[2], p)}); n += 1
@@ -82,7 +88,16 @@ func share() -> Dictionary: # {L: launches [{u, i, T, fly}], got: missiles for e
 	return {L = L, got = got}
 func _fly(u: Ent, w: Dictionary, p: Vector3) -> float: # seconds in the air
 	if w.ballistic: return g.art.solve(w, u.center(), p).t
+	if u.dom == "jet": return minf(u.pos.distance_to(p), w.rng * NEARER) / w.spd + 6.0
 	return u.pos.distance_to(p) / w.spd + (4.0 if w.vls or u.dom == "sea" else 1.0) + (maxf(0, w.burn) * .35)
+const NEARER := .9        # share of the range at which planes launch
+func _lead(u: Ent, i: int, p: Vector3) -> float: # seconds it needs before it can fire
+	if u.dom != "jet": return RAISE if u.kin in ["mlrs", "crz"] else 0.0
+	return maxf(0, Vector2(p.x - u.pos.x, p.z - u.pos.z).length() - u.w[i].rng * NEARER) * 1.12 / maxf(60, u.d.spd) + 60.0 + (75.0 if u.gnd else 0.0)
+func wing(u: Ent) -> Vector3: # where a plane steers that waits for its moment: to the edge of the range, along it, and at the end with the nose to the target
+	var j := job(u); var w: Dictionary = u.w[j.i]; var p := at(j.T); var to := Vector3(p.x - u.pos.x, 0, p.z - u.pos.z); var R: float = w.rng * NEARER; var left: float = j.at - g.match_t
+	if to.length() > R * 1.04: u.throttle = 1.0; return g.awy.hold(u, g.awy.next(u, p) - u.pos)
+	u.throttle = .6; return g.sto.away(u, p, R) if left > 15.0 else g.awy.hold(u, g.sto.aside(u, w, to))
 func launch() -> int:
 	var S := share(); var L: Array = S.L; if L.is_empty(): g.hud.msg("Nothing to launch: no target is in reach, or the missiles are still loading" if not targets.is_empty() else "Choose targets first", BAD); return 0
 	var by := {}; for q in L: if not by.has(q.u): by[q.u] = []
@@ -92,7 +107,7 @@ func launch() -> int:
 		for k in range(A.size() - 1, -1, -1):
 			var q: Dictionary = A[k]; var gap: float = u.w[q.i].rof * (1.0 if u.is_player else g.DF.rof) + .1
 			t = minf(-q.fly, t - gap); q.at = t if together else k * gap
-	var t0 := 1e18; for q in L: t0 = minf(t0, q.at - (RAISE if q.u.kin == "mlrs" else 0.0))
+	var t0 := 1e18; for q in L: t0 = minf(t0, q.at - _lead(q.u, q.i, at(q.T)))
 	var end := 0.0; var names := {}
 	for q in L: q.at += g.match_t + LEAD - t0; end = maxf(end, q.at + q.fly); names[q.T] = 1; jobs.append({u = q.u, i = q.i, T = q.T.duplicate(), at = q.at})
 	jobs.sort_custom(func(a, b): return a.at < b.at); for u in by: _hold(u)
@@ -103,7 +118,8 @@ func cancel() -> int: # what is not in the air yet stays on board
 	var n := jobs.size(); jobs = []; for u in held.keys(): _free(u)
 	return n
 func _hold(u: Ent) -> void: # vehicles and soldiers stand still until they have fired
-	if u.dom != "ground" or u.is_player or held.has(u): return
+	if not u.dom in ["ground", "jet"] or u.is_player or held.has(u): return
+	if u.dom == "jet": g.ops.recall(u); u.lk = 0; u.lane.erase("P")
 	var h: Dictionary = g.tr.order_at(u.pos.x + Map.ox, u.pos.z + Map.oz); h.done = g.match_t; held[u] = [h, u.ord]; u.ord = h; u.rtb = false; u.tgt = null; g.pick_goal(u)
 func _free(u: Ent) -> void:
 	var h: Array = held[u]; held.erase(u); if not u.alive or not is_same(u.ord, h[0]): return
@@ -117,7 +133,8 @@ func job(u: Ent) -> Dictionary:
 # ---------------- firing ----------------
 func lay(u: Ent) -> void: # a launcher points at its next target
 	var j := job(u); if j.is_empty() or j.at - g.match_t > RAISE: return
-	var p := at(j.T); g.aim_at(u, p); if u.kin == "mlrs": u.up_t = 5.0; u.up_el = g.art.elev(u, u.w[j.i], p)
+	var p := at(j.T); g.aim_at(u, p); if u.kin == "crz": g.crz.raise(u)
+	if u.kin == "mlrs": u.up_t = 5.0; u.up_el = g.art.elev(u, u.w[j.i], p)
 func step(_dt: float) -> void: # every step of the battle
 	if jobs.is_empty() and held.is_empty(): return
 	var rest := []; var now := {}
@@ -125,16 +142,18 @@ func step(_dt: float) -> void: # every step of the battle
 		var u: Ent = j.u; if not u.alive or u.in_v != null: continue
 		if held.has(u) and not is_same(u.ord, held[u][0]): continue # it got another order
 		if j.at > g.match_t: rest.append(j); continue
-		if (j.T.e != null and not j.T.e.alive) or g.match_t - j.at > GIVE_UP: continue # already destroyed, or no way to fire
+		if (j.T.e != null and not j.T.e.alive) or g.match_t - j.at > (PATIENT if u.dom == "jet" else GIVE_UP): continue # already destroyed, or no way to fire
 		if now.has(u) or not _shoot(j): rest.append(j)
 		now[u] = 1
 	jobs = rest; for u in held.keys(): if not jobs.any(func(j): return j.u == u): _free(u)
 func _shoot(j: Dictionary) -> bool:
-	var u: Ent = j.u; var e: Ent = j.T.e; var w: Dictionary = u.w[j.i]; var p := at(j.T); if not g.ready_w(u, j.i): return false
+	var u: Ent = j.u; var e: Ent = j.T.e; var w: Dictionary = u.w[j.i]; var p := at(j.T); if u.out or not g.ready_w(u, j.i): return false
 	var see: bool = e != null and g.cmd.seen(e); if u.kin == "mlrs": lay(u); if absf(u.speed) > 1.5: return false
 	if w.lock != "" and u.dom == "ground" and not see: return false
+	if u.dom == "jet":
+		var to := Vector3(p.x - u.pos.x, 0, p.z - u.pos.z); if not u.op.is_empty() or to.length() > w.rng * .97 or Vector3(u.fwd.x, 0, u.fwd.z).angle_to(to) > g.sto.cone(w): return false
 	if e != null and see and e.unit and w.lock == "": p += e.vel * _fly(u, w, p)
-	elif e == null: p += g.fx.rv(12) * Vector3(1, 0, 1)
+	elif e == null: p += g.fx.rv(g.art.SURE) * Vector3(1, 0, 1)
 	return g.fire(u, j.i, p, e if see and w.lock != "" else null)
 
 # ---------------- saved games: the targets, not what already waits to be launched ----------------

@@ -5,14 +5,14 @@ const DIFFS := [{spread = .035, react = .6, rof = 1.8, dmg = .6}, {spread = .02,
 var S := {side = "th", fb = "mix", fr = "mix", size = 64, diff = 1, mode = "capture", role = "fight", prog = true, start = 10, hold = 60, pts = 2000, empty = false}
 var DF: Dictionary = DIFFS[1]
 var W: Dictionary; var FAC: Dictionary; var ORDER: Array; var ALL: Array # ALL: every unit type; ORDER: those Blue can have, without the launchers of the other country
-var world; var fx; var hud; var cmd; var tr; var fog; var hunt; var tech; var save; var drn; var opt; var ld; var eye_; var sup := [20.0, 20.0]; var focus := [[], []]; var defend := [[], []]; var strat_t := [0.0, 7.0]; var fix_t := 0.0; var ally := {x = 0.0, z = 0.0, t = 0.0}
+var world; var fx; var hud; var cmd; var tr; var fog; var hunt; var tech; var save; var drn; var lit; var opt; var ld; var ext; var crz; var spt; var eye_; var sup := [20.0, 20.0]; var focus := [[], []]; var defend := [[], []]; var strat_t := [0.0, 7.0]; var fix_t := 0.0; var ally := {x = 0.0, z = 0.0, t = 0.0}
 var cam: Camera3D; var env: Environment; var sun: DirectionalLight3D
 var ents: Array[Ent] = []; var live: Array[Ent] = []; var projs: Array = []; var grid := {}; var pool := {}; var art; var rep; var fort; var wr; var col; var ops; var haul; var yard; var guide; var sup_; var war; var scp
 var points: Array = []; var sites := [[], []]; var tickets := [2000, 2000]; var spotted := [{}, {}]; var recon := [{t = 0.0, x = 0.0, z = 0.0, r = 0.0}, {t = 0.0, x = 0.0, z = 0.0, r = 0.0}]; var spawn_t := [0.0, 0.0]; var cmd_t := [[80.0, 60.0], [80.0, 60.0]]; var intc := [0, 0]
 var state := "menu"; var demo := true; var player: Ent = null; var match_t := 0.0; var bleed := 0.0; var spot_i := 0
 var cam_yaw := 0.0; var cam_pitch := -.1; var cam_dir := Vector3(0, 0, 1); var zoom := 1.0; var aim := Vector3.ZERO; var fired := false
 var pil; var grd; var lock_c: Ent = null; var lock_t := 0.0; var lock_ok := false; var miss_w := 0.0; var lock_w := 0.0; var beep_t := 0.0; var hit_t := 0.0; var dmg_t := 0.0; var out_t := 0.0; var dead_t := 0.0; var cine := 0.0
-var spawn_sel: Dictionary = {}; var abil := {z = 20.0, x = 0.0, v = 30.0}; var shot = null; var auto_shot := false; var stats := {kills = 0, deaths = 0}; var threats: Array = []
+var spawn_sel: Dictionary = {}; var abil := {x = 0.0, v = 30.0}; var shot = null; var auto_shot := false; var stats := {kills = 0, deaths = 0}; var threats: Array = []
 
 const FACS := ["us", "cn", "ru"]
 var view := ["us", "ru"] # a side with all three arsenals ("mix"): the country it picks equipment from right now
@@ -28,13 +28,14 @@ func udef(t: int, ty: String, gen := -1, f := "") -> Dictionary: # f: country, o
 	var F: Dictionary = FAC[f if f != "" else fac(t)]; return F.odef[ty] if gen == 0 and F.odef.has(ty) else F.def[ty]
 
 func _ready() -> void:
-	W = Map.meta.W; FAC = Map.meta.FAC; ALL = Map.meta.ORDER.duplicate(); ORDER = ALL.duplicate(); scp = load("res://scripts/scope.gd").new(); scp.g = self; city = load("res://scripts/city.gd").new(); city.g = self; sand = load("res://scripts/sandbox.gd").new(); sand.g = self; _environment()
+	W = Map.meta.W; FAC = Map.meta.FAC; ALL = Map.meta.ORDER.duplicate(); ORDER = ALL.duplicate(); scp = load("res://scripts/scope.gd").new(); scp.g = self; city = load("res://scripts/city.gd").new(); city.g = self; sand = load("res://scripts/sandbox.gd").new(); sand.g = self; rfx = load("res://scripts/roads.gd").new(); rfx.g = self; _environment()
 	world = Node3D.new(); world.set_script(load("res://scripts/world.gd")); add_child(world); world.setup()
 	fx = Node3D.new(); fx.set_script(load("res://scripts/fx.gd")); add_child(fx); fx.setup(world.grain, cam)
 	for f in Map.meta.FLAGS: points.append(_flag(f))
 	var cl := CanvasLayer.new(); add_child(cl); hud = Control.new(); hud.set_script(load("res://scripts/hud.gd"))
-	mis = load("res://scripts/missions.gd").new(); mis.g = self; shd = load("res://scripts/shield.gd").new(); shd.g = self; pln = load("res://scripts/plan.gd").new(); pln.g = self; raid = load("res://scripts/raid.gd").new(); raid.g = self; awy = load("res://scripts/airway.gd").new(); awy.g = self; sqd = load("res://scripts/squad.gd").new(); sqd.g = self; cvy = load("res://scripts/convoy.gd").new(); cvy.g = self
-	tr = load("res://scripts/transport.gd").new(); tr.setup(self); fog = load("res://scripts/fog.gd").new(); fog.setup(self); wr = load("res://scripts/wrecks.gd").new(); wr.g = self; art = load("res://scripts/arty.gd").new(); art.setup(self); rep = load("res://scripts/repairs.gd").new(); rep.g = self; ops = load("res://scripts/airops.gd").new(); ops.g = self; haul = load("res://scripts/cargo.gd").new(); haul.g = self; nav = load("res://scripts/navy.gd").new(); nav.setup(self); yard = load("res://scripts/yard.gd").new(); yard.g = self; ros = load("res://scripts/roster.gd").new(); ros.g = self; sup_ = load("res://scripts/support.gd").new(); sup_.g = self; war = load("res://scripts/airwar.gd").new(); war.g = self; guide = load("res://scripts/guide.gd").new(); guide.g = self; pil = load("res://scripts/pilot.gd").new(); pil.g = self; grd = load("res://scripts/guard.gd").new(); grd.g = self; sat = load("res://scripts/sat.gd").new(); sat.g = self; bri = load("res://scripts/bridges.gd").new(); bri.g = self; fort = load("res://scripts/forts.gd").new(); fort.setup(self); ld = load("res://scripts/loads.gd").new(); ld.g = self; eye_ = load("res://scripts/watch.gd").new(); eye_.g = self; hunt = load("res://scripts/hunt.gd").new(); hunt.g = self; tech = load("res://scripts/tech.gd").new(); tech.setup(self); drn = load("res://scripts/drones.gd").new(); drn.g = self; save = load("res://scripts/save.gd").new(); save.setup(self); cmd = Control.new(); cmd.set_script(load("res://scripts/command.gd")); cl.add_child(cmd); cl.add_child(hud); opt = load("res://scripts/settings.gd").new(); opt.std_keys(); hud.setup(self); cmd.setup(self, hud, tr); add_child(opt); opt.setup(self, not testing())
+	mis = load("res://scripts/missions.gd").new(); mis.g = self; shd = load("res://scripts/shield.gd").new(); shd.g = self; alm = load("res://scripts/alarm.gd").new(); alm.g = self; emc = load("res://scripts/emcon.gd").new(); emc.g = self; lan = load("res://scripts/lanes.gd").new(); lan.g = self; sto = load("res://scripts/standoff.gd").new(); sto.g = self; cnd = load("res://scripts/cond.gd").new(); cnd.g = self; pln = load("res://scripts/plan.gd").new(); pln.g = self; raid = load("res://scripts/raid.gd").new(); raid.g = self; awy = load("res://scripts/airway.gd").new(); awy.g = self; sqd = load("res://scripts/squad.gd").new(); sqd.g = self; cvy = load("res://scripts/convoy.gd").new(); cvy.g = self
+	ext = load("res://scripts/extras.gd").new(); ext.g = self; crz = load("res://scripts/cruise.gd").new(); crz.g = self; spt = load("res://scripts/spotter.gd").new(); spt.g = self
+	tr = load("res://scripts/transport.gd").new(); tr.setup(self); fog = load("res://scripts/fog.gd").new(); fog.setup(self); wr = load("res://scripts/wrecks.gd").new(); wr.g = self; art = load("res://scripts/arty.gd").new(); art.setup(self); rep = load("res://scripts/repairs.gd").new(); rep.g = self; ops = load("res://scripts/airops.gd").new(); ops.g = self; haul = load("res://scripts/cargo.gd").new(); haul.g = self; nav = load("res://scripts/navy.gd").new(); nav.setup(self); yard = load("res://scripts/yard.gd").new(); yard.g = self; ros = load("res://scripts/roster.gd").new(); ros.g = self; sup_ = load("res://scripts/support.gd").new(); sup_.g = self; war = load("res://scripts/airwar.gd").new(); war.g = self; guide = load("res://scripts/guide.gd").new(); guide.g = self; pil = load("res://scripts/pilot.gd").new(); pil.g = self; grd = load("res://scripts/guard.gd").new(); grd.g = self; lit = load("res://scripts/lite.gd").new(); lit.setup(self); sat = load("res://scripts/sat.gd").new(); sat.g = self; bri = load("res://scripts/bridges.gd").new(); bri.g = self; fort = load("res://scripts/forts.gd").new(); fort.setup(self); ld = load("res://scripts/loads.gd").new(); ld.g = self; eye_ = load("res://scripts/watch.gd").new(); eye_.g = self; hunt = load("res://scripts/hunt.gd").new(); hunt.g = self; tech = load("res://scripts/tech.gd").new(); tech.setup(self); drn = load("res://scripts/drones.gd").new(); drn.g = self; save = load("res://scripts/save.gd").new(); save.setup(self); cmd = Control.new(); cmd.set_script(load("res://scripts/command.gd")); cl.add_child(cmd); cl.add_child(hud); opt = load("res://scripts/settings.gd").new(); opt.std_keys(); hud.setup(self); cmd.setup(self, hud, tr); add_child(opt); opt.setup(self, not testing())
 	col = load("res://scripts/collide.gd").new(); col.g = self; world.col = col; world.grass = load("res://scripts/grass.gd").new(); world.add_child(world.grass); world.grass.setup(self, world); opt.apply()
 	new_match(true)
 	if testing(): var t := Node.new(); t.set_script(load("res://scripts/test.gd")); add_child(t); t.run(self)
@@ -60,11 +61,11 @@ func ppos(P: Dictionary) -> Vector3: return Map.local(P.x, P.z, P.h)
 func new_match(is_demo: bool, fill := true) -> void: # fill = false: a saved game puts the units in
 	ORDER = ALL.filter(func(k): return FAC.us.def[k].get("side", side(0)) == side(0)); demo = is_demo; still = false; for e in ents: if is_instance_valid(e.node): e.node.queue_free()
 	for p in projs: _free_proj(p)
-	wr.clear(); rep.clear(); col.clear(); city.clear(); fort.clear(); ops.clear(); yard.clear(); ros.clear(); guide.clear(); pil.clear(); grd.clear(); sup_.clear(); war.clear(); bri.clear(); mis.clear(); shd.clear(); pln.clear(); raid.clear(); tr.fleet = {}
+	wr.clear(); rep.clear(); col.clear(); ext.clear(); crz.clear(); spt.clear(); city.clear(); fort.clear(); ops.clear(); yard.clear(); ros.clear(); guide.clear(); pil.clear(); grd.clear(); sup_.clear(); war.clear(); bri.clear(); mis.clear(); shd.clear(); alm.clear(); pln.clear(); raid.clear(); tr.fleet = {}
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null; p.mark = null
 	threats = []; awy.clear(); grid.clear(); projs.clear(); ents.clear(); live.clear(); player = null; shot = null; match_t = 0; bleed = 0; save.mine = false; save.t = save.EVERY; tech.reset(); tickets = [int(S.pts), int(S.pts)]; for q in recon: q.t = 0.0
-	fog.contacts.clear(); fog.t = 0; hunt.clear(); drn.clear(); spotted = [{}, {}]; view[1] = FACS[randi() % 3]; DF = DIFFS[S.diff]; abil = {z = 20.0, x = 0.0, v = 30.0}; stats = {kills = 0, deaths = 0}; spawn_sel = {}; intc = [0, 0]
+	fog.contacts.clear(); fog.t = 0; hunt.clear(); drn.clear(); lit.clear(); emc.clear(); lan.clear(); sto.clear(); spotted = [{}, {}]; view[1] = FACS[randi() % 3]; DF = DIFFS[S.diff]; abil = {x = 0.0, v = 30.0}; stats = {kills = 0, deaths = 0}; spawn_sel = {}; intc = [0, 0]
 	cmd_t = [[randf_range(60, 100), randf_range(40, 80)], [randf_range(60, 100), randf_range(40, 80)]]
 	var F: Array = points.filter(func(p): return p.n == "Preah Vihear"); _origin(F[0].x, F[0].z)
 	for p in points: p.owner = tech.start_owner(p) if tech.on() else 0 if p.side == side(0) else 1 if p.side == side(1) else -1; p.prog = 1.0 if p.owner == 0 else -1.0 if p.owner == 1 else 0.0; _flag_look(p)
@@ -76,7 +77,7 @@ func new_match(is_demo: bool, fill := true) -> void: # fill = false: a saved gam
 				if fort.bare() and it.ty in ["sam", "ciws", "pd", "abm"]: continue # built during the match, see forts.gd
 				var e := make_struct(it.ty, t, it.x, it.z, it.yaw, FACS[sites[t].size() % 3] if mixed(t) else ""); e.site = st; st.structs.append(e)
 		sup[t] = 1e6; defend[t] = []; focus[t] = []
-	ally.t = 0; live = ents.duplicate(); col.begin()
+	ally.t = 0; live = ents.duplicate(); col.begin(); lan.begin()
 	for t in 2:
 		if fill:
 			tr.strategy(t)
@@ -90,11 +91,17 @@ func _notification(what: int) -> void: # closing the window or Alt+F4 keeps the 
 func _exit_tree() -> void: # drop every reference that forms a loop, so nothing outlives the engine
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null; p.mark = null
-	mis.clear(); mis.g = null; shd.clear(); shd.g = null; tr.fleet = {}; pln.clear(); pln.g = null; raid.clear(); raid.g = null; awy.clear(); awy.g = null; sqd.g = null; cvy.clear(); cvy.g = null; threats = []; projs = []; ents = []; live = []; wr.clear(); wr.g = null; rep.clear(); rep.g = null; ops.clear(); ops.g = null; haul.g = null; nav.clear(); nav.g = null; yard.clear(); yard.g = null; ros.clear(); ros.g = null; sup_.clear(); sup_.g = null; war.clear(); war.g = null; guide.clear(); guide.g = null; pil.clear(); pil.g = null; grd.clear(); grd.g = null; bri.g = null; sat.clear(); sat.g = null; world.grass.g = null; city.g = null; sand.g = null; fort.clear(); fort.g = null; eye_.clear(); eye_.g = null; col.clear(); col.g = null; world.col = null; opt.g = null; art.g = null; art.tgt = null; grid = {}; pool = {}; sites = [[], []]; spotted = [{}, {}]; points = []; focus = [[], []]; defend = [[], []]; spawn_sel = {}; player = null; shot = null; lock_c = null; cmd.sel = []; cmd.groups = {}; tr.g = null; hunt.clear(); hunt.g = null; fog.contacts = {}; fog.g = null; tech.g = null; save.g = null; drn.clear(); drn.g = null
+	mis.clear(); mis.g = null; shd.clear(); shd.g = null; alm.clear(); alm.g = null; emc.clear(); emc.g = null; lan.clear(); lan.g = null; sto.clear(); sto.g = null; cnd.g = null; tr.fleet = {}; pln.clear(); pln.g = null; raid.clear(); raid.g = null; awy.clear(); awy.g = null; sqd.g = null; cvy.clear(); cvy.g = null; ext.clear(); ext.g = null; crz.clear(); crz.g = null; spt.clear(); spt.g = null; threats = []; projs = []; ents = []; live = []; wr.clear(); wr.g = null; rep.clear(); rep.g = null; ops.clear(); ops.g = null; haul.g = null; nav.clear(); nav.g = null; yard.clear(); yard.g = null; ros.clear(); ros.g = null; sup_.clear(); sup_.g = null; war.clear(); war.g = null; guide.clear(); guide.g = null; pil.clear(); pil.g = null; grd.clear(); grd.g = null; lit.clear(); lit.g = null; bri.g = null; sat.clear(); sat.g = null; world.grass.g = null; city.g = null; sand.g = null; fort.clear(); fort.g = null; eye_.clear(); eye_.g = null; col.clear(); col.g = null; world.col = null; opt.g = null; art.g = null; art.tgt = null; grid = {}; pool = {}; sites = [[], []]; spotted = [{}, {}]; points = []; focus = [[], []]; defend = [[], []]; spawn_sel = {}; player = null; shot = null; lock_c = null; cmd.sel = []; cmd.groups = {}; tr.g = null; hunt.clear(); hunt.g = null; fog.contacts = {}; fog.g = null; tech.g = null; save.g = null; drn.clear(); drn.g = null
 func cap(t: int) -> int: return sand.MOST if sand.on() else maxi(0, tech.limit(t) - (0 if t == 1 or demo or S.role == "command" else 1))
 var city # City defence, see city.gd
 var sand # Sandbox, see sandbox.gd
+var rfx # corrections of the roads and the road editor of the Sandbox, see roads.gd
 var shd # automatic defence, see shield.gd
+var alm # missiles in the air: who sees them, warnings, reports of what they hit, see alarm.gd
+var sto # stand-off attacks of planes, see standoff.gd
+var emc # radars, low flying, see emcon.gd
+var lan # the lanes of airbases and harbours, see lanes.gd
+var cnd # health, ammunition and loading of our own defences, see cond.gd
 var awy # cruising height and the way around air defence, see airway.gd
 var cvy # escorts and formations, see convoy.gd
 var sqd # how soldiers fight, see squad.gd
@@ -212,7 +219,7 @@ func ai_spawn(t: int) -> void:
 	if n * 2 >= c and tech.saving(t): return # above half strength, research comes first
 	var best := ""; var bd := -1e9
 	for ty in ALL:
-		if not avail(t, ty, tech.maker(t, ty)) or not tech.air_ok(t, ty, cnt) or cnt.get(ty, 0) >= ops.most(t, ty, true) or (ty in ops.BACK and ops.full(t, ty) != "") or (ty == "ship" and cnt.get(ty, 0) >= maxi(1, roundi(c * .05))) or (ty in ["bomber", "uavl", "sbomb"] and cnt.get(ty, 0) >= maxi(1, roundi(c * .025))) or (ty in ["kam", "uav", "jam", "dradar", "kamj", "dti", "d11a", "phl3", "rm70", "lcu", "rboat", "usv"] and cnt.get(ty, 0) >= maxi(1, roundi(c * .04))) or (ty in ["lcu", "usv"] and not S.mode in ["capture", "city"]): continue
+		if not avail(t, ty, tech.maker(t, ty)) or not tech.air_ok(t, ty, cnt) or cnt.get(ty, 0) >= ops.most(t, ty, true) or (ty in ops.BACK and ops.full(t, ty) != "") or (ty == "ship" and cnt.get(ty, 0) >= maxi(1, roundi(c * .05))) or (ty in ["bomber", "uavl", "sbomb"] and cnt.get(ty, 0) >= maxi(1, roundi(c * .025))) or (ty == "crz" and cnt.get(ty, 0) >= maxi(1, roundi(c * .025))) or (ty in ["kam", "uav", "jam", "dradar", "kamj", "dti", "d11a", "phl3", "rm70", "lcu", "rboat", "usv"] and cnt.get(ty, 0) >= maxi(1, roundi(c * .04))) or (ty in ["lcu", "usv"] and not S.mode in ["capture", "city"]): continue
 		var d: float = Map.meta.MIX[ty] * c - cnt.get(ty, 0) + randf() * .4 + ops.want(t, ty, cnt)
 		if d > bd: bd = d; best = ty
 	if best == "": return
@@ -221,13 +228,13 @@ func ai_spawn(t: int) -> void:
 	if match_t > 0 and not yard.quick: # during the match a unit is built first, or comes from the reserve
 		var q: Dictionary = yard.take(t, best); if not q.is_empty(): yard.send(t, q); return
 		if (dom == "jet" or dom == "sea") and (yard.coming(t, best) > 2 or spawn_pos(best, t, sp, true).is_empty()): return # nowhere to put it
-		yard.begin(t, best, f, ld.for_ai(t, best, f, maxi(0, tech.gen(t, best, f))), not demo and randf() < .35); return
+		yard.begin(t, best, f, ld.for_ai(t, best, f, maxi(0, tech.gen(t, best, f))), not demo and randf() < .35, ext.mark(t, false)); return
 	var r := spawn_pos(best, t, sp, true)
 	if dom == "jet" and match_t == 0 and (r.is_empty() or randf() < .6): r = ops.aloft(t, Map.local(sp.x, sp.z)) # a match begins with some of them in the air
 	if r.is_empty() or not tr.pay(t, best, f): return
 	var u := make_unit(best, t, r[0], r[1], false, -1, f, ld.for_ai(t, best, f, maxi(0, tech.gen(t, best, f)))); if dom == "jet": ops.start(u, r)
 	if tr.seats(u) > 0: tr.load_squad(u, tr.squad_size(best))
-	if not demo: eye_.fresh(u, .35)
+	if not demo: eye_.fresh(u, .35); ext.give(u, ext.mark(t, false))
 func make_unit(ty: String, t: int, p: Vector3, yaw: float, pl := false, gen := -1, f := "", kit := "mix") -> Ent: # kit: loadout, see loads.gd
 	var e := Ent.new(); e.type = ty; e.fac = f if f != "" else fac(t); e.gen = gen if gen >= 0 else maxi(0, tech.gen(t, ty, e.fac)); if not FAC[e.fac].odef.has(ty): e.gen = 1
 	e.kit = ld.valid(ty, e.fac, e.gen, kit); e.d = udef(t, ty, e.gen, e.fac); e.stealth = e.d.get("stealth", 1.0); e.team = t; e.pos = p; e.yaw = yaw; e.aim_yaw = yaw; e.is_player = pl; e.dom = e.d.dom; _common(e); e.fwd = Vector3(sin(yaw), 0, cos(yaw)); e.flares = int(e.d.get("flares", 0)); e.last = p; e.side = 1.0 if randf() < .5 else -1.0
@@ -235,13 +242,13 @@ func make_unit(ty: String, t: int, p: Vector3, yaw: float, pl := false, gen := -
 	ents.append(e); sync(e, 0); return e
 func _common(e: Ent) -> void:
 	e.kin = kind(e.type); e.hp = e.d.hp; e.r = e.d.r; e.cy = e.d.get("cy", e.r * .45); e.cls = e.d.get("cls", "struct"); e.m = Models.build(e.fac, e.type + ("_old" if e.gen == 0 else ""), e.team, e.team == 1 and (mixed(0) or S.fb == e.fac)); e.node = e.m.root; add_child(e.node); e.t = randf() * .5
-	for w in ld.weapons(e.type, e.fac, e.gen, e.kit if e.unit else "mix", e.d.w): e.missiles = e.missiles or (w.k == "missile" and w.lock != ""); e.w.append(w); e.cool.append(0.0); e.rel.append(0.0); e.ammo.append(int(w.mag)); if not w.grp in ["quad", "hunter"]: e.max_r = maxf(e.max_r, w.rng * (1.0 if not e.unit else .8))
+	for w in ld.weapons(e.type, e.fac, e.gen, e.kit if e.unit else "mix", e.d.w): e.missiles = e.missiles or (w.k == "missile" and w.lock != ""); e.w.append(w); e.cool.append(0.0); e.rel.append(0.0); e.ammo.append(int(w.mag)); if not w.grp in ["quad", "hunter"]: e.max_r = maxf(e.max_r, w.rng * (1.0 if not e.unit else sto.AT if e.dom == "jet" and sto.far(w) else .8))
 func make_struct(ty: String, t: int, wx: float, wz: float, yaw: float, f := "") -> Ent:
 	var e := Ent.new(); e.unit = false; e.type = ty; e.fac = f if f != "" else fac(t); e.d = FAC[e.fac].sdef[ty]; e.team = t; e.yaw = yaw; e.aux = e.d.get("aux", false); _common(e); e.dom = "struct"; e.see = fort.SEE.get(ty, 8000.0); e.radar = ty in ["rds", "ciws"]; e.pos = Map.local(wx, wz, Map.height(wx, wz)); e.node.position = e.pos; e.node.rotation.y = yaw; e.aim_pitch = .7
 	if ty == "port":
 		var s := Vector3(sin(yaw), 0, cos(yaw))
 		for r in range(900, 4000, 100): var q := e.pos + s * r; if Map.gh(q) < -9 and Map.gh(q + Vector3(40, 0, 0)) < -7 and Map.gh(q - Vector3(40, 0, 0)) < -7: e.ship_pt = Vector3(q.x, 0, q.z); break
-	col.add(e); ents.append(e); return e
+	col.add(e); lan.changed(wx, wz); ents.append(e); return e
 func deploy(ty: String) -> void:
 	if not avail(0, ty) or spawn_sel.is_empty() or not tech.can_pay(ty): return
 	if ops.full(0, ty) != "": hud.msg(ops.full(0, ty), Color(1, .69, .66)); return
@@ -250,6 +257,7 @@ func deploy(ty: String) -> void:
 	_origin(r[0].x + Map.ox, r[0].z + Map.oz); var p: Vector3 = Vector3(0, r[0].y, 0); player = make_unit(ty, 0, p, r[1], true, -1, "", ld.chosen(ty)); if player.dom == "jet": ops.start(player, r)
 	if tech.personal(): player.paid = tech.fee(ty); tech.pts -= player.paid
 	if eye_.want and eye_.can(player) and (not tech.personal() or tech.pts >= eye_.COST): eye_.fit(player); player.paid += eye_.COST if tech.personal() else 0; tech.pts -= eye_.COST if tech.personal() else 0
+	ext.deploy(player)
 	cam_yaw = r[1]; cam_pitch = -.12; zoom = 1; lock_c = null; lock_t = 0; out_t = 0; state = "play"; hud.span = 40000.0 if player.dom == "jet" or player.cls == "air" or player.dom == "sea" else 10000.0; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; hud.msg(player.d.n + nav.hint(player))
 	if (tr.seats(player) > 0 or ty == "cargo") and tr.load_squad(player, tr.squad_size(ty)) > 0: hud.msg(opt.t("%s · %d soldiers on board, {G} to unload") % [player.d.n, player.cargo.size()])
 func redeploy() -> void:
@@ -276,14 +284,13 @@ func lob(a: Vector3, b: Vector3, w: Dictionary) -> Array: # a mortar: always a h
 	v = minf(v, w.spd); return [Vector3((b.x - a.x) / d * v * cos(an), v * sin(an), (b.z - a.z) / d * v * cos(an)), an, d / (v * cos(an))]
 func ready_w(u: Ent, i: int) -> bool: # a drone weapon also needs research and a free pilot, see drones.gd
 	return u.cool[i] <= 0 and u.rel[i] <= 0 and u.ammo[i] > 0
-func indirect(w: Dictionary) -> bool: return w.indirect or (w.k == "missile" and w.guide == "point") or w.k == "bomb" or w.k == "rod" or w.k == "drone"
+func indirect(w: Dictionary) -> bool: return w.indirect or (w.k == "missile" and w.guide == "point") or w.k == "bomb" or w.k == "drone"
 func _pnode(k: String) -> Node3D:
 	if pool.has(k) and not pool[k].is_empty(): var n: Node3D = pool[k].pop_back(); n.visible = true; return n
 	var o := MeshInstance3D.new(); var m := StandardMaterial3D.new(); o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if Models.det.wpn.has(k):
-		var h: Node3D = Models.weapon(k, k != "rod" and k not in COLD); add_child(h)
+		var h: Node3D = Models.weapon(k, k not in COLD); add_child(h)
 		if k.begins_with("shell"): h.add_child(_pnode_box(Vector3(.1, .1, 1.3), Vector3(0, 0, -Models.wtail(k) - .7), Color(1, .75, .4)))
-		elif k == "rod": h.scale = Vector3.ONE * 3; h.add_child(_pnode_box(Vector3(.25, .25, 9), Vector3(0, 0, -Models.wtail(k) - 4.6), Color(1, .9, .7)))
 		return h
 	if k == "tracer":
 		var b := BoxMesh.new(); b.size = Vector3(.14, .14, 7); o.mesh = b; m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Color(1, .75, .4); m.emission_enabled = true; m.emission = m.albedo_color; m.emission_energy_multiplier = 3
@@ -303,25 +310,27 @@ func _free_proj(p: Dictionary) -> void:
 	pool[p.vis].append(p.node)
 func _proj(w: Dictionary, u, team: int, p: Vector3, v: Vector3, vis: String, life: float) -> Dictionary:
 	vis = look_of(w, u, vis)
-	var o := {w = w, team = team, owner = u, pos = p, vel = v, vis = vis, life = life, g = 0.0, tgt = null, tpt = Vector3.INF, trail = false, turn = 0.0, mx = 0.0, spd = 0.0, loft = 0.0, gb = false, tt = 0.0, dead = false, gone = false, cos = false, itgt = null, pk = 0.0, claim = 0, city = null, off = Vector3.ZERO, age = 0.0, acc = -1.0, tip = w.tvc, arc = false, mark = null, duel = false, k = 0.0, tof = 0.0, dir = Vector3.UP, pck = 1e18, jk = -1.0, rot = randf() * TAU, lit = null, node = _pnode(vis)}
+	var o := {w = w, team = team, owner = u, pos = p, vel = v, vis = vis, life = life, g = 0.0, tgt = null, tpt = Vector3.INF, trail = false, turn = 0.0, mx = 0.0, spd = 0.0, loft = 0.0, gb = false, tt = 0.0, dead = false, gone = false, cos = false, itgt = null, pk = 0.0, claim = 0, city = null, off = Vector3.ZERO, age = 0.0, acc = -1.0, tip = w.tvc, arc = false, mark = null, duel = false, k = 0.0, tof = 0.0, dir = Vector3.UP, pck = 1e18, jk = -1.0, rot = randf() * TAU, lit = null, due = 0.0, hot = 0.0, no = projs.size(), node = _pnode(vis)}
 	o.node.position = p; projs.append(o); return o
 func fire(u: Ent, i: int, ap: Vector3, tgt: Ent, alt := {}) -> bool: # alt: another round from the same gun
 	if i >= u.w.size() or not ready_w(u, i) or u.gnd: return false
 	var w: Dictionary = u.w[i] if alt.is_empty() else alt; var mp := u.center(); var tube := Vector3.ZERO
+	if w.smart and (u.cool[0] > 0 or not ext.seen(u.team, tgt)): return false # the same barrel; only at an enemy the side sees
+	if w.crz and (not crz.laid(u) or crz.near(u, w, ap)): crz.raise(u); return false
 	if u.kin == "mlrs":
 		if w.ballistic: u.up_el = art.elev(u, w, ap)
 		if not art.laid(u): u.up_t = 5.0; return false # still raising the tubes
 		u.up_t = 5.0; art.pose(u)
 	if not u.m.mz.is_empty():
 		var z: Array = u.m.mz[i] if i < u.m.mz.size() else u.m.mz[0]; mp = z[0].global_transform * z[1]; if u.kin == "mlrs" or not u.unit: tube = art.tube(z)
-	var sm := 1.0 if u.is_player else 1.6; var air := u.cls == "air"; var dir := (ap - mp).normalized(); var o: Dictionary; var j: float = w.spread * sm * (scp.aid(u.team, ap) if w.indirect else 1.0); u.loud = match_t + scp.LOUD
+	var sm := 1.0 if u.is_player else 1.6; var air := u.cls == "air"; var dir := (ap - mp).normalized(); var o: Dictionary; var j: float = w.spread * sm * (spt.now(u, ap, tgt) if w.indirect and not w.smart else 1.0); u.loud = match_t + scp.LOUD
 	match w.k:
 		"drone":
 			if not drn.launch(u, w, ap, tgt): return false
 			o = drn.list[-1].px
 		"bullet": dir = (dir + Vector3(0, scp.zero(u, w, ap.distance_to(mp)), 0) + fx.rv(j)).normalized(); o = _proj(w, u, u.team, mp, dir * w.spd + (u.vel if air else Vector3.ZERO), "tracer", w.rng * 1.4 / w.spd); o.g = 2.0; fx.muzzle(mp, .8 if w.dt == "small" else 1.6)
 		"shell":
-			var b := lob(mp, ap, w) if w.mort else ballistic(mp, ap, w.spd, w.g); o = _proj(w, u, u.team, mp, b[0] + fx.rv(j * b[0].length()), "shell", 60); o.g = w.g; fx.muzzle(mp, 5)
+			var b := lob(mp, ap, w) if w.mort else ballistic(mp, ap, w.spd, w.g); o = _proj(w, u, u.team, mp, b[0] + fx.rv(j * b[0].length()), "shell", 60); o.g = w.g; fx.muzzle(mp, 5); if w.smart: o.tgt = tgt; o.tpt = ap
 			if near_cam(mp, 3000): for k in 8: fx.emit(0, mp, dir * randf_range(4, 14) + fx.rv(2.5), 1.6, 1, 4.5, Color(.62, .6, .56, .5), 1.6, .6)
 		"rocket": dir = (dir + fx.rv(j)).normalized(); o = _proj(w, u, u.team, mp, dir * w.spd + (u.vel if air else Vector3.ZERO), "missile", 6); o.g = w.g; o.trail = true
 		"missile":
@@ -334,13 +343,15 @@ func fire(u: Ent, i: int, ap: Vector3, tgt: Ent, alt := {}) -> bool: # alt: anot
 			elif w.lock != "air":
 				o.tpt = ap
 				if w.scatter > 0: # unguided: most of the error is along the line of fire, and it grows with the distance
-					var sa := randf() * TAU; var lf := Vector3(ap.x - mp.x, 0, ap.z - mp.z); var sr: float = w.scatter * sqrt(randf()) * clampf(lf.length() / w.rng, .25, 1) * scp.aid(u.team, ap); lf = lf.normalized(); o.off = (lf * cos(sa) + Vector3(-lf.z, 0, lf.x) * sin(sa) * .55) * sr; o.tpt += o.off; o.tpt.y = Map.ghw(o.tpt)
+					var sa := randf() * TAU; var lf := Vector3(ap.x - mp.x, 0, ap.z - mp.z); var sr: float = w.scatter * sqrt(randf()) * clampf(lf.length() / w.rng, .25, 1) * spt.now(u, ap, tgt); lf = lf.normalized(); o.off = (lf * cos(sa) + Vector3(-lf.z, 0, lf.x) * sin(sa) * .55) * sr; o.tpt += o.off; o.tpt.y = Map.ghw(o.tpt)
 				if w.ballistic and tube != Vector3.ZERO: art.launch(o, tube)
 			if near_cam(mp, 3000): for k in 8: fx.emit(0, mp, fx.rv(3) + Vector3(0, 1, 0), 2, 1, 4, Color(.8, .8, .78, .5), 1.5, .6)
 		"bomb":
 			o = _proj(w, u, u.team, mp, u.vel + Vector3(0, -3, 0), "bomb", 60); o.g = 9.8; if w.guide == "point": o.tpt = ap; o.gb = true
 	u.cool[i] = w.rof * (1.0 if u.is_player else DF.rof)
 	if w.rel > 0: u.ammo[i] -= 1; if u.ammo[i] <= 0: u.rel[i] = w.rel if not w.base else INF
+	if w.smart: u.ammo[i] -= 1; u.cool[0] = maxf(u.cool[0], u.cool[i]) # nobody makes new ones
+	elif w.indirect or w.scatter > 0: spt.shot(u, w, ap)
 	fx.sfx(w.snd, mp, 1.0 if u.is_player else .8); if u.is_player and auto_shot and shot == null and w.k != "bullet" and drn.fly == null: follow(o)
 	return true
 func near_cam(p: Vector3, r: float) -> bool: return cam.position.distance_squared_to(p) < r * r
@@ -352,7 +363,10 @@ func seg_d2(a: Vector3, b: Vector3, c: Vector3) -> float: return Geometry3D.get_
 func upd_projs(dt: float) -> void:
 	var keep := []
 	for p in projs:
-		if not p.dead and _step_proj(p, dt): keep.append(p); _proj_fx(p, dt)
+		if few and not p.dead and far_shot(p):
+			if (tick + p.no) % EACH != 0: p.due += dt; keep.append(p); continue
+		var dt1: float = dt + p.due; p.due = 0.0
+		if not p.dead and _step_proj(p, dt1): keep.append(p); _proj_fx(p, dt1)
 		else: _free_proj(p)
 	projs = keep
 func _proj_fx(p: Dictionary, dt: float) -> void:
@@ -373,8 +387,13 @@ func _over(a: Vector3, b: Vector3, L: float) -> Vector3: # where to steer on the
 	return b if top < 3 or lerpf(a.y, b.y, L / D) > top + 150 else Vector3(a.x + h.x * L, top + 200, a.z + h.z * L)
 func _hug(a: Vector3, b: Vector3, L: float) -> Vector3: # a cruise missile follows the ground: the steepest climb that the next L metres ask for
 	var h := Vector3(b.x - a.x, 0, b.z - a.z); var D := maxf(1, h.length()); h /= D; var up := (b.y - a.y) / D
-	for k in range(1, 11): var s := L * k / 10; up = maxf(up, (maxf(0, Map.raw(a.x + h.x * s + Map.ox, a.z + h.z * s + Map.oz)) + 130 - a.y) / s)
-	return a + h * L + Vector3(0, clampf(up, -.25, 1.2) * L, 0)
+	for k in range(1, 17): var s := L * pow(k / 16.0, 1.6); up = maxf(up, (maxf(0, Map.raw(a.x + h.x * s + Map.ox, a.z + h.z * s + Map.oz)) + 130 - a.y) / s)
+	return a + h * L + Vector3(0, clampf(up, -.25, 2.5) * L, 0)
+func _dive(p: Dictionary, dh: float) -> Vector2: # x: how far before its target a cruise missile goes down, y: how high it is there. Behind a hill it comes from above, and it turns too wide to do that late
+	if p.has("dv") and p.dv[1].distance_squared_to(p.tpt) < 2500: return p.dv[0]
+	var h := Vector2(p.pos.x - p.tpt.x, p.pos.z - p.tpt.z) / maxf(1, dh); var up := .05
+	for k in range(1, 61): var s := 60.0 * k; if s < dh: up = maxf(up, (Map.raw(p.tpt.x + h.x * s + Map.ox, p.tpt.z + h.y * s + Map.oz) + 15 + s * .03 - p.tpt.y) / s)
+	up = minf(up, 1.6); var R: float = p.mx * p.mx / maxf(1, p.w.gl * GRAV); var far := maxf(2500, R * 1.5 * 2 * up / (1 + up * up)); p.dv = [Vector2(far, up * far * 1.08), p.tpt]; return p.dv[0]
 const GRAV := 9.81; const ROCKET_BURN := 1.1 # seconds; small rockets of aircraft and soldiers
 func _meet(p: Dictionary, c: Vector3, v: Vector3) -> Vector3: # where a missile that keeps its speed meets a target that keeps its course
 	var r: Vector3 = c - p.pos; var s: float = maxf(p.spd, p.mx * .6 if p.age < p.w.burn else 60.0); var a := v.length_squared() - s * s; var b := r.dot(v); var q := b * b - a * r.length_squared()
@@ -393,6 +412,13 @@ func _fly_missile(p: Dictionary, tp: Vector3, dt: float) -> void: # the motor bu
 	if on: p.spd = minf(p.mx, p.spd + p.acc * dt)
 	else: p.trail = false; p.spd -= (p.spd * p.spd * .75 / maxf(w.rng * .3, w.rng - w.burn * w.spd * .5) * thin(p.pos.y) + GRAV * dr.y + p.spd * .08 * use * use) * dt; if p.spd < p.mx * .22: p.life = 0.0
 	p.vel = dr * maxf(20, p.spd)
+func _down(a: Vector3, b: Vector3) -> Vector3: # where the way from a to b goes into the ground: a missile flies 20 m and more in one step
+	if a.y < Map.gh(a): return Vector3(b.x, Map.gh(b), b.z)
+	for i in 7:
+		var m := (a + b) / 2
+		if m.y < Map.gh(m): b = m
+		else: a = m
+	return Vector3(b.x, Map.gh(b), b.z)
 func _step_proj(p: Dictionary, dt: float) -> bool: # false = finished
 	p.life -= dt
 	if p.itgt != null: return _step_icpt(p, dt)
@@ -405,6 +431,7 @@ func _step_proj(p: Dictionary, dt: float) -> bool: # false = finished
 		var tp := Vector3.INF
 		if p.tgt:
 			if not p.tgt.alive: p.tgt = null
+			elif (p.w.gr or p.w.act) and p.tgt.cls == "air" and emc.lost(p): p.tpt = p.pos + p.vel.normalized() * 4000 + Vector3(randf_range(-1, 1), randf_range(-.4, .4), randf_range(-1, 1)) * 900; p.tgt = null; p.loft = 0.0
 			else:
 				var c: Vector3 = p.tgt.center(); var d: float = c.distance_to(p.pos); tp = _meet(p, c, p.tgt.vel); if p.tip and d > 9000 and p.tgt.cls == "air": tp.y += (d - 9000) * .16 # long shots from the ground climb first: thin air, no hills
 				if p.tgt.is_player: miss_w = .3
@@ -413,10 +440,16 @@ func _step_proj(p: Dictionary, dt: float) -> bool: # false = finished
 				if not hulled(p.tgt) and (d < p.tgt.r + 4 or p.tgt.cls == "air" and p.tgt.dom != "drone" and d < 2.0 * p.spd * dt + 40 and _pass(p, p.tgt, dt) < p.tgt.r + 5): impact(p, p.tgt, "air"); return false # against aircraft the fuse sets it off as it flies past
 				if p.duel == false and p.tgt.cls == "air" and d < war.EW_AT: p.duel = true; war.jam(p)
 		if tp == Vector3.INF and p.tpt != Vector3.INF:
-			tp = p.tpt; var dh := Vector2(tp.x - p.pos.x, tp.z - p.pos.z).length(); if p.loft > 0 and (dh > 2500 or w.loftMax <= 0): tp.y += minf(dh * p.loft, w.loftMax if w.loftMax > 0 else maxf(500, dh * .22))
-			if dh > 2500 and not p.arc: tp = _hug(p.pos, tp, minf(p.mx * 9.0, dh))
+			tp = p.tpt; var dh := Vector2(tp.x - p.pos.x, tp.z - p.pos.z).length()
+			if w.burn <= 0 and not p.arc and not w.glide and w.gl > 0 and w.spd > 0: # cruise missiles
+				if dh > 24000: tp.y += minf(dh * p.loft, w.loftMax if w.loftMax > 0 else maxf(500, dh * .22)); tp = _hug(p.pos, tp, minf(p.mx * 9.0, dh))
+				else: var dv := _dive(p, dh); if dh > dv.x: var to := Vector3(p.pos.x - tp.x, 0, p.pos.z - tp.z) / dh; tp += to * dv.x; tp.y = minf(tp.y + dv.y, p.pos.y + .45 * (dh - dv.x)); tp = _hug(p.pos, tp, clampf(dh - dv.x, 600, p.mx * 9.0))
+			else:
+				if p.loft > 0 and (dh > 2500 or w.loftMax <= 0): tp.y += minf(dh * p.loft, w.loftMax if w.loftMax > 0 else maxf(500, dh * .22))
+				if dh > 2500 and not p.arc: tp = _hug(p.pos, tp, minf(p.mx * 9.0, dh))
 		if p.arc: art.fly(p, dt)
 		else: _fly_missile(p, tp, dt)
+	elif w.smart: ext.steer(p, dt)
 	elif w.k == "rocket": p.age += dt; p.trail = p.age < ROCKET_BURN
 	elif p.gb: p.vel = turn_to(p.vel.normalized(), (p.tpt - p.pos).normalized(), w.gl * 9.81 / maxf(40, p.vel.length()) * dt) * p.vel.length()
 	if p.g > 0: p.vel.y -= p.g * dt
@@ -435,9 +468,9 @@ func _step_proj(p: Dictionary, dt: float) -> bool: # false = finished
 				impact(p, e, "unit"); return false
 	var br: Dictionary = bri.shot(a, b); if not br.is_empty() and (wall == Vector3.INF or a.distance_to(br.at) < a.distance_to(wall)): p.pos = br.at; impact(p, null, "bridge", br.b); return false
 	if wall != Vector3.INF: col.strike(p); return false
-	if b.y < h + 40: var rl := Map.river(b.x + Map.ox, b.z + Map.oz); if rl > h and b.y < rl: p.pos.y = rl + .3; impact(p, null, "water"); return false
-	if b.y < h: p.pos.y = h + .5; impact(p, null, "ground"); return false
-	if b.y < 0 and h < 0: p.pos.y = .5; impact(p, null, "water"); return false
+	if b.y < h + 40: var rl := Map.river(b.x + Map.ox, b.z + Map.oz); if rl > h and b.y < rl: p.pos = a.lerp(b, clampf((a.y - rl) / maxf(.01, a.y - b.y), 0, 1)); p.pos.y = rl + .3; impact(p, null, "water"); return false
+	if b.y < h: p.pos = _down(a, b); p.pos.y += .5; impact(p, null, "ground"); return false
+	if b.y < 0 and h < 0: p.pos = a.lerp(b, clampf(a.y / maxf(.01, a.y - b.y), 0, 1)); p.pos.y = .5; impact(p, null, "water"); return false
 	if p.life <= 0 or b.y > 120000: if w.splash > 0 and w.k != "bullet": impact(p, null, "air"); return false
 	return p.life > 0
 # ---------------- hulls: a ship is long and narrow, so shots are tested against its model instead of a ball around it ----------------
@@ -459,11 +492,13 @@ func touches(e: Ent, a: Vector3, b: Vector3, rad: float) -> bool: return hull_hi
 
 func impact(p: Dictionary, hit: Ent, surf: String, on := {}) -> void: # on: the bridge it hit
 	if p.city != null: hunt.arrived(p)
+	else: alm.open(p.w, p.team, p.pos)
 	var w: Dictionary = p.w; var n := 0; var dead := 0; rep.note = ""
 	if hit: damage(hit, w.dmg * Map.meta.DMUL[w.dt][hit.cls] * (w.get("strafe", 1.0) if hit.cls == "armor" else 1.0) * (shd.SURF_DMG if w.surf and hit.cls == "ship" else 1.0), p.owner, _wall(p, hit) if surf == "unit" else p.pos, w)
 	elif surf == "ground": rep.ground(p.pos, w)
 	if w.splash > 0: var r := splash(p.pos, w, p.owner, p.team, hit); n = r[0]; dead = r[1]; col.blast(p)
 	if hit == null or hit.type != "bridge": bri.blast(p.pos, w, p.owner, on)
+	alm.close()
 	if w.splash > 3: fx.boom(p.pos, w.splash * .6, surf == "water")
 	elif near_cam(p.pos, 700):
 		if surf == "ground" or surf == "bridge": for k in 3: fx.emit(0, p.pos, fx.rv(1.2) + Vector3(0, 2.5, 0), .9, .3, 1.3, Color(.5, .45, .35, .5), 2.0)
@@ -506,6 +541,7 @@ func damage(e: Ent, amt: float, o, at := Vector3.INF, w := {}) -> void: # at, w:
 	if not e.alive or amt <= 0: return
 	if e.type == "bridge": var B: Dictionary = bri.of(e); if not B.is_empty(): bri.hurt(B, amt, o)
 	if e.type == "bridge": return
+	alm.touch(e); e.quiet_t = match_t + 15
 	if e.is_player: amt *= DF.dmg; dmg_t = minf(1, dmg_t + amt / e.d.hp * 2 + .15)
 	e.hp -= amt; if o and o.is_player and e.team != o.team: hit_t = .12
 	if e.hp <= 0: kill(e, o)
@@ -536,10 +572,11 @@ func kill(e: Ent, by) -> void:
 func hardness(p: Dictionary) -> float: return .16 if p.city != null else (.5 if p.jk < match_t else .32) if p.w.strat and p.w.ballistic else .8 if p.w.k == "shell" else 1.0
 func shoot_down(p: Dictionary, by: Ent) -> void:
 	if p.dead: return
-	p.dead = true; intc[by.team] += 1; if p.city != null: hunt.intercepted(p, by)
+	alm.stopped(p, by); p.dead = true; intc[by.team] += 1; if p.city != null: hunt.intercepted(p, by)
 	fx.boom(p.pos, 4); shot_result(p, "INTERCEPTED by " + by.d.n, false); if not demo and (p.owner and p.owner.is_player or near_cam(by.pos, 5000)): hud.feed(by.d.n, by.team, p.w.n, p.team, "shot down")
 func _step_icpt(p: Dictionary, dt: float) -> bool:
 	var t: Dictionary = p.itgt; if t.dead or t.gone or p.life <= 0: return false
+	t.hot = match_t + .5 # what it is after is calculated every step, see far_shot
 	var d: float = t.pos.distance_to(p.pos); p.mx = 1400.0; p.age += dt; p.spd = minf(p.mx, p.spd + 330 * dt) if p.age < p.w.burn else p.spd * (1 - .012 * dt); p.trail = p.age < p.w.burn; var dr: Vector3 = turn_to(p.vel.normalized(), (_meet(p, t.pos, t.vel) - p.pos).normalized(), missile_rate(p) * dt); p.vel = dr * p.spd; var a: Vector3 = p.pos; p.pos += p.vel * dt
 	if t.w.get("jink", 0) > 0 and t.arc and not t.trail and d < (p.spd + t.vel.length()) * 4 and t.pos.y > Map.ghw(t.pos) + art.DODGE: t.jk = match_t + .4
 	if d > p.pck + 400: t.claim -= 1; return false # flew past
@@ -558,17 +595,17 @@ func upd_defence(dt: float) -> void: shd.update(dt) # guns and missiles of ships
 func can_hit(w: Dictionary, e: Ent) -> bool:
 	if w.k == "drone": return w.grp == "attack" and e.cls != "air" or w.base and e.cls != "air"
 	if e.dom == "drone": return w.k == "bullet" or (w.lock == "air" and not drn.small(e))
-	if w.k == "rod" or w.k == "bomb" or (w.anti and e.cls != "ship") or (w.airOnly and e.cls != "air") or (w.arm and not ld.emits(e)): return false
+	if w.k == "bomb" or (w.anti and e.cls != "ship") or (w.airOnly and e.cls != "air") or (w.arm and not ld.emits(e)): return false
 	if w.lock == "air": return e.cls == "air" or (w.surf and e.cls == "ship")
 	if e.cls == "air": return w.k == "bullet" and w.dt == "cannon"
 	return e.cls == "soft" if w.dt == "small" else true
-func ai_range(u: Ent, w: Dictionary) -> float: return w.rng * (.95 if w.base else 1.0 if not u.unit or u.kin == "inf" else .7 if u.dom == "ground" else .6 if u.dom == "sea" else .8)
+func ai_range(u: Ent, w: Dictionary) -> float: return w.rng * (.95 if w.base else 1.0 if not u.unit or u.kin == "inf" else .7 if u.dom == "ground" else .6 if u.dom == "sea" else sto.AT if u.dom == "jet" and sto.far(w) else .8)
 func ai_weapon(u: Ent, e: Ent, dist: float, los: bool, need_ready := true) -> int:
 	var b := -1; var be := 0.0
 	for i in u.w.size():
 		var w: Dictionary = u.w[i]; if not can_hit(w, e) or dist > ai_range(u, w) or dist < w.near or (need_ready and (u.rel[i] > 0 or u.ammo[i] <= 0)) or (not los and not indirect(w)): continue
 		if w.k == "drone" and need_ready and not drn.ready(u, w): continue
-		if w.k == "missile" and u.kin == "inf" and e.kin == "inf": continue # rifles for soldiers
+		if sqd.waste(u, w, e) or w.smart or w.crz or (e.unit and u.dom == "jet" and sto.land(w)): continue # guns and rockets for soldiers; guided shells: ai_shoot; cruise missiles from the ground: cruise.gd
 		if pln.keeps(u, w) or (w.lock == "air" and shd.covers(u, e)) or (w.k == "shell" and not u.sh.is_empty() and u.sh.deck != null and u.sh.deck != e): continue # kept for a planned attack; drones are left to its own defence; the main gun is busy with a boat
 		if w.surf and e.cls == "ship" and (dist > shd.SURF or nav.boat(e)): continue
 		if u.dom == "sea" and e.d.has("ram") and (w.k == "missile" or (w.k == "shell" and dist < nav.CLOSE)): continue # no cruise missile for a sea drone, and up close the big gun cannot follow it
@@ -582,43 +619,47 @@ func needs_los(u: Ent, e: Ent) -> bool: return e.cls != "air" and not (u.dom == 
 func eye(u: Ent, e: Ent) -> bool: return Map.los(u.center() + Vector3(0, 2.5, 0), e.center() + Vector3(0, 1.2, 0))
 func pick_target(u: Ent) -> void:
 	if mis.quiet(u) or pln.busy(u) or raid.busy(u): u.tgt = null; return
-	if bmr(u) and ld.bombs(u): var bt: Ent = rep.bomb_target(u); if bt != null: u.tgt = bt; u.los = true; return
+	if bmr(u) and (ld.bombs(u) or sto.bases(u) > 0): var bt: Ent = rep.bomb_target(u); if bt != null: u.tgt = bt; u.los = true; return
 	if not u.ord.is_empty() and u.ord.tgt != null and u.ord.tgt.alive: # an ordered target comes first once it is in reach
 		var o: Ent = u.ord.tgt; var od := o.pos.distance_to(u.pos); var ol := not needs_los(u, o) or eye(u, o)
-		if ai_weapon(u, o, od, ol, false) >= 0:
+		if ai_weapon(u, o, od, ol, false) >= 0 or sto.barred(u, o) or (u.dom == "jet" and o.cls != "air" and od < 15000 and ai_weapon(u, o, 500.0, true, false) >= 0): # a plane that has only guns and rockets for it goes down to him
 			if u.tgt != o: u.lk = 0
 			u.tgt = o; u.los = ol; return
-	if u.kin == "kam": u.tgt = drn.strategic(u); u.los = true; return
+	if u.kin == "kam": u.tgt = drn.strategic(u) if u.ammo[0] > 0 and not (u.ord.get("load", false) and u.ord.done < 0) else null; u.los = true; return
+	if crz.one(u): u.tgt = null; return
 	var c := []; var sp: Dictionary = spotted[u.team]; var gunner: bool = not u.unit or u.type in drn.GUNNERS or u.cls == "air"; var m2 := u.max_r * u.max_r
-	for e in live:
-		if e.team == u.team or not e.alive: continue
+	for e: Ent in around(1 - u.team, u.pos, u.max_r):
+		if not e.alive or e.in_v != null: continue
 		var d2 := e.pos.distance_squared_to(u.pos); if d2 > m2 or (d2 > 490000 * pow(scp.veil(e), 2) and e.unit and sp.get(e, 0.0) < match_t): continue
 		if e.dom == "drone" and ((d2 > 90000 and sp.get(e, 0.0) < match_t) or (d2 > 250000 and not gunner) or (u.dom == "jet" and drn.small(e))): continue
+		if u.dom == "jet" and e.cls != "air" and (sto.barred(u, e) or u.ord.get("tgt") != null and u.ord.tgt.alive and u.ord.tgt != e): continue # with an order it keeps its weapons for that target
 		if ops.let_go(u, e) or u.ord.get("esc") != null and u.ord.esc.alive and not cvy.hunts(u, e): continue
 		var d := sqrt(d2); if city.no(u, e.pos): continue
 		if not e.unit and S.mode in ["capture", "city"] and d > 4000 and ai_weapon(u, e, d, false, false) < 0: continue
 		if ai_weapon(u, e, d, true, false) < 0 and not (u.dom == "jet" and e.cls != "air" and d < 6000 and ld.bombs(u)): continue
+		if u.type == "heli" and e.cls == "air" and d > 1500 and ai_weapon(u, e, d, true) < 0: continue # only while a missile against aircraft is loaded
 		var more: float = 1.0 + .6 * shd.claims.get(e, 0) if u.missiles and e != u.tgt else 1.0 # others have already fired a missile at it: take the next one
 		c.append([d * more * ld.bias(u, e) * ops.care(u, e) * (1.8 if not e.unit else 1.0) * (.8 if e == u.tgt else 1.0), e, d])
 	if u.dom == "jet" and not u.ord.is_empty() and u.ord.done >= 0 and not u.ord.ret: var mid := Map.local(u.ord.x, u.ord.z); var far: float = tr.PATCH + u.ord.pat; c = c.filter(func(q): return Vector2(q[1].pos.x - mid.x, q[1].pos.z - mid.z).length() < far) # it holds a place or patrols
 	c.sort_custom(func(a, b): return a[0] < b[0]); var best: Ent = null; var los := true
 	for i in mini(4, c.size()):
 		var e: Ent = c[i][1]
-		if not needs_los(u, e) or eye(u, e): best = e; break
+		if (not needs_los(u, e) or eye(u, e)) and (e.cls != "air" or not emc.beam(u) or emc.view(u, e)): best = e; break
 		if ai_weapon(u, e, c[i][2], false, false) >= 0: best = e; los = false; break
 	if best != u.tgt: u.lk = 0
 	u.tgt = best; u.los = los
 func pick_goal(u: Ent) -> void:
+	if u.rest > match_t and u.ord.is_empty() and not u.rtb: u.goal = u.pos; u.goal_p = {}; u.path = PackedFloat64Array(); u.routed = false; return # new: stays at its base or flag for a while
 	if u.ord.is_empty() and tr.calm(u): return
 	var had := u.goal_p; u.routed = false; u.path = PackedFloat64Array(); u.goal_p = {}; var au := autonomy(u.team)
 	if not u.ord.is_empty() and u.ord.tgt == null and nav.boat(u): var at: Vector2 = nav.fit(u, tr.spot(u.ord)); u.goal = Map.local(at.x, at.y); return
 	if not u.ord.is_empty(): u.goal = u.ord.tgt.pos if u.ord.tgt != null else Map.local(tr.spot(u.ord).x, tr.spot(u.ord).y, maxf(0, Map.height(tr.spot(u.ord).x, tr.spot(u.ord).y))); return
-	if au == 0 and not (u.rtb and u.kin == "kam"):
+	if au == 0 and not (u.rtb and u.kin in ["kam", "crz"]):
 		if u.goal == Vector3.INF or u.d.has("ram"): u.goal = u.pos # it stays where it was when it got no more orders
 		return
 	if u.rtb and not nav.boat(u): var hb: Dictionary = tr.home_base(u); if not hb.is_empty(): u.goal = tr.repair_point(u, hb); return
-	if u.type in ["fpv", "jam", "dradar"] or u.kin == "kam" or u.d.has("orbit"): u.goal = drn.goal(u); u.gt = randf_range(100, 160)
-	if u.goal != Vector3.INF and (u.type in ["fpv", "jam", "dradar"] or u.kin == "kam" or u.d.has("orbit")): return
+	if u.type in ["fpv", "jam", "dradar"] or u.kin in ["kam", "crz"] or u.d.has("orbit"): u.goal = drn.goal(u); u.gt = randf_range(100, 160)
+	if u.goal != Vector3.INF and (u.type in ["fpv", "jam", "dradar"] or u.kin in ["kam", "crz"] or u.d.has("orbit")): return
 	if u.kit in ["sead", "ship"] and u.dom == "jet": var lg: Vector3 = ld.goal(u); if lg != Vector3.INF: u.goal = lg; return
 	if u.type == "cv": u.goal = ops.cruise(u); return
 	if nav.boat(u): nav.goal(u); return
@@ -650,6 +691,7 @@ func ai_shoot(u: Ent, dt: float) -> void:
 	var t := u.tgt; if t == null or not t.alive: return
 	var c := t.center(); var dist := c.distance_to(u.pos); var i := ai_weapon(u, t, dist, u.los); if i < 0: return
 	var w: Dictionary = u.w[i]
+	if w.k == "shell" and ext.good(u, t): i = ext.slot(u); w = u.w[i] # a guided shell for something worth it
 	if w.k == "drone": # the truck fires once it is parked in position
 		if w.base and u.ord.is_empty() and autonomy(u.team) == 0: return # strict: only on your order
 		if ready_w(u, i) and (not w.base or (u.speed < 2 and (not u.ord.is_empty() or u.goal.distance_to(u.pos) < 400))): fire(u, i, c, t)
@@ -659,9 +701,12 @@ func ai_shoot(u: Ent, dt: float) -> void:
 	if w.k == "bullet":
 		if u.bp > 0: u.bp -= dt; return
 		u.bc += 1; if u.bc > 8: u.bc = 0; u.bp = randf_range(.6, 1.4)
+	var ac: float = spt.aid(u, c, t) if (w.indirect or w.scatter > 0) and not w.smart else 1.0
+	if w.smart: fire(u, i, c, t); return
 	if w.mort: c += t.vel * lob(u.pos, c, w)[2] * .9
 	elif w.k != "missile": c += t.vel * dist / maxf(w.spd, 300) * (2.5 if w.indirect else 1.0)
-	if w.lock == "": c += fx.rv(minf(dist, 6000) * DF.spread * (drn.spread(u) if t.dom == "drone" else nav.LAY if t.d.has("ram") else 1.0) * (1.6 * (.35 if w.mort else 1.0) * scp.aid(u.team, c) if w.indirect else SNIPE if u.type == "snip" else .3 if u.type == "mgp" else .4 if u.kin == "inf" and t.cls != "air" else 1.0) * (1.25 if t.is_player else 1.0)) * Vector3(1, .4, 1)
+	if art.exact(w): c += fx.rv(art.SURE) * Vector3(1, 0, 1)
+	elif w.lock == "": c += fx.rv(minf(dist, 6000) * DF.spread * (drn.spread(u) if t.dom == "drone" else nav.LAY if t.d.has("ram") else 1.0) * (1.6 * (.35 if w.mort else 1.0) * ac if w.indirect else SNIPE if u.type == "snip" else .3 if u.type == "mgp" else .4 if u.kin == "inf" and t.cls != "air" else ac) * (1.25 if t.is_player else 1.0)) * Vector3(1, .4, 1)
 	if u.aux and dist < fog.FLASH: fog.find(u) # whoever is shot at sees where it comes from
 	fire(u, i, c, t if w.lock != "" else null)
 func ai_ground(u: Ent, dt: float) -> void:
@@ -674,7 +719,7 @@ func ai_ground(u: Ent, dt: float) -> void:
 			if u.kin == "mlrs": u.up_t = 5.0
 			stop = u.type == "spg" or u.kin == "mlrs" or (u.type == "aa" and t.cls == "air") or (u.kin == "inf" and sqd.stands(u, t, i, d)) or u.type == "fpv" or (u.kin == "kam" and (u.ord.get("tgt") != null or (u.goal != Vector3.INF and u.goal.distance_to(u.pos) < 300))); if u.type == "tank" and d < 1800: slow = .35
 	else: u.aim_yaw = u.yaw; u.aim_pitch = u.erect
-	if u.type == "tank" and art.waits(u): stop = true
+	if u.type == "tank" and art.waits(u) or u.kin == "crz" and crz.stays(u): stop = true
 	if u.goal == Vector3.INF: pick_goal(u)
 	if not u.ord.is_empty() and t != null and u.ord.tgt == t and u.los and ai_weapon(u, t, u.pos.distance_to(t.pos), true, false) >= 0: stop = true
 	if not u.ord.is_empty() and u.ord.tgt == null and u.ord.pat == 0 and u.kin != "inf" and u.type != "spg" and u.kin != "mlrs": stop = false; slow = 1.0
@@ -684,20 +729,21 @@ func drive(u: Ent, dt: float, stop: bool, slow: float, _staying := true) -> void
 	var t := u.tgt; var dx := u.goal.x - u.pos.x; var dz := u.goal.z - u.pos.z; var dd := sqrt(dx * dx + dz * dz); if dd < 14: stop = true
 	if not u.routed: col.goal(u); dx = u.goal.x - u.pos.x; dz = u.goal.z - u.pos.z; dd = sqrt(dx * dx + dz * dz)
 	if not u.routed: bri.lead(u) # by road, or straight across country and over the bridges
-	var road := false
+	var road := false; var lane := false
 	while u.pi < u.path.size():
-		var wx := u.path[u.pi] - Map.ox; var wz := u.path[u.pi + 1] - Map.oz; var k := maxi(0, u.pi - 2); var kx := u.path[k] - Map.ox; var kz := u.path[k + 1] - Map.oz; var sx := wx - kx; var sz := wz - kz; var l := maxf(1, sqrt(sx * sx + sz * sz)); var ex := wx - u.pos.x + sz / l * 2.2; var ez := wz - u.pos.z - sx / l * 2.2; var ed := sqrt(ex * ex + ez * ez)
-		if ed < 14 or (u.pi > 0 and (ex * sx + ez * sz) / l < 4 and ed < 60): u.pi += 2; continue
-		if u.pi > 0 and ed > 45: var s := minf(l, ((u.pos.x - kx) * sx + (u.pos.z - kz) * sz) / l + 35); if s > 0: ex = kx + sx / l * s + sz / l * 2.2 - u.pos.x; ez = kz + sz / l * s - sx / l * 2.2 - u.pos.z
+		lane = u.pi / 2 < u.hard.size() and u.hard[u.pi / 2] == lan.LANE; var beside := .4 if lane else 2.2 # vehicles keep to one side, except between buildings
+		var wx := u.path[u.pi] - Map.ox; var wz := u.path[u.pi + 1] - Map.oz; var k := maxi(0, u.pi - 2); var kx := u.path[k] - Map.ox; var kz := u.path[k + 1] - Map.oz; var sx := wx - kx; var sz := wz - kz; var l := maxf(1, sqrt(sx * sx + sz * sz)); var ex := wx - u.pos.x + sz / l * beside; var ez := wz - u.pos.z - sx / l * beside; var ed := sqrt(ex * ex + ez * ez)
+		if ed < (5.0 if lane else 14.0) or (u.pi > 0 and (ex * sx + ez * sz) / l < (1.5 if lane else 4.0) and ed < (12.0 if lane else 60.0)): u.pi += 2; continue
+		if u.pi > 0 and ed > (16.0 if lane else 45.0): var s := minf(l, ((u.pos.x - kx) * sx + (u.pos.z - kz) * sz) / l + (12.0 if lane else 35.0)); if s > 0: ex = kx + sx / l * s + sz / l * beside - u.pos.x; ez = kz + sz / l * s - sx / l * beside - u.pos.z
 		dx = ex; dz = ez; road = u.paved(); break
-	if not u.is_player and not u.cargo.is_empty() and not u.job.has("seat") and not u.ord.get("full", false) and dd < 90 and not (u.ord.is_empty() and autonomy(u.team) == 0): tr.unload_all(u, true)
+	if not u.is_player and not u.cargo.is_empty() and u.ride == null and not u.job.has("seat") and not u.ord.get("full", false) and u.ord.get("esc") == null and dd < 90 and not (u.ord.is_empty() and autonomy(u.team) == 0): tr.unload_all(u, true)
 	if not u.cargo.is_empty() and sqd.contact(u): sqd.dismount(u)
 	var des: float = atan2(dx, dz) + (cvy.lean(u) if not road and u.ord.has("grp") else 0.0)
 	for k in 7: var q := u.pos + Vector3(sin(des), 0, cos(des)) * 16; if Map.open(q) and Map.in_bounds(q) and not city.bans(u, q) and (u.kin == "inf" or Map.gh(q) - u.pos.y < 13): break; des += .6 * u.side
 	u.av_t -= dt; if u.av_t <= 0: col.steer(u, des, minf(dd, sqrt(dx * dx + dz * dz)), road)
 	if u.av < 100: des = u.av
 	var sp: float = 0.0 if stop else u.d.spd * slow * (.45 if dd < 30 else 1.0) * (1.25 if road and u.kin != "inf" else 1.0); if u.ord.has("grp") and not u.is_player: sp = cvy.pace(u, sp)
-	var df := angle_difference(u.yaw, des)
+	var df := angle_difference(u.yaw, des); if lane and u.kin != "inf": sp = minf(sp, 7.0 + sqrt(dx * dx + dz * dz) * .4) * clampf(1.15 - absf(df), .16, 1.0) # between buildings: no faster than it can turn
 	if u.kin == "inf": u.yaw += df * minf(1, dt * 5)
 	else: u.yaw += clampf(df, -u.d.turn * dt, u.d.turn * dt); if absf(df) > 1.2: sp *= .3
 	u.speed += (sp - u.speed) * minf(1, dt * 1.5); u.vel = Vector3(sin(u.yaw), 0, cos(u.yaw)) * u.speed; ground_move(u, dt); u.stuck += dt
@@ -732,14 +778,16 @@ func ai_jet(u: Ent, dt: float) -> void:
 	if u.goal == Vector3.INF: pick_goal(u)
 	var gh_ := maxf(maxf(Map.ghw(u.pos), Map.ghw(u.pos + u.vel * 4)), Map.ghw(u.pos + u.vel * 8)); var alt := u.pos.y - gh_; var des := Vector3.ZERO; var t := u.tgt; u.throttle = .6
 	if u.egress > 0: u.egress -= dt; des = Vector3(u.ex.x, .4, u.ex.z).normalized(); u.throttle = 1
+	elif pln.flies(u): des = pln.wing(u)
 	elif t and t.alive:
-		var c: Vector3 = t.center() if not bmr(u) or t.unit else rep.aim_point(u, t); var to := c - u.pos; var dist := to.length(); var hd := Vector2(to.x, to.z).length(); var gun: bool = u.w[0].k == "bullet"
+		var c: Vector3 = t.center() if not bmr(u) or t.unit else rep.aim_point(u, t); var to := c - u.pos; var dist := to.length(); var hd := Vector2(to.x, to.z).length(); var gun: bool = u.w[0].k == "bullet"; var so: Vector3 = sto.steer(u, t, c, dt) if t.cls != "air" else Vector3.ZERO
 		if t.cls == "air":
 			des = (c + t.vel * minf(dist, 3000) / 900 - u.pos).normalized(); u.throttle = .9; var an := u.fwd.angle_to(des); var mi := _wi(u, func(w): return w.lock == "air" and dist < w.rng * .75)
 			if mi >= 0 and an < .3: u.lk += dt; if t.is_player: lock_w = .4
 			if mi >= 0 and an < .3 and u.lk > 1.2 / DF.react and (t.is_player or not shot_at(t, u.team)): fire(u, mi, c, t) # one missile at a time, then it looks what happened
 			if gun and an < .08 and dist < 900: fire(u, 0, u.pos + u.fwd * 600 + fx.rv(4), null)
 			if dist < 150: u.egress = 3; u.ex = u.fwd
+		elif so != Vector3.ZERO: des = so
 		elif bmr(u):
 			des = Vector3(c.x - u.pos.x, 0, c.z - u.pos.z); var low := gh_ + BOMB_H; if hd > awy.descent(u, low) + 9000: des = awy.hold(u, (awy.next(u, c) if hd > 25000 else c) - u.pos)
 			else: des.y = clampf((low - u.pos.y) * .004, -.2, .3) * des.length(); des = des.normalized()
@@ -750,7 +798,7 @@ func ai_jet(u: Ent, dt: float) -> void:
 			elif u.w[0].k == "bomb" and miss < 110: fire(u, 0, c, null) # a stick of bombs across the target
 			if hd < 60: u.egress = 9; u.ex = u.fwd
 		elif hd > 1300:
-			var gm := _wi(u, func(w): return w.lock == "ground" and can_hit(w, t) and dist < w.rng * .8); var low: float = gh_ + (900 if gm >= 0 else 350); des = (Vector3(c.x, low, c.z) - u.pos).normalized() if hd < awy.descent(u, low, .25) + 2500 else awy.hold(u, to) # it stays high until it has to go down; guided missiles from far away, from higher up
+			var gm := _wi(u, func(w): return w.lock == "ground" and can_hit(w, t) and not sqd.waste(u, w, t) and dist < w.rng * .8); var low: float = gh_ + (900 if gm >= 0 else 350); des = (Vector3(c.x, low, c.z) - u.pos).normalized() if hd < awy.descent(u, low, .25) + 2500 else awy.hold(u, to) # it stays high until it has to go down; guided missiles from far away, from higher up
 			if gm >= 0 and u.fwd.angle_to(to) < .6:
 				u.lk += dt; if t.is_player: lock_w = .4
 				if u.lk > u.w[gm].lockT * 1.6 / DF.react: fire(u, gm, c, t); u.lk = 0
@@ -830,6 +878,8 @@ func fly(u: Ent, des: Vector3, dt: float) -> void:
 	if real and des.y > 0 and u.speed < d.minSpd * 1.3: # too slow to climb like this: the nose comes down until the engine can carry it
 		var lim := lerpf(clampf((most - drag(u, 1.0)) / GRAV, .12 if u.is_player else .2, 1), 1.0, clampf((u.speed / d.minSpd - 1.05) / .25, 0, 1)); var fl := Vector2(des.x, des.z)
 		if des.y > lim: fl = (fl.normalized() if fl.length() > .01 else Vector2(u.fwd.x, u.fwd.z).normalized()) * sqrt(1.0 - lim * lim); des = Vector3(fl.x, lim, fl.y)
+	if not u.is_player and absf(des.y) < .35: # what lies behind it: a level turn. The shortest way round would lead straight down, for heavy planes into the ground
+		var df := angle_difference(ph, atan2(des.x, des.z)); if absf(df) > 2.2: var hy := ph + (1.6 if df > 0 else -1.6); var hl := sqrt(1.0 - des.y * des.y); des = Vector3(sin(hy) * hl, des.y, cos(hy) * hl)
 	var tr_ := turn_rate(u) * dt; var use := minf(1, u.fwd.angle_to(des) / maxf(tr_, 1e-6)); if not real: u.speed -= 12.0 * use * use * dt
 	u.gs = maxf(1, use * tr_ / maxf(dt, 1e-6) * u.speed / GRAV); var dg := drag(u, u.gs) if real else 0.0; u.fwd = turn_to(u.fwd, des, tr_); u.fwd.y = clampf(u.fwd.y, -.97, .97); u.fwd = u.fwd.normalized()
 	var ts: float = lerpf(d.minSpd, d.maxSpd, clampf(u.throttle, 0, 1)) * (1.15 if u.throttle > 1 else 1.0); u.brk = 0.0
@@ -881,9 +931,12 @@ func sync(u: Ent, dt: float) -> void:
 	if u.m.has("dish"): u.m.dish.rotate_object_local(Vector3.UP, dt * (.63 if u.dom == "jet" else 1.4 if u.dom == "sea" else 2.1)) # search radars: 6 turns a minute in the air, 13 on ships, 20 on vehicles
 	if u.m.has("p1") and (not u.gnd or u.op.get("st", "") != "serve"): for k in ["p1", "p2", "p3", "p4"]: if u.m.has(k): u.m[k].rotate_object_local(Vector3(0, 0, 1), dt * 31)
 	if u.m.has("rotor"): u.m.rotor.rotate_object_local(Vector3.UP, dt * 28); if u.m.has("tr"): u.m.tr.rotate_object_local(Vector3.RIGHT, dt * 40)
-	if u.kin == "mlrs": art.pose(u); return
+	if u.kin == "mlrs": art.pose(u)
+	if u.kin == "crz": crz.pose(u)
+	if u.kin in ["mlrs", "crz"]: return
 	if u.m.has("turret"): u.m.turret.rotation.y = angle_difference(u.yaw, u.aim_yaw)
 	if u.m.has("pivot"): u.m.pivot.rotation.x = -clampf(u.aim_pitch, -.25, u.m.maxE)
+	if u.m.has("tset"): ext.pose(u)
 
 # ================= player =================
 func key(k: Key) -> bool: return Input.is_physical_key_pressed(opt.phys(k))
@@ -940,6 +993,9 @@ func player_update(dt: float) -> void:
 	if u.kin == "kam" and btn[1] and drn.fly == null and not hud.block_fire and ready_w(u, 0): var eb: Ent = drn.enemy_base(u); if eb != null and fire(u, 0, eb.center(), eb): hud.msg("On its way to %s, %s · T follows it" % [eb.d.n, hud.km(eb.pos.distance_to(u.pos))])
 	for i in mini(4, u.w.size()) if drn.fly == null else 0: # both hands on the drone
 		if not btn[i] or hud.block_fire: continue
+		if u.w[i].smart: ext.shoot(u, i); continue
+		if u.w[i].crz and ready_w(u, i) and not crz.laid(u): crz.raise(u); if art.hint < match_t: art.hint = match_t + 5; hud.msg("Raising the launcher" if absf(u.speed) < 1.5 else "Stop first: it fires only while it stands")
+		if u.w[i].crz and not crz.laid(u): continue
 		if art.ready(i): if ready_w(u, i): art.shoot(i)
 		if art.ready(i): continue
 		if u.kin == "mlrs" and art.sel != i: art.sel = i; u.up_el = art.elev(u, u.w[i], aim)
@@ -950,6 +1006,7 @@ func player_update(dt: float) -> void:
 		var ap: Vector3 = pil.point(u, i, aim if not (u.dom == "jet" and w.k == "bullet") else u.pos + u.fwd * 800); var kt: Array = pil.drone_aim(u, ap) if u.kin == "kam" else []
 		if not kt.is_empty(): if fire(u, i, kt[0], kt[1]): hud.msg(opt.t("On its way to %s, %s · {T} follows it") % [kt[2], hud.km(kt[0].distance_to(u.pos))])
 		if not kt.is_empty(): continue
+		if u.dom == "jet" and sto.land(w): ap = sto.place(u, w, ap); if ap == Vector3.INF: continue
 		if u.dom == "sea" and w.k == "shell": ap = nav.gun(u, w, ap); if not shd.table(u).is_empty(): shd.state(u).hand = match_t
 		if fire(u, i, ap, lock_c if w.lock != "" and lock_ok and can_hit(w, lock_c) and lock_c.pos.distance_to(u.pos) <= w.rng else null):
 			if w.lock != "": lock_t = 0
@@ -977,18 +1034,16 @@ func compute_aim() -> void:
 func use_ability(k: String) -> void:
 	if not tech.strike_ok(0, k): hud.msg("%s has to be researched first (U)" % tech.STRIKES[k], Color(1, .69, .66)); return
 	if abil[k] > 0 or not (state == "cmd" or (state == "play" and player != null)): return
-	if k == "z": strike(0, aim, player); hud.msg("Orbital kinetic strike authorized")
-	elif k == "x": scan(0, aim.x + Map.ox, aim.z + Map.oz, 20.0); hud.msg("Satellite recon: enemies within %s revealed" % hud.km(recon[0].r))
+	if k == "x": scan(0, aim.x + Map.ox, aim.z + Map.oz, 20.0); hud.msg("Satellite recon: enemies within %s revealed" % hud.km(recon[0].r))
 	elif k == "v": if not salvo(0, aim, player): hud.msg("No warship or naval port left to launch from"); return
 	else: hud.msg("Cruise missile salvo launched")
-	abil[k] = {z = 240.0 if hunt.on() else 120.0, x = 60.0, v = 90.0}[k]
+	abil[k] = {x = 60.0, v = 90.0}[k]
 func scan_r() -> float: return 12000.0 if S.mode == "hunt" else 25000.0
 func scan(t: int, x: float, z: float, secs: float) -> void: recon[t] = {t = secs, x = x, z = z, r = scan_r()}; fog.t = 0
-func strike(t: int, p: Vector3, o) -> void: var q := _proj(W.rod, o, t, Vector3(p.x, maxf(p.y, 0) + 1400 * 4.5, p.z), Vector3(0, -1400, 0), "rod", 9); q.trail = true
 func salvo(t: int, p: Vector3, o) -> bool:
 	var L := live.filter(func(e): return e.team == t and e.type == "ship"); var pt := near_st(t, "port", p, true); if L.is_empty() and pt == null: return false
 	var w: Dictionary = W[udef(t, "ship", 1).w[1]]
-	for k in 4: var b: Ent = L[k % L.size()] if not L.is_empty() else pt; var a := Vector3(b.pos.x + randf_range(-20, 20), 12, b.pos.z + randf_range(-20, 20)); var q := _proj(w, o, t, a, Vector3(0, 90, 0), "missile", maxf(60, a.distance_to(p) / w.spd * 1.8)); q.trail = true; q.tip = true; q.mx = w.spd; q.spd = 90.0; q.loft = .12; q.tpt = p + Vector3(randf_range(-28, 28), 0, randf_range(-28, 28))
+	for k in 4: var b: Ent = L[k % L.size()] if not L.is_empty() else pt; var a := Vector3(b.pos.x + randf_range(-20, 20), 12, b.pos.z + randf_range(-20, 20)); var q := _proj(w, o, t, a, Vector3(0, 90, 0), "missile", maxf(60, a.distance_to(p) / w.spd * 1.8)); q.trail = true; q.tip = true; q.mx = w.spd; q.spd = 90.0; q.loft = .12; q.base = true; q.tpt = p + fx.rv(art.SURE) * Vector3(1, 0, 1)
 	return true
 
 # ---------------- projectile camera ----------------
@@ -996,7 +1051,7 @@ func my_shots() -> Array:
 	if state == "cmd":
 		var L := projs.filter(func(p): return p.team == 0 and not p.dead and not p.cos and p.itgt == null and p.w.k != "bullet" and (p.w.k != "shell" or p.w.indirect)); var own := L.filter(func(p): return cmd.sel.has(p.owner)); L.append_array(drn.list.filter(func(e): return e.team == 0 and e.alive and e.wp.dmg > 0).map(func(e): return e.px)); return own if not own.is_empty() else L
 	return drn.list.filter(func(e): return e.alive and e.own != null and e.own.is_player and e.wp.dmg > 0).map(func(e): return e.px) + projs.filter(func(p): return not p.dead and not p.cos and p.itgt == null and p.w.k != "bullet" and p.owner != null and p.owner.is_player)
-func follow(p: Dictionary) -> void: shot = {p = p, oy = .3, op = -.05, d = 70.0 if p.w.k == "rod" else clampf(Models.wlen(p.get("vis", "")) * 2.5, 6.0, 20.0), hold = 0.0, at = Vector3.INF, cp = Vector3.INF, txt = "", good = false, dir = p.vel.normalized()}
+func follow(p: Dictionary) -> void: shot = {p = p, oy = .3, op = -.05, d = clampf(Models.wlen(p.get("vis", "")) * 2.5, 6.0, 20.0), hold = 0.0, at = Vector3.INF, cp = Vector3.INF, txt = "", good = false, dir = p.vel.normalized()}
 func cycle_shot() -> void:
 	var L := my_shots()
 	if L.is_empty():
@@ -1070,7 +1125,9 @@ func _keydown(k: Key) -> void:
 		KEY_J: redeploy()
 		KEY_G: tr.player_board()
 		KEY_Q: order_allies()
-		KEY_P: sup_.call_in(aim)
+		KEY_P: # with Shift: a light spy drone watches the marker or the crosshair
+			if key(KEY_SHIFT): lit.send(Vector2(guide.mark.x, guide.mark.z) if not guide.mark.is_empty() else Vector2(aim.x + Map.ox, aim.z + Map.oz))
+			else: sup_.call_in(aim)
 		KEY_CTRL: pil.key()
 		KEY_B: if player.dom == "jet": pil.toggle_sight()
 		else: art.toggle()
@@ -1083,8 +1140,9 @@ func _keydown(k: Key) -> void:
 		KEY_N: AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0))
 		KEY_R: for i in player.w.size(): if player.w[i].rel > 0 and not player.w[i].base and player.ammo[i] < player.w[i].mag and player.rel[i] <= 0 and not ops.stocked(player, i): player.rel[i] = player.w[i].rel
 		KEY_X: guide.arm("x")
-		KEY_Z, KEY_V: var q := "z" if k == KEY_Z else "v"; if hud.big: guide.arm(q)
-		else: use_ability(q)
+		KEY_V:
+			if hud.big: guide.arm("v")
+			else: use_ability("v")
 
 func order_allies() -> void: # Q: the transport you ride in, or every ally within 25 km, goes to the crosshair
 	var w := Vector2(aim.x + Map.ox, aim.z + Map.oz)
@@ -1132,8 +1190,34 @@ func _rwr(dt: float) -> void: # missile warning: beeps speed up as the missile c
 		for e in drn.list: if e.alive and e.tgt == player and e.wp.dmg > 0 and drn.known(e, 0): fx.beep(950); beep_t = clampf(e.pos.distance_to(player.pos) / 1500, .12, .8); return
 	if n < 1e9: fx.beep(2100 if n < 400 else 1700); beep_t = clampf(n / 1600, .07, .5)
 	elif lock_w > 0: fx.beep(950); beep_t = .55
+# ---------------- far from everybody: calculated every third step, with the time added up (setting "few", off = everything every step as before) ----------------
+const EACH := 3          # so many steps in one
+const UNSEEN := 3500.0   # metres from the camera: closer units are always calculated
+const HIDDEN := 9000.0   # the same for missiles, whose smoke is seen further
+const CLOSE_BY := 5000.0 # size of the squares in `big`: a missile with an enemy in its square or the next ones is calculated every step
+var tick := 0; var few := true; var big := [{}, {}]; var sides := [[], []]; var big_t := 0.0 # by team: 5 km square: its units and buildings; all of them
+func _sort_big(dt: float) -> void: # who is where, roughly, four times a second
+	big_t -= dt; if big_t > 0: return
+	big_t = .25; big = [{}, {}]; sides = [[], []]
+	for e in live:
+		var k := Vector2i(floori((e.pos.x + Map.ox) / CLOSE_BY), floori((e.pos.z + Map.oz) / CLOSE_BY)); var B: Dictionary = big[e.team]; sides[e.team].append(e)
+		if B.has(k): B[k].append(e)
+		else: B[k] = [e]
+func around(t: int, p: Vector3, r: float) -> Array: # everybody of team t who may be within r metres: a few more, never one less
+	r += 300.0; if r > CLOSE_BY * 2.5: return sides[t]
+	var x := p.x + Map.ox; var z := p.z + Map.oz; var L := []
+	for i in range(floori((x - r) / CLOSE_BY), floori((x + r) / CLOSE_BY) + 1): for j in range(floori((z - r) / CLOSE_BY), floori((z + r) / CLOSE_BY) + 1): var c = big[t].get(Vector2i(i, j)); if c != null: L.append_array(c)
+	return L
+func far_off(u: Ent) -> bool: # nobody looks at it and it has nothing to shoot at
+	return (u.dom == "ground" or not u.unit) and u.tgt == null and not u.is_player and u.fall.is_empty() and not near_cam(u.pos, UNSEEN) and u.quiet_t < match_t and not mis.jobs.has(u) and not pln.busy(u)
+func far_shot(p: Dictionary) -> bool: # a guided missile on its way, with nothing near that could stop it or be hit by it
+	if p.w.k != "missile" or p.arc or p.itgt != null or p.cos or p.hot > match_t or p == shot or near_cam(p.pos, HIDDEN): return false
+	if p.tgt != null and (p.tgt.is_player or p.tgt.cls == "air" or p.tgt.pos.distance_squared_to(p.pos) < 6.4e7) or p.tpt != Vector3.INF and p.tpt.distance_squared_to(p.pos) < 6.4e7: return false
+	var B: Dictionary = big[1 - p.team]; var x := floori((p.pos.x + Map.ox) / CLOSE_BY); var z := floori((p.pos.z + Map.oz) / CLOSE_BY)
+	for i in range(-1, 2): for j in range(-1, 2): if B.has(Vector2i(x + i, z + j)): return false
+	return true
 func step(dt: float) -> void:
-	match_t += dt; live = ents.filter(func(e): return e.alive and e.in_v == null); awy.update(); ops.update(); haul.update(dt); tr.loading(dt); nav.update(dt); grid.clear()
+	match_t += dt; live = ents.filter(func(e): return e.alive and e.in_v == null); awy.update(); ops.update(); haul.update(dt); tr.loading(dt); nav.update(dt); grid.clear(); tick += 1; few = opt.v.few; _sort_big(dt)
 	for e in live: var g := Vector2i(floori(e.pos.x / 800), floori(e.pos.z / 800)); if grid.has(g): grid[g].append(e)
 	else: grid[g] = [e]
 	for t in 2:
@@ -1146,12 +1230,18 @@ func step(dt: float) -> void:
 	if hunt.on(): hunt.update(dt)
 	if sand.on(): sand.step()
 	if city.on(): city.update(dt)
-	tech.update(dt); bri.update(dt); yard.update(dt); guide.update(dt); pil.update(dt); grd.update(dt); sup_.update(dt); war.update(dt); fort.update(dt); drn.update(dt); scp.update(dt); eye_.update(dt)
+	tech.update(dt); bri.update(dt); yard.update(dt); guide.update(dt); pil.update(dt); grd.update(dt); sup_.update(dt); war.update(dt); fort.update(dt); drn.update(dt); lit.update(dt); ext.update(dt); crz.update(dt); spt.update(dt); eye_.update(dt)
 	if not demo: fog.update(dt)
 	_spot(dt); for k in abil: abil[k] = maxf(0, abil[k] - dt)
 	miss_w = maxf(0, miss_w - dt); hit_t -= dt; dmg_t = maxf(0, dmg_t - dt * .8)
+	var dt1 := dt; var turn := 0
 	for u in live:
 		if not u.alive or u.in_v != null: continue
+		dt = dt1; turn += 1
+		if few and far_off(u):
+			u.due += dt; if (tick + turn) % EACH != 0: continue
+			dt = u.due; u.due = 0.0
+		elif u.due > 0: dt += u.due; u.due = 0.0
 		if not u.fall.is_empty(): haul.falling(u, dt); if u.alive: sync(u, dt); continue
 		for i in u.cool.size(): u.cool[i] -= dt; if u.rel[i] > 0: u.rel[i] -= dt; if u.rel[i] <= 0: ops.reload(u, i)
 		if u.dom == "sea" and nav.step(u, dt): continue
@@ -1160,6 +1250,7 @@ func step(dt: float) -> void:
 		if u.dom == "drone": continue
 		u.t -= dt
 		if u.t <= 0:
+			if u.rest > 0 and match_t >= u.rest: u.rest = 0.0; if u.ord.is_empty(): tr.rethink(u)
 			u.t = randf_range(.4, .8) / DF.react; if not u.w.is_empty() and u.op.is_empty(): pick_target(u)
 			if u.unit: tr.think(u)
 			if u.alive and u.kin == "inf": sqd.think(u)
@@ -1170,8 +1261,8 @@ func step(dt: float) -> void:
 				aim_at(u, u.tgt.pos); if u.w[0].mort: u.aim_pitch = LOB
 				elif u.w[0].ballistic: u.aim_pitch = art.elev(u, u.w[0], u.tgt.pos)
 				u.m.turret.rotation.y = u.aim_yaw - u.yaw; if u.m.has("pivot"): u.m.pivot.rotation.x = -clampf(u.aim_pitch, -.1, 1.5)
-			if u.m.has("dish") and not u.out: u.m.dish.rotate_y(dt * 1.2)
-			if not u.out and u.type != "ciws": ai_shoot(u, dt) # those guns belong to shield.gd
+			if u.m.has("dish") and not u.out and not emc.off(u): u.m.dish.rotate_y(dt * 1.2)
+			if not u.out and u.type != "ciws" and not emc.off(u): ai_shoot(u, dt) # those guns belong to shield.gd
 			continue
 		u.gt -= dt; if u.gt <= 0: u.gt = randf_range(25, 45); if not (u.dom == "ground" and not u.ord.is_empty() and u.ord.tgt == null and u.goal != Vector3.INF) and not (u.rtb and u.goal != Vector3.INF): if u.goal == Vector3.INF or u.dom != "ground" or u.goal_p.is_empty() or u.goal_p.owner == u.team or u.pos.distance_to(u.goal) < 500: pick_goal(u)
 		match u.dom:
@@ -1190,11 +1281,12 @@ func step(dt: float) -> void:
 		if mis.jobs.has(u) and u.alive: mis.step(u, dt)
 		if pln.busy(u) and u.alive: pln.lay(u)
 		if u.alive: sync(u, dt); if u.dom != "jet": ai_shoot(u, dt)
+	dt = dt1
 	for g in grid.values():
 		for i in g.size():
 			var a: Ent = g[i]; if a.dom != "ground": continue
 			for j in range(i + 1, g.size()): var b: Ent = g[j]; if b.dom != "ground": continue; var dx := b.pos.x - a.pos.x; var dz := b.pos.z - a.pos.z; var r := a.r + b.r; var d2 := dx * dx + dz * dz; if d2 < r * r and d2 > .001: var d := sqrt(d2); var q := (r - d) / 2 / d; a.pos.x -= dx * q; a.pos.z -= dz * q; b.pos.x += dx * q; b.pos.z += dz * q
-	tr.carry(); upd_defence(dt); pln.step(dt); raid.step(dt); cvy.step(dt); upd_projs(dt); _capture(dt)
+	tr.carry(); upd_defence(dt); alm.update(dt); emc.update(dt); pln.step(dt); raid.step(dt); cvy.step(dt); upd_projs(dt); _capture(dt)
 	wr.update(dt); rep.update(dt); col.update(dt)
 	for t in 2: for e in spotted[t].keys(): if not e.alive: spotted[t].erase(e)
 	for e in ents: if not e.alive and e.unit and not e.is_player: e.release()
@@ -1222,7 +1314,7 @@ func _spot(_dt: float) -> void: # a few targets per frame, so the cost is even
 			if o.type == "wtow" and sp.get(e, 0.0) > match_t + 2.9: break
 			var r := 0.0
 			match o.dom:
-				"struct": r = (o.see if a else 3000.0) if o.see > 8000 and not o.out else 8000.0 if a else 2000.0
+				"struct": r = (o.see if a else 3000.0) if o.see > 8000 and not o.out and not emc.off(o) else 8000.0 if a else 2000.0
 				"sea" when nav.boat(o): r = 9000.0 if a else 16000.0 if s else 5000.0
 				"sea": r = 45000.0 if a else 40000.0 if s else 12000.0
 				"jet" when o.gnd: r = 9000.0 if a else 2000.0
@@ -1235,20 +1327,18 @@ func _spot(_dt: float) -> void: # a few targets per frame, so the cost is even
 			if not e.gnd: r = maxf(r * e.stealth * scp.veil(e), minf(r, 4000.0) if e.dom == "jet" else 0.0) # a radar finds a stealth plane late, eyes do not
 			if o.dom == "sea" and o.unit and not nav.boat(o): r = maxf(r, nav.radar(e))
 			var tune := false
-			if seek and (o.type == "dradar" or (o.type == "rdn" and not o.out)): r = maxf(r, drn.RADAR); tune = true
+			if seek and (o.type == "dradar" or (o.type == "rdn" and not o.out and not emc.off(o))): r = maxf(r, drn.RADAR); tune = true
 			if o.radar and eye_.sees(o, e): r = maxf(r, eye_.range_of(e)); tune = true
 			if loud and o.dom != "drone": r = maxf(r, drn.LOUD); tune = true
 			if d2 > r * r or (not tune and needs_los(o, e) and not (o.dom == "drone" and o.pos.y > Map.ghw(o.pos) + 60) and not eye(o, e)): continue
+			if a and not dr and d2 > 6.25e6 and not emc.view(o, e): continue # low behind a hill
 			sp[e] = match_t + 3.0; if e.team == 1: fog.contacts[e] = [e.pos.x + Map.ox, e.pos.z + Map.oz, match_t]
 			break
-func _commander(t: int, dt: float) -> void:
-	cmd_t[t][0] -= dt; cmd_t[t][1] -= dt; if randf() < dt / 90 and tech.strike_ok(t, "x"): var sp: Dictionary = points[randi() % points.size()]; scan(t, sp.x, sp.z, 15.0)
-	for i in 2:
-		if cmd_t[t][i] > 0 or not tech.strike_ok(t, "z" if i == 0 else "v"): continue
-		cmd_t[t][i] = randf_range(90, 150) if i == 0 else randf_range(70, 120); var L := live.filter(func(e): return e.team != t and e.unit and e.cls != "air" and spotted[t].get(e, 0.0) >= match_t); if L.is_empty(): continue
-		var e: Ent = L[randi() % L.size()]
-		if i == 0: strike(t, e.pos, null)
-		else: salvo(t, e.pos, null)
+func _commander(t: int, dt: float) -> void: # satellite and cruise missiles of the AI
+	cmd_t[t][1] -= dt; if randf() < dt / 90 and tech.strike_ok(t, "x"): var sp: Dictionary = points[randi() % points.size()]; scan(t, sp.x, sp.z, 15.0)
+	if cmd_t[t][1] > 0 or not tech.strike_ok(t, "v"): return
+	cmd_t[t][1] = randf_range(70, 120); var L := live.filter(func(e): return e.team != t and e.unit and e.cls != "air" and spotted[t].get(e, 0.0) >= match_t); if L.is_empty(): return
+	salvo(t, L[randi() % L.size()].pos, null)
 func _capture(dt: float) -> void:
 	for P in points:
 		if not city.ok(P): continue

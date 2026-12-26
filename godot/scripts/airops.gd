@@ -235,7 +235,7 @@ func step(u: Ent, dt: float) -> bool: # false: it flies and fights as usual
 	match o.st:
 		"park":
 			if u.is_player and not o.auto: return true
-			if u.type == "cargo" and not u.is_player and g.haul.holds(u) or (u.ord.get("parked", false) or g.cvy.waits(u)) and not u.is_player: return true # told to hold here
+			if u.type == "cargo" and not u.is_player and g.haul.holds(u) or (u.ord.get("parked", false) or g.cvy.waits(u) or u.rest > g.match_t and u.ord.is_empty()) and not u.is_player: return true # told to hold here
 			o.st = "taxi"; way_out(u)
 		"taxi":
 			if not o.has("p"): way_out(u)

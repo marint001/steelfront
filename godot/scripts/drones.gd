@@ -83,7 +83,7 @@ func update(dt: float) -> void:
 	for u in g.live: if u.kin == "kam": _reload(u, dt)
 	if t > 0: return
 	t = .25
-	for i in 2: jams[i] = g.live.filter(func(e): return (e.type == "jam" or (e.type == "jmst" and not e.out)) and e.team == i); radars[i] = g.live.filter(func(e): return (e.type == "dradar" or (e.type == "rdn" and not e.out)) and e.team == i)
+	for i in 2: jams[i] = g.live.filter(func(e): return (e.type == "jam" or (e.type == "jmst" and not e.out and not g.emc.off(e))) and e.team == i); radars[i] = g.live.filter(func(e): return (e.type == "dradar" or (e.type == "rdn" and not e.out and not g.emc.off(e))) and e.team == i)
 func jam(e: Ent, r: float) -> float: # 0 outside every enemy jammer, up to 1 next to one
 	var j := 0.0
 	for q in jams[1 - e.team]: if q.alive: j = maxf(j, 1 - Vector2(q.pos.x - e.pos.x, q.pos.z - e.pos.z).length() / r)
@@ -121,6 +121,7 @@ func step(e: Ent, dt: float) -> void:
 		"d_quad": _quad(e, dt)
 		"d_hunt": _hunt(e, dt)
 		"d_kam", "d_kamj": _kam(e, dt)
+		"d_lite": g.lit.fly(e, dt)
 		_: _fpv(e, dt)
 	if not e.alive: return
 	if g.col.drone(e, dt): return
@@ -193,8 +194,9 @@ func _kam(e: Ent, dt: float) -> void: # flies to px.tpt, fixed at the launch. e.
 func detonate(e: Ent, hit: Ent) -> void:
 	if not e.alive: return
 	var w := e.wp; var o := e.own; var tx := "MISS"; var good := false; e.px.dead = true
+	g.alm.open(w, e.team, e.pos, e.d.n)
 	if hit != null: g.damage(hit, w.dmg * Map.meta.DMUL[w.dt][hit.cls], o); _count(e.type, 1); good = true; tx = ("HIT " if hit.alive else "DESTROYED ") + hit.d.n
-	var r: Array = g.splash(e.pos, w, o, e.team, hit)
+	var r: Array = g.splash(e.pos, w, o, e.team, hit); g.alm.close()
 	if hit == null and r[0] > 0: good = true; _count(e.type, 1); tx = "SPLASH HIT · %d target%s" % [r[0], "s" if r[0] > 1 else ""]
 	if good: g.raid.struck(e.px)
 	g.fx.boom(e.pos, maxf(4, w.splash * .6)); _end(e, tx, good)
@@ -203,7 +205,7 @@ func shot_down(e: Ent, by) -> void: # called by g.kill
 	_count(e.type, 3); if by: _count("by " + by.type, 0)
 	e.px.dead = true; _end(e, "%s shot down%s" % [e.d.n, " by " + by.d.n if by else ""], false)
 func _end(e: Ent, tx: String, good: bool) -> void:
-	e.alive = false; e.hp = 0; e.node.queue_free(); var u := e.own
+	e.alive = false; e.hp = 0; e.node.queue_free(); var u := e.own; if e.type == "d_lite": g.lit.gone(e)
 	if u != null and u.alive: for i in u.w.size(): if u.w[i] == e.wp: u.cool[i] = maxf(u.cool[i], e.wp.prep)
 	g.shot_result(e.px, tx, good)
 	if fly == e:
@@ -236,10 +238,11 @@ func strategic(u: Ent) -> Ent: # what a kamikaze truck aims at: bases in reach, 
 	if L.is_empty(): return null
 	L.sort_custom(func(a, b): return a[0] < b[0]); return L[0][1]
 func goal(u: Ent) -> Vector3: # support vehicles stay with the army, the truck fires from the edge of a base
-	if u.kin == "kam":
+	if u.kin in ["kam", "crz"]:
 		var b: Dictionary = g.tr.home_base(u)
 		if b.is_empty(): return u.pos
-		if u.ammo[0] <= 0: return g.tr.repair_point(u, b)
+		if u.kin == "crz" and Vector2(b.x - u.pos.x - Map.ox, b.z - u.pos.z - Map.oz).length() < 6000: return u.pos # it loads by itself: no reason to move
+		if u.ammo[0] <= 0 and u.kin == "kam": return g.tr.repair_point(u, b)
 		for i in 30:
 			var a := randf() * TAU; var r := randf_range(2500, 5000); var x: float = b.x + cos(a) * r; var z: float = b.z + sin(a) * r
 			if Map.height(x, z) > 1.5 and Map.cell(x, z) & 16: return Map.local(x, z, Map.height(x, z))
@@ -262,21 +265,23 @@ func goal(u: Ent) -> Vector3: # support vehicles stay with the army, the truck f
 	return u.pos if P.is_empty() else g.ppos(P)
 func _reload(u: Ent, dt: float) -> void: # a kamikaze truck: empty, home, load, out again
 	if u.ammo[0] > 0: u.wt = 0; return
-	if not u.is_player and not u.rtb and not u.ord.get("keep", false):
+	if not u.is_player and not u.rtb: # to the nearest base or supply depot, and then back to where it was ordered to be
+		var o := u.ord; u.back = {} if o.is_empty() or o.ret or o.has("board") or o.esc != null or o.tgt != null or g.raid.busy(u) else o
 		u.rtb = true; u.ord = {}; u.tgt = null; g.tr.rethink(u)
 	if not g.fort.depot(u.team, u, 260): u.wt = 0; return
 	u.wt += dt
 	if u.wt < RELOAD: return
 	u.wt = 0; u.ammo[0] = int(u.w[0].mag); u.rel[0] = 0.0; u.rtb = false
-	if u.is_player: g.hud.msg("Truck loaded: %d drones" % u.ammo[0])
-	else: g.tr.rethink(u)
+	if u.is_player: g.hud.msg("Truck loaded: %d drones" % u.ammo[0]); u.back = {}; return
+	if not u.back.is_empty() and u.ord.is_empty(): u.ord = u.back; u.ord.done = -1.0; u.ord.load = true # it fires again when it is back there
+	u.back = {}; g.tr.rethink(u)
 func enemy_base(u: Ent) -> Ent: # the player's right mouse button on a kamikaze truck
 	var b: Ent = null; var bd: float = u.w[0].rng
 	for s in g.sites[1 - u.team]: for e in s.structs: if e.alive and not e.aux: var d: float = e.pos.distance_to(u.pos); if d < bd: bd = d; b = e
 	return b
 func spy(u: Ent, dt: float) -> void: # circles over its goal
 	if u.goal == Vector3.INF: g.pick_goal(u)
-	u.throttle = .6; var o := Vector3(u.pos.x - u.goal.x, 0, u.pos.z - u.goal.z); var r: float = u.d.orbit; var c := u.goal
+	var o := Vector3(u.pos.x - u.goal.x, 0, u.pos.z - u.goal.z); var r: float = u.d.orbit; var c := u.goal; u.throttle = 1.0 if u.type == "uav" and o.length() > r * 3 else .6 # the medium one hurries on the way: 280 km/h, 220 while it circles
 	if o.length() < r * 2.5: c = u.goal + o.normalized().rotated(Vector3.UP, .7) * r
 	if o.length() > 20000: c = g.awy.next(u, u.goal)
 	var des: Vector3 = g.awy.hold(u, c - u.pos); if u.d.has("fly") and (u.speed < u.d.minSpd * 1.6 or g.awy.level(u) - u.pos.y > 200): u.throttle = 1.0

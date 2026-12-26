@@ -56,7 +56,7 @@ func _ready() -> void:
 			if not w.has(f): w[f] = 0.0
 		for f in ["lock", "guide", "snd", "drone", "grp", "tech", "look"]:
 			if not w.has(f): w[f] = ""
-		w["near"] = float(w.get("near", 0)); for f in ["mort", "indirect", "strat", "vls", "ballistic", "airOnly", "base", "anti", "arm", "surf", "tvc", "glide", "ir", "rad"]: w[f] = bool(w.get(f, false))
+		w["near"] = float(w.get("near", 0)); for f in ["mort", "indirect", "strat", "vls", "ballistic", "airOnly", "base", "anti", "arm", "surf", "tvc", "glide", "ir", "rad", "smart", "crz", "gr", "act"]: w[f] = bool(w.get(f, false))
 		if not w.has("rng"): w.rng = 1000.0
 		if not w.has("mag"): w.mag = 1
 		w.key = k
@@ -66,7 +66,7 @@ func _ready() -> void:
 			for j in range(floori((Z[1] + hz - Z[3] - Z[5]) * .001), floori((Z[1] + hz + Z[3] + Z[5]) * .001) + 1):
 				var c := j * zw + i; zmask[c] = 255
 				var q: PackedFloat64Array = zcell.get(c, PackedFloat64Array()); q.append_array(PackedFloat64Array(Z)); zcell[c] = q
-	_load_roads(); _load_rivers()
+	_load_rivers(); _load_roads()
 
 func raw(x: float, z: float) -> float:
 	var fx := clampf((x + hx) * .01, 0.0, gw - 1.001)
@@ -122,15 +122,10 @@ func _vc(x: float, z: float) -> int:
 	var gx := int(floorf(x / RC)) + _vw / 2; var gz := int(floorf(z / RC)) + _vw / 2; return gz * _vw + gx if gx >= 0 and gz >= 0 and gx < _vw and gz < _vw else -1
 var _vw := 0
 func _load_rivers() -> void:
-	_vw = (ceili(maxf(hx, maxf(hz, hs)) / RC) + 2) * 2; vmask.resize(_vw * _vw); var D = _json("rivers.json")
+	_vw = (ceili(maxf(hx, maxf(hz, hs)) / RC) + 2) * 2; vmask.resize(_vw * _vw); var D = _json("rivers.json"); base_br = D.br
 	for r in D.riv:
 		var p := PackedFloat64Array(r.p); var k := riv.size(); riv.append({n = r.n, p = p})
 		for i in p.size() / 4 - 1: _mark(vhash, Vector2(p[i * 4], p[i * 4 + 1]), Vector2(p[i * 4 + 4], p[i * 4 + 5]), maxf(p[i * 4 + 2], p[i * 4 + 6]), [k, i], 1)
-	for q in D.br:
-		var E: Dictionary = re[int(q.e)]; var i := int(q.i); var a := Vector2(q.a[0], q.a[1]); var b := Vector2(q.b[0], q.b[1])
-		var B := {e = int(q.e), s0 = E.cum[i], s1 = E.cum[i + 1], a = a, b = b, d = (b - a).normalized(), L = a.distance_to(b), r = int(q.r), w = ROADW[E.cls] * .5 + 1.0, ya = height(a.x, a.y), yb = height(b.x, b.y), up = true, id = br.size()}
-		if not E.has("br"): E.br = {} # stretch of road: bridge
-		E.br[i] = br.size(); _mark(bhash, a, b, 30, [br.size()], 2); br.append(B)
 func river(x: float, z: float) -> float: # height of the river water here, NONE where there is no river. The water sheet reaches into the banks: compare with height()
 	var i := _vc(x, z)
 	if i < 0 or vmask[i] & 1 == 0: return NONE
@@ -184,19 +179,28 @@ func los(a: Vector3, b: Vector3) -> bool:
 	return true
 
 # ---------------- roads ----------------
+var base_r: Dictionary; var base_br: Array # as in the files
+var fixes: Array = []        # the player's own corrections, see roads.gd
 func _load_roads() -> void:
-	var D = _json("roads.json"); rn = D.nodes
-	for i in rn.size(): radj.append(PackedInt32Array())
-	for E in D.edges:
-		var a := int(E[0]); var b := int(E[1]); var p := PackedFloat64Array([rn[a][0], rn[a][1]])
-		var x: float = p[0]; var z: float = p[1]; var ds: Array = E[4]
+	base_r = _json("roads.json"); var have := {}; for id in base_r.get("fixes", []): have[id] = 1
+	var own: Array = [] if "--test" in " ".join(OS.get_cmdline_user_args()) else load("res://scripts/roads.gd").read() # tests always run on the same roads
+	lay_roads(own.filter(func(f): return not have.has(f.id)))
+func lay_roads(own: Array) -> Array: # all roads and bridges, with these corrections. Returns the corrections that do not fit
+	for c in bhash: var i := _vc(c.x * RC + 1, c.y * RC + 1); if i >= 0: vmask[i] &= ~2
+	fixes = own; rn = base_r.nodes.duplicate(); re = []; radj = []; rhash = {}; rcache = {}; br = []; bhash = {}; var L := []; var Q: Array = base_br.duplicate(); var bad := []
+	for E in base_r.edges:
+		var a := int(E[0]); var b := int(E[1]); var p := PackedFloat64Array([rn[a][0], rn[a][1]]); var x: float = p[0]; var z: float = p[1]; var ds: Array = E[4]
 		for i in range(0, ds.size(), 2): x += ds[i]; z += ds[i + 1]; p.append(x); p.append(z)
-		p.append(rn[b][0]); p.append(rn[b][1])
+		p.append(rn[b][0]); p.append(rn[b][1]); L.append([a, b, int(E[2]), p])
+	if not own.is_empty(): bad = load("res://scripts/roads.gd").apply(rn, L, Q, own)
+	for i in rn.size(): radj.append(PackedInt32Array())
+	for E in L:
+		var a: int = E[0]; var b: int = E[1]; var p: PackedFloat64Array = E[3]
 		var m := p.size() / 2; var cum := PackedFloat64Array(); cum.resize(m); var k := re.size()
 		for i in range(1, m):
 			var ax := p[i * 2 - 2]; var az := p[i * 2 - 1]; var bx := p[i * 2]; var bz := p[i * 2 + 1]
-			var L := Vector2(bx - ax, bz - az).length(); cum[i] = cum[i - 1] + L
-			var n := ceili(L / 200.0); var seen := {}
+			var D := Vector2(bx - ax, bz - az).length(); cum[i] = cum[i - 1] + D
+			var n := ceili(D / 200.0); var seen := {}
 			for s in n + 1:
 				var sx := ax + (bx - ax) * s / maxi(n, 1); var sz := az + (bz - az) * s / maxi(n, 1)
 				for cx in range(floori((sx - 125) / RC), floori((sx + 125) / RC) + 1):
@@ -204,7 +208,13 @@ func _load_roads() -> void:
 			for c in seen:
 				if not rhash.has(c): rhash[c] = PackedInt32Array()
 				rhash[c].append(k); rhash[c].append(i - 1)
-		re.append({a = a, b = b, cls = int(E[2]), len = cum[m - 1], p = p, cum = cum}); radj[a].append(k); radj[b].append(k)
+		re.append({a = a, b = b, cls = E[2], len = cum[m - 1], p = p, cum = cum}); radj[a].append(k); radj[b].append(k)
+	for q in Q:
+		var E: Dictionary = re[int(q.e)]; var i := int(q.i); var a := Vector2(q.a[0], q.a[1]); var b := Vector2(q.b[0], q.b[1])
+		var B := {e = int(q.e), s0 = E.cum[i], s1 = E.cum[i + 1], a = a, b = b, d = (b - a).normalized(), L = a.distance_to(b), r = int(q.r), w = ROADW[E.cls] * .5 + 1.0, ya = height(a.x, a.y), yb = height(b.x, b.y), up = true, id = br.size()}
+		if not E.has("br"): E.br = {} # stretch of road: bridge
+		E.br[i] = br.size(); _mark(bhash, a, b, 30, [br.size()], 2); br.append(B)
+	return bad
 func _seg(k: int, i: int, x: float, z: float) -> Array: # [dist, px, pz, along]
 	var E: Dictionary = re[k]; var p: PackedFloat64Array = E.p; var o := i * 2
 	var ax := p[o]; var az := p[o + 1]; var dx := p[o + 2] - ax; var dz := p[o + 3] - az; var L := dx * dx + dz * dz
@@ -231,8 +241,9 @@ func on_road(x: float, z: float, m: float) -> bool:
 		if _seg(l[q], l[q + 1], x, z)[0] < ROADW[re[l[q]].cls] * .5 + m: return true
 	return false
 func _search(A: Dictionary, B: Dictionary, ban := 0) -> Array: # ban: a country (cell & 7) to keep out of where there is any other way
-	var key := (int(A.e) * 8192 + int(B.e)) * 8 + ban
+	var key := Vector4i(A.e, int(A.s / 300), int(B.e) * 8 + ban, int(B.s / 300)) # also where on the road: from the other end of a long one another way may be shorter
 	if rcache.has(key): return rcache[key]
+	if rcache.size() > 4000: rcache.clear()
 	var g := {}; var prev := {}; var pe := {}; var done := {}; var heap: Array = []
 	var ea: Dictionary = re[A.e]; var eb: Dictionary = re[B.e]
 	var push := func(n: int, f: float) -> void:

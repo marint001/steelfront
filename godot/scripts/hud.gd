@@ -1,16 +1,18 @@
 extends Control
 # HUD, menus and maps, drawn with the canvas API.
 const BLUE := Color(.36, .65, 1); const RED := Color(1, .36, .3); const KH := Color(.84, .78, .56); const INK := Color(.93, .95, .92); const DIM := Color(.68, .72, .66); const PANEL := Color(.055, .08, .06, .78)
-var g; var font: Font; var map_tex: Texture2D; var span := 10000.0; var big := false; var help := false; var killer := ""; var block_fire := false
+const Keys := preload("res://scripts/keys.gd")
+var g; var font: Font; var bold: FontVariation; var map_tex: Texture2D; var span := 10000.0; var big := false; var help := false; var killer := ""; var block_fire := false
 var msg_t := 0.0; var msg_s := ""; var msg_c := INK; var feeds: Array = []; var menu: Control; var spawn_box: Control; var pause_box: Control; var end_box: Control; var end_l: Label; var spawn_n: Label; var sm_t := 0.0; var lic_box: PanelContainer; var spawn_l: Label; var unit_grid: GridContainer; var kit_row: GridContainer; var smap: Control; var sv := {x = 0.0, z = 0.0, span = 0.0}
-var howto; var fort; var army; var plan; var raid; var fort_b: Button; var tech_box: PanelContainer; var tb := {}; var tech_l: Label; var tech_n: Label; var tech_a: Button; var tech_t := 0.0; var saves_box: PanelContainer; var save_b: Button; var tech_b: Button; var tech_c: Button
+var howto; var fort; var army; var plan; var raid; var intel; var fort_b: Button; var tech_box: PanelContainer; var tb := {}; var tech_l: Label; var tech_n: Label; var tech_a: Button; var tech_t := 0.0; var saves_box: PanelContainer; var save_b: Button; var tech_b: Button; var tech_c: Button
 func keys_changed() -> void: # buttons that show a key
 	tech_b.text = g.opt.t("Research  {U}"); tech_c.text = g.opt.t("Close  {U}"); fort_b.text = g.opt.t("Defences  {L}"); fort.keys_changed(); g.cmd.keys_changed()
 func kmh(u: Ent) -> int: return roundi(absf(u.speed if u.dom == "sea" or (u.dom == "ground" and u.kin != "inf") else u.vel.length()) * 3.6)
 func km(m: float) -> String: return "%d m" % roundi(m) if m < 1000 else "%.1f km" % (m / 1000) if m < 10000 else "%d km" % roundi(m / 1000)
 func setup(game) -> void:
 	g = game; set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; font = load("res://data/font.woff2"); var im := Image.new(); im.load_png_from_buffer(FileAccess.get_file_as_bytes("res://data/map.bin")); _paint_rivers(im); map_tex = ImageTexture.create_from_image(im); sv.span = 2 * maxf(Map.hx, Map.hz)
-	var th := Theme.new(); th.default_font = font; th.default_font_size = 18; theme = th; mm = Control.new(); mm.clip_contents = true; mm.mouse_filter = MOUSE_FILTER_IGNORE; mm.hide(); mm.draw.connect(func(): draw_map(mm, Rect2(Vector2.ZERO, mm.size), mm_c.x, mm_c.y, mm_s, true)); add_child(mm); _menu(); _spawn(); _boxes(); _tech(); fort = load("res://scripts/fort_view.gd").new(); fort.setup(self); army = load("res://scripts/army_view.gd").new(); army.setup(self); plan = load("res://scripts/plan_view.gd").new(); plan.setup(self); raid = load("res://scripts/raid_view.gd").new(); raid.setup(self); howto = load("res://scripts/howto.gd").new(); add_child(howto); howto.setup(self); process_mode = PROCESS_MODE_ALWAYS
+	bold = FontVariation.new(); bold.base_font = font; bold.variation_embolden = .8
+	var th := Theme.new(); th.default_font = font; th.default_font_size = 18; theme = th; mm = Control.new(); mm.clip_contents = true; mm.mouse_filter = MOUSE_FILTER_IGNORE; mm.hide(); mm.draw.connect(func(): draw_map(mm, Rect2(Vector2.ZERO, mm.size), mm_c.x, mm_c.y, mm_s, true)); add_child(mm); _menu(); _spawn(); _boxes(); _tech(); fort = load("res://scripts/fort_view.gd").new(); fort.setup(self); army = load("res://scripts/army_view.gd").new(); army.setup(self); plan = load("res://scripts/plan_view.gd").new(); plan.setup(self); raid = load("res://scripts/raid_view.gd").new(); raid.setup(self); intel = load("res://scripts/intel.gd").new(); intel.setup(self); howto = load("res://scripts/howto.gd").new(); add_child(howto); howto.setup(self); process_mode = PROCESS_MODE_ALWAYS
 func _sb(c: Color, r := 8, pad := 12) -> StyleBoxFlat: var s := StyleBoxFlat.new(); s.bg_color = c; s.set_corner_radius_all(r); s.set_content_margin_all(pad); s.border_color = Color(1, 1, 1, .14); s.set_border_width_all(1); return s
 func _btn(t: String, f: Callable, hot := false) -> Button:
 	var b := Button.new(); b.text = t; b.focus_mode = FOCUS_NONE; b.add_theme_stylebox_override("normal", _sb(KH if hot else Color(1, 1, 1, .08), 7, 9)); b.add_theme_stylebox_override("hover", _sb(KH.lightened(.2) if hot else Color(1, 1, 1, .2), 7, 9)); b.add_theme_stylebox_override("pressed", _sb(KH, 7, 9)); b.add_theme_stylebox_override("disabled", _sb(Color(1, 1, 1, .03), 7, 9))
@@ -95,6 +97,8 @@ func _kit_row() -> void: # loadouts of the jets, bombers and ships the player ta
 		b.selected = O.find(g.ld.chosen(ty)); b.tooltip_text = g.ld.text(ty, g.ld.chosen(ty))
 		b.item_selected.connect(func(i): g.ld.sel[ty] = O[i]; b.tooltip_text = g.ld.text(ty, O[i]))
 	if g.eye_.known(0): var c := _btn("", func(): g.eye_.want = not g.eye_.want; _kit_row()); c.clip_text = true; c.text = "Vehicles: %s" % ("with small radar" + (" (+1 point)" if g.tech.personal() else "") if g.eye_.want else "no small radar"); c.toggle_mode = true; c.set_pressed_no_signal(g.eye_.want); c.custom_minimum_size = Vector2(208, 38); c.add_theme_font_size_override("font_size", 14); c.tooltip_text = "Warns of drones within 3 km and aircraft within 8 km"; kit_row.add_child(c)
+	for q in [["want", g.ext.known(0), "Carriers", "anti-tank missile", g.ext.COST, "For trucks and carriers that have none. It is on the next free button"], ["want_s", g.ext.ready(0), "Howitzers", "guided shells", g.ext.SET, "Four shells that hit within 5 m, only an enemy your side sees now"]]:
+		if q[1]: var c := _btn("", func(): g.ext.set(q[0], not g.ext.get(q[0])); _kit_row()); c.clip_text = true; c.text = "%s: %s%s" % [q[2], "" if g.ext.get(q[0]) else "no ", q[3]] + (" (+%d)" % q[4] if g.ext.get(q[0]) and g.tech.personal() else ""); c.toggle_mode = true; c.set_pressed_no_signal(g.ext.get(q[0])); c.custom_minimum_size = Vector2(208, 38); c.add_theme_font_size_override("font_size", 14); c.tooltip_text = q[5]; kit_row.add_child(c)
 func _boxes() -> void:
 	pause_box = _box("Paused"); pause_box.get_child(0).add_child(_btn("Resume", toggle_pause, true)); save_b = _btn("Save game", func(): msg("Game saved" if g.save.write("save") else "Saving failed", INK); toggle_pause()); pause_box.get_child(0).add_child(save_b); pause_box.get_child(0).add_child(_btn("How to play  F1", func(): howto.open())); pause_box.get_child(0).add_child(_btn("Settings", func(): g.opt.open())); pause_box.get_child(0).add_child(_btn("Main menu", func(): g.save.autosave(); toggle_pause(); to_menu())); pause_box.get_child(0).add_child(_btn("Quit", func(): g.save.autosave(); get_tree().quit())); saves_box = _box("Saved games"); end_box = _box("Victory"); end_l = end_box.get_child(0).get_child(0); end_box.get_child(0).add_child(_btn("Main menu", to_menu, true))
 	lic_box = _box("Licences"); var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(900, 560); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; var parts := PackedStringArray()
@@ -110,9 +114,10 @@ func escape() -> void:
 	elif army.box.visible: army.close()
 	elif plan.box.visible: plan.close()
 	elif raid.box.visible: raid.close()
+	elif intel.box.visible: intel.close()
 	else: toggle_pause()
 func to_menu() -> void: # the menu is made again because a loaded game may have changed the settings
-	g.sand.leave(); menu.free(); _menu(); move_child(menu, 0); tech_box.hide(); fort.box.hide(); army.close(); plan.close(); raid.close(); end_box.hide(); spawn_box.hide(); pause_box.hide(); g.new_match(true); g.state = "menu"; menu.show(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	g.sand.leave(); menu.free(); _menu(); move_child(menu, 0); tech_box.hide(); fort.box.hide(); army.close(); plan.close(); raid.close(); intel.close(); end_box.hide(); spawn_box.hide(); pause_box.hide(); g.new_match(true); g.state = "menu"; menu.show(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 func end_text(win: bool) -> void: end_l.text = "%s\n%d min · %d kills · %d deaths" % ["Victory" if win else "Defeat", int(g.match_t / 60), g.stats.kills, g.stats.deaths] + ("\n%d of %d launchers destroyed · %d of %d cities standing\n%d missiles fired, %d stopped" % [g.hunt.total - g.hunt.left(), g.hunt.total, g.hunt.standing(), g.hunt.cities.size(), g.hunt.fired, g.hunt.stopped] if g.hunt.on() else "\n%d of %d cities held" % [g.city.held(), g.city.towns().size()] if g.city.on() else ""); end_l.add_theme_font_size_override("font_size", 26); end_box.reset_size(); spawn_box.hide(); tech_box.hide(); end_box.show(); end_box.position = (size - end_box.size) / 2
 func fit(b: Control) -> void: # in the middle of the screen, a little smaller when it would not fit
 	b.reset_size(); b.scale = Vector2.ONE * minf(1, minf((size.x - 16) / b.size.x, (size.y - 16) / b.size.y)); b.position = (size - b.size * b.scale) / 2
@@ -124,7 +129,7 @@ func _process(dt: float) -> void:
 	if g and g.state != "spawn" and spawn_box.visible: spawn_box.hide()
 	sm_t -= dt; if spawn_box.visible and sm_t < 0: sm_t = .4; smap.queue_redraw()
 	tech_t -= dt; if tech_box.visible and tech_t < 0: tech_t = .25; _tech_refresh()
-	if g: fort.tick(dt); army.tick(dt); plan.tick(dt); raid.tick(dt)
+	if g: fort.tick(dt); army.tick(dt); plan.tick(dt); raid.tick(dt); intel.tick(dt)
 	if big and g and g.state != "play": big = false
 	if big and not get_tree().paused and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	block_fire = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
@@ -132,6 +137,11 @@ func tx(p: Vector2, s: String, sz := 16, c := INK, al := HORIZONTAL_ALIGNMENT_LE
 	var o: CanvasItem = ci if ci else self
 	if al != HORIZONTAL_ALIGNMENT_LEFT: p.x -= w / 2 if al == HORIZONTAL_ALIGNMENT_CENTER else w
 	o.draw_string_outline(font, p, s, al, w, sz, 5, Color(0, 0, 0, .65)); o.draw_string(font, p, s, al, w, sz, c)
+func tk(p: Vector2, s: String, sz := 13, c := DIM, al := HORIZONTAL_ALIGNMENT_LEFT, ci: CanvasItem = null) -> void: # text with keys: "{K} research" shows the player's own key, bold and yellow
+	var L := Keys.parts(g, s); var W := L.map(func(q): return (bold if q[1] else font).get_string_size(q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x); var o: CanvasItem = ci if ci else self
+	if al != HORIZONTAL_ALIGNMENT_LEFT: p.x -= W.reduce(func(a, b): return a + b, 0.0) * (.5 if al == HORIZONTAL_ALIGNMENT_CENTER else 1.0)
+	for i in L.size():
+		var f: Font = bold if L[i][1] else font; o.draw_string_outline(f, p, L[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 5, Color(0, 0, 0, .65)); o.draw_string(f, p, L[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Keys.KEY if L[i][1] else c); p.x += W[i]
 func proj(p: Vector3) -> Vector2: # INF when it is not on the screen; far-off points cannot be drawn
 	if g.cam.is_position_behind(p): return Vector2.INF
 	var q: Vector2 = g.cam.unproject_position(p); return q if Rect2(Vector2.ZERO, size).grow(200).has_point(q) else Vector2.INF
@@ -166,10 +176,9 @@ func draw_map(o: CanvasItem, r: Rect2, cx: float, cz: float, sp: float, names: b
 		for e in g.fog.contacts:
 			if g.spotted[0].get(e, 0.0) >= g.match_t: continue
 			var q: Array = g.fog.contacts[e]; var c: Vector2 = P.call(q[0], q[1]); if r.has_point(c): o.draw_arc(c, 3.6, 0, TAU, 10, Color(1, .5, .45, .85 * (1 - (g.match_t - q[2]) / g.fog.KEEP)), 1.4, true)
+	if sat: for t in 2: for s in g.fort.places(t): for e in s.structs: # photographs of the buildings, at flags and bridges too; defences of the enemy only once somebody has seen them
+		if e.alive and g.fog.known(e): var q: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if r.grow((1500.0 if g.foot.has(e.type) else 60.0) * k).has_point(q): g.sat.stamp(o, e, q, k, 22.0)
 	for t in 2: for s in g.sites[t]:
-		for e in s.structs: # photographs of the buildings; defences of the enemy only once somebody has seen them
-			if not sat or not e.alive or not g.fog.known(e): continue
-			var q: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if r.grow((1500.0 if g.foot.has(e.type) else 60.0) * k).has_point(q): g.sat.stamp(o, e, q, k, 22.0)
 		for e in s.structs:
 			if not e.alive or e.aux or k >= .12: continue
 			var q: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if not r.has_point(q): continue
@@ -178,7 +187,7 @@ func draw_map(o: CanvasItem, r: Rect2, cx: float, cz: float, sp: float, names: b
 		for e in s.structs: if e.alive and not e.aux: var q: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if r.has_point(q): if k >= .12 and names: tx(q + Vector2(0, -20), e.d.n, 12, g.TEAMCSS[t].lightened(.45), HORIZONTAL_ALIGNMENT_CENTER, 220, o)
 		for e in s.structs: if e.alive and not e.aux: var q: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if r.has_point(q): if not g.rep.works(e, true): o.draw_line(q - Vector2(6, 6), q + Vector2(6, 6), Color(1, .8, .2), 2.5, true); o.draw_line(q + Vector2(-6, 6), q + Vector2(6, -6), Color(1, .8, .2), 2.5, true)
 		var c: Vector2 = P.call(s.x, s.z); if names and r.grow(-10).has_point(c): tx(c + Vector2(9, 5), s.n, 13, g.TEAMCSS[t].lightened(.4), HORIZONTAL_ALIGNMENT_LEFT, -1, o)
-	if sp < 60000 and not g.demo: for S in g.fort.places(0): for e in g.fort.built(S): var c: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if r.has_point(c): o.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -5), c + Vector2(5, 0), c + Vector2(0, 5), c + Vector2(-5, 0)]), g.TEAMCSS[0].lightened(.3) if not e.out else Color(1, .8, .2))
+	if sp < 60000 and not g.demo: for S in g.fort.places(0): for e in g.fort.built(S): var c: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if r.has_point(c): spot(o, c, 4.0, g.TEAMCSS[0].lightened(.3) if not e.out else Color(1, .8, .2), true); if k > .2: g.cnd.bars(o, c + Vector2(0, 8), 22, g.cnd.of(e))
 	if sp < 60000 and not g.demo: for S in g.fort.places(0): for e in g.fort.built(S): var q: Dictionary = g.fort.aim(e); if not q.is_empty(): var L := cut_line(r, P.call(e.pos.x + Map.ox, e.pos.z + Map.oz), P.call(q.p.x + Map.ox, q.p.z + Map.oz)); if L.size() > 1: o.draw_line(L[0], L[1], Color(1, .35, .25, .85), 1.5, true)
 	if not g.demo: for S in g.fort.places(1): for e in S.structs: if e.alive and e.aux and g.fog.known(e): _found(o, r, P.call(e.pos.x + Map.ox, e.pos.z + Map.oz), e, k, names)
 	for p in g.points:
@@ -189,23 +198,25 @@ func draw_map(o: CanvasItem, r: Rect2, cx: float, cz: float, sp: float, names: b
 		if not e.unit or not e.alive or e.is_player or (e.team == 1 and g.spotted[0].get(e, 0.0) < g.match_t): continue
 		var c: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if not r.has_point(c): continue
 		var col: Color = g.TEAMCSS[e.team].lightened(.25)
-		if sat and e.dom != "drone" and g.sat.stamp(o, e, c, k): o.draw_arc(c, maxf(9, e.r * k * 1.15), 0, TAU, 28, col, 1.5, true); continue
-		if e.dom == "drone": o.draw_rect(Rect2(c - Vector2(1.5, 1.5), Vector2(3, 3)), col); continue
-		if e.cls == "air": o.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -6), c + Vector2(5, 5), c + Vector2(-5, 5)]), col)
-		else: o.draw_circle(c, 4.5 if e.cls == "ship" else 3.2, Color.BLACK); o.draw_circle(c, 3.5 if e.cls == "ship" else 2.4, col)
+		if sat and e.dom != "drone" and g.sat.stamp(o, e, c, k): square(o, c, maxf(8, e.r * k * 1.1), col, 1.5); continue
+		spot(o, c, 1.6 if e.dom == "drone" else 3.6 if e.cls == "ship" else 3.0 if e.cls == "air" else 2.4, col)
 	if g.hunt.on():
 		for q in g.hunt.tracks: var c: Vector2 = P.call(q.x, q.z); _ring(o, r, c, maxf(9, q.r * k), g.hunt.ORANGE); if r.has_point(c): o.draw_circle(c, 2.5, g.hunt.ORANGE); if names: tx(c + Vector2(0, -maxf(9, q.r * k) - 5), "launch %s ago" % ("%d s" % (g.match_t - q.t0)), 12, g.hunt.ORANGE, HORIZONTAL_ALIGNMENT_CENTER, 160, o)
 		for q in g.hunt.cities: var c: Vector2 = P.call(q.x, q.z); if r.grow(-8).has_point(c): o.draw_rect(Rect2(c - Vector2(6, 6), Vector2(12, 12)), Color(0, 0, 0, .7)); o.draw_rect(Rect2(c - Vector2(4, 4), Vector2(8, 8)), Color(.5, .83, .42) if q.hp > 50 else Color(.9, .76, .3) if q.hp > 0 else Color(.35, .33, .33)); if names: tx(c + Vector2(9, -5), q.n, 12, KH, HORIZONTAL_ALIGNMENT_LEFT, -1, o)
-		for L in g.hunt.tels: if L.e.alive and g.spotted[0].get(L.e, 0.0) >= g.match_t: var c: Vector2 = P.call(L.e.pos.x + Map.ox, L.e.pos.z + Map.oz); if r.has_point(c): o.draw_circle(c, 7, Color.BLACK); o.draw_circle(c, 5.5, g.hunt.ORANGE)
-	g.guide.draw_map(o, r, P)
+		for L in g.hunt.tels: if L.e.alive and g.spotted[0].get(L.e, 0.0) >= g.match_t: var c: Vector2 = P.call(L.e.pos.x + Map.ox, L.e.pos.z + Map.oz); if r.has_point(c): spot(o, c, 5.0, g.hunt.ORANGE)
+	g.alm.draw_map(self, o, r, P, names); g.guide.draw_map(o, r, P); if not g.demo: g.lit.draw_map(o, r, P)
 	if sel and not g.spawn_sel.is_empty(): o.draw_arc(P.call(g.spawn_sel.x, g.spawn_sel.z), 14, 0, TAU, 32, Color(1, .82, .3), 3, true)
 	if sat and g.player and g.player.alive and k > .8: g.sat.stamp(o, g.player if g.player.in_v == null else g.player.in_v, P.call(g.player.pos.x + Map.ox, g.player.pos.z + Map.oz), k)
-	if g.player and g.player.alive: var c: Vector2 = P.call(g.player.pos.x + Map.ox, g.player.pos.z + Map.oz); var f := Vector2(sin(g.cam_yaw), cos(g.cam_yaw)); var s := Vector2(-f.y, f.x); o.draw_colored_polygon(PackedVector2Array([c + f * 11, c - f * 7 + s * 7, c - f * 3, c - f * 7 - s * 7]), Color.WHITE)
+	if g.player and g.player.alive: var c: Vector2 = P.call(g.player.pos.x + Map.ox, g.player.pos.z + Map.oz); var f := Vector2(sin(g.cam_yaw), cos(g.cam_yaw)); var s := Vector2(-f.y, f.x); if r.grow(12).has_point(c): o.draw_colored_polygon(PackedVector2Array([c + f * 11, c - f * 7 + s * 7, c - f * 3, c - f * 7 - s * 7]), Color.WHITE)
+	if intel.e != null and intel.seen(intel.e): var c: Vector2 = P.call(intel.e.pos.x + Map.ox, intel.e.pos.z + Map.oz); if r.has_point(c): intel.mark(o, c, 9)
 	o.draw_rect(r, Color(1, 1, 1, .25), false, 1)
 func _found(o: CanvasItem, r: Rect2, c: Vector2, e: Ent, k: float, names: bool) -> void: # a defence of the enemy that one of ours has seen: it stays on every map
 	if not r.has_point(c): return
-	var s := 5.0 if k > .004 else 3.2; o.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s - 1.5), c + Vector2(s + 1.5, 0), c + Vector2(0, s + 1.5), c + Vector2(-s - 1.5, 0)]), Color.BLACK); o.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s), c + Vector2(s, 0), c + Vector2(0, s), c + Vector2(-s, 0)]), g.TEAMCSS[1].lightened(.3) if not e.out else Color(1, .8, .2))
+	spot(o, c, 4.0 if k > .004 else 2.8, g.TEAMCSS[1].lightened(.3) if not e.out else Color(1, .8, .2), true)
 	if names and k > .05: tx(c + Vector2(0, -10), e.d.n, 11, g.TEAMCSS[1].lightened(.45), HORIZONTAL_ALIGNMENT_CENTER, 200, o)
+func spot(o: CanvasItem, c: Vector2, s: float, col: Color, hollow := false) -> void: # the mark of a unit on a map: always a square, blue ours, red theirs; hollow: a defence. Triangles are missiles (alarm.gd)
+	o.draw_rect(Rect2(c - Vector2(s, s) - Vector2.ONE, Vector2(s, s) * 2 + Vector2(2, 2)), Color.BLACK); o.draw_rect(Rect2(c - Vector2(s, s), Vector2(s, s) * 2), col)
+	if hollow: o.draw_rect(Rect2(c - Vector2(s, s) * .45, Vector2(s, s) * .9), Color(.05, .06, .05))
 func _ring(o: CanvasItem, r: Rect2, c: Vector2, rad: float, col: Color) -> void: # a circle that stays inside the map
 	var a := c + Vector2(rad, 0)
 	for i in range(1, 49):
@@ -240,8 +251,9 @@ func defences(o: CanvasItem, from: Vector3, far := 1500.0) -> void: # names of y
 			var d: float = e.pos.distance_to(from); if d > far * 4: continue
 			var q: Dictionary = g.fort.aim(e); if q.is_empty() and d > far: continue
 			var c := proj(e.center() + Vector3(0, e.r * .6 + 3, 0)); if c == Vector2.INF: continue
-			tx(c, e.d.n if q.is_empty() else "%s ▸ %s, %s" % [e.d.n, q.n, km(q.d)], 13, Color(.75, .87, 1, .8) if q.is_empty() else Color(1, .62, .52), HORIZONTAL_ALIGNMENT_CENTER, 420, o)
-			var b := proj(q.p) if not q.is_empty() else Vector2.INF; if b != Vector2.INF: o.draw_line(c + Vector2(0, 5), b, Color(1, .35, .25, .5), 1.5, true); o.draw_arc(b, 9, 0, TAU, 20, Color(1, .35, .25, .8), 1.5, true)
+			var cd: Dictionary = g.cnd.of(e); var n: String = e.d.n + (" · " + cd.s if cd.out else " · loading %d s" % ceili(cd.load) if cd.load > 0 else ""); g.cnd.bars(o, c + Vector2(0, 5), 44, cd)
+			tx(c, n if q.is_empty() else "%s ▸ %s, %s" % [n, q.n, km(q.d)], 13, Color(.75, .87, 1, .8) if q.is_empty() else Color(1, .62, .52), HORIZONTAL_ALIGNMENT_CENTER, 420, o)
+			var b := proj(q.p) if not q.is_empty() else Vector2.INF; if b != Vector2.INF: o.draw_line(c + Vector2(0, 14), b, Color(1, .35, .25, .5), 1.5, true); o.draw_arc(b, 9, 0, TAU, 20, Color(1, .35, .25, .8), 1.5, true)
 func draw_leads(o: CanvasItem) -> void: # launch areas, launchers in sight and cities, in the 3D view
 	if not g.hunt.on(): return
 	for q in g.hunt.tracks:
@@ -279,13 +291,13 @@ func _draw() -> void:
 	if not (g.state == "cmd" and g.cmd.big): for i in feeds.size(): var f: Array = feeds[i]; tx(Vector2(S.x - (444 if g.sand.box != null and g.sand.box.visible and g.state == "cmd" else 14), 300 + i * 22), "%s %s %s" % [f[0], f[4], f[2]] if f[1] >= 0 else f[2] + " lost", 15, g.TEAMCSS[f[1]].lightened(.3) if f[1] >= 0 else g.TEAMCSS[f[3]].lightened(.3), HORIZONTAL_ALIGNMENT_RIGHT, 500)
 	if g.state == "cmd":
 		if g.shot != null: _shot_panel(mid)
-		elif not g.cmd.big: tx(Vector2(mid.x, 130 if g.hunt.on() else 108 if g.tech.on() else 88), g.opt.t("{W} {A} {S} {D} move · {Q} {E} turn · wheel zoom · middle drag tilt · Ctrl+1-9 groups · {T} follow a shot · {C} follow a unit · {M} map · {O} units · {I} deploy · {Space} pause · F1 help"), 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 900)
+		elif not g.cmd.big: tk(Vector2(mid.x, 130 if g.hunt.on() else 108 if g.tech.on() else 88), "{W} {A} {S} {D} move · {Q} {E} turn · <wheel> zoom · {T} follow a shot · {C} follow a unit · {M} map · {O} units · {I} deploy · {Space} stop the battle · {F1} all keys", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	if g.state != "play" or u == null or not u.alive: return
 	# markers
 	var near := []
 	near = g.pil.link(self, self, u.pos, mid, u)
 	marks(self, near.filter(func(e): return e != g.pil.pin), u.pos, mid, [], g.art.marks())
-	defences(self, u.pos); draw_leads(self); g.art.draw(self); g.pil.draw(self)
+	defences(self, u.pos); g.alm.draw(self, self); draw_leads(self); g.art.draw(self); g.pil.draw(self)
 	if g.scp.on: g.scp.draw(self)
 	var to: Array = g.guide.targets(); if g.opt.v.signs and g.shot == null and g.drn.fly == null: g.guide.signs(self, to)
 	if g.opt.v.compass and g.shot == null and g.drn.fly == null: g.guide.compass(self, mid.x, _top(), to)
@@ -297,17 +309,17 @@ func _draw() -> void:
 		if u.dom == "jet" and g.drn.fly == null: var c := proj(u.pos + u.fwd * 600); if c != Vector2.INF: draw_arc(c, 8, 0, TAU, 20, Color(.6, .95, .6), 2, true)
 	else:
 		_shot_panel(mid)
-	# a triangle on every missile that is tracking the player
+	# a slim triangle on every missile that is tracking the player
 	var inc: bool = false
 	for p in g.projs:
 		if p.tgt != u: continue
 		inc = true; var c = g.cam.unproject_position(p.pos) if not g.cam.is_position_behind(p.pos) else mid - (g.cam.unproject_position(p.pos) - mid).normalized() * 5000; var ang := 0.0; var q: Vector2 = c - mid; var l := maxf(absf(q.x) / (mid.x * .92), absf(q.y) / (mid.y * .86)); if l > 1: c = mid + q / l; ang = q.angle() + PI / 2
-		var tri := PackedVector2Array([Vector2(0, -17), Vector2(16, 13), Vector2(-16, 13), Vector2(0, -17)]); for i in 4: tri[i] = tri[i].rotated(ang) + c
-		draw_polyline(tri, Color(0, 0, 0, .6), 6, true); draw_polyline(tri, Color(1, .23, .19), 3.2, true); tx(c + Vector2(0, 32), km(p.pos.distance_to(u.pos)), 14, Color(1, .45, .4), HORIZONTAL_ALIGNMENT_CENTER, 100)
+		var tri := PackedVector2Array([Vector2(0, -19), Vector2(10, 12), Vector2(-10, 12), Vector2(0, -19)]); for i in 4: tri[i] = tri[i].rotated(ang) + c
+		draw_polyline(tri, Color(0, 0, 0, .55), 3.6, true); draw_polyline(tri, Color(1, .23, .19), 1.8, true); tx(c + Vector2(0, 32), km(p.pos.distance_to(u.pos)), 14, Color(1, .45, .4), HORIZONTAL_ALIGNMENT_CENTER, 100)
 	var fpv_in := false
 	for e in g.drn.list: # attack drones coming for the player, once somebody has seen them
 		if e.team == 0 or not e.alive or e.tgt != u or e.wp.dmg <= 0 or not g.drn.known(e, 0): continue
-		fpv_in = true; var c := proj(e.pos); if c != Vector2.INF: draw_polyline(PackedVector2Array([c + Vector2(0, -13), c + Vector2(13, 0), c + Vector2(0, 13), c + Vector2(-13, 0), c + Vector2(0, -13)]), Color(1, .62, .2), 3, true); tx(c + Vector2(0, 30), km(e.pos.distance_to(u.pos)), 14, Color(1, .7, .4), HORIZONTAL_ALIGNMENT_CENTER, 100)
+		fpv_in = true; var c := proj(e.pos); if c != Vector2.INF: square(self, c, 11, Color(1, .62, .2), 2.4); tx(c + Vector2(0, 30), km(e.pos.distance_to(u.pos)), 14, Color(1, .7, .4), HORIZONTAL_ALIGNMENT_CENTER, 100)
 	var wn := ""
 	if g.out_t > 0: wn = "%s · turn back %d" % ["ENEMY COUNTRY" if Map.in_bounds(u.pos) else "OUT OF BOUNDS", ceili(10 - g.out_t)]
 	elif inc: wn = g.opt.t("MISSILE INBOUND · press {F} for flares") if u.d.get("flares", 0) > 0 else "MISSILE INBOUND"
@@ -323,35 +335,38 @@ func _draw() -> void:
 	draw_style_box(_sb(PANEL), Rect2(14, S.y - 100, 380, 86)); tx(Vector2(28, S.y - 72), u.d.n, 21); var hp: float = u.hp / u.d.hp; draw_rect(Rect2(28, S.y - 62, 352, 8), Color(1, 1, 1, .15)); draw_rect(Rect2(28, S.y - 62, 352 * hp, 8), Color(.5, .83, .42) if hp > .5 else Color(.9, .76, .3) if hp > .25 else RED)
 	var st := "Speed %d km/h" % kmh(u); if u.vel.length() > 340: st += "  Mach %.1f" % (u.vel.length() / 340)
 	if u.cls == "air": st += "    Alt %d m    Flares %d" % [u.pos.y - Map.ghw(u.pos), u.flares]
+	if u.cls == "air" and not u.gnd: st += "    Seen by the enemy" if g.spotted[1].get(u, 0.0) >= g.match_t else "    Not seen"
 	if u.dom == "jet": st += "    Thr %d%%    %.1f G" % [u.throttle * 100, u.gs]
 	if u.dom == "jet" and u.d.has("fly") and u.op.is_empty(): st += ("    AFTERBURNER" if u.burn else "    AIR BRAKE" if u.brk > .3 else "") + ("    GEAR" if g.ops.wheels(u) else "") + ("    FLAPS" if g.flaps(u) > .3 else "")
-	if u.type in ["cargo", "lcu"]: st += "    Load %d/%d" % [g.haul.used(u), g.haul.hold(u)]
+	if u.type in ["cargo", "lcu"]: st += "    Load %d/%d, %s" % [g.haul.used(u), g.haul.hold(u), g.haul.space(u)]
 	if g.tr.seats(u) > 0: st += "    On board %d/%d" % [u.cargo.size(), g.tr.seats(u)]
 	if u.in_v != null: st = "Riding in %s    %d km/h" % [u.in_v.d.n, kmh(u.in_v)]
 	tx(Vector2(28, S.y - 28), st, 15, DIM); var n := u.w.size(); if n > 0: draw_style_box(_sb(PANEL), Rect2(S.x - 404, S.y - 26 - n * 26, 390, n * 26 + 12))
 	if u.d.has("orbit"): tx(Vector2(S.x - 26, S.y - 28), "JAMMED, sees nothing" if u.jam > 0 else "shows enemies within " + km(u.d.sight) if not u.d.has("radar") else "shows aircraft within %s, ships within %s" % [km(u.d.radar[0]), km(u.d.radar[1])], 16, RED if u.jam > 0 else INK, HORIZONTAL_ALIGNMENT_RIGHT, 380)
 	if u.dom == "sea": var dl: String = g.shd.line(u); if dl != "": tx(Vector2(S.x - 392, S.y - 4 - (n + 1) * 26), dl, 13, DIM)
-	for i in n: var w: Dictionary = u.w[i]; var y := S.y - 4 - (n - i) * 26; tx(Vector2(S.x - 392, y), g.scp.names(u)[i], 13, KH); tx(Vector2(S.x - 350, y), g.art.gun(u, i).n if g.art.ready(i) else w.n, 16); tx(Vector2(S.x - 26, y), "research it first" if w.k == "drone" and not g.drn.can_use(0, w, u.fac) else ("loading %ds" % ceili(g.drn.RELOAD - u.wt) if u.wt > 0 else "empty, go to a base or depot") if w.base and u.ammo[i] <= 0 else "in the air" if w.k == "drone" and g.drn.busy(u, w) != null else "empty, land to rearm" if g.ops.empty(u, i) else "reloading %.1fs" % u.rel[i] if u.rel[i] > 0 else "next in %ds" % ceili(u.cool[i]) if w.k == "drone" and u.cool[i] > 0 else "%d + %d" % [u.ammo[i], u.res[i] * int(w.mag)] if g.ops.stocked(u, i) and u.res.size() > i and u.res[i] > 0 else "%d/%d" % [u.ammo[i], w.mag] if w.rel > 0 else "%.1fs" % u.cool[i] if u.cool[i] > 0 else "ready", 15, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 140)
-	var ab := [["Z", "Orbital strike", "z"], ["X", "Satellite recon", "x"], ["V", "Cruise salvo", "v"], ["P", "Air support", "p"]]
-	for i in 4: var r := Rect2(mid.x - 305 + i * 154, S.y - 62, 148, 48); draw_style_box(_sb(PANEL), r); var cd: float = g.abil[ab[i][2]] if i < 3 else g.sup_.cd; var lk: bool = i < 3 and not g.tech.strike_ok(0, ab[i][2]); tx(r.position + Vector2(74, 21), g.opt.t("{%s}  %s" % [ab[i][0], ab[i][1]]), 14, DIM if cd > 0 or lk else INK, HORIZONTAL_ALIGNMENT_CENTER, 146); tx(r.position + Vector2(74, 39), "not researched" if lk else "%ds" % ceili(cd) if cd > 0 else "ready", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 146)
+	for i in n: var w: Dictionary = u.w[i]; var y := S.y - 4 - (n - i) * 26; tx(Vector2(S.x - 392, y), g.scp.names(u)[i], 13, KH); tx(Vector2(S.x - 350, y), g.art.gun(u, i).n if g.art.ready(i) else w.n, 16); tx(Vector2(S.x - 26, y), "research it first" if w.k == "drone" and not g.drn.can_use(0, w, u.fac) else ("loading %ds" % ceili(g.drn.RELOAD - u.wt) if u.wt > 0 else "empty, go to a base or depot") if w.base and u.ammo[i] <= 0 else "in the air" if w.k == "drone" and g.drn.busy(u, w) != null else "empty, land to rearm" if g.ops.empty(u, i) else "reloading %.1fs" % u.rel[i] if u.rel[i] > 0 else "next in %ds" % ceili(u.cool[i]) if w.k == "drone" and u.cool[i] > 0 else "%d + %d" % [u.ammo[i], u.res[i] * int(w.mag)] if g.ops.stocked(u, i) and u.res.size() > i and u.res[i] > 0 else "%d/%d" % [u.ammo[i], w.mag] if w.rel > 0 or w.smart else "%.1fs" % u.cool[i] if u.cool[i] > 0 else "ready", 15, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 140)
+	var ab := [["X", "Satellite recon", "x"], ["V", "Cruise salvo", "v"], ["P", "Air support", "p"]]
+	for i in 3: var r := Rect2(mid.x - 228 + i * 154, S.y - 62, 148, 48); draw_style_box(_sb(PANEL), r); var cd: float = g.abil[ab[i][2]] if i < 2 else g.sup_.cd; var lk: bool = i < 2 and not g.tech.strike_ok(0, ab[i][2]); tx(r.position + Vector2(74, 21), g.opt.t("{%s}  %s" % [ab[i][0], ab[i][1]]), 14, DIM if cd > 0 or lk else INK, HORIZONTAL_ALIGNMENT_CENTER, 146); tx(r.position + Vector2(74, 39), "not researched" if lk else "%ds" % ceili(cd) if cd > 0 else "ready", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 146)
 	var wp := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); if g.drn.fly != null: _drone_panel(mid); wp = Vector2(g.drn.fly.pos.x + Map.ox, g.drn.fly.pos.z + Map.oz)
 	if u.kin == "kam": tx(Vector2(S.x - 26, S.y - 36 - n * 26), g.opt.t("Range %s · LMB: drone to %s · RMB: nearest enemy base · {M} and click: pick a building" % [km(u.w[0].rng), g.pil.drone_aim(u, Vector3.ZERO)[2]]), 14, KH, HORIZONTAL_ALIGNMENT_RIGHT, 760)
+	if u.dom == "heli" and n > 3: tx(Vector2(S.x - 26, S.y - 36 - n * 26), "RMB fires the %s while an aircraft is locked" % u.w[3].n, 14, KH, HORIZONTAL_ALIGNMENT_RIGHT, 390)
 	if u.type == "jam": tx(Vector2(S.x - 26, S.y - 36 - n * 26), g.drn.jam_line(u), 14, KH, HORIZONTAL_ALIGNMENT_RIGHT, 620)
+	if u.type == "fpv": tx(Vector2(S.x - 26, S.y - 36 - n * 26), g.lit.line(u), 14, KH, HORIZONTAL_ALIGNMENT_RIGHT, 620)
 	if u.d.has("scope") and u.in_v == null: tx(Vector2(S.x - 26, S.y - 36 - n * 26), "Hold RMB: %s, wheel changes the magnification" % ("binoculars" if u.d.has("eyes") else "scope"), 14, KH, HORIZONTAL_ALIGNMENT_RIGHT, 390)
 	if big:
-		var r: Rect2 = g.guide.frame(); _show_map(r, Vector2(g.guide.view.x, g.guide.view.y), g.guide.view.z); var foot := 9.0; draw_style_box(_sb(PANEL, 6), Rect2(mid.x - 420, r.end.y + foot - 7, 840, 28)); tx(Vector2(mid.x, r.end.y + foot + 13), g.guide.foot(), 14, INK, HORIZONTAL_ALIGNMENT_CENTER, 830)
+		var r: Rect2 = g.guide.frame(); _show_map(r, Vector2(g.guide.view.x, g.guide.view.y), g.guide.view.z); var foot := 9.0; draw_style_box(_sb(PANEL, 6), Rect2(mid.x - 420, r.end.y + foot - 7, 840, 28)); tk(Vector2(mid.x, r.end.y + foot + 13), g.guide.foot(), 14, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	else: _show_map(Rect2(S.x - 254, 14, 240, 240), wp, span); tx(Vector2(S.x - 248, 248), km(span) + " wide", 13)
-	if not help: tx(Vector2(16, 30), g.opt.t("{H} controls · {T} missile camera · {M} map, marker · {K} autopilot · {O} allies · {J} redeploy · F1 how to play · Esc pause"), 13, DIM); tx(Vector2(16, 48), g.opt.t("{U} research · {L} base defences") if g.tech.on() else "", 13, DIM)
-	else:
-		draw_style_box(_sb(PANEL), Rect2(14, 12, 500, 480)); var i := 0
-		for l in ["{W} {A} {S} {D} move or drive · mouse aims · LMB / RMB / {E} fire", "Infantry: {Shift} sprint, {Space} jump · sniper, scout: RMB scope", "Helicopters: {Space} up, {C} down", "Jets fly where you look · {W}/{S} throttle · {Shift} afterburner", "{T} camera on your missile, bomb or shell · {Tab} next · {Y} always", "While following: hold left mouse to steer guided weapons", "Lock: keep the crosshair on the enemy, fire when the square is red", "Bombs: the yellow circle shows where they would land", "{F} flares · {R} reload · wheel zoom · {N} mute", "{O} list of your allies, send them anywhere on the map", "{Z} orbital strike · {X} satellite recon · {V} cruise missiles · {P} air support", "{G} get in or out, load or unload · {Q} send allies to crosshair, at sea: escort me", "{B} artillery sight: fires at your map marker or a spotted enemy", "{M} full map, click to put a marker · {K} drives there by itself", "F1 how to play · autopilot {I}: by road or straight off-road", "[ ] minimap zoom · {J} change your unit · F11 fullscreen", "{U} research (Capture points) · Esc pause, save", "Drone team: LMB FPV · RMB fiber FPV · {E} hunter · {C} recon", "Flying a drone: mouse steers · {W}/{S} speed · {T} back to your unit"]: tx(Vector2(28, 38 + i * 24), g.opt.t(l), 15); i += 1
+	if not help:
+		tk(Vector2(16, 30), "{H} all keys · {T} missile camera · {M} map, marker · {K} autopilot · {O} units · {J} change unit · {F1} how to play · {Esc} pause", 13)
+		if g.tech.on() or g.fort.on(): tk(Vector2(16, 48), " · ".join((["{U} research"] if g.tech.on() else []) + (["{L} base defences"] if g.fort.on() else [])), 13)
+	else: Keys.draw(self, Keys.flying(g.drn.fly) if g.drn.fly != null else Keys.rows(g, u))
 var mm: Control; var mm_c := Vector2.ZERO; var mm_s := 0.0
 func _show_map(r: Rect2, c: Vector2, sp: float) -> void: mm.position = r.position; mm.size = r.size; mm_c = c; mm_s = sp; mm.show(); mm.queue_redraw()
 func _shot_panel(mid: Vector2) -> void:
 	if g.hunt.on(): draw_set_transform(Vector2(0, 40))
 	var sh: Dictionary = g.shot; draw_style_box(_sb(PANEL), Rect2(mid.x - 260, 84, 520, 72))
 	if sh.at != Vector3.INF: tx(Vector2(mid.x, 128), sh.txt, 22, Color(.62, .96, .62) if sh.good else Color(1, .7, .66), HORIZONTAL_ALIGNMENT_CENTER, 510)
-	else: var p: Dictionary = sh.p; var t: Vector3 = p.tgt.pos if p.tgt else p.tpt; tx(Vector2(mid.x, 110), p.w.n, 21, INK, HORIZONTAL_ALIGNMENT_CENTER, 510); tx(Vector2(mid.x, 130), "%d km/h · alt %d m%s" % [p.vel.length() * 3.6, p.pos.y - Map.ghw(p.pos), (" · %s to target" % km(p.pos.distance_to(t)) if t != Vector3.INF else "") + (" · DODGING" if p.get("jk", -1.0) > g.match_t else "")], 15, INK, HORIZONTAL_ALIGNMENT_CENTER, 510); tx(Vector2(mid.x, 149), g.opt.t("{T} return · {Tab} next shot · hold left mouse to steer guided weapons"), 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 510)
+	else: var p: Dictionary = sh.p; var t: Vector3 = p.tgt.pos if p.tgt else p.tpt; tx(Vector2(mid.x, 110), p.w.n, 21, INK, HORIZONTAL_ALIGNMENT_CENTER, 510); tx(Vector2(mid.x, 130), "%d km/h · alt %d m%s" % [p.vel.length() * 3.6, p.pos.y - Map.ghw(p.pos), (" · %s to target" % km(p.pos.distance_to(t)) if t != Vector3.INF else "") + (" · DODGING" if p.get("jk", -1.0) > g.match_t else "")], 15, INK, HORIZONTAL_ALIGNMENT_CENTER, 510); tk(Vector2(mid.x, 149), "{T} return · {Tab} next shot · <hold left click> to steer guided weapons", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	draw_set_transform(Vector2.ZERO)
 
 func _drone_panel(mid: Vector2) -> void: # picture and instruments of the drone the player flies
@@ -361,7 +376,7 @@ func _drone_panel(mid: Vector2) -> void: # picture and instruments of the drone 
 	draw_style_box(_sb(PANEL), Rect2(mid.x - 260, size.y - 150, 520, 74)); tx(Vector2(mid.x, size.y - 124), e.d.n, 20, INK, HORIZONTAL_ALIGNMENT_CENTER, 510)
 	var link: String = "cable %s of %s" % [km(e.pos.distance_to(g.player.pos)), km(e.wp.rng * 1.15)] if e.type == "d_fiber" else "signal %d%%" % (100 * (1 - maxf(bad, far * .5)))
 	tx(Vector2(mid.x, size.y - 104), "%d km/h · alt %d m · battery %d%% · %s" % [e.vel.length() * 3.6, e.pos.y - Map.ghw(e.pos), 100 * e.bat / e.d.bat, link], 15, INK, HORIZONTAL_ALIGNMENT_CENTER, 510)
-	tx(Vector2(mid.x, size.y - 85), g.opt.t("{W} {A} {S} {D} move · {Space} up, {C} down · {T} back to your unit" if e.type == "d_quad" else "Fly into the target · {W}/{S} speed · {T} back to your unit"), 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 510)
+	tk(Vector2(mid.x, size.y - 85), "{W} {A} {S} {D} move · {Space} up · {C} down · {T} back to your unit" if e.type == "d_quad" else "Fly into the target · {W} {S} speed · {T} back to your unit", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	if e.jam > 0: tx(Vector2(mid.x, mid.y - 120), "JAMMED · turn away", 26, RED, HORIZONTAL_ALIGNMENT_CENTER, 600)
 
 # ---------------- research and saved games ----------------
@@ -369,8 +384,8 @@ func _tech() -> void:
 	tech_box = _box("Research"); var v: VBoxContainer = tech_box.get_child(0); v.custom_minimum_size.x = 960; v.add_theme_constant_override("separation", 5); v.get_child(0).add_theme_font_size_override("font_size", 30)
 	var h := HBoxContainer.new(); v.add_child(h); tech_l = _lab("", 16, INK); tech_l.size_flags_horizontal = SIZE_EXPAND_FILL; h.add_child(tech_l); tech_a = _btn("Choose for me", func(): g.tech.auto[0] = not g.tech.auto[0]; tech_t = 0); tech_a.toggle_mode = true; h.add_child(tech_a); tech_c = _btn(g.opt.t("Close  {U}"), toggle_tech, true); h.add_child(tech_c); country(v, func(): tech_t = 0)
 	var cols := HBoxContainer.new(); cols.add_theme_constant_override("separation", 18); v.add_child(cols); var gr := GridContainer.new(); gr.columns = 3; gr.add_theme_constant_override("v_separation", 2); cols.add_child(gr); var dc := VBoxContainer.new(); cols.add_child(dc); dc.add_child(_lab("Drones", 14)); var fc := VBoxContainer.new(); cols.add_child(fc); fc.add_child(_lab("Base defences", 14))
-	for id in g.tech.WORKS: if id != "rds2": _tech_btn(fc, id, 316)
-	for id in ["quad", "fpv2", "fiber", "hunter", "jam2", "dradar2", "kam2", "kamj2", "uav2", "uavl2", "usv2", "rds2"]: _tech_btn(dc, id, 316)
+	for id in g.tech.WORKS: if not id in ["rds2", "sil1"]: _tech_btn(fc, id, 316)
+	for id in ["quad", "lite", "fpv2", "fiber", "hunter", "jam2", "dradar2", "kam2", "kamj2", "uav2", "uavl2", "usv2", "rds2"]: _tech_btn(dc, id, 316)
 	fc.add_child(_lab("More aircraft and carriers", 14)); for id in ["lfgt2", "hfgt2", "sbomb2", "awacs2", "cv2"]: _tech_btn(fc, id, 316)
 	for t in ["", "Cold War", "Modern"]: gr.add_child(_lab(t, 14))
 	for ty in g.ORDER.slice(0, 11) + ["cas", "apc", "cargo", "snip", "scout", "lcu", "rboat"]:
@@ -378,8 +393,9 @@ func _tech() -> void:
 		for e in ["1", "2"]:
 			if g.tech.TREE.has(ty + e): _tech_btn(gr, ty + e, 316)
 			else: gr.add_child(_lab("", 14))
-	dc.add_child(_lab("Strikes", 14))
-	for id in ["x", "v", "z"]: _tech_btn(dc, id, 316)
+	dc.add_child(_lab("Strikes, cruise missiles, guided shells", 14))
+	for id in ["x", "v"]: _tech_btn(dc, id, 316)
+	for id in ["crz2", "sil1", "gsh2", "land2"]: _tech_btn(dc, id, 316)
 	tech_n = _lab("", 14); v.add_child(tech_n)
 func _tech_btn(par: Control, id: String, w: float) -> void:
 	var b := _btn("", func(): g.tech.toggle(id); tech_t = 0); par.add_theme_constant_override("v_separation" if par is GridContainer else "separation", 2); b.custom_minimum_size = Vector2(w, 33); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true; b.add_theme_font_size_override("font_size", 13); par.add_child(b); tb[id] = b

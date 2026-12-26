@@ -2,8 +2,9 @@ extends RefCounted
 # Transport planes (g.haul): vehicles and soldiers board at an airbase, fly to where they are needed and come down by parachute, or roll out at another airbase.
 # Takeoff and landing are in airops.gd. Models and data: src/js/detail_cargo.js; d.hold is the room for freight in the units of WT.
 # Ent.job, on a plane: {wait units that are on their way to it, x, z where to, t seconds so far} while it loads, {out seconds until the next one} while it drops.
+# Ent.spot, on a unit: where it is to be put down, in world metres (Vector2.INF: where the plane is sent). A plane with several such places flies from one to the next.
 # Ent.ride, on a unit: the plane it is going to board. Ent.fall: {t, n parachute} while it hangs in the air.
-const WT := {inf = 1, hmv = 4, apc = 4, fpv = 4, aa = 5, jam = 5, dradar = 5, kam = 6, mlrs = 8, tank = 8, spg = 8}
+const WT := {inf = 1, hmv = 4, apc = 4, fpv = 4, aa = 5, jam = 5, dradar = 5, kam = 6, crz = 8, mlrs = 8, tank = 8, spg = 8}
 const NEAR := 150.0      # how close a unit comes to the plane to board
 const REACH := 30000.0   # how far vehicles drive to an airbase for a lift, soldiers walk a tenth of it
 const LOW := 320.0       # height of the drop above the ground
@@ -13,7 +14,12 @@ const HOME := 2300.0     # an order this close to an airbase of your own means: 
 var g; var t := 0.0
 
 func is_plane(u: Ent) -> bool: return u.type == "cargo"
-func weight(u: Ent) -> int: return WT.get(u.kin, 99) + u.cargo.size()
+func weight(u: Ent) -> int: return WT.get(u.kin, 99) # who sits in a carrier takes no room of his own
+func room(v: Ent) -> int: return hold(v) - used(v) - v.job.get("wait", []).reduce(func(n, c): return n + weight(c), 0) # without what is on its way to it
+func space(v: Ent) -> String: # "room for 1 tank or 2 carriers"
+	var n := room(v); if n <= 0: return "full"
+	var L := []; for q in [["tank", 8], ["carrier", 4]]: var k: int = n / q[1]; if k > 0: L.append("%d %s%s" % [k, q[0], "" if k == 1 else "s"])
+	return "room for " + (" or ".join(L) if not L.is_empty() else "%d soldier%s" % [n, "" if n == 1 else "s"])
 func used(v: Ent) -> int: return v.cargo.reduce(func(n, c): return n + weight(c), 0)
 func hold(v: Ent) -> int: return int(v.d.get("hold", 0))
 func fits(u: Ent, v: Ent) -> bool: return u.is_player or weight(u) <= hold(v) - used(v) # there is always a seat for the player
@@ -32,9 +38,10 @@ func dry(w: Vector2) -> bool: return Map.height(w.x, w.y) > .4 and Map.cell(w.x,
 # ---------------- in and out ----------------
 func stow(u: Ent, v: Ent) -> bool:
 	if not can_ride(u) or not v.alive or v.team != u.team or not fits(u, v): return false
+	if u.ride != v: u.spot = Vector2.INF
 	v.cargo.append(u); u.in_v = v; u.ride = null; u.ord = {}; u.pos = v.pos; u.vel = Vector3.ZERO; u.speed = 0; u.node.visible = false; u.tgt = null; u.goal = Vector3.INF; return true
 func drop(u: Ent) -> void: # out of the ramp, on a parachute
-	var v: Ent = u.in_v; v.cargo.erase(u); u.in_v = null; u.pos = v.pos - v.fwd * (v.r + 5) - Vector3(0, 3, 0); u.vel = v.vel * .55; u.yaw = v.yaw; u.speed = 0; u.vy = 0; u.goal = Vector3.INF; u.gt = 0; u.fall = {t = 0.0, n = null}
+	var v: Ent = u.in_v; v.cargo.erase(u); u.in_v = null; u.pos = v.pos - v.fwd * (v.r + 5) - Vector3(0, 3, 0); u.vel = v.vel * .55; u.yaw = v.yaw; u.speed = 0; u.vy = 0; u.goal = Vector3.INF; u.gt = 0; u.fall = {t = 0.0, n = null}; u.spot = Vector2.INF
 	u.ord = g.tr.order_at(v.ord.x, v.ord.z) if not v.ord.is_empty() and v.ord.tgt == null and v.team == 0 and g.tr.commanding() else {}; u.node.position = u.pos; u.node.rotation = Vector3(0, u.yaw, 0)
 func falling(u: Ent, dt: float) -> void: # every step instead of what it does on the ground
 	var f := u.fall; f.t += dt; var gr := Map.ghw(u.pos)
@@ -64,30 +71,61 @@ func cut(u: Ent) -> void: # shot down under its parachute: the wreck lies below
 # ---------------- the airlift the commander orders ----------------
 func planes(team: int) -> Array: return g.live.filter(func(v): return is_plane(v) and v.team == team and not v.is_player)
 func idle(v: Ent) -> bool: return v.job.is_empty() and v.cargo.is_empty()
-func call_up(L: Array, w: Vector2) -> String: # these units want to be at w; tells the player what happens
-	if g.city.on() and g.city.deep(w.x, w.y): return g.city.NO
-	var team := 0; var b := strip(team, w); if b == null and not dry(w): return "They cannot come down there"
+func open(v: Ent) -> bool: return idle(v) or v.job.has("wait") # more may be added as long as it loads
+func call_up(L: Array, where) -> String: # these units want to be at `where`, a place or a list of places; tells the player what happens
+	var W: Array = where if where is Array else [where]; var team := 0
+	for w in W:
+		if g.city.on() and g.city.deep(w.x, w.y): return g.city.NO
+		if strip(team, w) == null and not dry(w): return "They cannot come down there" if W.size() == 1 else "They cannot come down at place %d" % (W.find(w) + 1)
 	var U: Array = L.filter(can_ride); if U.is_empty(): return "Select vehicles or soldiers first, then where they should go"
-	var P: Array = L.filter(func(v): return is_plane(v)); if P.is_empty(): P = planes(team)
+	var P: Array = L.filter(is_plane); if P.is_empty(): P = planes(team)
 	if P.is_empty(): return "You have no transport plane yet" + (g.opt.t(", research it with {U}") if g.tech.gen(0, "cargo") < 0 else g.opt.t(", deploy one with {I}"))
-	P = P.filter(idle); if P.is_empty(): return "All transport planes are busy"
-	U.sort_custom(func(a, c): return weight(a) > weight(c)); var far := 0; var big := 0; var went := 0; var used_p := {}
+	var went: Array = U.filter(func(u): return u.ride != null and u.ride.alive and u.ride.job.has("wait")); var old: int = went.size(); U = U.filter(func(u): return not went.has(u)) # those only get another place
+	P = P.filter(open); if P.is_empty(): return "All transport planes are busy"
+	var b := strip(team, W[0]) if W.size() == 1 else null
+	U.sort_custom(func(a, c): return weight(a) > weight(c)); var far := 0; var big := 0; var near_full := 0; var used_p := {}; for u in went: used_p[u.ride] = true
 	for u in U:
-		var best: Ent = null; var bd := 1e18; var near := false; var room := false
+		var best: Ent = null; var bd := 1e18; var near := false; var could := false
 		for v in P:
 			var at := base_of(v); if at == null or is_same(at, b): continue
 			var d: float = at.pos.distance_to(u.pos); if d > REACH * (.1 if u.kin == "inf" else 1.0): continue
 			near = true; if hold(v) < weight(u): continue
-			room = true; if v.job.has("wait") and v.job.wait.reduce(func(n, c): return n + weight(c), 0) + weight(u) > hold(v): continue
-			d += 0.0 if used_p.has(v) else 5000.0; if d < bd: bd = d; best = v
-		if best == null: far += int(not near); big += int(near and not room); continue
-		if best.job.is_empty(): best.job = {wait = [], x = w.x, z = w.y, t = 0.0}; used_p[best] = true
-		best.job.wait.append(u); u.ride = best; u.rtb = false; _to_plane(u); went += 1
+			could = true; if room(v) < weight(u): continue
+			d += 0.0 if used_p.has(v) else 2500.0 if v.job.has("wait") else 5000.0; if d < bd: bd = d; best = v
+		if best == null: far += int(not near); big += int(near and not could); near_full += int(could); continue
+		if best.job.is_empty(): best.job = {wait = [], x = W[0].x, z = W[0].y, t = 0.0}
+		used_p[best] = true; best.job.wait.append(u); best.job.t = 0.0; u.ride = best; u.rtb = false; _to_plane(u); went.append(u)
 	for v in used_p: if not v.gnd and v.op.is_empty(): v.ord = {}; g.ops.home(v)
-	if went == 0: return "Too far from an airbase with a transport plane" if far > 0 else "Too heavy for the planes you have" if big > 0 else "No room left in the planes"
-	var s := "%d of %d units board %s for %s" % [went, U.size(), "a transport plane" if used_p.size() == 1 else "%d transport planes" % used_p.size(), g.cmd.place(w.x, w.y)]
-	if b == null and g.awy.danger(team, LOW).any(func(q): return Vector2(q[0], q[1]).distance_to(w) < q[2] - g.awy.MARGIN): s += ". Enemy missiles reach that place"
-	return s if went == U.size() else s + (", the rest is too far from an airbase" if far > 0 else ", the rest does not fit")
+	if went.is_empty(): return "Too far from an airbase with a transport plane" if far > 0 else "Too heavy for the planes you have" if big > 0 else "No room left in the planes"
+	_share(went, W)
+	for v in used_p: var S := _stops(v); v.job.x = S[0].x; v.job.z = S[0].y
+	var to: String = g.cmd.place(W[0].x, W[0].y) if W.size() == 1 else "%d places" % W.size(); var s := "%d of %d units board %s for %s" % [went.size() - old, U.size(), "a transport plane" if used_p.size() == 1 else "%d transport planes" % used_p.size(), to]
+	if U.is_empty(): s = "%d unit%s will be dropped at %s instead" % [old, "" if old == 1 else "s", to]
+	elif used_p.size() == 1: s += ", " + space(used_p.keys()[0])
+	if W.any(func(w): return strip(team, w) == null and g.awy.danger(team, LOW).any(func(q): return Vector2(q[0], q[1]).distance_to(w) < q[2] - g.awy.MARGIN)): s += ". Enemy missiles reach that place" if W.size() == 1 else ". Enemy missiles reach one of them"
+	return s + (", the rest is too far from an airbase" if far > 0 else ", the rest does not fit" if near_full + big > 0 else "")
+func _share(U: Array, W: Array) -> void: # the load is spread evenly over the places, each plane to as few of them as possible
+	var by := {}; for u in U: if not by.has(u.ride): by[u.ride] = []
+	for u in U: by[u.ride].append(u)
+	var L := []; for v in by: L.append_array(by[v])
+	var all: float = L.reduce(func(n, u): return n + weight(u), 0); var idx := []; var at := 0.0; for u in L: idx.append(mini(W.size() - 1, int((at + weight(u) * .5) / all * W.size()))); at += weight(u)
+	if L.size() >= W.size() and range(W.size()).any(func(k): return not idx.has(k)): for i in L.size(): idx[i] = i * W.size() / L.size() # a place would get nothing
+	for i in L.size(): L[i].spot = W[idx[i]]
+func _stops(v: Ent) -> Array: # the places its load has to go to: the nearest first, then always the next nearest; airbases, where it lands, at the end
+	var L := []; for u in v.cargo + v.job.get("wait", []): if u.spot != Vector2.INF and not L.has(u.spot): L.append(u.spot)
+	var p := Vector2(v.pos.x + Map.ox, v.pos.z + Map.oz); var R := []
+	while not L.is_empty():
+		var k := 0; var bd := 1e18
+		for i in L.size(): var d: float = p.distance_to(L[i]) + (1e7 if strip(v.team, L[i]) != null else 0.0); if d < bd: bd = d; k = i
+		p = L.pop_at(k); R.append(p)
+	return R
+func here(v: Ent) -> Array: # who gets out where it is going now. A new order of the player goes for the whole load
+	if v.ord.is_empty(): return v.cargo.duplicate()
+	var o := Vector2(v.ord.x, v.ord.z); if not v.cargo.any(func(u): return u.spot != Vector2.INF and u.spot.distance_to(o) < 5): return v.cargo.duplicate()
+	return v.cargo.filter(func(u): return u.spot == Vector2.INF or u.spot.distance_to(o) < 5)
+func _on(v: Ent) -> bool: # to the next place; false when nothing is left to bring
+	var S := _stops(v); if v.cargo.is_empty() or S.is_empty(): return false
+	v.ord = g.tr.order_at(S[0].x, S[0].y); v.egress = 0; v.goal_p = {}; g.pick_goal(v); return true
 func base_of(v: Ent) -> Ent: # where it stands, or will land
 	if v.op.has("b") and v.op.b.alive: return v.op.b
 	var b: Ent = null; var bd := 1e18
@@ -98,9 +136,9 @@ func _to_plane(u: Ent) -> void:
 	var p: Vector3 = v.pos if v.gnd else b.pos; p = g.col.open(Vector3(p.x, 0, p.z), 4.0); u.ord = g.tr.order_at(p.x + Map.ox, p.z + Map.oz); g.pick_goal(u)
 func leave_out(u: Ent) -> void: # it got another order
 	if u.ride != null: if u.ride.job.has("wait"): u.ride.job.wait.erase(u)
-	u.ride = null
+	u.ride = null; if u.in_v == null: u.spot = Vector2.INF
 func cancel(v: Ent) -> void:
-	for u in v.job.get("wait", []): u.ride = null
+	for u in v.job.get("wait", []): u.ride = null; u.spot = Vector2.INF
 	v.job = {}
 
 # ---------------- every step ----------------
@@ -114,9 +152,10 @@ func update(dt: float) -> void:
 		if not parked(v) or v.cargo.is_empty() or v.is_player or v.ord.is_empty() or v.job.has("wait"): continue
 		var b := strip(v.team, Vector2(v.ord.x, v.ord.z)) if v.ord.tgt == null else null
 		if b != null and is_same(b, v.op.b): _roll_out(v)
-	for u in g.live: if u.ride != null and not (u.ride.alive and u.ride.job.has("wait")): u.ride = null; u.ord = {}; g.tr.rethink(u)
+	for u in g.live: if u.ride != null and not (u.ride.alive and u.ride.job.has("wait")): u.ride = null; u.spot = Vector2.INF; u.ord = {}; g.tr.rethink(u)
 func _roll_out(v: Ent) -> void: # at the airbase it was sent to; whoever finds no room beside the plane tries again
-	var s := what(v.cargo); var n: int = g.tr.unload_all(v); if v.cargo.is_empty(): v.ord = {}
+	var L := here(v); var rest: Array = v.cargo.filter(func(u): return not L.has(u)); v.cargo = L; var s := what(L); var n: int = g.tr.unload_all(v); for u in L: if u.in_v == null: u.spot = Vector2.INF
+	var out: bool = v.cargo.is_empty(); v.cargo.append_array(rest); if out and not _on(v): v.ord = {}
 	if n > 0: say(v, "%s unloaded at %s" % [s, g.ops.name(v.op.b)])
 func say(v: Ent, s: String) -> void: if v.team == 0 and not g.demo and (g.state == "cmd" or (g.player != null and g.player.in_v == v)): g.hud.feed(s.left(1).to_upper() + s.substr(1), 0, "", 0, "")
 func _boarding(v: Ent) -> void:
@@ -131,7 +170,8 @@ func _boarding(v: Ent) -> void:
 	if j.wait.is_empty() or (j.t > 900 and not v.cargo.is_empty()):
 		for u in j.wait: u.ride = null; u.ord = {}
 		v.job = {}; if v.cargo.is_empty(): return
-		v.ord = g.tr.order_at(j.x, j.z); g.pick_goal(v); say(v, "%s: %s on board, taking off for %s" % [v.d.n, what(v.cargo), g.cmd.place(j.x, j.z)])
+		if not _on(v): v.ord = g.tr.order_at(j.x, j.z); g.pick_goal(v)
+		var S := _stops(v); say(v, "%s: %s on board, taking off for %s" % [v.d.n, what(v.cargo), g.cmd.place(j.x, j.z) if S.size() < 2 else "%d places" % S.size()])
 func holds(v: Ent) -> bool: # stays at its stand: nothing to carry, or nowhere to take it
 	if v.job.has("wait"): return true
 	if not v.cargo.is_empty() and not v.ord.is_empty(): return false
@@ -178,7 +218,7 @@ func fly(v: Ent, dt: float) -> void:
 	var T := v.goal if v.goal != Vector3.INF else v.pos + v.fwd * 9000
 	if not v.ord.is_empty() and v.ord.tgt != null and v.ord.tgt.alive: T = v.ord.tgt.pos
 	var to := Vector3(T.x - v.pos.x, 0, T.z - v.pos.z); var hd := to.length(); var f := Vector3(v.fwd.x, 0, v.fwd.z).normalized(); var W: Vector3 = g.awy.next(v, T); var des := Vector3(W.x - v.pos.x, 0, W.z - v.pos.z).normalized()
-	var on := f.dot(des) > .985; var lead: float = v.speed * (v.cargo.size() * GAP / 2 + 1.0)
+	var on := f.dot(des) > .985; var lead: float = v.speed * (here(v).size() * GAP / 2 + 1.0)
 	if v.job.has("out"): des = f # straight on while they jump
 	elif v.egress > 0: v.egress -= dt; des = f if hd > 1500 else -des # past it or badly in line: once around
 	elif hd < 3500 and not on and f.dot(des) < .8: v.egress = 45.0
@@ -191,9 +231,12 @@ func _stick(v: Ent, dt: float) -> void: # one after the other
 	v.job.out -= dt; if v.job.out > 0: return
 	if v.gnd or v.cargo.is_empty(): v.job = {}; return
 	if agl(v) < 90: return
-	v.job.out = GAP; if not v.job.has("s"): v.job.s = what(v.cargo)
-	drop(v.cargo[0])
-	if v.cargo.is_empty(): say(v, "%s dropped at %s" % [v.job.s, g.cmd.place(v.pos.x + Map.ox, v.pos.z + Map.oz)]); v.job = {}; v.ord = {}; v.goal = Vector3.INF; v.goal_p = {}; if g.player == v: g.hud.msg("Everything is out")
+	v.job.out = GAP; if not v.job.has("L"): v.job.L = v.cargo.duplicate() if v.is_player or v.job.has("all") else here(v); v.job.s = what(v.job.L)
+	var L: Array = v.job.L.filter(func(u): return u.in_v == v); if not L.is_empty(): drop(L[0]); L.remove_at(0)
+	if not L.is_empty(): return
+	var at: String = g.cmd.place(v.pos.x + Map.ox, v.pos.z + Map.oz); var s: String = v.job.s; v.job = {}
+	if _on(v): say(v, "%s dropped at %s, %s still on board" % [s, at, what(v.cargo)]); return
+	say(v, "%s dropped at %s" % [s, at]); v.ord = {}; v.goal = Vector3.INF; v.goal_p = {}; if g.player == v: g.hud.msg("Everything is out")
 
 # ---------------- the player as pilot or passenger ----------------
 func pilot() -> void: # G in a transport plane
@@ -202,7 +245,7 @@ func pilot() -> void: # G in a transport plane
 		if v.cargo.is_empty(): g.tr.say("Nothing on board", true)
 		elif agl(v) < 120: g.tr.say("Too low for parachutes, climb to 150 m", true)
 		elif agl(v) > 3000: g.tr.say("Too high, go below 3000 m", true)
-		else: g.hud.msg("Dropping %s" % what(v.cargo)); v.job = {out = 0.0}
+		else: g.hud.msg("Dropping %s" % what(v.cargo)); v.job = {out = 0.0, all = true}
 		return
 	if absf(v.speed) > 2: g.tr.say("Stop first", true); return
 	if not v.cargo.is_empty(): var s := what(v.cargo); g.tr.unload_all(v); g.tr.say("%s unloaded" % s); return
@@ -219,12 +262,13 @@ func doing(u: Ent) -> Array: # [] when it has nothing to do with a transport pla
 	if not u.fall.is_empty(): return ["Coming down by parachute", "move"]
 	if u.ride != null: return ["On the way to a transport plane at " + g.ops.name(base_of(u.ride)) if base_of(u.ride) != null else "Waiting for a transport plane", "move"]
 	if not is_plane(u): return []
-	if u.job.has("wait") and parked(u): return ["Loading for %s, %d on board, waiting for %d" % [g.cmd.place(u.job.x, u.job.z).get_slice(",", 0), u.cargo.size(), u.job.wait.size()], "wait"]
+	if u.job.has("wait") and parked(u): return ["Loading for %s, %d on board, waiting for %d, %s" % [_names(_stops(u)) if not _stops(u).is_empty() else _names([Vector2(u.job.x, u.job.z)]), u.cargo.size(), u.job.wait.size(), space(u)], "wait"]
 	if u.job.has("wait"): return ["Coming to pick up %d units" % u.job.wait.size(), "move"]
 	if u.job.has("out"): return ["Dropping its load", "move"]
-	if parked(u) and u.cargo.is_empty(): return ["Ready to load at " + g.ops.name(u.op.b) if u.op.st == "park" else "Being serviced at " + g.ops.name(u.op.b), "wait"]
-	if u.op.is_empty() and not u.cargo.is_empty() and u.goal != Vector3.INF: return ["Taking %s to %s" % [what(u.cargo), g.cmd.place(u.goal.x + Map.ox, u.goal.z + Map.oz).get_slice(",", 0)], "move"]
+	if parked(u) and u.cargo.is_empty(): return ["Ready to load at %s, %s" % [g.ops.name(u.op.b), space(u)] if u.op.st == "park" else "Being serviced at " + g.ops.name(u.op.b), "wait"]
+	if u.op.is_empty() and not u.cargo.is_empty() and u.goal != Vector3.INF: var S := _stops(u); return ["Taking %s to %s" % [what(u.cargo), g.cmd.place(u.goal.x + Map.ox, u.goal.z + Map.oz).get_slice(",", 0) if S.size() < 2 else _names(S)], "move"]
 	return []
+func _names(S: Array) -> String: var L := S.map(func(w): return g.cmd.place(w.x, w.y).get_slice(",", 0)); return ", then ".join(L.slice(0, 3)) + (" and %d more" % (L.size() - 3) if L.size() > 3 else "")
 func pack(u: Ent, idx: Dictionary) -> Dictionary:
 	if not u.fall.is_empty(): return {fall = true}
 	return {x = u.job.x, z = u.job.z, t = u.job.t, w = u.job.wait.filter(func(q): return idx.has(q)).map(func(q): return idx[q])} if u.job.has("wait") else {}

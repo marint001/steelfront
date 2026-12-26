@@ -23,7 +23,7 @@ const DR={
   jam:{n:'Drone Jammer',role:'Stops radio drones within 2 km',cls:'armor',hp:520,spd:21,turn:1,r:4,cy:1.8,dom:'ground',camD:16,camH:6},
   dradar:{n:'Drone Radar',role:'Finds drones within 9 km, sends hunters',cls:'armor',hp:480,spd:21,turn:1,r:4,cy:1.8,dom:'ground',camD:16,camH:6},
   kam:{n:'Kamikaze Drone Truck',role:'5 kamikaze drones, reloads at a base',cls:'armor',hp:420,spd:20,turn:.8,r:4.8,cy:1.8,dom:'ground',camD:20,camH:8},
-  uav:{n:'Spy Drone',role:'Medium spy drone, sees 8 km',cls:'air',hp:140,spd:55,minSpd:35,maxSpd:70,turnR:.5,r:3.2,cy:0,dom:'jet',w:[],alt:1800,orbit:1500,sight:8000,stealth:.5,camD:18,camH:4},
+  uav:{n:'Spy Drone',role:'Medium spy drone, sees 8 km',cls:'air',hp:140,spd:61,minSpd:35,maxSpd:78,turnR:.5,r:3.2,cy:0,dom:'jet',w:[],alt:1800,orbit:1500,sight:8000,stealth:.5,camD:18,camH:4},
   uavl:{n:'Large Spy Drone',role:'High-flying spy drone, sees 15 km',cls:'air',hp:380,spd:110,minSpd:70,maxSpd:140,turnR:.35,r:9,cy:0,dom:'jet',w:[],alt:4500,orbit:3000,sight:15000,stealth:.9,camD:45,camH:10},
   // the drones themselves: never counted as units
   d_fpv:{n:'FPV drone',role:'',cls:'air',hp:8,r:1,cy:0,dom:'drone',w:[],turn:2.2,alt:45,bat:240,sight:700,stealth:.06,radio:1,pk:.65,camD:4,camH:1},

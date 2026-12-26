@@ -8,10 +8,12 @@ const NEAR := 7000.0    # from here on a bridge is drawn
 const TOUGH := 3200.0   # strength of a short one: two heavy bombs
 const RED := Color(1, .66, .6); const GREEN := Color(.62, .96, .62)
 var g; var nodes := {}; var t := 0.0; var mat: StandardMaterial3D; var proxies := {}; var share := {}; var feed := [{}, {}]; var base := [{}, {}]; var jobs: Array = []; var sig := ""; var told := {}; var hint := 0.0; var full := true
-func clear() -> void:
+func wipe() -> void: # nothing here may point to a bridge or road any more: they get new numbers
 	for k in nodes: if is_instance_valid(nodes[k]): nodes[k].queue_free()
 	for k in proxies: proxies[k].release()
-	nodes = {}; proxies = {}; share = {}; feed = [{}, {}]; base = [{}, {}]; jobs = []; sig = ""; told = {}; hint = 0.0; full = true; t = 1.0
+	nodes = {}; proxies = {}; roads = {}; legs = {}; _now = [[], []]; share = {}; feed = [{}, {}]; base = [{}, {}]; jobs = []; sig = ""; told = {}; hint = 0.0; full = true; t = 1.0
+func clear() -> void:
+	wipe()
 	for B in Map.br: B.up = true; B.hp = most(B); B.quiet = 1e9; B.fix = 0.0; Map.re[B.e].gap = 0
 	Map.rcache.clear(); posts = []; _posts()
 func most(B: Dictionary) -> float: return TOUGH + minf(2400, B.L * 6)
@@ -51,18 +53,20 @@ func wade(u: Ent) -> float: # how fast a unit on the ground gets on: 1 = as usua
 # Map.route() only knows roads. Everything next to them is planned here: straight on where the ground is dry, over standing bridges where a river lies in between.
 const FORD := {wheels = 10000.0, feet = 2500.0} # metres of detour that are better than crossing a river without a bridge
 const RAMP := 25.0      # a driver lines up this far in front of a bridge
+const SHORT := 4000.0    # so close a road is only taken when it is no great detour
 const WIDEST := 600000.0 # metres of ground looked at for one way, so that a long one does not stop the game
 var legs := {}; var deep := {}; var looked := 0.0 # legs between two bridges, they never change; whether a stretch of river has to be forded
 func lead(u: Ent) -> void: # finds the way to u.goal
 	var a := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); var b := Vector2(u.goal.x + Map.ox, u.goal.z + Map.oz); var foot := u.kin == "inf"
 	var q := way(a, b, u.off or (foot and a.distance_to(b) <= 2000), foot, g.city.ban(u.team)); u.routed = true; u.pi = 0; u.path = q[0]; u.hard = q[1]
-func way(a: Vector2, b: Vector2, off: bool, foot := false, ban := 0) -> Array: # [x, z, x, z ..., for each point: 1 = the stretch that leads there is a road or a bridge]. Nothing: straight on. off: across country
+func way(a: Vector2, b: Vector2, off: bool, foot := false, ban := 0) -> Array: return g.lan.through(a, b, _way(a, b, off, foot, ban)) # around the buildings of bases as well
+func _way(a: Vector2, b: Vector2, off: bool, foot := false, ban := 0) -> Array: # [x, z, x, z ..., for each point: 1 = the stretch that leads there is a road or a bridge]. Nothing: straight on. off: across country
 	var ford: float = FORD.feet if foot else FORD.wheels; var X := []
 	if off: X = across(a, b, ford, ban); if X[1] == 0: return X[2]
 	var R := Map.route(a.x, a.y, b.x, b.y, ban)
 	if R.is_empty(): return X[2] if off else across(a, b, ford, ban)[2]
 	var n := R.size(); var r0 := Vector2(R[0], R[1]); var r1 := Vector2(R[n - 2], R[n - 1]); var A := across(a, r0, ford, ban); var B := across(r1, b, ford, ban)
-	if off or A[1] > 0 or B[1] > 0 or not A[2][0].is_empty() or not B[2][0].is_empty(): # is the road worth the trouble of getting to it?
+	if off or a.distance_to(b) < SHORT or A[1] > 0 or B[1] > 0 or not A[2][0].is_empty() or not B[2][0].is_empty(): # is the road worth the trouble of getting to it?
 		var c: float = A[0] + B[0]; for i in range(2, n, 2): c += Vector2(R[i] - R[i - 2], R[i + 1] - R[i - 1]).length()
 		if not off: X = across(a, b, ford, ban)
 		if X[0] < c * (1.0 if off else .8): return X[2]

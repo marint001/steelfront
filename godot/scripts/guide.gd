@@ -111,7 +111,7 @@ func drive(u: Ent, dt: float) -> void: # instead of the keys
 func open_map(yes: bool) -> void:
 	g.hud.big = yes; drag = Vector2.INF; armed = ""; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if yes else Input.MOUSE_MODE_CAPTURED
 	if yes and g.player != null: var p := here(); view.x = p.x; view.y = p.y; _hold()
-func arm(k: String) -> void: # X, and Z or V on the open map: the next click says where the satellite looks or the strike lands. The same key again: at the crosshair
+func arm(k: String) -> void: # X, and V on the open map: the next click says where the satellite looks or the strike lands. The same key again: at the crosshair
 	if not g.tech.strike_ok(0, k): g.use_ability(k); return
 	if g.abil[k] > 0: g.hud.msg("%s: ready in %d s" % [g.tech.STRIKES[k], ceili(g.abil[k])]); return
 	if armed == k: open_map(false); g.use_ability(k); return
@@ -120,8 +120,8 @@ func arm(k: String) -> void: # X, and Z or V on the open map: the next click say
 func _strike(w: Vector2) -> void:
 	var k := armed; armed = ""; var keep: Vector3 = g.aim; g.aim = Map.local(w.x, w.y, maxf(0, Map.height(clampf(w.x, -Map.hx, Map.hx), clampf(w.y, -Map.hz, Map.hs)))); g.use_ability(k); g.aim = keep
 func foot() -> String: # the line under the big map
-	if armed != "": return g.opt.t("%s: click where · {%s} again: at the crosshair · right click: stop" % [g.tech.STRIKES[armed], armed.to_upper()])
-	return g.hud.km(view.z) + g.opt.t(" wide · click: marker · right click: remove it · drag: move the map · wheel: zoom · {X} satellite recon · {K} drive there · {M} close")
+	if armed != "": return "%s: <click> where · {%s} again: at the crosshair · <right click>: stop" % [g.tech.STRIKES[armed], armed.to_upper()]
+	return g.hud.km(view.z) + " wide · <click> marker · <right click> remove it · <Alt + right click> details of an enemy · <wheel> zoom · {X} satellite · {K} go there · {M} close"
 func frame() -> Rect2: var S: Vector2 = g.hud.size; var s := minf(S.x, S.y) - 60; return Rect2((S - Vector2(s, s)) / 2, Vector2(s, s))
 func _hold() -> void: view.z = clampf(view.z, g.sat.LEAST, Map.full); var c := Map.hold(Vector2(view.x, view.y), view.z, view.z); view.x = c.x; view.y = c.y
 func ground_at(p: Vector2) -> Vector2: var r := frame(); return Vector2(view.x, view.y) + (p - r.get_center()) * view.z / r.size.x
@@ -140,6 +140,8 @@ func map_input(e: InputEvent) -> bool: # true: it was for the map
 			if drag != Vector2.INF and not moved: _click(e.position)
 			drag = Vector2.INF
 	elif not e.pressed: return true
+	elif e.button_index == MOUSE_BUTTON_RIGHT and e.alt_pressed: # details of an enemy
+		if inside and not g.hud.intel.open(g.cmd._near_world(ground_at(e.position), g.hud.intel.seen, 9 * view.z / frame().size.x)): g.hud.intel.close()
 	elif e.button_index == MOUSE_BUTTON_RIGHT:
 		if armed != "": armed = ""
 		else: drop()
@@ -149,7 +151,7 @@ func map_input(e: InputEvent) -> bool: # true: it was for the map
 func foe_at(p: Vector2) -> Ent:
 	if g.state != "play" or g.player == null or not g.player.alive: return null
 	var w := ground_at(p); var bd: float = 9 * view.z / frame().size.x; var b: Ent = null
-	var kam: bool = g.player.kin == "kam" # a drone truck picks buildings as well
+	var kam: bool = g.player.kin in ["kam", "crz"] # a drone truck picks buildings as well
 	for e in g.live: if (e.unit or kam) and g.pil.can_pin(e) and not g.drn.small(e): var d := w.distance_to(Vector2(e.pos.x + Map.ox, e.pos.z + Map.oz)); if d < bd: bd = d; b = e
 	return b
 func _click(p: Vector2) -> void: # a click close to a flag or a base means that place
@@ -204,7 +206,7 @@ func compass(h, mid: float, y: float, A: Array) -> void:
 	var put_ := func(dir: Vector2, edge: bool) -> float: var x := angle_difference(deg_to_rad(b), deg_to_rad(bearing(dir.x, dir.y))) * 180 / PI * k; return mid + clampf(x, -w / 2, w / 2) if edge or absf(x) <= w / 2 else INF
 	var u: Ent = g.player; if u.dom != "jet" and u.kin != "inf": var x: float = put_.call(Vector2(sin(u.yaw), cos(u.yaw)), false); if x != INF: h.draw_colored_polygon(PackedVector2Array([Vector2(x, y + 36), Vector2(x + 5, y + 43), Vector2(x - 5, y + 43)]), Color(1, 1, 1, .85)) # where the hull points
 	for q in A: var x: float = put_.call(q[0], false); if x != INF: h.draw_circle(Vector2(x, y + 35), 5, Color(0, 0, 0, .8)); h.draw_circle(Vector2(x, y + 35), 3.8, q[2])
-	for p in g.projs: if p.tgt == u: var c: Vector3 = p.pos - u.pos; var x: float = put_.call(Vector2(c.x, c.z), true); h.draw_colored_polygon(PackedVector2Array([Vector2(x, y + 36), Vector2(x + 7, y + 24), Vector2(x - 7, y + 24)]), Color(1, .23, .19))
+	for p in g.projs: if p.tgt == u: var c: Vector3 = p.pos - u.pos; var x: float = put_.call(Vector2(c.x, c.z), true); h.draw_colored_polygon(PackedVector2Array([Vector2(x, y + 36), Vector2(x + 4.5, y + 22), Vector2(x - 4.5, y + 22)]), Color(1, .23, .19))
 	if not mark.is_empty(): diamond(h, Vector2(put_.call(Vector2(mark.x, mark.z) - here(), true), y + 35), 7)
 func mins(s: float) -> String: return "under a minute" if s < 60 else "%d min" % roundi(s / 60) if s < 5400 else "%.1f hours" % (s / 3600)
 func line() -> String: # under the compass
@@ -227,7 +229,7 @@ func _sign(h, w: Vector3, title: String, col: Color, d: float, edge: bool, draw:
 	if out: # more than one on the same side: above each other
 		for q in edges: if absf(q.x - c.x) < 110 and absf(q.y - c.y) < 62: c.y = q.y - 62
 		edges.append(c)
-	var a := .35 if c.distance_to(mid) < 70 else .95 if d < 12000 or edge else .7; draw.call(c, a); if out: var n := dir.orthogonal(); h.draw_colored_polygon(PackedVector2Array([c + dir * 26, c + dir * 16 + n * 8, c + dir * 16 - n * 8]), col)
+	var a := .35 if c.distance_to(mid) < 70 else .95 if d < 12000 or edge else .7; draw.call(c, a); if out: var n := dir.orthogonal(); h.draw_polyline(PackedVector2Array([c + dir * 17 + n * 8, c + dir * 25, c + dir * 17 - n * 8]), col, 3, true) # not a filled triangle, those are missiles
 	var box := Rect2(c.x - 62, c.y + 12, 124, 32); if h.labels.any(func(r): return r.intersects(box)): return
 	h.labels.append(box); h.tx(c + Vector2(0, 28), title, 15, Color(col.lightened(.45), a), HORIZONTAL_ALIGNMENT_CENTER, 260); h.tx(c + Vector2(0, 43), h.km(d), 13, Color(h.INK, a), HORIZONTAL_ALIGNMENT_CENTER, 120)
 func signs(h, A: Array) -> void: # hud.marks() must have run: names do not cover each other

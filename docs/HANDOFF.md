@@ -1,6 +1,6 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-26 (0.22.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-26 (0.25.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
@@ -10,10 +10,16 @@ Written 2026-12-24, last changed 2026-12-26 (0.22.0). Read this together with `C
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.22.0, `dist/SteelFront-Godot-0.22.0.exe` | Playable. All new work goes here |
+| **Godot (main)** | 0.25.0, `dist/SteelFront-Godot-0.25.0.exe` | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
+
+0.25.0: every part of the self-test was run on 2026-12-26 from the source, 141 with all cases, at most six at once, `perf`, `grass` and `trees` alone. 135 passed at once. `fresh` and `drones` found two faults of the drone trucks and `shield` an outdated test, all corrected and passed three times. `loads2` ("ru a2a destroys a jet", about one time in three, since 0.19.2), `lite --case=0` (launch posts of the AI) and `repair` (bombers) depend on chance and passed when repeated.
+
+0.24.0: every part of the self-test was run on 2026-12-26 from the source, 137 with all cases, at most six at once, `perf`, `grass` and `trees` alone. 132 passed at once, the other five when repeated: `weapons --case=4` and `posts --case=1` sometimes stood behind a small rise (`_flat` in `test.gd` now looks for a free view), `support` passed a wrong value to `damage` when the tank had survived (corrected), `lite --case=0`, `guide` and `forts` depend on chance or on the mouse. `travel --case=4` has no checks.
+
+0.23.0: every part of the self-test was run on 2026-12-26 from the source, about 120 with all cases, at most six at once, `perf`, `grass` and `trees` alone. All passed, two of them after a repeat. Those depend on a random piece of ground: `posts --case=1` (machine gun post, its bullets hit a rise in front of the target) fails about every second time, before 0.23.0 as well, and `guide` now and then. `squad --case=3` was a coin toss (the tank reached further than the carrier); it now starts at 1.7 km.
 
 0.22.0: 75 parts of the self-test were run on 2026-12-26 from the source, 72 passed at once. `place` did not wait long enough on a busy computer (check corrected, passes). `posts --case=4` fails about one time in six, on 0.20.0 as well, because it picks a random place. `board` as before. `perf` 16.7 ms. On the .exe `core` and `travel` (cases 0, 3, 6) pass.
 
@@ -47,6 +53,9 @@ All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, a
 - Target lock (Ctrl), data link, bomb sight and an autopilot that keeps course and height
 - Posts against ground forces, watchtowers, and units that go for intruders by themselves
 - Orders that stay, guards at captured flags, retiring and upgrading units, a list of new units, and a start where the player chooses the whole army
+- Light spy drones that look after themselves, guided howitzer shells, observers who correct artillery, cruise missiles from the ground (0.23.0)
+- Low flying that hides from radars, radars that switch off, attacks from far away, cruise missiles for bombers, several drop places for transport planes, a list of all defences (0.24.0)
+- Warnings of cruise and ballistic missiles and a message about what they hit, details of enemy units, condition of all defences, limits for each type of defence, a road editor
 - Saved games: one manual save and two autosaves (not in Missile hunt)
 
 **Known weak spots**
@@ -127,6 +136,102 @@ Air update (0.13.0): the owner asked for realistic missiles: "please dont make t
 - No reinforcements, no strikes by Red, supply and strikes are free. Saved like other matches.
 
 **Tests of 0.17.0:** all 51 parts pass (3 of them speed tests, run alone). Frame time 16.5 ms on the owner's PC. AI against AI (`citysim`, 30 minutes), Red takes 0 to 3 of the 14 cities; no human has played either mode yet.
+
+## What we agreed on 2026-12-26 after 0.23.0 (0.24.0)
+
+All rules count for both sides. The page "Radars, airlift" of How to play (F1) explains them to the player.
+
+**Radars and what hides from them** (`scripts/emcon.gd`, `g.emc`; test `emcon`, `--case=0..2`)
+
+- **Flying low**: below 1,500 m over the ground a hill hides an aircraft from radars, ships and guns (`emc.view`, asked by `_spot`). Closer than 2.5 km it is seen anyway, from the air hills do not help. The HUD says "Seen by the enemy" or "Not seen".
+- **Missiles that lose their radar**: `gr` in `src/js/motors.js` marks those guided from the ground to the end (HAWK, HQ-2, S-75, HQ-16, Tor, HQ-9B, 48N6), `act` those that find the target themselves for the last 9 km (PAC-3, AMRAAM). 2.5 s after the battery is destroyed, switched off, or nobody sees the target, the missile flies straight on.
+- **Radars that switch off**: when an anti-radar missile comes, a radar goes silent with 55% (search radars) or 30% (batteries) for 30 to 60 s (`Ent.mute`): blind, its battery does not shoot, the missile mostly misses. Own radars do it by themselves, with a message; the button <Radars may switch off> in the defences window (L) and in the settings keeps them on.
+
+**Stand-off attacks** (`scripts/standoff.gd`, `g.sto`; test `standoff`, `--case=0..4`)
+
+- AI planes and planes of the commander with weapons that reach 11 km or more fire at 92% of the range (LRASM about 55 km), fly past at an angle until the magazine is empty, and turn away. Without missiles they go home and come back; while the next ones load they wait outside. Only where no known air defence covers the target do they go in with bombs.
+- **Bombers in planned attacks (F2)**: `wing` and `_lead` in `plan.gd` let them fly to the launch point first and arrive with the ships' missiles. Fighters take part only when they are selected.
+- **Cruise missiles against land targets**: JASSM-ER (B-1B, B-2), CJ-20 type (H-6K), Kh-101 (Tu-160), 150 km, loadout `land`, research project `land2`, 3 to 8 per plane. Bombers without it (Cold War ones) do not have them.
+- A heavy plane whose target is straight behind it now makes a level turn (`fly` in `game.gd`); the B-1B and Tu-160 used to dive into the ground.
+
+**Destroyers** reach 70 km/h (19.45 m/s): Arleigh Burke, Type 055, Gorshkov. Not realistic, the owner knows.
+
+**Transport planes** (`cargo.gd`; test `cargo3`): see "Transport planes" below for room, loading and several drop places.
+
+**The complete list of defences** (`tools/def_list.mjs`): made from the tables in `src/js` and the constants in `repairs.gd`, `tech.gd`, `forts.gd` and `alarm.gd`; the export stops when it cannot find one of them. It goes into `Map.meta.DEFS` (page "All defences" of How to play, button <Complete list> in the defences window; prices follow the size of the army in a match) and into the README. Never write these numbers by hand.
+
+## What the owner asked for after 0.24.0 (0.25.0)
+
+**Large battles run faster, and the old way can be switched back on** (`step`, `upd_projs`, `far_off`, `far_shot`, `around` in `game.gd`; test `far`, `--case=0..1`, measurement `lateperf`)
+
+- All rules of the battle run in `step()` on one processor core; only scenery, map pictures and collision tiles use others. With 24 threads that core is full while the computer shows about 5% load, and the graphics card waits for it (2 to 3 ms per frame, whatever the size of the battle). 4x speed does the whole work four times per frame.
+- Now every third step only, with the time added up (`Ent.due`, `p.due`): ground units and buildings without a target, further than 3.5 km from the camera, not hit in the last 15 s and not part of a fire mission; guided missiles further than 9 km from the camera and with no enemy in reach (`big`, squares of 5 km). Everything else as before: shells, rockets on an arc, your own unit, whatever attacks you, aircraft.
+- Choosing a target looks only through the squares near the unit (`around`), not through everybody.
+- **The way back**: settings, Graphics, "Units and missiles far away": "Every step" (`few`). In tests `--every`. The 0.24.0 .exe is still in `dist` as well.
+- Frames per second at 1x / 4x speed, owner's PC (Ryzen with 24 threads, RX 9070 XT), in a window, everything modern, 5 minutes into a battle:
+
+| Units per side | 0.24.0 | 0.25.0 "Every step" | 0.25.0 |
+|---|---|---|---|
+| 64 | 93 / 28 | 110 / 37 | 133 / 50 |
+| 128 | 50 / 15 | 64 / 18 | 74 / 21 |
+| 256 | 30 / 8 | 29 / 8 | 38 / 10 |
+
+- Same results: 36 vehicles need 259 s on average both ways (half within 0.4%, the largest difference 4%), 60 cruise missiles all hit and need 125.6 and 125.5 s.
+- Still true: below 20 fps the match runs slower than it should (`dt` is at most 0.05 s), so 4x speed with 256 per side is not 4x. More would need the rules on several cores, a large rebuild.
+
+**Ways through bases and harbours** (`scripts/lanes.gd`, `g.lan`; test `yards`, `--case=0..2`): vehicles on their way to a transport plane used to get stuck behind the buildings. Each airbase and harbour now has a net of 4 m cells with the shortest way around its buildings, and vehicles drive slower in turns between them. All 180 test vehicles reach the plane in 0.9 to 1.0 times the direct way (before: up to 8 times, one never), all 42 leave the harbours within 63 s (136 before). Short trips take the road only when it is no great detour.
+
+**New units wait** at their base or flag for 2 minutes (`Ent.rest`; setting "New units wait at their base or flag", 0 to 5 minutes; test `fresh`), only Blue in Commander mode and not under Strict, where they wait anyway. Any order ends it.
+
+**Loading** (`Ent.back` in `drones.gd`; test `fresh`): only kamikaze drone trucks need a base or depot. An empty one goes to the nearest that works, loads for 60 s and returns to its place, also on hold. An attack order ends there: it stays loaded and waits (for attacks again and again there is the raid list, F3). Rocket launchers (14 to 40 s), howitzers, tanks and cruise missile trucks load where they stand.
+
+**One table of keys** (`scripts/keys.gd`; test `keys`): H lists the keys of the unit you control, one line each, with its weapons by name; F1, "All keys" shows all of them, as one unit and as commander. Keys are bold and yellow everywhere, also in the hints. The old H list lacked Ctrl, L, F2, F3, Shift+K and Shift+P. In Commander mode H means hold, so there the page is under F1.
+
+## What the owner asked for after playing 0.22.0 (0.23.0)
+
+**Faults**
+
+- **Roads near Sisophon and elsewhere** (`tools/road_fixes.mjs`, `src/data/road_fixes.json`; test `roads`). `roads.js` stays generated; the export applies 49 corrections to it (`link`, `cut`, `round`). `node tools/road_fixes.mjs --find` looks for dead ends that face each other and asks OpenStreetMap for the smaller roads between them. Such gaps: 85 before, 7 now, which have no road in OpenStreetMap either (two are the cliff of Preah Vihear). Sisophon: 2.3 km by road in the west (19.7 before), 4.4 km in the east (14.6). `Map._search` also kept a route for every pair of roads whatever the place on the road was, which could send a unit 12 km instead of 6; corrected.
+- **Escorting carriers keep their soldiers** (`drive` in `game.gd`; test `weapons --case=0`): a carrier with `ord.esc` never unloads because it is close to its goal, only for a fight or by order.
+- **Guided weapons land within 5 m** (`art.exact`, `art.SURE`, `_down`; test `weapons --case=1`, measurement `crzsim`): 54 shots with every guided missile, median 0.1 m, worst 0.3 m. Cruise missiles used to fly into the hill in front of a target: 124 of 150 shots at places behind a hill missed. Now `_dive` works out how steeply they have to come down and they climb in time; 0 of 300 missed (`crzsim --case=0`, anywhere, and `--case=1`, behind a hill).
+- **No guided missiles at soldiers** (`sqd.waste`; test `weapons --case=2`): guns and rockets for them. An A-10 kills 7 to 12 of 15 soldiers (0 to 5 before).
+- **C-RAM and cruise missiles** (`shield.gd`, `CRUISE`; test `alarm`, measurement `cramsim`): guns hit cruise missiles 1.4 times as well, guns of different buildings do not shoot at the same one, and a gun that a radar warned in time is already turned. One gun stops 90% of single missiles (65 to 77% before) and 43% of a salvo of four (about 30%); two guns about three quarters of a salvo, as before.
+- **What hit a flag** (`scripts/alarm.gd`, `g.alm`; test `alarm`, `--case=0..3`): cruise and ballistic missiles are warned of with kind, number, place and seconds left; afterwards a message names the weapon, the place and what was lost, and an orange cross stays on the maps for 5 minutes. First warning of a cruise missile: small radar 7.3 km (12 s), old radar 19.5 km (33 s), new radar 29.5 km (49 s), without a radar 2.3 km. Ballistic missiles 56 km (60 s). Ranges against aircraft are unchanged (`alm.REACH` is for missiles only).
+- **Satellite pictures** show found enemy defences at flags and bridges as well.
+
+**The orbital strike is gone** for both sides. A save from before loses it; a running project is paid back (`tech.unpack`). The Electron game still has it.
+
+**Light spy drone** (`scripts/lite.gd`, `g.lit`, `src/js/lite.js`; test `lite`, `--case=0..5`)
+
+- ScanEagle, ASN-15, ZALA 421-16E: 30 m/s, sees vehicles 4 km away, 20 minutes in the air, radio, never counted as a unit. Research "Light spy drone" after the quadcopter. Drone teams launch it, and the launch post (`dpad`, key L, 10 supply, one per base, flag or bridge).
+- Nobody has to look after it. `_look` lists what matters (what the artillery shoots at first, then enemies seen in the last 10 minutes, then flags), `_think` gives every team or post the best place in reach, never two within 3 km, `_need` sends the drone home before the fuel is gone, and the next one leaves in time to take over (three drones each, `FRAMES`). `_dangers` holds jammers and guns the side knows of and the places where one was lost; they circle outside.
+- Measured: a tank 6 km and one 11 km away, seen for 5 seconds by somebody else, were then watched for an hour without a gap (6 and 10 launches).
+- It cannot be 40 km away and come back within 20 minutes: that is only how far the radio reaches. By itself it goes where it can stay for 3 minutes, about 14 km from home, further when it can land at another flag. A place the player gives may be 33 km away; from about 16 km on each drone is lost there and the crew needs 2 minutes for the next.
+- The player may give it a place: Shift + P (marker or crosshair), button <Spy drone> in Commander mode. The same place again takes it back (`lit.marks`, saved).
+
+**Medium spy drone**: 281 km/h on the way, 218 while it circles (`spy` in `drones.gd`), circle 1,150 m, test `lite --case=0`.
+
+**Defences**
+
+- **Limits** (`cap: [base, flag]` in `src/js/detail_forts.js`; test `limits`, `--case=0..1`): every type has its own, the common one is gone. Gun 6/3, C-RAM 4/2, HAWK class 3/1, NASAMS class 3/2, Patriot class 2/1, THAAD class 1/0, radars 1/1 each, jammer 1/1. Bridges count as flags. City defence has no limits for Blue's air defences. Older saves with more keep them. Ask `fort.cap(S, ty)`, `full_of`, `air(ty)`, `endless(S)`.
+- **Radars at flags**: old and new radar may stand there.
+- **Condition at a glance** (`scripts/cond.gd`, `g.cnd`; test `glance`): button <Condition> in the defences window lists every base and flag with rounds or missiles left, loading time, health and repair time; bars under the marks on close maps and under the names in the battle.
+
+**Details of an enemy** (`scripts/intel.gd`, `hud.intel`; test `details`): right click, or Alt + right click with units selected or as one unit on the big map. Only what Blue sees; it closes 6 seconds after the enemy is out of sight.
+
+**Marks** (`hud.spot`, `alm.tri`; test `shapes`): a unit is a square, a defence an empty square, a missile a triangle. The triangle on incoming missiles is thinner, and arrows at the edge of the screen are open, so that they do not look like missiles.
+
+**Road editor in the Sandbox** (`scripts/roads.gd`, `g.rfx`; test `roads`): Connect, Delete, Rounder, Take back. The corrections are in `user://road_fixes.json` and count in every mode; `node tools/road_fixes.mjs --take` moves them into the project. A new road over a river gets a bridge. It cannot join a road on a bridge.
+
+**Fire correction** (`scripts/spotter.gd`, `g.spt`, `Ent.cor`; test `weapons --case=6`): `table(o)` is the one place that says who corrects and how well. Shares of the miss that are left: scout, spy drone or quadcopter 50/35/25%, watchtower 60/45/35%, others 75/60/50%. It starts again when the target moves 60 m, the gun 30 m, or nobody sees it. Howitzers at 6 km, median miss of salvo 1, 2, 3: about 200 m without an observer, 108/70/56 m with a scout, 112/77/57 m with a quadcopter. It replaces `scp.aid`.
+
+**Guided shells** (`scripts/extras.gd`, `g.ext`, `src/js/extras.js`; test `weapons --case=7`): Excalibur, GP155, Krasnopol, four for 3 supply, modern howitzers, project `gsh2`. They hit within 5 m, also a tank that drives, and need an enemy the side sees. Nobody makes new ones on board.
+
+**Anti-tank missile for carriers without one** (`g.ext`, `Ent.atm`; test `weapons --case=4`): 2 supply, buttons in the windows O and I and on the deploy screen, known with the project of the missile post (`atg1`). The AI fits it to 35% of its new carriers.
+
+**Missiles against aircraft for attack helicopters** (test `weapons --case=3`): Stinger, TY-90, Igla-V. Right click fires them while an aircraft is locked, otherwise the anti-tank missile (`scp.buttons`).
+
+**Cruise missiles from the ground** (`scripts/cruise.gd`, `g.crz`; test `weapons --case=5`): truck `crz` (11 supply, project `crz2`) and silo `silo` (70 supply, one per base, project `sil1`), 300 km, nothing closer than 8 km. They fire at bases, and at what their side has found and does not drive; the player aims them with F2 or an order. The AI fires at most 6 at once, 40 s apart.
 
 ## What the owner asked for after 0.21.0 (0.22.0)
 
@@ -441,10 +546,11 @@ To check a model in two seconds while drawing it: `node tools/preview_model.mjs 
 - **Carriers** (`cv`) launch and land fighters. **Radar aircraft** (`awacs`) see aircraft at 90 km and ships at 70 km. At most two of each per side, fewer with a small unit limit (`ops` limits by `cap`), both need research. Models in `src/js/detail_fleet.js`.
 - `--test=airsim` flies AI aircraft without the player.
 
-## Transport planes (`scripts/cargo.gd`, `g.haul`, tests `--test=cargo` and `cargo2`)
+## Transport planes (`scripts/cargo.gd`, `g.haul`, tests `--test=cargo`, `cargo2`, `cargo3`)
 
-- Unit `cargo`: C-17A, Y-20A and Il-76MD (hold 18, 16, 14), Cold War C-130H, Y-8C and An-12BP (hold 7). Tables and models in `src/js/detail_cargo.js`. Weights are in `WT`: soldier 1, truck or APC 4, anti-air vehicle 5, tank, launcher or howitzer 8. So the C-17 and Y-20 carry two tanks, the Il-76 one, the old ones none.
-- **Commander:** select vehicles and soldiers, press P (Airlift), click the target. Within 2.3 km of an own airbase the plane lands there, anywhere else it drops them by parachute from 320 m. Vehicles drive to the plane from up to 30 km, soldiers walk from up to 3 km.
+- Unit `cargo`: C-17A, Y-20A and Il-76MD (hold 18, 16, 16), Cold War C-130H, Y-8C and An-12BP (hold 7). Tables and models in `src/js/detail_cargo.js`. Weights are in `WT`: soldier 1, truck or APC 4, anti-air vehicle 5, tank, launcher or howitzer 8. So the modern ones carry two tanks or four carriers, the old ones no tank. Soldiers inside a carrier take no room of their own.
+- **Commander:** select vehicles and soldiers, press P (Airlift), click the target. Within 2.3 km of an own airbase the plane lands there, anywhere else it drops them by parachute from 320 m. Vehicles drive to the plane from up to 30 km, soldiers walk from up to 3 km. While it loads, more can be sent to the same plane with P; its text shows the room left (`room`, `space`, `open`).
+- **Several places in one flight:** P, Shift + click for each place, the last one without Shift. The load is shared out evenly (`_share`). A vehicle that gets P and one place while the plane still loads has its own (`Ent.spot`, world metres, saved). Places are flown to one after the other (`_stops`).
 - **Player:** G as pilot loads, unloads or drops (120 to 3,000 m high); G near a waiting plane boards it, G in the air jumps.
 - `Ent.ride` is the plane somebody sits in, `Ent.job` what the plane is doing, `Ent.fall` a parachute drop. All three are saved.
 - Planes route around long-range missile sites their side knows about (`route`). The AI fills and flies its own, neutral flags first. A commander's planes wait for orders unless set to act freely.
@@ -490,18 +596,20 @@ Built in 0.9.0, agreed with the owner on 2026-12-25.
 |---|---|---|---|---|---|
 | Anti-aircraft gun `aaa` | 14 | 1:00 | `gun1` | yes | aircraft within about 2.4 km |
 | C-RAM / CIWS `ciws` | 26 | 1:15 | `gun2` | yes | also missiles, bombs, rockets |
-| HAWK / HQ-2 / S-75 `msl` | 24 | 1:30 | `msl1` | no | aircraft within 24 km |
+| HAWK / HQ-2 / S-75 `msl` | 24 | 1:30 | `msl1` | yes | aircraft within 24 km |
 | NASAMS / HQ-16 / Tor `pd` | 30 | 1:30 | `msl2` | yes | aircraft and missiles within 7 km |
-| Patriot / HQ-9B / S-400 `sam` | 55 | 2:00 | `bat2` | no | aircraft within 40 km, missiles within 14 km |
+| Patriot / HQ-9B / S-400 `sam` | 55 | 2:00 | `bat2` | yes | aircraft within 40 km, missiles within 14 km |
 | THAAD / HQ-19 / S-500 `abm` | 70 | 2:30 | `abm2` | no | ballistic missiles only |
-| Old radar `rdo` | 14 | 1:00 | none | no | aircraft within 30 km |
-| New radar `rdn` | 28 | 1:30 | `rad2` | no | aircraft within 60 km, drones within 9 km |
+| Old radar `rdo` | 14 | 1:00 | none | yes | aircraft within 30 km, cruise missiles 20 km |
+| New radar `rdn` | 28 | 1:30 | `rad2` | yes | aircraft within 60 km, cruise missiles 30 km, drones 9 km |
 | Jammer station `jmst` | 22 | 1:15 | `jms2` | yes | radio drones fail within 2 km |
-| Small radar `rds` | 5 | 0:30 | `rds2` | yes | only warns; up to 8 at a base and 4 at a flag, takes no place of a defence |
+| Small radar `rds` | 5 | 0:30 | `rds2` | yes | only warns |
+| Cruise missile silo `silo` | 70 | 3:00 | `sil1` | no | four cruise missiles, 300 km |
+| Drone post `dpad` | 10 | 0:40 | `lite` | yes | its light spy drone watches the area by itself |
 | Research centre `lab` | 110 | 3:00 | none | no | one more research project at the same time, at most 2 |
 
 - Prices grow with the army size (times 0.4 to 1.5). `rad2` also gives the radar stations of all bases their full 60 km. Replacing costs the new price less half the old one, and the old one works until the new one is ready.
-- Limits: 8 at a base (within 2 km), 2 at a flag (within 350 m). A flag taken by the enemy takes its defences with it. The place must be dry, level, off roads and runways and clear of buildings; trees are cut down.
+- Limits: each type has its own (0.23.0, `cap` in `src/js/detail_forts.js`), counted within 2 km of a base and 350 m of a flag. A flag taken by the enemy takes its defences with it. The place must be dry, level, off roads and runways and clear of buildings; trees are cut down.
 - They are damaged and repaired like other buildings, but never count as units, objectives or tickets (`e.built`, `e.aux`). Defences at flags stand in `fort.posts`, not in `g.sites`: use `fort.places(team)` to find all of them.
 - The AI plans one defence at a time and saves up for it, near the enemy and at bases that were hit first. In two simulated matches (64 per side, 70 minutes) each side built 20 to 28, research and army growth kept their normal pace, and neither side lost a base.
 

@@ -9,8 +9,8 @@ var g; var cd := 0.0; var out: Array = [] # [aircraft, seconds left, target]
 func clear() -> void: cd = 0.0; out = []
 func armed(u: Ent, t: Ent) -> bool: # something left that hurts what is on the ground
 	for i in u.w.size():
-		var w: Dictionary = u.w[i]; if u.ammo[i] <= 0 or w.lock == "air" or not (w.k in ["bomb", "rocket"] or w.lock == "ground"): continue
-		if t == null or g.can_hit(w, t): return true
+		var w: Dictionary = u.w[i]; if u.ammo[i] <= 0 or w.lock == "air" or not (w.k in ["bomb", "rocket"] or w.lock == "ground" or g.sto.land(w)) or t != null and t.unit and g.sto.land(w): continue
+		if t == null or g.can_hit(w, t) and not g.sqd.waste(u, w, t): return true
 	return false
 func idle(u: Ent, t: Ent) -> bool:
 	if not u.unit or not u.alive or u.team != 0 or u.is_player or u.extra or not (g.fgt(u) or g.bmr(u) or u.type == "heli") or not u.ord.is_empty() or u.hp < u.d.hp * .5: return false

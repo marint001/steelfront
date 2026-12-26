@@ -17,8 +17,9 @@ const PAGES := {
 "{I} changes how the autopilot drives: along the roads, or straight across country. In a plane: around the enemy air defence your side knows, or straight through.",
 "# Good to know",
 "{J} changes your unit. You can do it in the middle of a lost fight, it does not count as a death.",
-"{T} follows your missile, bomb or shell with the camera. {H} shows a short list of keys. {Esc} pauses, saves and opens the settings. There you can choose your own keys.",
+"{T} follows your missile, bomb or shell with the camera. {H} shows the keys of the unit you control. The page <All keys> has every one of them. {Esc} pauses, saves and opens the settings. There you can choose your own keys.",
 "You see an enemy only while one of your own units sees it."],
+"All keys": [],
 "City defence, Sandbox": [
 "# City defence",
 "You hold every city of your own country and Red comes for them. You win when the time is up, and you lose when no city is left. You can take lost cities back.",
@@ -31,6 +32,7 @@ const PAGES := {
 "# Sandbox",
 "Nobody wins and everything is free. Choose a side, a country and a unit in the window at the upper right, then <Left click> the ground or the map. {I} opens and closes the window.",
 "Red units stay where you put them until you press <Red attacks>. <Remove> takes single units and defences away, <Clear Blue> and <Clear Red> all units of a side.",
+"<Connect>, <Delete> and <Rounder> correct the roads. Click where a new road starts, where it bends, and the road it should join. A river gets a bridge. <Take back> undoes the last change. The roads stay like that in every mode.",
 "Stop the battle with {Space}, build up both sides, then let it run. A sandbox can be saved like any other match."],
 "Soldier, vehicles": [
 "# Move and shoot",
@@ -39,9 +41,11 @@ const PAGES := {
 "# Hit a tank or a helicopter with a missile",
 "Put the crosshair on the enemy and press {Ctrl}: it gets a red box and stays your target, also when you look away. Fire when the box says it is locked. {Ctrl} on another enemy changes the target, {Ctrl} on nothing lets it go.",
 "Without {Ctrl}, keep the crosshair on the enemy until the square around it turns red. You can also click a red mark on the big map ({M}).",
-"A red triangle and fast beeps mean: a missile is coming at you. Drive behind a hill or a building.",
+"A red triangle and fast beeps mean: a missile is coming at you. Drive behind a hill or a building. Triangles are always missiles, squares are units: blue ones yours, red ones the enemy's.",
 "# Sniper and scout",
-"Hold <Right click> to look through the scope or the binoculars. The wheel changes the magnification. The scout helps your artillery to shoot straighter.",
+"Hold <Right click> to look through the scope or the binoculars. The wheel changes the magnification. A scout who sees the target makes your artillery shoot much straighter.",
+"# An anti-tank missile for trucks and carriers",
+"Trucks and carriers without one can get an anti-tank missile for 2 supply: choose it on the deploy page, or select them in the units window ({O}) and press <Anti-tank missile>. With research on it comes with the missile post. It fires one missile, then loads for 15 to 18 seconds, and reaches 3 to 4.5 km.",
 "# Ride and carry",
 "{G} gets you into a transport or out of it. As the driver, {G} lets your soldiers out. With an empty vehicle it loads soldiers near you and calls those within 250 m: wait until they are in.",
 "{Q} sends your allies to the place under your crosshair.",
@@ -58,6 +62,7 @@ const PAGES := {
 "Marks on the screen and on the map also show what your other units see, up to 40 km away.",
 "# Helicopters",
 "{Space} climbs, {C} goes down, {W} {A} {S} {D} fly in that direction.",
+"Most attack helicopters carry missiles against aircraft. Lock an aircraft and <Right click> fires them. With a ground target locked, <Right click> fires the anti-tank missile as always.",
 "# Bombs and missiles",
 "The line and the circle on the ground show where a bomb would land now. {B} opens the bomb sight: you look down through it, the wheel zooms.",
 "Lock a target with {Ctrl} and hold the button of the bomb: it drops by itself at the right moment.",
@@ -94,17 +99,26 @@ const PAGES := {
 "Raid: {F3} opens a list of targets. Every target gets one drone in turn, again and again until you stop it. The trucks load by themselves. As commander you can also <Right click> an enemy or a building.",
 "# Small drones (soldiers, drone team)",
 "The recon quadcopter shows enemies. An FPV drone flies where you look, or by itself to the enemy you locked with {Ctrl}. {T} goes back to your unit.",
+"# Light spy drone (drone team, launch post)",
+"It looks after itself. Research it, then every drone team launches one, and you can build a launch post at each base, flag and bridge ({L}). It flies to enemies and to what your artillery shoots at, circles there, comes home before its 20 minutes are over and starts again. The next one takes over in time.",
+"It sees vehicles 4 km away and helps your artillery to hit. It keeps away from jammers and guns you know of. When one is lost, the next one starts after 2 minutes.",
+"You never have to, but you can give it a place: {Shift} + {P} sends one to your marker or to the crosshair, as commander press Spy drone and click. The same place again: it chooses for itself.",
 "# Jammer",
-"It is always on, you press nothing. FPV drones, hunters and quadcopters lose their radio within 2 km and fall after some seconds, sooner when they are close.",
+"It is always on, you press nothing. FPV drones, hunters, quadcopters and light spy drones lose their radio within 2 km and fall after some seconds, sooner when they are close.",
 "Big spy drones are flown by satellite: they do not fall. Within 4 km of a jammer they see nothing. Shoot them down with air defence or fighters.",
 "Fiber drones and kamikaze drones cannot be jammed: use guns, hunter drones and missiles.",
 "# Who sees what",
-"Spy drones see vehicles 8 km (small) or 15 km (large) away, scouts 7 km. A watchtower sees 20 km and is not counted as a unit, so build those first.",
+"Spy drones see vehicles 4 km (light), 8 km (medium) or 15 km (large) away, scouts 7 km. A watchtower sees 20 km and is not counted as a unit, so build those first.",
 "The radar aircraft sees only aircraft and ships, never what is on the ground."],
 "Artillery, strikes": [
 "# You are the gun (howitzer, rocket launcher, tank, ship)",
 "1. Press {M} and <Left click> the target on the map. This sets a marker.   2. Press {M} again to close the map.   3. Press {B} and fire.",
 "The game aims for you. It shows the distance, the flight time and whether the target is in range. You can also aim at a spotted enemy.",
+"# Fire correction",
+"Howitzers, mortars, tanks over hills and unguided rockets miss much less when one of your units watches the target. A scout, a spy drone or a quadcopter leaves half of the miss at the first salvo, a third at the second and a quarter from the third on. A watchtower leaves 60, 45 and 35%, other ground units and helicopters 75, 60 and 50%.",
+"The best observer counts, and he must really see it. When the target drives away or nobody sees it, the correction starts again. The artillery sight shows who corrects.",
+"# Guided shells",
+"Modern howitzers can carry four guided shells for 3 supply ({O}, <Guided shells>). They hit within 5 m and follow a target that drives, but only an enemy your side sees. {E} fires one at the enemy you locked with {Ctrl}. With research on they are a project of their own.",
 "# You are the commander",
 "<Artillery>: press the button, then <Left click> an enemy or a place, on the ground or on the map. All free guns in range fire a salvo.",
 "To use only some of them, select them first. Tanks fire only when they are selected.",
@@ -112,40 +126,43 @@ const PAGES := {
 "<Right click> or {Esc} cancels a strike that you have not placed yet.",
 "# Plan a missile attack",
 "{F2} opens the plan. Click enemies, buildings or places on the map, and choose with - and + how many missiles each one gets. Then press <Launch>: the missiles start one after the other and arrive together.",
-"Ships with cruise missiles, rocket launchers with guided rockets and soldiers with guided missiles take part: the units you selected, or all of them. It also works when you control one ship or one launcher.",
+"Ships, trucks and silos with cruise missiles, rocket launchers with guided rockets and soldiers with guided missiles take part: the units you selected, or all of them. It also works when you control one ship or one launcher.",
+"# Cruise missiles from the ground",
+"The cruise missile truck stays near your base, raises its tubes and fires up to 300 km. The silo is built at a base ({L}), one at each. Both fire by themselves at enemy bases and at defences and launchers your side has found, or you aim them with {F2}. Nothing closer than 8 km.",
 "# Big strikes, for both",
-"{Z} orbital strike, {X} satellite: shows all enemies in 25 km for 20 seconds, {V} cruise missiles. Each one needs time before you can use it again.",
+"{X} satellite: shows all enemies in 25 km for 20 seconds, {V} cruise missiles. Each one needs time before you can use it again.",
 "As one unit: open the big map with {M}, press the key and <Left click> the place. With the map closed they go to your crosshair at once. As commander, press the key and then <Left click> the target.",
 "{P} as one unit: air support. Two free aircraft of your side attack what is under your crosshair."],
 "Commander": [
 "# Give orders",
 "<Left click> a unit, or drag a box around several. You can do it on the ground and on the map.",
 "<Right click> the ground or the map: they go there. <Right click> an enemy: they attack it.",
+"Details of an enemy (type, health, speed, weapons and how far they reach): <Right click> it with nothing selected, or {Alt} and <Right click> at any time. As one unit do that on the big map. You only see details of what your side sees now.",
 "Soldiers and transports: select soldiers and <Right click> your truck, APC or transport helicopter, and they get in. It comes to them when they are far away. Then <Right click> where it should let them out. {G} does the same with the nearest transport. New APCs are full already: {G} lets the soldiers out.",
 "To take an island: select units and <Right click> a landing craft to load them. Then select the craft and <Right click> a beach.",
 "{H} hold: they stay exactly there until you give another order or press {R} (act freely). {Y} patrol, then <Left click> a place: they keep moving around in that area.",
 "{B} go to a base and repair, {G} load soldiers or let them out. {Enter} lets you control one unit yourself, {J} gives it back.",
 "The buttons with names (Tanks 12, Infantry 20) select all units of that kind inside the area that the small map shows. {Tab} jumps through your newest units.",
 "Artillery and air strikes have their own page here: <Artillery, strikes>.",
-"Ctrl and a number key keep the selected units as a group. The number key alone selects them again.",
+"{Ctrl} and a number key keep the selected units as a group. The number key alone selects them again.",
 "# Camera",
-"{W} {A} {S} {D} move, {Q} {E} turn, the wheel zooms, the middle mouse button tilts. <Left click> on the map jumps there.",
-"{C} follows the selected unit from behind. Middle mouse button turns the view. {C} again, {F}, or {W} {A} {S} {D} stops it.",
+"{W} {A} {S} {D} move, {Q} {E} turn, the <Wheel> zooms, the <Middle button> tilts. <Left click> on the map jumps there.",
+"{C} follows the selected unit from behind. The <Middle button> turns the view. {C} again, {F}, or {W} {A} {S} {D} stops it.",
 "# Roads",
 "Ground units that get one order together stay together: in a column on the road, then in the shape on the button <In a wedge>. <Straight on> sends them straight to the target instead, over a bridge when a river is in the way and one is within reach.",
 "# Escort",
-"Select the escorts, press <Escort> and <Left click> the unit they should protect: fighters for planes and helicopters, destroyers and river boats for ships and landing craft, vehicles for vehicles. With a bomber or transport plane selected, <Escort> calls two fighters.",
+"Select the escorts, press <Escort> and <Left click> the unit they should protect (soldiers in an escorting carrier stay in until there is a fight): fighters for planes and helicopters, destroyers and river boats for ships and landing craft, vehicles for vehicles. With a bomber or transport plane selected, <Escort> calls two fighters.",
 "# Enemies inside your lines",
 "When your side sees an enemy in your country or within 9 km of your flags and bases, the nearest free units drive or fly there. Units with an order from you stay, and with <Strict> nobody goes.",
 "# When they have no orders",
 "<Strict>: they wait for you. <Balanced>: some guard the flag they have just taken, the others go and take the next one. <Free>: the computer leads the army and you help.",
 "# Time",
-"{Space} stops the battle. You can still look around and give orders. + and - change the speed."],
+"{Space} stops the battle. You can still look around and give orders. {+} and {-} change the speed."],
 "Ammo, repair, supply": [
 "# Ammunition",
 "Soldiers, vehicles, helicopters and ships load again by themselves, without a limit. {R} loads early. You need no supply trucks.",
 "Planes: only the guns load by themselves. For missiles and bombs they land at an airbase or a carrier for 45 seconds.",
-"Kamikaze drone trucks must drive back. They load for 60 seconds within 260 m of a working building of your own base or of a supply depot, which you can build at flags and bridges ({L}).",
+"Only kamikaze drone trucks must drive back, and as commander they do it by themselves: an empty one goes to the nearest base or supply depot, loads for 60 seconds within 260 m of it and returns to its place, also on hold. You can build depots at flags and bridges ({L}).",
 "# Repair",
 "Ground units are repaired within 260 m of a working building of your base or a supply depot, helicopters within 900 m, ships within 4.5 km of your port. A full repair takes 40 seconds.",
 "In Commander mode vehicles, helicopters and ships with less than 35% health go back by themselves, but not with <Strict>.",
@@ -159,21 +176,42 @@ const PAGES := {
 "{U} opens the research window. You start with old equipment and choose what comes next. Projects cost supply and take a few minutes.",
 "As one unit you also have your own points. You get them for destroyed enemies and for flags you take yourself. Better vehicles cost points.",
 "# Base defences",
-"{L} opens the defences window. Research a gun or a missile first, then buy it and place it at a base, a flag or a bridge: green on the map means it fits, red means something is in the way. A red line shows what a defence is shooting at.",
-"The number at a place counts guns, missiles, radars and jammers against aircraft: 8 at a base, 2 at a flag or bridge. Everything else has a limit of its own and is not counted.",
+"{L} opens the defences window. Research a gun or a missile first, then buy it and place it at a base, a flag or a bridge: green on the map means it fits, red means something is in the way. A red line shows what a defence is shooting at. <Condition> lists health and ammunition of all of them.",
+"Every kind of defence has a limit of its own: a base takes 6 guns, 4 C-RAM and 3 missile batteries, a flag or bridge about half. Radars may stand at flags too.",
 "An enemy defence that one of your units has seen stays on your map until it is destroyed.",
 "Guns and missiles against aircraft also shoot at missiles, bombs, shells and drones, each at its own target. Many targets at the same time can still get through.",
 "Against ground forces: machine gun post (soldiers, cars), missile post (tanks, 4 km), mortar pit (7 km, over hills) and rocket outpost (20 km or more, only at bases). Mortars and rockets need somebody who sees the target.",
 "Watchtower: sees vehicles within 20 km, soldiers 8 km and aircraft 25 km. One at every base, flag and bridge, and it is not counted as a unit. Hills hide what is behind them.",
 "Small radar: warns of small drones within 3 km, kamikaze drones 10 km, aircraft, rockets, shells and missiles 8 km. It does not see ground forces.",
+"# Missiles at your bases and flags",
+"Radars also find missiles. Cruise missiles fly low, so a base radar sees them at 15 km, the old radar at 20 km and the new one at 30 km, and hills hide them. Ballistic missiles are seen further away. The map shows a red triangle, the place it flies to and the seconds left. On maps a square is a unit, a hollow square a defence, blue is yours and red the enemy's.",
+"One C-RAM stops nearly every single cruise missile, but only about half of four that come together. Two of them stop most of those.",
+"Afterwards a message says what hit you, where, and what you lost. An orange cross stays on the map for 5 minutes.",
 "# New units (Commander)",
 "{I} opens the page to deploy units. Choose a unit, then the flag or base where it starts. Building takes 10 to 90 seconds.",
+"A new unit waits 2 minutes at its base or flag for your order, then it decides for itself. The settings change that time.",
 "Units in the reserve are ready at once. <Auto-reinforce> builds new units by itself with your supply. Turn it off to choose every unit yourself.",
 "To choose your whole army, set <Your army at the start> to none in the main menu: you get the supply instead, and units are there at once for the first 10 minutes.",
-"<Retire> (Delete, press it twice) sends the selected units home: 60% of the price back near a base or flag of yours, 30% elsewhere. <Upgrade> swaps an old unit for the modern one when it is researched, you pay the difference.",
+"<Retire> ({Delete}, press it twice) sends the selected units home: 60% of the price back near a base or flag of yours, 30% elsewhere. <Upgrade> swaps an old unit for the modern one when it is researched, you pay the difference.",
 "# Damaged buildings",
 "A badly damaged building stops working. Planes cannot use a runway with too many craters. Repairs start 30 seconds after the last hit. Base defences wait only 15 seconds, and mending one takes about a third of the time it takes to build it.",
-"Broken bridges are rebuilt too. That takes about 7 minutes."]}
+"Broken bridges are rebuilt too. That takes about 7 minutes."],
+"Radars, airlift": [
+"# Fly low",
+"Below 1,500 m over the ground hills hide a plane or helicopter from radars, ships and guns. Closer than 2.5 km they see it anyway. The line below your health says <Seen by the enemy> or <Not seen>. The same is true for Red.",
+"# Missiles that need a radar",
+"HAWK, HQ-2, S-75, HQ-16, Tor, HQ-9B and S-400 guide their missiles to the end. When the radar of the battery is destroyed or switched off, or you hide behind a hill, the missile loses you after 2.5 seconds. Patriot and NASAMS missiles find you by themselves for the last 9 km.",
+"# Radars that switch off",
+"Anti-radar missiles (loadout <SEAD>) are the best way to destroy radars and missile batteries. Sometimes the crew switches the radar off for 30 to 60 seconds: the missile then mostly misses, but the battery is blind and cannot shoot. Yours do it too. <Radars may switch off> in the defences window ({L}) or the settings keeps them on.",
+"# Attack from far away",
+"Commander: <Right click> a ship, a base or a battery. Planes whose missiles reach 11 km or more fire near the end of the range, turn away and wait outside until the next ones are loaded. Without missiles they fly home, rearm and come back. Only when no air defence you know of covers the target do they go in with bombs.",
+"Bombers also carry cruise missiles against buildings, 150 km: JASSM-ER, CJ-20 or Kh-101, loadout <Land attack>, after research. {F2} plans an attack with bombers and ships together: the bombers fly to their launch point first. At the controls such a missile flies to the unit you locked, or to your marker on the map.",
+"# Transport planes (Commander)",
+"Select vehicles and soldiers near an airbase, press {P}, then <Left click> where they should land. A modern plane takes 2 tanks or 4 carriers, and soldiers inside a carrier need no room of their own. As long as it loads you can send more: the text of the plane says how much room is left.",
+"Several places in one flight: hold {Shift} and <Left click> each place, and click the last one without {Shift}. The load is shared out evenly. To choose who goes where, select a vehicle, press {P} and click its own place, as long as the plane has not left."],
+"All defences": [
+"Prices and research are for the size of your army. <Repair> is the longest time, for one that is almost destroyed. It begins 15 seconds after the last hit, at base buildings 30 seconds.",
+"Below half its health a building stops working, above 65% it works again. Ammunition fills up again for nothing. City defence has no limit on air defences."]}
 var g; var h; var box: PanelContainer; var tab := "First steps"; var was := false; var mouse := Input.MOUSE_MODE_VISIBLE
 func setup(hud) -> void:
 	h = hud; g = hud.g; process_mode = PROCESS_MODE_ALWAYS; box = h._box("How to play"); box.add_theme_stylebox_override("panel", h._sb(Color(.035, .05, .04, .98), 12, 28)); box.get_child(0).custom_minimum_size.x = 1180
@@ -193,24 +231,59 @@ func _input(e: InputEvent) -> void:
 	elif k == KEY_ESCAPE: close()
 	elif k in [KEY_LEFT, KEY_RIGHT]: var L := PAGES.keys(); tab = L[posmod(L.find(tab) + (1 if k == KEY_RIGHT else -1), L.size())]; _show()
 	get_viewport().set_input_as_handled() # the game gets no keys while the window is open
-func rich(s: String) -> String: # keys and buttons in yellow
-	var o := ""; var i := 0
-	while i < s.length():
-		var e := s.find("}" if s[i] == "{" else ">", i) if s[i] in ["{", "<"] else -1
-		if e < 0: o += s[i]; i += 1; continue
-		var q := s.substr(i, e - i + 1); o += "[color=#f0dc8c]%s[/color]" % (g.opt.t(q).trim_prefix("{").trim_suffix("}") if s[i] == "{" else q.substr(1, q.length() - 2)); i = e + 1
-	return o
+func rich(s: String) -> String: # keys and buttons bold and yellow
+	return "".join(h.Keys.parts(g, s).map(func(q): return "[b][color=#%s]%s[/color][/b]" % [h.Keys.KEY.to_html(false), q[0].replace("[", "[lb]")] if q[1] else q[0]))
 func _show() -> void:
 	var c: VBoxContainer = box.get_child(0)
 	while c.get_child_count() > 1: var o := c.get_child(1); c.remove_child(o); o.queue_free()
 	c.add_theme_constant_override("separation", 10); var tabs := HBoxContainer.new(); c.add_child(tabs)
 	for n in PAGES: var b: Button = h._btn(n, func(): tab = n; _show()); b.toggle_mode = true; b.set_pressed_no_signal(n == tab); b.add_theme_font_size_override("font_size", 16); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tabs.add_child(b)
 	var v := VBoxContainer.new(); v.custom_minimum_size.y = 590; v.add_theme_constant_override("separation", 5); c.add_child(v)
-	for s in PAGES[tab]:
-		if s.begins_with("# "): v.add_child(h._lab(s.substr(2), 20, h.KH)); continue
-		var l := RichTextLabel.new(); l.bbcode_enabled = true; l.fit_content = true; l.scroll_active = false; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; l.custom_minimum_size.x = 1180; l.add_theme_font_size_override("normal_font_size", 17); l.add_theme_color_override("default_color", h.INK); l.text = rich(s); v.add_child(l)
+	for s in PAGES[tab]: v.add_child(h._lab(s.substr(2), 20, h.KH) if s.begins_with("# ") else _text(s, 1436, 17))
+	if tab == ALL: _defences(v)
+	if tab == KEYS: _keys(v)
 	var f := HBoxContainer.new(); c.add_child(f); f.add_child(h._btn("Close", close, true)); f.add_child(h._lab("The battle stands still while you read. F1 opens and closes this window, the arrow keys turn the page.", 14))
 	_center()
+func _text(s: String, w: float, sz: int) -> RichTextLabel:
+	var l := RichTextLabel.new(); l.bbcode_enabled = true; l.fit_content = true; l.scroll_active = false; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; l.custom_minimum_size.x = w; l.add_theme_font_override("bold_font", h.bold)
+	for k in ["normal_font_size", "bold_font_size"]: l.add_theme_font_size_override(k, sz)
+	l.add_theme_color_override("default_color", h.INK); l.text = rich(s); return l
+var army := -1 # the page with all keys: 0 as one unit, 1 as the commander, -1 what you are now
+func _keys(v: VBoxContainer) -> void: # one line for each key, from keys.gd
+	var now: int = army if army >= 0 else int(g.state == "cmd" or g.state == "menu" and g.S.role == "command")
+	var top := HBoxContainer.new(); v.add_child(top); for i in 2: var b: Button = h._btn(["As one unit", "As the commander"][i], func(): army = i; _show()); b.toggle_mode = true; b.set_pressed_no_signal(i == now); top.add_child(b)
+	var o := HBoxContainer.new(); o.add_theme_constant_override("separation", 22); v.add_child(o); var c: VBoxContainer = null; var n := 0
+	for s in [h.Keys.UNIT, h.Keys.ARMY][now]:
+		if c == null or n + s[1].size() > 18: c = VBoxContainer.new(); c.add_theme_constant_override("separation", 1); o.add_child(c); n = 0 # three columns
+		c.add_child(h._lab(s[0], 19, h.KH)); n += s[1].size()
+		for r in s[1]:
+			var who := ", ".join(Array(r[2].split(" ", false)).filter(func(q): return h.Keys.WHO.has(q)).map(func(q): return h.Keys.WHO[q])); who = "" if who.count(",") > 3 else who.left(1) + who.substr(1).replace(", V", ", v").replace(", H", ", h").replace(", P", ", p").replace(", S", ", s")
+			var q := HBoxContainer.new(); q.add_theme_constant_override("separation", 6); c.add_child(q); q.add_child(_text(r[0], 122, 16)); q.add_child(_text((who + ": " if who != "" else "") + r[1], 344, 16))
+const KEYS := "All keys"
+const ALL := "All defences"
+const HEAD := ["Defence", "Shoots at, or what it does", "Range", "Ammunition", "Reload", "Damage", "Health", "Supply", "Limit base / flag", "Research", "Build", "Repair"]
+const WIDE := [170, 285, 92, 105, 118, 165, 52, 52, 76, 100, 62, 62]
+var land := ""
+func _secs(s: float) -> String: return "%s s" % String.num(s, 1).trim_suffix(".0") if s < 100 else ("%d min" % roundi(s / 60) if int(s) % 60 == 0 else "%d min %02d s" % [int(s) / 60, int(s) % 60])
+func rows(f: String) -> Array: # the same list as in README.md (tools/def_list.mjs), with the prices of this match
+	var R := []; var live: bool = g.state in ["play", "cmd", "spawn"] and g.fort.on()
+	for d in Map.meta.DEFS[f]:
+		var cost: String = "–" if d.own else str(g.fort.price(d.ty) if live else int(d.cost)); var tech := "–" if d.own else "none" if d.tech == "" else "%d, %s" % [g.tech.cost(f + ":" + d.tech) if live else int(d.tcost), _secs(d.tsecs)]
+		var tail := [str(int(d.hp)), cost, "–" if d.own else "%d / %d" % [d.base, d.flag], tech, "–" if d.own else _secs(d.build), _secs(d.fix)]; var n := 0
+		for a in d.arms: R.append([d.n if n == 0 else a.n, g.opt.t(a.at), a.reach, a.ammo, a.load, a.dmg] + (tail if n == 0 else ["", "", "", "", "", ""])); n += 1
+		if n == 0: R.append([d.n, g.opt.t(d.what), "", "", "", ""] + tail)
+	return R
+func _defences(v: VBoxContainer) -> void:
+	if land == "": land = g.fac(0)
+	var top := HBoxContainer.new(); v.add_child(top); for f in g.FACS: var b: Button = h._btn(g.FAC[f].n, func(): land = f; _show()); b.toggle_mode = true; b.set_pressed_no_signal(f == land); top.add_child(b)
+	var sum := 0; for w in WIDE: sum += w + 8
+	var hd := HBoxContainer.new(); hd.add_theme_constant_override("separation", 8); v.add_child(hd); for i in HEAD.size(): hd.add_child(_cell(HEAD[i], WIDE[i], h.KH))
+	var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(sum + 14, 470); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; v.add_child(sc); var L := VBoxContainer.new(); L.add_theme_constant_override("separation", 0); sc.add_child(L); var k := 0
+	for r in rows(land):
+		if r[6] != "": k += 1
+		var p := PanelContainer.new(); var sb := StyleBoxFlat.new(); sb.bg_color = Color(1, 1, 1, .07 if k % 2 == 0 else .0); sb.content_margin_top = 3; sb.content_margin_bottom = 3; p.add_theme_stylebox_override("panel", sb); L.add_child(p)
+		var o := HBoxContainer.new(); o.add_theme_constant_override("separation", 8); p.add_child(o); for i in r.size(): o.add_child(_cell(r[i], WIDE[i], h.INK if i > 0 or r[6] != "" else h.DIM))
+func _cell(s: String, w: float, c: Color) -> Label: var l: Label = h._lab(s, 13, c); l.custom_minimum_size.x = w; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.vertical_alignment = VERTICAL_ALIGNMENT_TOP; return l
 func _center() -> void: # the texts know their height one frame later
 	for i in 2:
 		h.fit(box); await get_tree().process_frame

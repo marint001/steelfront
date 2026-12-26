@@ -2,13 +2,13 @@ extends Control
 # Commander mode: you run Blue from above while an AI commander runs Red. g.state is "cmd" while commanding and "play"
 # while you control one unit yourself. auto: 0 strict, 1 balanced, 2 free (your AI commander fills the gaps).
 const AUTON := [["Strict", "Units only do what you order. Without orders they hold and defend themselves."], ["Balanced", "Units stay where you send them. Without orders some guard the flag they are at, the others go and take the next one."], ["Free", "Your AI commander runs the war and its strikes. Your orders still come first."]]
-const SHORT := {lcu = "Landing craft", rboat = "River boats", usv = "Sea drones", inf = "Infantry", tank = "Tanks", spg = "Artillery", aa = "Air def.", mlrs = "Rockets", hmv = "Trucks", apc = "APCs", uh60 = "Airlift", heli = "Attack h.", jet = "Fighters", bomber = "Bombers", ship = "Ships", fpv = "Drones", jam = "Jammers", dradar = "Radars", kam = "Kamikaze", uav = "Spy", uavl = "Large spy", awacs = "AWACS", cv = "Carriers", cargo = "Transports", cas = "Attack pl.", lfgt = "Light f.", hfgt = "Heavy f.", sbomb = "Fast bomb.", snip = "Snipers", scout = "Scouts", kamj = "Jet drones", dti = "DTI-1G", d11a = "D11A", phl3 = "PHL-03", rm70 = "RM-70"}
-const STR := {z = "Orbital", x = "Recon", v = "Cruise"}
-const FIRE := {art = "Artillery", air = "Air strike"}
+const SHORT := {lcu = "Landing craft", rboat = "River boats", usv = "Sea drones", inf = "Infantry", tank = "Tanks", spg = "Artillery", aa = "Air def.", mlrs = "Rockets", hmv = "Trucks", apc = "APCs", uh60 = "Airlift", heli = "Attack h.", jet = "Fighters", bomber = "Bombers", ship = "Ships", fpv = "Drones", jam = "Jammers", dradar = "Radars", kam = "Kamikaze", uav = "Spy", uavl = "Large spy", awacs = "AWACS", cv = "Carriers", cargo = "Transports", cas = "Attack pl.", lfgt = "Light f.", hfgt = "Heavy f.", sbomb = "Fast bomb.", snip = "Snipers", scout = "Scouts", crz = "Cruise m.", kamj = "Jet drones", dti = "DTI-1G", d11a = "D11A", phl3 = "PHL-03", rm70 = "RM-70"}
+const STR := {x = "Recon", v = "Cruise"}
+const FIRE := {art = "Artillery", air = "Air strike", spy = "Spy drone"}
 const SEL := Color(1, .89, .48)
 var g; var h; var T
 var x := 0.0; var z := 0.0; var y := 0.0; var d := 900.0; var yaw := 0.0; var pitch := -.8 # camera focus in world metres
-var speed := 1; var sel: Array = []; var armed := ""; var auto := 1; var reinf := true; var groups := {}
+var speed := 1; var sel: Array = []; var armed := ""; var drops: Array = []; var auto := 1; var reinf := true; var groups := {}
 var mouse_at := Vector2.INF; var hover: Ent = null; var tags := {}; var tag_t := 0.0; var small := [] # unit under the mouse; what is written next to the units on the big map; the small map's view while the big one is open
 var routes := {}
 var fol: Ent = null; var f_yaw := 0.0; var f_off := 0.0; var f_z := 1.0; var f_in := true; var was := [900.0, -.8] # the unit the camera follows, smoothed heading, turned by the player, zoom, on the small map; the view before that
@@ -46,13 +46,14 @@ func _panel() -> void:
 	_b(by, "reinf", "Auto-reinforce", func(): reinf = not reinf, true); bt.reinf.tooltip_text = "While this is on, new units are built by themselves with your supply until the army is complete. Turn it off to choose every unit yourself"; var tw := _grid(v, 3); _b(tw, "army", g.opt.t("{O}  Units"), func(): h.army.toggle()); _b(tw, "tech", g.opt.t("{U}  Research"), func(): h.toggle_tech()); _b(tw, "fort", g.opt.t("{L}  Defences"), func(): h.fort.toggle())
 	v.add_child(h._lab("Strikes: press one, then click the target", 14)); var fi := _grid(v, 3)
 	fi.columns = 4
-	for k in FIRE: _b(fi, "s" + k, FIRE[k], func(): call_fire(k), true)
+	for k in ["art", "air"]: _b(fi, "s" + k, FIRE[k], func(): call_fire(k), true)
 	_b(fi, "plan", g.opt.t("{F2}  Plan"), func(): h.plan.toggle()); bt.plan.tooltip_text = "Plan an attack with cruise missiles, anti-ship missiles, guided rockets and other missiles: choose the targets, say how many missiles each one gets, then launch everything together"
 	_b(fi, "raid", g.opt.t("{F3}  Raid"), func(): h.raid.toggle()); bt.raid.tooltip_text = "Kamikaze drones against a list of targets: every target gets one drone in turn, again and again, until you stop it. The trucks load by themselves. The selected trucks take part, or all of them"
 	bt.sart.tooltip_text = "Your free howitzers, rocket launchers and ships in range fire a salvo at the place or enemy you click. With units selected only those fire, tanks too. Then they go back to what they did"
 	bt.sair.tooltip_text = "The two nearest free planes or attack helicopters attack the enemy you click, or search around the place. With aircraft selected those are sent"
 	var s := _grid(v, 3)
-	for k in ["z", "x", "v"]: _b(s, "s" + k, STR[k], func(): arm(k), true)
+	for k in STR: _b(s, "s" + k, STR[k], func(): arm(k), true)
+	_b(s, "sspy", FIRE.spy, func(): call_fire("spy"), true); bt.sspy.tooltip_text = "Light spy drones look after themselves: they go where enemies are and where your artillery shoots. Press this only to keep one over a place of your choice. Click the same place again and they choose for themselves"
 	var sp := _grid(v, 4); _b(sp, "still", "Pause", func(): g.still = not g.still, true)
 	bt.still.tooltip_text = "Stops the battle. You can still look around, give orders and buy units."
 	for k in [1, 2, 4]: _b(sp, "x%d" % k, "%d×" % k, func(): speed = k; g.still = false, true)
@@ -70,7 +71,7 @@ func _refresh() -> void:
 	if sel.is_empty(): l_sel.text = "Nothing selected"; l_sub.text = "Drag a box or click a unit, on the ground or on the map. Right-click gives orders."
 	elif sel.size() == 1:
 		var u: Ent = sel[0]; l_sel.text = u.d.n; var s: String = doing(u)[0]
-		l_sub.text = "%d%% health · %d km/h · %s%s" % [ceili(u.hp / u.d.hp * 100), h.kmh(u), s, " · %d on board" % u.cargo.size() if not u.cargo.is_empty() else " · %d drones, reach %s" % [u.ammo[0], h.km(u.w[0].rng)] if u.kin == "kam" else ""] + (" · off-road" if u.off else "")
+		l_sub.text = "%d%% health · %d km/h · %s%s" % [ceili(u.hp / u.d.hp * 100), h.kmh(u), s, " · %d on board" % u.cargo.size() if not u.cargo.is_empty() else " · %d drones, reach %s" % [u.ammo[0], h.km(u.w[0].rng)] if u.kin == "kam" else " · " + g.lit.line(u) if u.type == "fpv" and g.lit.line(u) != "" else ""] + (" · off-road" if u.off else "")
 	else: l_sel.text = "%d units" % sel.size(); l_sub.text = " · ".join(g.ORDER.filter(func(k): return by.has(k)).map(func(k): return "%d %s" % [by[k], SHORT[k]])) + (" · %d go off-road" % sel.filter(func(u): return u.off).size() if sel.any(func(u): return u.off) else "")
 	bt.fol.disabled = sel.is_empty() and fol == null; bt.fol.set_pressed_no_signal(fol != null); var gr := sel.filter(func(u): return u.dom in ["ground", "jet", "heli"]); bt.off.disabled = gr.is_empty(); bt.off.set_pressed_no_signal(not gr.is_empty() and gr.all(func(u): return (u.off if u.dom == "ground" else u.direct)))
 	for k in FIRE: bt["s" + k].set_pressed_no_signal(armed == k)
@@ -208,12 +209,15 @@ func doing(u: Ent) -> Array: # [text, wait | move | fight]
 	if not o.is_empty():
 		if o.esc != null: return ["Escorting " + o.esc.d.n, "move"]
 		if o.ret: return ["Repairs at base" if o.done >= 0 else "Returning to base", "move"]
-		if o.tgt != null: return ["Attacking " + o.tgt.d.n, "fight"]
+		if o.tgt != null: return ["Outside the reach of %s, missiles loading or on their way" % o.tgt.d.n if g.sto.waits(u, o.tgt) else "Attacking " + o.tgt.d.n, "fight"]
 		if o.pat > 0: return ["Patrol, fighting " + u.tgt.d.n if foe else "On patrol near " + place(o.x, o.z).get_slice(",", 0), "fight" if foe else "move"]
 		if o.done < 0: return ["To %s, %s left" % [place(o.x, o.z).get_slice(",", 0), h.km(Vector2(u.pos.x + Map.ox - o.x, u.pos.z + Map.oz - o.z).length())], "move"]
 		var s := "Holding" if o.keep else "Guarding " + place(o.x, o.z).get_slice(",", 0) if T.lasts(o) else "Waiting there"; return [s + ", fighting" if foe else s, "fight" if foe else "wait"]
 	if foe: return ["Fighting " + u.tgt.d.n, "fight"]
+	if u.rtb and u.kin == "kam": # empty
+		var to := ", then back to " + place(u.back.x, u.back.z).get_slice(",", 0) if not u.back.is_empty() else ""; return ["Loading drones, %d s%s" % [ceili(g.drn.RELOAD - u.wt), to], "wait"] if u.wt > 0 else ["Empty, to %s for new drones%s" % [T.home_base(u).get("n", "the base"), to], "move"]
 	if u.rtb: return ["Returning to base", "move"]
+	if u.rest > g.match_t: return ["New, waits %d s for your order" % ceili(u.rest - g.match_t), "wait"]
 	if au == 0: return ["Waiting for orders", "wait"]
 	if au == 1 and not u.post.is_empty(): return ["Guarding " + u.post.n, "wait"]
 	if au == 1 and u.dom == "sea" and T.rests(u): return ["Keeping station", "wait"]
@@ -341,7 +345,7 @@ func unload() -> void:
 	var n := 0; var high := false
 	for u in sel:
 		T.call_off(u); if u.cargo.is_empty(): continue
-		if u.type == "cargo" and u.op.is_empty() and g.haul.agl(u) > 120: u.job = {out = 0.0}; n += u.cargo.size(); continue
+		if u.type == "cargo" and u.op.is_empty() and g.haul.agl(u) > 120: u.job = {out = 0.0, all = true}; n += u.cargo.size(); continue
 		if T.can_unload(u): n += T.unload_all(u)
 		else: high = true
 	h.msg("%d units leave the transport" % n if n > 0 else "Helicopters unload where you send them" if high else "No passengers in the selection")
@@ -371,18 +375,23 @@ func arm(k: String) -> void:
 	if armed != "": h.msg("Click the target on the map or the ground")
 func disarm() -> bool: # right click
 	if armed == "": return false
+	if g.rfx.back(): return true
 	armed = ""; ui_t = 0; map_t = 0; return true
 func airlift() -> void: # the next click says where to
 	if sel.is_empty(): h.msg("Select the vehicles and soldiers first"); return
-	armed = "" if armed == "lift" else "lift"; if armed != "": h.msg("Click where they should land: anywhere on dry ground, or one of your airbases")
-func _lift(w: Vector2) -> void:
-	armed = ""; ui_t = 0; var s: String = g.haul.call_up(sel, w); h.msg(s); if " board " in s: pings.append([w, .6, Color(.62, .85, 1)])
+	armed = "" if armed == "lift" else "lift"; drops = []; if armed != "": h.msg("Click where they should land: dry ground or one of your airbases. Shift + click for several places, a normal click for the last one")
+func _lift(w: Vector2, more := false) -> void: # more: Shift is held, another place follows
+	drops.append(w); ui_t = 0; map_t = 0; pings.append([w, .6, Color(.62, .85, 1)])
+	if more: h.msg("Place %d. Shift + click for another one, a normal click for the last one" % drops.size()); return
+	armed = ""; h.msg(g.haul.call_up(sel, drops)); drops = []
 func _strike(w: Vector2, t: Ent = null) -> void: # t: the enemy under the mouse
 	if FIRE.has(armed):
 		var q := armed; armed = ""; ui_t = 0; map_t = 0; if t != null: w = Vector2(t.pos.x + Map.ox, t.pos.z + Map.oz)
-		if (g.mis.artillery(w, t, sel) if q == "art" else g.mis.air(w, t, sel)) > 0: pings.append([w, .8, Color(1, .33, .27)])
+		if q == "spy":
+			if g.lit.send(w): pings.append([w, .8, Color(.62, .85, 1)])
+		elif (g.mis.artillery(w, t, sel) if q == "art" else g.mis.air(w, t, sel)) > 0: pings.append([w, .8, Color(1, .33, .27)])
 		return
-	if armed == "lift": _lift(w); return
+	if armed == "lift": _lift(w, Input.is_key_pressed(KEY_SHIFT)); return
 	if armed == "patrol": _patrol(w); return
 	if armed == "escort": _escort(_near_world(w, func(e): return e.team == 0 and e.unit and e.alive and e.in_v == null and not sel.has(e), maxf(9 * vspan / tmap.size.x if tmap.get_rect().has_point(_mouse()) else 60.0, 60.0))); return
 	if armed in g.sand.TOOLS: g.sand.click(w, 9 * vspan / tmap.size.x if tmap.get_rect().has_point(_mouse()) else maxf(15, d * .03)); return
@@ -411,7 +420,7 @@ func no_stock(ty: String) -> String: # why no more of it can be built for the re
 	return g.ops.full(0, ty) if g.ops.full(0, ty) != "" else _air(ty)
 func reserve(ty: String) -> bool: # one more for the reserve
 	var no := no_stock(ty); if no != "": h.msg(no, Color(1, .69, .66)); return false
-	return g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, {}, true)
+	return g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, g.ext.mark(0, true), true)
 var queued := false # the last buy() started building instead of deploying at once
 func buy(ty: String, b := {}) -> Ent: # b: one of starts(ty); without it the one nearest to the camera. Returns the unit when one was ready in the reserve, else it has to be built first
 	queued = false; var bad := Color(1, .69, .66); var no := no_buy(ty); if no != "": h.msg(no, bad); return null
@@ -420,17 +429,18 @@ func buy(ty: String, b := {}) -> Ent: # b: one of starts(ty); without it the one
 	if b.is_empty() or not L.any(func(s): return s.n == b.n and s.kind == b.kind): h.msg("%s cannot start there" % g.udef(0, ty).n, bad); return null
 	var now: bool = g.ros.instant(ty); var had: float = g.sup[0]
 	if not g.yard.quick and not now and g.yard.held(0, ty, g.fac(0)) == 0:
-		queued = g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, b); h.msg("%s for %s, ready in %d s" % [g.udef(0, ty).n, b.n, g.yard.TIME[ty]]); return null
+		queued = g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, b.merged(g.ext.mark(0, true))); h.msg("%s for %s, ready in %d s" % [g.udef(0, ty).n, b.n, g.yard.TIME[ty]]); return null
 	var r: Array = g.spawn_pos(ty, 0, b)
 	if r.is_empty() and now: # it is there as soon as there is room
-		queued = g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, b); if queued: g.yard.jobs[0][-1].left = 0.0; g.yard.jobs[0][-1].late = true; g.ros.spent(had - g.sup[0]); h.msg("%s for %s, waits for a free place" % [g.udef(0, ty).n, b.n])
+		queued = g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, b.merged(g.ext.mark(0, true))); if queued: g.yard.jobs[0][-1].left = 0.0; g.yard.jobs[0][-1].late = true; g.ros.spent(had - g.sup[0]); h.msg("%s for %s, waits for a free place" % [g.udef(0, ty).n, b.n])
 		return null
 	if r.is_empty(): h.msg("No place to deploy it" if g.udef(0, ty).dom != "jet" else "Every place at the hangars is taken, wait for a takeoff", bad); return null
-	var q: Dictionary = g.yard.take(0, ty, g.fac(0)); var kept := not q.is_empty(); if q.is_empty(): T.pay(0, ty); q = {gen = -1, kit = g.ld.chosen(ty), eye = g.eye_.want}
+	var q: Dictionary = g.yard.take(0, ty, g.fac(0)); var kept := not q.is_empty(); if q.is_empty(): T.pay(0, ty); q = {gen = -1, kit = g.ld.chosen(ty), eye = g.eye_.want}.merged(g.ext.mark(0, true))
 	var u: Ent = g.make_unit(ty, 0, r[0], r[1], false, q.gen, g.fac(0), q.kit); if u.dom == "jet": g.ops.start(u, r)
 	if g.still: g.live.append(u) # otherwise it only counts from the next step on
 	if T.seats(u) > 0: T.load_squad(u, T.squad_size(ty))
 	if q.eye: g.eye_.fresh(u)
+	g.ext.give(u, q)
 	g.ros.spent(had - g.sup[0]); g.ros.note(u, "your order, from the reserve" if kept else "your order"); var keep := fol; add_sel([u], g.key(KEY_SHIFT)); fol = keep; h.msg("%s deployed at %s" % [u.d.n, b.n]); return u
 
 # ---------------- input ----------------
@@ -450,7 +460,7 @@ func _gui_input(e: InputEvent) -> void: # the 3D view
 			MOUSE_BUTTON_MIDDLE: drag = {rot = true, b = e.position}
 			MOUSE_BUTTON_RIGHT:
 				if g.shot != null: drag = {rot = true, b = e.position}; return
-				if disarm(): return
+				if disarm() or _study(_nearest(e.position, h.intel.seen, 26), e.alt_pressed): return
 				var t := _nearest(e.position, seen, 26); if t == null and _guard(func(q): return _nearest(e.position, q, 45)): return
 				var w := _ground(e.position) if t == null else Vector2(t.pos.x + Map.ox, t.pos.z + Map.oz)
 				if w != Vector2.INF: order(w, t)
@@ -470,6 +480,11 @@ func _gui_input(e: InputEvent) -> void: # the 3D view
 		if w != Vector2.INF: _strike(w, _nearest(e.position, seen, 26))
 		return
 	var u := _nearest(e.position, selectable, 26); add_sel([u] if u != null else [], e.shift_pressed)
+func _study(e: Ent, alt: bool) -> bool: # right click: details of an enemy instead of an order
+	if not alt and not sel.is_empty(): return false
+	if not h.intel.open(e): h.intel.close()
+	return alt or sel.is_empty()
+func _to_map(w: Vector2) -> Vector2: return (w - vc) * tmap.size.x / vspan + tmap.size / 2
 func _to_world(p: Vector2) -> Vector2: return vc + (p - tmap.size / 2) * vspan / tmap.size.x
 func vh() -> float: return vspan * tmap.size.y / maxf(1, tmap.size.x) # metres from top to bottom
 func vmax() -> float: return Map.full * maxf(1, tmap.size.x / maxf(1, tmap.size.y))
@@ -502,7 +517,7 @@ func _map_input(e: InputEvent) -> void:
 			MOUSE_BUTTON_LEFT: drag = {m = e.position, n = e.position}
 			MOUSE_BUTTON_MIDDLE: drag = {pan = true}
 			MOUSE_BUTTON_RIGHT:
-				if disarm(): return
+				if disarm() or _study(_near_world(w, h.intel.seen, near), e.alt_pressed): return
 				var t := _near_world(w, seen, near); if t != null or not _guard(func(q): return _near_world(w, q, minf(near, 600)) if sel.any(T.soldier) else _near_world(w, q, near)): order(w if t == null else Vector2(t.pos.x + Map.ox, t.pos.z + Map.oz), t)
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN: var n: float = g.sat.zoom(vspan, e.button_index == MOUSE_BUTTON_WHEEL_UP, vmax()); vc = w + (vc - w) * n / vspan; vspan = n; _clamp_view()
 		return
@@ -525,7 +540,6 @@ func keydown(k: Key) -> void:
 		gk = [k, now]; return
 	if ctrl: return
 	match k:
-		KEY_Z: arm("z")
 		KEY_X: arm("x")
 		KEY_V: arm("v")
 		KEY_M: set_big(not big)
@@ -566,19 +580,20 @@ func _hover() -> void: # which of your units is under the mouse
 	if g.shot != null or h.army.box.visible or h.plan.box.visible or h.raid.box.visible or h.tech_box.visible or h.fort.box.visible or not drag.is_empty() or panel.get_rect().has_point(p) or g.sand.over(p): return
 	if tmap.get_rect().has_point(p):
 		hover = _near_world(_to_world(p - tmap.position), selectable, 10 * vspan / tmap.size.x)
-		if hover == null and not sel.is_empty(): foe = _near_world(_to_world(p - tmap.position), seen, 9 * vspan / tmap.size.x)
+		if hover == null: foe = _near_world(_to_world(p - tmap.position), seen, 9 * vspan / tmap.size.x)
 	else:
-		hover = _nearest(p, selectable, 30); if hover == null and not sel.is_empty(): foe = _nearest(p, seen, 26)
+		hover = _nearest(p, selectable, 30); if hover == null: foe = _nearest(p, seen, 26)
 func hint() -> String: # what the mouse does right now
 	if armed in g.sand.TOOLS: return g.sand.hint()
 	if armed == "patrol": return "Patrol: left click the middle of the area · right click cancels"
+	if armed == "lift": return "Airlift: left click where they should land · Shift + click for several places · right click cancels"
 	if armed == "escort": return "Escort: left click your unit they should protect · right click cancels"
 	if armed != "": return "%s: left click the target · right click cancels" % (FIRE[armed] if FIRE.has(armed) else "Airlift" if armed == "lift" else STR[armed])
 	if not drag.is_empty(): return ""
 	if fol != null: return g.opt.t("Following %s · middle button turns the view · wheel zooms · {C} stops" % fol.d.n)
-	if sel.is_empty(): return "Left click a unit, or drag a box: select"
+	if sel.is_empty(): return "Right click: details of %s" % foe.d.n if foe != null and h.intel.seen(foe) else "Left click a unit, or drag a box: select"
 	if hover != null: return "Left click: select %s" % hover.d.n
-	return "Right click: attack %s" % foe.d.n if foe != null else "Right click: send %s there · left click empty ground: select nothing" % (sel[0].d.n if sel.size() == 1 else "%d units" % sel.size())
+	return "Right click: attack %s" % foe.d.n + (" · Alt + right click: details" if h.intel.seen(foe) else "") if foe != null else "Right click: send %s there · left click empty ground: select nothing" % (sel[0].d.n if sel.size() == 1 else "%d units" % sel.size())
 func _aim_tag(o: CanvasItem, p: Vector2) -> void: # next to the mouse while a strike waits for its target
 	if armed == "art" and Time.get_ticks_msec() > q_t:
 		q_t = Time.get_ticks_msec() + 200; var m := _mouse(); var w := _to_world(m - tmap.position) if tmap.get_rect().has_point(m) else _ground(m); var L: Array = g.mis.guns(sel)
@@ -598,7 +613,7 @@ func _tip() -> void: # once, the first time somebody commands
 	tip.reset_size(); tip.position = Vector2(maxf(360, (size.x - tip.size.x) / 2), 140)
 func _draw() -> void:
 	if g == null: return
-	if g.shot != null: h.marks(self, g.pil.link(h, self, g.cam.position, size / 2), g.cam.position, size / 2); return # what your side sees, also from the missile
+	if g.shot != null: h.marks(self, g.pil.link(h, self, g.cam.position, size / 2), g.cam.position, size / 2); g.alm.draw(h, self); return # what your side sees, also from the missile
 	if fol != null and not big: _speed_tag()
 	if not big:
 		for u in sel.slice(0, 40): if u != hover: _trace3(u, sel.size() <= 6)
@@ -615,9 +630,13 @@ func _draw() -> void:
 		var q: Vector2 = h.proj(e.center()); if q == Vector2.INF: continue
 		var s: float = h.half(e); h.square(self, q, s + 5, SEL); draw_rect(Rect2(q.x - 14, q.y - s - 12, 28, 4), Color(0, 0, 0, .6)); draw_rect(Rect2(q.x - 14, q.y - s - 12, 28 * e.hp / e.d.hp, 4), Color(.5, .83, .42))
 	h.marks(self, near, g.cam.position, _mouse(), sel)
-	if not big: h.defences(self, g.cam.position, maxf(1500, d * 1.5))
+	if h.intel.e != null and h.intel.seen(h.intel.e): var q: Vector2 = h.proj(h.intel.e.center()); if q != Vector2.INF: h.intel.mark(self, q, h.half(h.intel.e) + 5)
+	if not big: h.defences(self, g.cam.position, maxf(1500, d * 1.5)); g.alm.draw(h, self)
 	if not big: g.ros.arrows(self)
 	if not big: h.tx(Vector2(size.x / 2, 152 if g.hunt.on() else 130 if g.tech.on() else 110), hint(), 16, Color(.75, 1, .75) if armed == "patrol" else Color(1, .8, .7) if armed != "" else h.INK, HORIZONTAL_ALIGNMENT_CENTER, 900, self)
+	if not big: g.rfx.draw(self, _mouse())
+	if armed == "lift":
+		for i in drops.size(): var e: Vector2 = h.proj(Map.local(drops[i].x, drops[i].y, maxf(0, Map.height(drops[i].x, drops[i].y)))); if e != Vector2.INF: draw_arc(e, 13, 0, TAU, 24, Color(.62, .85, 1), 2.4, true); h.tx(e + Vector2(0, 5), str(i + 1), 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 24, self)
 	if armed != "" and not tmap.get_rect().has_point(_mouse()) and not panel.get_rect().has_point(_mouse()) and not g.sand.over(_mouse()): _aim_tag(self, _mouse())
 	h.draw_leads(self); if hover != null and not tmap.get_rect().has_point(_mouse()): tag(self, _mouse(), hover, size)
 	if g.still: h.tx(Vector2(size.x / 2, size.y * .3), "PAUSED", 34, h.KH, HORIZONTAL_ALIGNMENT_CENTER, 600, self); h.tx(Vector2(size.x / 2, size.y * .3 + 24), g.opt.t("You can still give orders · {Space} continues"), 15, h.INK, HORIZONTAL_ALIGNMENT_CENTER, 600, self)
@@ -637,9 +656,11 @@ func _draw_map() -> void:
 	if big: _labels(at, S)
 	var rk := {} # how far the drones of the selected trucks reach
 	for u in sel: if u.alive and u.kin == "kam": var c: Vector2 = at.call(u.pos.x + Map.ox, u.pos.z + Map.oz); var id := Vector2i(c / 14); if not rk.has(id) and rk.size() < 6: rk[id] = 1; h._ring(tmap, Rect2(Vector2.ZERO, S), c, u.w[0].rng * k, Color(1, .84, .3, .8)); if rk.size() == 1: h.tx(Vector2(S.x / 2, 20), "Yellow circle: drones reach %s" % h.km(u.w[0].rng), 13, Color(1, .84, .3), HORIZONTAL_ALIGNMENT_CENTER, 300, tmap)
+	if armed == "lift": for i in drops.size(): var q := _to_map(drops[i]); tmap.draw_circle(q, 9, Color(.1, .3, .45, .9)); tmap.draw_arc(q, 9, 0, TAU, 20, Color(.62, .85, 1), 1.8, true); h.tx(q + Vector2(0, 5), str(i + 1), 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 24, tmap)
 	if armed == "art": # how far the guns reach
 		var seen_ := {}
 		for u in g.mis.guns(sel): var c: Vector2 = at.call(u.pos.x + Map.ox, u.pos.z + Map.oz); var r: float = g.mis.far(u) * k; var id := Vector3i(int(c.x / 12), int(c.y / 12), int(r)); if r < S.x * 3 and not seen_.has(id): seen_[id] = 1; tmap.draw_arc(c, r, 0, TAU, 96, Color(1, .55, .45, .55), 1.4, true)
+	g.rfx.draw_map(tmap, at, _mouse() - tmap.position)
 	if armed != "" and tmap.get_rect().has_point(_mouse()): _aim_tag(tmap, _mouse() - tmap.position)
 	if drag.has("mbox"): tmap.draw_rect(Rect2(drag.m, drag.n - drag.m).abs(), Color(.62, .85, 1, .9), false, 1.5)
 	var m := _mouse() - tmap.position; if hover != null and Rect2(Vector2.ZERO, S).has_point(m): tag(tmap, m, hover, S)
@@ -662,4 +683,4 @@ func _labels(at: Callable, S: Vector2) -> void: # what each unit is and where it
 			b.y += row; c.y += row * 15
 			for i in w + 1: used[b + Vector2i(i, 0)] = 1
 			h.tx(c + Vector2(8, 4), tags[u], 12, tint(u).lightened(.2) if go else h.DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, tmap)
-	h.tx(Vector2(12, S.y - 12), hint() if armed != "" else g.opt.t("Click or drag a box to select · right-click sends them there · hover shows the way · wheel zoom, middle button moves · {M} closes"), 13, h.INK, HORIZONTAL_ALIGNMENT_LEFT, -1, tmap)
+	h.tx(Vector2(12, S.y - 12), hint() if armed != "" else g.opt.t("Click or drag a box to select · right-click sends them there, on an enemy without a selection: details · hover shows the way · wheel zoom, middle button moves · {M} closes"), 13, h.INK, HORIZONTAL_ALIGNMENT_LEFT, -1, tmap)
