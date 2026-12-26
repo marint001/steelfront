@@ -23,25 +23,25 @@ func all(t: int, ty: String) -> int: return coming(t, ty) + held(t, ty) + making
 func begin(t: int, ty: String, f: String, kit: String, eye: bool, at := {}, hold := false) -> bool: # at: {n, kind, x, z}; false when there is not enough supply
 	var pr: int = g.tech.price(t, ty, f) if g.tr.use_supply() else 0
 	if not g.tr.pay(t, ty, f): return false
-	jobs[t].append({ty = ty, f = f, gen = maxi(0, g.tech.gen(t, ty, f)), kit = kit, eye = eye, paid = pr, left = 0.0 if quick else TIME.get(ty, 30.0), hold = hold, n = at.get("n", ""), kind = at.get("kind", ""), x = at.get("x", 0.0), z = at.get("z", 0.0)}); return true
+	jobs[t].append({ty = ty, f = f, gen = maxi(0, g.tech.gen(t, ty, f)), kit = kit, eye = eye, paid = pr, left = 0.0 if quick else TIME.get(ty, 30.0), hold = hold, n = at.get("n", ""), kind = at.get("kind", ""), x = at.get("x", 0.0), z = at.get("z", 0.0), why = at.get("why", "your order" if at.has("n") else "auto-reinforce"), ord = at.get("ord", {})}); return true
 func take(t: int, ty: String, f := "") -> Dictionary: # out of the reserve, the newest equipment first; {} when there is none
 	var b := {}
 	for q in stock[t]: if q.ty == ty and (f == "" or q.f == f) and (b.is_empty() or q.gen > b.gen): b = q
 	if not b.is_empty(): for i in stock[t].size(): if is_same(stock[t][i], b): stock[t].remove_at(i); break
 	return b
 func send(t: int, q: Dictionary, at := {}) -> void: # a finished unit joins the army
-	var j := q.duplicate(); j.merge({left = 0.0, hold = false, n = at.get("n", ""), kind = at.get("kind", ""), x = at.get("x", 0.0), z = at.get("z", 0.0)}, true); jobs[t].append(j)
+	var j := q.duplicate(); j.merge({left = 0.0, hold = false, n = at.get("n", ""), kind = at.get("kind", ""), x = at.get("x", 0.0), z = at.get("z", 0.0), why = at.get("why", "auto-reinforce, from the reserve")}, true); jobs[t].append(j)
 func cancel(t: int, ty: String, f: String) -> bool: # one less in the reserve: what is not finished first. The supply comes back
 	var b := {}
 	for j in jobs[t]: if j.hold and j.ty == ty and j.f == f and (b.is_empty() or j.left > b.left): b = j
 	if not b.is_empty(): for i in jobs[t].size(): if is_same(jobs[t][i], b): jobs[t].remove_at(i); break
 	if b.is_empty(): b = take(t, ty, f)
 	if b.is_empty(): return false
-	g.sup[t] = minf(g.tech.storage() if g.tech.on() else 150.0, g.sup[t] + b.paid); return true
+	g.sup[t] = maxf(g.sup[t], minf(g.tech.storage() if g.tech.on() else 150.0, g.sup[t] + b.paid)); return true
 func lost(e: Ent) -> void: # one of the army is gone: the reserve sends the same type
 	if e.extra or g.demo or not TIME.has(e.type) or (e.is_player and g.S.role == "fight"): return
 	var q := take(e.team, e.type); if q.is_empty(): return
-	send(e.team, q, {x = e.pos.x + Map.ox, z = e.pos.z + Map.oz})
+	send(e.team, q, {x = e.pos.x + Map.ox, z = e.pos.z + Map.oz, why = "replaces a loss, from the reserve"})
 	if e.team == 0: g.hud.feed("%s from the reserve replaces a lost one" % g.udef(0, q.ty, q.gen, q.f).n, 0, "", 0, "")
 func keep(t: int) -> void: # the AI builds a reserve while its army is complete and supply is left over
 	if not g.tr.use_supply() or g.tech.saving(t) or full(t) or (t == 0 and g.tr.commanding() and g.cmd.auto < 2): return
@@ -79,6 +79,8 @@ func out(t: int, j: Dictionary) -> Ent: # it leaves the works; null when it cann
 	if g.still: g.live.append(u) # otherwise it only counts from the next step on
 	if g.tr.seats(u) > 0: g.tr.load_squad(u, g.tr.squad_size(j.ty))
 	if not g.demo and j.eye: g.eye_.fresh(u)
+	if t == 0 and g.tr.commanding(): g.ros.note(u, j.get("why", "your order"))
+	var o: Dictionary = j.get("ord", {}); if not o.is_empty(): u.ord = g.tr.order_at(o.x, o.z); u.ord.keep = o.keep; u.ord.stay = o.stay; u.ord.pat = o.pat; if u.op.is_empty(): g.pick_goal(u)
 	if j.n != "": _say(t, "%s ready at %s" % [u.d.n, sp.get("n", "the front")])
 	return u
 

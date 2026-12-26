@@ -160,7 +160,7 @@ func _size(u: Ent) -> void: # half width, how far the round ends are from the mi
 		var a: AABB = u.m.root.mesh.get_aabb() if u.m.root is MeshInstance3D and u.m.root.mesh != null else AABB(Vector3(-1.7, 0, -3.5), Vector3(3.4, 2, 7)); var w := clampf(a.size.x / 2, .5, 2.0); dims[k] = [.5, 0.0, false] if u.kin == "inf" else [w, maxf(0.0, minf(a.size.z / 2, 6.0) - w), u.m.get("tracked", false) or u.kin in ["tank", "spg", "mlrs", "tel", "kam"]]
 	u.hw = dims[k][0]; u.hl = dims[k][1]; u.heavy = dims[k][2]
 func ground(u: Ent, dt: float) -> void: # called after a move, when u.ct has run out: pushes the unit out of whatever it drove into
-	var near: bool = u.is_player or g.near_cam(u.pos, 1500); var road := u.pi > 0 and u.pi < u.path.size(); dt = maxf(dt, u.cd - u.ct); u.cd = 0.0 if near else .15 if road else .1; u.ct = u.cd # far from the camera a look now and then is enough
+	var near: bool = u.is_player or g.near_cam(u.pos, 1500); var road := u.paved(); dt = maxf(dt, u.cd - u.ct); u.cd = 0.0 if near else .15 if road else .1; u.ct = u.cd # far from the camera a look now and then is enough
 	var x := u.pos.x + Map.ox; var z := u.pos.z + Map.oz; if absf(x - u.cx) + absf(z - u.cz) < .02: return # parked
 	if u.hw == 0: _size(u)
 	var fx := sin(u.yaw); var fz := cos(u.yaw); var push := Vector3.ZERO; var reach := u.hw + u.hl; var n := 1 if u.hl == 0 else 2

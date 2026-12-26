@@ -1,13 +1,13 @@
 extends RefCounted
 # The window where the player builds base defences (key L): a close-up map of one base or flag, the list of what can be built, and what stands there.
 const BLUE := Color(.36, .68, 1); const BAD := Color(1, .42, .36); const GOOD := Color(.55, .95, .55); const GOLD := Color(1, .82, .3)
-const LETTER := {gun = "G", msl = "M", rad = "R", jam = "J", abm = "B", lab = "L", eye = "S", eco = "P"}
+const LETTER := {gun = "G", msl = "M", rad = "R", jam = "J", abm = "B", lab = "L", eye = "S", eco = "P", gnd = "T", ind = "A", wat = "W"}
 var h; var g; var box: PanelContainer; var map: Control; var head: Label; var sel_l: Label; var hint: Label; var list: GridContainer; var acts: HBoxContainer; var btn := {}; var auto_b: Button; var close_b: Button
 var S := {}; var span := 4400.0; var c := Vector2.ZERO; var armed := ""; var pick = null; var mouse := Vector2.INF; var t := 0.0; var ground: ImageTexture; var seen := []; var sig := "" # S: the base or flag in view; pick: a built defence or a building site
 func setup(hud) -> void:
 	h = hud; g = h.g; box = h._box("Base defences"); var v: VBoxContainer = box.get_child(0); v.get_child(0).queue_free(); v.add_theme_constant_override("separation", 6)
 	var top := HBoxContainer.new(); v.add_child(top); var tl: Label = h._lab("Base defences", 30, h.INK); top.add_child(tl); head = h._lab("", 16, h.INK); head.size_flags_horizontal = Control.SIZE_EXPAND_FILL; head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; top.add_child(head)
-	auto_b = h._btn("Build for me", func(): g.fort.auto[0] = not g.fort.auto[0]; t = 0); auto_b.toggle_mode = true; auto_b.tooltip_text = "Your side spends a fifth of its supply income on defences by itself"; top.add_child(auto_b); close_b = h._btn("", toggle, true); top.add_child(close_b)
+	auto_b = h._btn("Build for me", func(): g.fort.auto[0] = not g.fort.auto[0]; t = 0); auto_b.toggle_mode = true; auto_b.tooltip_text = "Your side spends a quarter of its supply income on defences by itself"; top.add_child(auto_b); close_b = h._btn("", toggle, true); top.add_child(close_b)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 16); v.add_child(row)
 	map = Control.new(); map.custom_minimum_size = Vector2(700, 700); map.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; map.clip_contents = true; map.draw.connect(_draw); map.gui_input.connect(_input); map.mouse_exited.connect(func(): mouse = Vector2.INF); row.add_child(map)
 	var r := VBoxContainer.new(); r.custom_minimum_size.x = 700; r.add_theme_constant_override("separation", 5); row.add_child(r)

@@ -1,6 +1,6 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-25 (0.19.2). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-26 (0.20.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
@@ -10,10 +10,12 @@ Written 2026-12-24, last changed 2026-12-25 (0.19.2). Read this together with `C
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.19.2, `dist/SteelFront-Godot-0.19.2.exe` | Playable. All new work goes here |
+| **Godot (main)** | 0.20.0, `dist/SteelFront-Godot-0.20.0.exe` | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
+
+0.20.0: all parts of the self-test passed on 2026-12-26 from the source, some after a repeat (tests that depended on the frame rate or on chance were corrected), and `core`, `pilot`, `bridge` (case 1), `posts` (case 1) and `roster` on the .exe. `orders` on the .exe fails now and then: the test inside it leaves Red's S-400 standing, which shoots at the patrol; corrected in the source. Still open: `loads2` fails about one time in three ("ru a2a destroys a jet"), in 0.19.2 as well.
 
 0.15.0: all 45 Godot parts passed on 2026-12-25 (43 together, `grass` and `perf` alone), run from the source. Before that run, `forts` failed half of the time because of a real fault in the AI (see `forts.no_room` below).
 
@@ -38,6 +40,9 @@ All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, a
 - Landing craft, river boats and sea drones; flags on Koh Chang, Koh Kut and Koh Kong island
 - City defence and Sandbox
 - Ships and bases that defend themselves against several threats at once, and planned missile attacks (F2)
+- Target lock (Ctrl), data link, bomb sight and an autopilot that keeps course and height
+- Posts against ground forces, watchtowers, and units that go for intruders by themselves
+- Orders that stay, guards at captured flags, retiring and upgrading units, a list of new units, and a start where the player chooses the whole army
 - Saved games: one manual save and two autosaves (not in Missile hunt)
 
 **Known weak spots**
@@ -118,6 +123,49 @@ Air update (0.13.0): the owner asked for realistic missiles: "please dont make t
 - No reinforcements, no strikes by Red, supply and strikes are free. Saved like other matches.
 
 **Tests of 0.17.0:** all 51 parts pass (3 of them speed tests, run alone). Frame time 16.5 ms on the owner's PC. AI against AI (`citysim`, 30 minutes), Red takes 0 to 3 of the 14 cities; no human has played either mode yet.
+
+## The player as a pilot, target lock, data link (0.20.0; `scripts/pilot.gd`, `g.pil`; test `pilot`, `--case=0..4`)
+
+Asked by the owner on 2026-12-25 after playing 0.19.2.
+
+- **Lock**: Ctrl takes the enemy closest to the crosshair that Blue sees (`under`, `take`, `pin`), red box, for every kind of unit. Missiles, guided bombs, rockets and artillery go for it, and a weapon that flies to a point follows it (`_proj.mark`). A click on an enemy on the big map does the same (`guide.foe_at`). The fog of war still holds: a target nobody sees any more is lost.
+- **Kamikaze truck and FPV drones**: the target is the lock, then the marker on the map, then the crosshair (`drone_aim`); the HUD names it.
+- **Flying**: the lever sets thrust, not speed, so turns and climbs cost speed; the plane banks before it turns; A and D roll. A half circle at full pull costs an F-4 about 280 km/h and an F-16 about the same. AI planes still use `fly` in `game.gd` with the same thrust and drag.
+- **Autopilot**: K in the air keeps course and height (or flies to the marker), Shift+K flies home and lands. The old fault "autopilot off and the plane is on the ground" was an `else` bound to the wrong `if` in `airops._manual`.
+- **Bomb sight**: line and circle where the bomb lands now, B looks through the sight, and with a locked target the bomb drops by itself while the button is held (`release`).
+- **Data link** (`link`): own units and everything Blue has spotted, 40 km for ground, 80 km for aircraft, also while the camera follows a missile or drone.
+- Guns of planes do twice the damage to armour from above (`STRAFE` in `motors.js`): an F-4 needs two good passes for a T-90M, one for a T-62.
+
+## Rocket artillery falls faster (0.20.0; `tab`, `solve`, `heavy` in `scripts/arty.gd`; test `rockets`)
+
+Rockets were slowed down by far too much air to make them land in time, so short shots floated down. Now a short shot means an earlier end of the motor, never more drag. Impact speeds: Grad about 370 m/s at 19 km (296 before) and 270 at 5 km (113 before), ATACMS 870 at 60 km, Iskander 1130 at 142 km. `sim` and `fly` must treat gravity in the same way, or rockets overshoot.
+
+## Posts against ground forces, watchtower, intruders (0.20.0; `forts.gd`, `watch.gd`, `guard.gd`; test `posts`, `--case=0..4`)
+
+Also asked by the owner. All of it needs research and supply, so it exists only where base defences do (progression, City defence, Sandbox).
+
+- Four new defences for each country (`FORT` in `src/js/detail_forts.js`): machine gun post `mgp` (free of research), missile post `atgm` (TOW 2A, HJ-8E, Kornet; 4 to 5 km), 120 mm mortar pit `mort` (6 to 7 km) and rocket outpost `rkp` (M26, 122 mm, Grad; bases only). They have limits of their own (`cap`) and take no place of an air defence.
+- A mortar (`mort` in its weapon) fires a high arc with a charge that fits the distance (`lob` in `game.gd`). `near` = too close to fire. Missiles of the `atgm` post fly a little above the line of sight, or they hit bumps in the ground.
+- Watchtower `wtow`: ground radar and camera 26 m up. Vehicles 20 km, soldiers 8 km, aircraft 25 km (`TOWER` in `watch.gd`), with a line of sight, one at each base, flag and bridge. It is there so that the owner does not have to spend unit slots on spy drones.
+- Small radar: kamikaze drones 10 km (was 3; the owner asked), and it warns of incoming rockets, shells, bombs and missiles that will come down near it (`_incoming`).
+- Jammer: the chance to stop a drone at the edge of 2 km is three times higher; a line in the HUD says what the jammer does right now (`drn.jam_line`). Spy drones still only go blind (owner's rule).
+- Intruders (`guard.gd`, `g.grd`): enemy ground units and helicopters that a side sees in its own country or within 9 km of its places get two units each (one for soft targets), the nearest that have no order and can hurt them. `Ent.ord.guard` marks that order. No more than 40% of the army; nobody under Strict; the player's orders always come first. Both sides do it.
+- Vehicles could not drive onto many bridges because of the step at the ramp: see `REACH`, `_steep` in `game.gd` and `deck_y` in `map.gd`; test `bridge` drives over all 884 (332 failed before).
+
+## Orders that stay, finding and replacing units, a start without units (0.20.0; `roster.gd` (`g.ros`), `command.gd`, `transport.gd`; tests `orders`, `roster`, measurement `calmsim`)
+
+From the owner's own play: units on Balanced drove back and forth, Hold and Patrol were forgotten, new units could not be found, and nothing could be replaced.
+
+- **Hold (H)** never ends by itself. **Patrol (Y)** keeps the unit in an area around where it is: soldiers 250 m, vehicles 600 m, boats 700 m, helicopters 2.5 km, ships 3 km, jets 9 km. Both last until another order (`ord.keep`, `ord.stay`, `ord.pat`).
+- **Move orders** stay in force after arrival under Strict and Balanced. Before, they ended after two minutes and the unit left.
+- **Balanced:** a unit without orders either guards the flag it is at (`Ent.post`, up to 3 guards per flag; at most a third of the army at the start, 60% once the flags it took itself are included, and a flag it took always gets one) or goes to another flag and stays with that choice.
+- **Retire (Delete twice, or the button):** 60% of the price back near an own base or flag, 30% elsewhere, less when damaged. **Upgrade** swaps a Cold War unit near a base for what the side builds now and costs the difference.
+- **Finding units:** new units carry a NEW mark for 45 seconds, a list beside the small map says where each came from and why (bought, auto-reinforce, reserve), Tab jumps from one to the next, and arrows at the edge of the screen point to selected units.
+- **Start without units:** menu "Your army at the start: None, I choose it". The supply that army would have cost, plus 20; the battle starts paused with the deploy page open; for the first 10 minutes units are there at once. Auto-reinforce starts off.
+
+## Off-road over the bridges (0.20.0; `scripts/bridges.gd`; test `across`)
+
+A unit that goes straight across country looks for a bridge when a river or the sea is in the way, crosses it and goes on straight. Rivers that still have to be waded through, per 150 random trips: 7 to 2 (2.5 km), 46 to 9 (12 km), 190 to 39 (45 km). Those that are left have no bridge at a sensible distance.
 
 ## Escorts in formation (0.19.2; `formation`, `guard`, `pace` in `scripts/transport.gd`; test `formation`)
 
@@ -354,7 +402,7 @@ To check a model in two seconds while drawing it: `node tools/preview_model.mjs 
 Built in 0.10.0 on the owner's requests.
 
 - **Pause:** `g.still` stops `step()`, but the camera, selecting, orders, buying and strikes go on. Space or the Pause button in Commander mode. Esc still opens the pause screen, which stops everything.
-- **List of units** (key O): every unit with its health, what it is doing (`cmd.doing`) and the nearest place (`cmd.place`), filters by type and state, and a map. Click rows, then click the map: a flag comes before the units around it, a seen enemy is attacked. It also works for the allies while playing as one unit; the battle then stands still while the window is open. Such orders end two minutes after arrival.
+- **List of units** (key O): every unit with its health, what it is doing (`cmd.doing`) and the nearest place (`cmd.place`), filters by type and state, and a map. Click rows, then click the map: a flag comes before the units around it, a seen enemy is attacked. It also works for the allies while playing as one unit; the battle then stands still while the window is open. Under Free such orders end two minutes after arrival.
 - **Deploy page** (key I, or the button on the panel): choose a unit on the left, then click one of the green flags or bases (`cmd.starts`). `cmd.buy(type, place)` without a place takes the nearest one to the camera.
 - **Lines:** the mouse on a unit shows the road it takes and what it is doing, in the 3D view and on every map; selected units show it all the time. Green is your order, red an attack, yellow a repair, pale blue its own decision. `cmd.dest(u)` never follows an enemy that nobody sees: it uses the last known place or shows nothing.
 - **Big map** (key M in Commander mode): everything right of the panel, opens on all your units, with a line and a label ("Tanks > Pailin") for each one that is moving. `hud.draw_map` takes a rectangle of any shape; the span is its width.

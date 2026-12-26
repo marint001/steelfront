@@ -6,7 +6,7 @@ Single-player 3D military sandbox. Blue Force (you, with or without AI allies) f
 
 Double-click `SteelFront-0.4.0-portable.exe`. Windows may show a SmartScreen warning because the exe is unsigned: click **More info → Run anyway**.
 
-The Godot version, `SteelFront-Godot-0.19.2.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
+The Godot version, `SteelFront-Godot-0.20.0.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
 
 - **Progression in Capture points.** You start with a few units and Cold War equipment, on a map where most flags are neutral. Press U to choose what your side researches with its supply: tanks, helicopters, jets, ships, their modern replacements, and the strikes. More flags mean more supply and a higher unit limit; lost flags and bases lower the limit, but you keep the technology. All aircraft need research, and combat aircraft stay few until you have modern jets or attack helicopters. When you fight as one unit you also pay for vehicles with points, earned by destroying enemies and taking flags. You choose the army sizes in the menu, from 1 to 256 units per side.
 - **Rivers and bridges.** About 270 real rivers cross the map, with 189 bridges where main roads meet them. Two or three heavy bombs bring a bridge down; engineers rebuild it in about 7 minutes once the shelling stops. Without a bridge vehicles and soldiers still get across, but very slowly.
@@ -64,6 +64,8 @@ F11 toggles fullscreen. H shows controls in-game. In the Godot version F1 opens 
 | Aim / look                                                                      | Mouse                                                                                                                 |
 | Fire weapons 1 / 2 / 3                                                          | Left click / Right click / E                                                                                          |
 | Lock a target                                                                   | Keep the crosshair on the enemy; fire when the square turns red                                                       |
+| Lock and keep a target (Godot)                                                  | Ctrl with the crosshair on the enemy: red box; Ctrl on nothing lets it go                                             |
+| Bomb sight (Godot)                                                              | B in a plane; hold the bomb button on a locked target and it drops by itself                                          |
 | Sniper scope, scout binoculars (Godot)                                          | Hold right click, wheel changes the magnification; the scout starts his quadcopter with E                             |
 | Drop unguided bombs (Godot)                                                     | The yellow circle on the ground shows where they would land                                                           |
 | Infantry sprint, jump                                                           | Shift, Space                                                                                                          |
@@ -84,7 +86,7 @@ F11 toggles fullscreen. H shows controls in-game. In the Godot version F1 opens 
 | Transports: get in or out, load or unload infantry                              | G                                                                                                                     |
 | Artillery sight (Godot): howitzers, rocket launchers, tanks, ships              | B, then fire at the marker on the map or at a spotted enemy under the crosshair; Commander mode: K for selected tanks |
 | Long-range air missile (Godot)                                                  | C in fighters                                                                                                         |
-| Takeoff and landing by autopilot (Godot)                                        | K in a plane                                                                                                          |
+| Autopilot in a plane (Godot)                                                    | K takes off, or keeps the course and height; Shift+K flies home and lands                                             |
 | Transport plane (Godot)                                                         | G loads, unloads or drops as pilot, boards or jumps as passenger; Commander mode: P for selected units                |
 | Fly a drone (Godot)                                                             | Mouse steers, W/S speed; quadcopter WASD, Space and C; T back to your unit                                            |
 | Deployment map                                                                  | Click a flag or base you hold, scroll to zoom                                                                         |
@@ -99,7 +101,10 @@ F11 toggles fullscreen. H shows controls in-game. In the Godot version F1 opens 
 | Straight across country (Godot)          | Button Off-road for the selected ground units                                                                                                                          |
 | Camera                                   | WASD pan, Q/E turn, wheel zoom, middle-drag tilt, click the map to jump                                                                                                |
 | Follow a unit from behind (Godot)        | C or the button Follow; middle-drag turns, wheel zooms; C, F, WASD or a click on the map stops it                                                                      |
-| Hold, act freely, return to base, unload | H, R, B, G                                                                                                                                                             |
+| Hold, act freely, return to base, unload | H, R, B, G. Hold lasts until another order                                                                                                                             |
+| Patrol the area (Godot)                  | Y                                                                                                                                                                      |
+| Jump to the newest unit (Godot)          | Tab, or click it in the list beside the small map                                                                                                                      |
+| Retire a unit, trade in an old one (Godot) | Delete twice, or the buttons Retire and Upgrade                                                                                                                        |
 | Control one unit yourself, give it back  | Enter, J                                                                                                                                                               |
 | Groups                                   | Ctrl+1–9 to set, 1–9 to select                                                                                                                                         |
 | Strikes                                  | Z, X, V, then click the target                                                                                                                                         |
@@ -197,9 +202,12 @@ These are the numbers the game uses, not official data. How to read them:
 | LS-250 guided bomb           |    9 km |  972 km/h |    900 |         11 m |      5 G |     10°/s |      glides | Locks ground targets      |        4 |   32 s | China: Q-5L Fantan                                                                   |
 | Hellfire missiles            |    8 km | 1512 km/h |    900 |          7 m |     13 G |     17°/s |       2.8 s | Locks ground targets      |        8 |   20 s | US: AH-64E Apache                                                                    |
 | AKD-10 missiles              |    8 km | 1512 km/h |    900 |          7 m |     13 G |     17°/s |       2.8 s | Locks ground targets      |        8 |   20 s | China: Z-10ME                                                                        |
+| 9M133 Kornet                 |    5 km | 1008 km/h |   1000 |          6 m |      7 G |     14°/s |         4 s | Locks ground targets      |        1 |   14 s | Russia: Kornet Missile Post                                                          |
 | Refleks gun-launched missile |    5 km | 1512 km/h |    820 |          7 m |      9 G |     12°/s |         5 s | Locks ground targets      |        2 |   18 s | Russia: T-90M                                                                        |
 | Kornet AT missile            |  4.5 km | 1008 km/h |   1000 |          6 m |      7 G |     14°/s |         4 s | Locks ground targets      |        1 |    7 s | Russia: Rifleman                                                                     |
 | Shturm missiles              |  4.5 km | 1440 km/h |    700 |          7 m |      9 G |     13°/s |         3 s | Locks ground targets      |        4 |   24 s | Russia: Mi-24D Hind                                                                  |
+| HJ-8E missile                |    4 km |  972 km/h |    850 |          6 m |      6 G |     12°/s |         2 s | Locks ground targets      |        1 |   12 s | China: HJ-8E Missile Post                                                            |
+| BGM-71E TOW 2A               |  3.8 km | 1080 km/h |    900 |          6 m |      6 G |     11°/s |       1.6 s | Locks ground targets      |        1 |   13 s | US: TOW Missile Post                                                                 |
 | TOW missiles                 |  3.5 km | 1008 km/h |    700 |          7 m |      6 G |     12°/s |       1.6 s | Locks ground targets      |        8 |   24 s | US: AH-1 Cobra                                                                       |
 | HJ-8 missiles                |  3.2 km | 1008 km/h |    700 |          7 m |      6 G |     12°/s |       1.8 s | Locks ground targets      |        4 |   24 s | China: Z-9W                                                                          |
 | HJ-12 AT missile             |    3 km |  684 km/h |    900 |          6 m |     10 G |     30°/s |         5 s | Locks ground targets      |        1 |    7 s | China: Rifleman                                                                      |
@@ -223,9 +231,12 @@ These are the numbers the game uses, not official data. How to read them:
 | GMLRS rockets                |  40 km | 2880 km/h |    650 |         24 m |     12 G |      8°/s |         4 s | Flies to the point you aim at                      |        6 |   14 s | US: M142 HIMARS              |
 | Accular 160mm guided rockets |  40 km | 2880 km/h |    480 |         19 m |     10 G |      7°/s |         3 s | Flies to the point you aim at                      |       10 |   26 s | Thailand: D11A               |
 | M26 rockets                  |  30 km | 2880 km/h |    420 |         26 m |     none |         – |         3 s | Unguided, spreads out                              |       12 |   26 s | US: M270 MLRS                |
+| M26 rockets                  |  30 km | 2880 km/h |    420 |         26 m |     none |         – |         3 s | Unguided, spreads out                              |       12 |   26 s | US: M26 Rocket Outpost       |
 | 122mm Grad rockets           |  20 km | 2880 km/h |    260 |         20 m |     none |         – |         2 s | Unguided, spreads out                              |       40 |   40 s | Russia: BM-21 Grad           |
 | 122mm RM-70 rockets          |  20 km | 2880 km/h |    260 |         20 m |     none |         – |         2 s | Unguided, spreads out                              |       40 |   22 s | Cambodia: RM-70              |
+| 122mm Grad rockets           |  20 km | 2880 km/h |    260 |         20 m |     none |         – |         2 s | Unguided, spreads out                              |       40 |   40 s | Russia: Grad Rocket Outpost  |
 | 122mm Type 81 rockets        |  18 km | 2880 km/h |    260 |         20 m |     none |         – |         2 s | Unguided, spreads out                              |       40 |   40 s | China: Type 81 Rocket Truck  |
+| 122mm Type 81 rockets        |  18 km | 2880 km/h |    260 |         20 m |     none |         – |         2 s | Unguided, spreads out                              |       40 |   40 s | China: 122mm Rocket Outpost  |
 
 ### Bombs
 
@@ -282,6 +293,9 @@ These are the numbers the game uses, not official data. How to read them:
 | 152mm howitzer D-22   | 9.8 km | 1620 km/h |    500 |         20 m | Arcs over hills |        1 |  7.5 s | Russia: 2S3 Akatsiya           |
 | 152mm howitzer PL-66  | 9.5 km | 1620 km/h |    500 |         20 m | Arcs over hills |        1 |    7 s | China: Type 83 SPG             |
 | 155mm howitzer M185   |   9 km | 1620 km/h |    480 |         20 m | Arcs over hills |        1 |    7 s | US: M109A3                     |
+| 120mm mortar M120     | 7.2 km |  972 km/h |    300 |         19 m | Arcs over hills |        1 |    6 s | US: M120 Mortar Pit            |
+| 120mm mortar 2S12     | 7.1 km |  965 km/h |    310 |         19 m | Arcs over hills |        1 |    6 s | Russia: 2S12 Sani Mortar Pit   |
+| 120mm mortar Type 55  | 5.7 km |  900 km/h |    290 |         19 m | Arcs over hills |        1 |  5.6 s | China: Type 55 Mortar Pit      |
 | 125mm ZPT-98 gun      |   3 km | 5040 km/h |    720 |          6 m | Unguided        |        1 |  3.5 s | China: Type 99A                |
 | 120mm main gun        |   3 km | 5040 km/h |    700 |          6 m | Unguided        |        1 |  3.5 s | US: M1A2 Abrams                |
 | 125mm 2A46M gun       |   3 km | 5040 km/h |    700 |          6 m | Unguided        |        1 |  3.5 s | Russia: T-90M                  |
@@ -322,6 +336,9 @@ These are the numbers the game uses, not official data. How to read them:
 | 25mm gatling          |   2 km | 3600 km/h |     30 |          2 m | Unguided |      120 |    4 s | China: Type 625E                                                                                                                                   |
 | 30mm 2A72 cannon      | 1.9 km | 3240 km/h |     53 |            – | Unguided |       60 |    5 s | Russia: BTR-82A                                                                                                                                    |
 | Twin .50 cal M2       | 1.9 km | 3204 km/h |     26 |            – | Unguided |      120 |    5 s | US: Riverine Command Boat, PBR Mk II                                                                                                               |
+| M2 .50 cal            | 1.9 km | 3240 km/h |     24 |            – | Unguided |      200 |    5 s | US: M2 .50 Cal Post                                                                                                                                |
+| QJZ-89 12.7mm         | 1.9 km | 3240 km/h |     24 |            – | Unguided |      200 |    5 s | China: QJZ-89 Gun Post                                                                                                                             |
+| Kord 12.7mm           | 1.9 km | 3240 km/h |     24 |            – | Unguided |      200 |    5 s | Russia: Kord Gun Post                                                                                                                              |
 | Quad 23mm AZP-23      | 1.9 km | 3600 km/h |     22 |          2 m | Unguided |      200 |    4 s | Russia: ZSU-23-4 Shilka                                                                                                                            |
 | 30mm GSh-30-1         | 1.8 km | 3960 km/h |     75 |          2 m | Unguided |      120 |    8 s | China: J-16; Russia: Su-57, MiG-29SMT, Su-35S                                                                                                      |
 | 25mm GAU-22 cannon    | 1.8 km | 3960 km/h |     55 |          2 m | Unguided |      180 |    8 s | US: F-35A Lightning II                                                                                                                             |

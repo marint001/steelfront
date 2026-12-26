@@ -56,7 +56,7 @@ func _ready() -> void:
 			if not w.has(f): w[f] = 0.0
 		for f in ["lock", "guide", "snd", "drone", "grp", "tech", "look"]:
 			if not w.has(f): w[f] = ""
-		for f in ["indirect", "strat", "vls", "ballistic", "airOnly", "base", "anti", "arm", "surf", "tvc", "glide", "ir", "rad"]: w[f] = bool(w.get(f, false))
+		w["near"] = float(w.get("near", 0)); for f in ["mort", "indirect", "strat", "vls", "ballistic", "airOnly", "base", "anti", "arm", "surf", "tvc", "glide", "ir", "rad"]: w[f] = bool(w.get(f, false))
 		if not w.has("rng"): w.rng = 1000.0
 		if not w.has("mag"): w.mag = 1
 		w.key = k
@@ -141,7 +141,7 @@ func river(x: float, z: float) -> float: # height of the river water here, NONE 
 		if d < w * w and d < bd: bd = d; y = lerpf(p[o + 3], p[o + 7], t)
 	return y
 func wet(p: Vector3) -> bool: var x := p.x + ox; var z := p.z + oz; return river(x, z) > height(x, z) # in a river, not in the sea
-func deck_y(B: Dictionary, s: float) -> float: var t: float = s / B.L; return lerpf(B.ya, B.yb, t) + .25 + 4.0 * minf(3.0, B.L * .012) * t * (1 - t)
+func deck_y(B: Dictionary, s: float) -> float: var t: float = s / B.L; return lerpf(B.ya, B.yb, t) + .25 * clampf(minf(s, B.L - s) / 6.0, 0, 1) + 4.0 * minf(3.0, B.L * .012) * t * (1 - t) # rises from the road without a step
 func bridge(x: float, z: float, m := 0.0) -> Dictionary: # the standing bridge above or below this place
 	var i := _vc(x, z)
 	if i < 0 or vmask[i] & 2 == 0: return {}
@@ -150,8 +150,13 @@ func bridge(x: float, z: float, m := 0.0) -> Dictionary: # the standing bridge a
 		var q: Vector2 = Vector2(x, z) - B.a; var s: float = q.dot(B.d); if s >= -m and s <= B.L + m and absf(q.cross(B.d)) <= B.w + m: return B
 	return {}
 func deck(p: Vector3) -> float: # height of the bridge a unit at p stands on, NONE when it stands on the ground or drives below the bridge
-	var x := p.x + ox; var z := p.z + oz; var B := bridge(x, z); if B.is_empty(): return NONE
-	var y := deck_y(B, (Vector2(x, z) - B.a).dot(B.d)); return y if y - p.y < 1.6 else NONE
+	var x := p.x + ox; var z := p.z + oz; var i := _vc(x, z); var top := NONE
+	if i < 0 or vmask[i] & 2 == 0: return NONE
+	for k in bhash[Vector2i(floori(x / RC), floori(z / RC))]: # where two bridges lie side by side, the higher deck carries it
+		var B: Dictionary = br[k]; if not B.up: continue
+		var q: Vector2 = Vector2(x, z) - B.a; var s: float = q.dot(B.d); if s < 0 or s > B.L or absf(q.cross(B.d)) > B.w: continue
+		var y := deck_y(B, s); if y - p.y < 1.6: top = maxf(top, y)
+	return top
 func stand(p: Vector3, draught := 1.0) -> float: # where the wheels or feet of a unit at p are: on a bridge, on the ground, or floating across a river
 	var y := gh(p); var x := p.x + ox; var z := p.z + oz; var i := _vc(x, z)
 	if i < 0 or vmask[i] == 0: return y

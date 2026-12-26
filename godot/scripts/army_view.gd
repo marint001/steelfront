@@ -9,6 +9,7 @@ const NEWROW := 19.0; const NC := {k = 12.0, n = 104.0, c = 318.0, b = 392.0, h 
 const ROW := 26.0; const W := 760.0; const H := 546.0; const MAP := 640.0
 var h; var g; var C; var box: PanelContainer; var head: Label; var types: GridContainer; var kinds: HBoxContainer; var list: Control; var bar: VScrollBar; var map: Control; var hint: Label; var still_b: Button; var close_b: Button; var bt := {}; var tb := {}; var kb := {}
 var page := "units"; var units: VBoxContainer; var shop: VBoxContainer; var goods: Control; var acts: HBoxContainer; var works: Label; var kits: HBoxContainer; var kitl: Label; var tip: Label; var kit_of := ""; var tabs := {}; var pick := "tank"; var can: Array = []; var why := {}; var have := {}; var over: Ent = null # can: places where pick can start
+var acts2: HBoxContainer; var beat := false # the next click on the map says where to patrol
 var L: Array = []; var type := "*"; var kind := "all"; var sort := "n"; var last: Ent = null; var t := 0.0; var from := "" # L: rows [unit, doing, kind, place]; from: the game state it was opened in
 var vc := Vector2.ZERO; var span := 0.0; var drag := {}; var mouse := Vector2.INF; var said := ""; var said_c := GOOD
 func setup(hud) -> void:
@@ -28,7 +29,10 @@ func setup(hud) -> void:
 	map = Control.new(); map.clip_contents = true; map.custom_minimum_size = Vector2(MAP, MAP); map.draw.connect(_draw_map); map.gui_input.connect(_map_input); map.mouse_exited.connect(func(): mouse = Vector2.INF); r.add_child(map)
 	hint = h._lab("", 15, h.INK); hint.custom_minimum_size = Vector2(MAP, 24); hint.clip_text = true; r.add_child(hint)
 	var b := HBoxContainer.new(); acts = b; b.custom_minimum_size.y = 28; r.add_child(b); works = h._lab("", 14, h.DIM); works.custom_minimum_size = Vector2(MAP, 24); works.clip_text = true; b.add_child(works); tip = h._lab("", 14, h.INK); tip.custom_minimum_size = Vector2(MAP, 40); tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; r.add_child(tip)
+	acts2 = HBoxContainer.new(); acts2.custom_minimum_size.y = 28; r.add_child(acts2)
 	for q in [["all", "Select all", _all], ["none", "Clear", func(): C.sel = []], ["hold", "Hold", func(): C.hold(); _say("Holding position")], ["rel", "Act freely", func(): C.release(); _say("They decide for themselves")], ["home", "Base, repair", func(): C.go_home(); _say("Returning to base")], ["eye", "Radar", _radar], ["pos", "Control", _control]]: bt[q[0]] = _small(b, q[1], q[2], 87)
+	for q in [["pat", "Patrol", func(): beat = not beat; said = ""], ["ret", "Retire", func(): _say(g.ros.press("retire"))], ["up", "Upgrade", func(): _say(g.ros.press("up"))]]: bt[q[0]] = _small(acts2, q[1], q[2], 145)
+	bt.pat.toggle_mode = true; bt.pat.tooltip_text = "Then click a place on the map: they keep moving around in the area there and never leave it for good"
 	bt.all.tooltip_text = "Every unit in the list, also those you have to scroll to"; bt.eye.tooltip_text = "Fit a small radar on the selected ground vehicles, 1 supply each. It warns of drones within 3 km and aircraft within 8 km"; bt.home.tooltip_text = "Send them to the nearest base for repairs"; bt.pos.tooltip_text = "Take the wheel of the selected unit yourself"
 func _small(par: Control, s: String, f: Callable, w: float) -> Button:
 	var b: Button = h._btn(s, func(): f.call(); t = 0); b.toggle_mode = par != null and (par == kinds or par == types); b.clip_text = true; b.custom_minimum_size = Vector2(w, 28); b.add_theme_font_size_override("font_size", 13); par.add_child(b)
@@ -78,7 +82,7 @@ func tick(dt: float) -> void:
 	map.queue_redraw()
 func _refresh() -> void:
 	for k in tabs: tabs[k].set_pressed_no_signal(k == page)
-	works.visible = page == "new"; tip.visible = page == "new"; tabs.new.visible = from == "cmd"; units.visible = page == "units"; shop.visible = page == "new"; for k in bt: bt[k].visible = page == "units" and (k != "pos" or from == "cmd")
+	works.visible = page == "new"; tip.visible = page == "new"; tabs.new.visible = from == "cmd"; units.visible = page == "units"; shop.visible = page == "new"; acts2.visible = page == "units"; for k in bt: bt[k].visible = page == "units" and (not k in ["pos", "ret", "up"] or from == "cmd")
 	C.sel = C.sel.filter(C.selectable); var A: Array = g.ents.filter(C.selectable); var cnt := {}; var kn := {all = A.size(), wait = 0, move = 0, fight = 0, hurt = 0}; L = []
 	for u in A:
 		var D: Array = C.doing(u); var hurt: bool = u.hp < u.d.hp * .5; cnt[u.type] = cnt.get(u.type, 0) + 1; kn[D[1]] = kn.get(D[1], 0) + 1; if hurt: kn.hurt += 1
@@ -96,17 +100,19 @@ func _refresh() -> void:
 	for k in kb: kb[k].text = "%s  %d" % [KIND[k], kn[k]]; kb[k].set_pressed_no_signal(kind == k)
 	var n: int = C.sel.size(); head.text = "%d units   ·   %d selected%s" % [A.size(), n, "   ·   battle paused" if g.still else ""]
 	still_b.text = "Continue battle" if g.still else "Pause battle"; still_b.set_pressed_no_signal(g.still); still_b.visible = from == "cmd"
-	for k in ["none", "hold", "rel", "home"]: bt[k].disabled = n == 0
+	for k in ["none", "hold", "rel", "home", "pat", "ret"]: bt[k].disabled = n == 0
+	if n == 0: beat = false
+	var old: Array = C.sel.filter(g.ros.modern); bt.up.disabled = old.is_empty(); bt.pat.set_pressed_no_signal(beat); bt.ret.text = "Sure? +%d supply" % g.ros.total(C.sel) if g.ros.ask == "retire" else "Retire"; bt.up.text = "Sure? −%d supply" % g.ros.cost(old) if g.ros.ask == "up" else "Upgrade"; bt.ret.tooltip_text = C.bt.ret.tooltip_text; bt.up.tooltip_text = C.bt.up.tooltip_text
 	bt.eye.disabled = not C.sel.any(g.eye_.can)
 	bt.all.disabled = L.is_empty(); bt.pos.disabled = n != 1
 	if page == "new": _refresh_new(cnt); return
 	bar.max_value = L.size() * ROW; bar.page = H - ROW; bar.step = 1; bar.visible = bar.max_value > bar.page
-	hint.text = said if said != "" else "Click units in the list, then click the map to send them there." if n == 0 else "Click the map to send %s there, or click an enemy to attack it." % ("this unit" if n == 1 else "these %d units" % n); hint.add_theme_color_override("font_color", said_c if said != "" else h.INK)
+	hint.text = said if said != "" else "Click units in the list, then click the map to send them there." if n == 0 else "Click the middle of the area where they should patrol." if beat else "Click the map to send %s there, or click an enemy to attack it." % ("this unit" if n == 1 else "these %d units" % n); hint.add_theme_color_override("font_color", said_c if said != "" else h.INK)
 	list.queue_redraw()
 func _refresh_new(cnt: Dictionary) -> void:
 	goods.custom_minimum_size.y = NEWROW * (g.ORDER.size() + 1); have = cnt; for k in g.ORDER: why[k] = C.no_buy(k)
 	can = C.starts(pick) if g.tech.gen(0, pick) >= 0 else []; var tm: int = C.T.team_count(0); head.text = "Supply %d%s   ·   %d of %d units   ·   reserve %d of %d" % [g.sup[0], " (+%.1f per second)" % g.tech.income(0) if g.tech.on() else "", tm, g.cap(0), g.yard.held(0), g.yard.room(0)]; works.text = g.yard.line(); works.tooltip_text = works.text
-	var no: String = why[pick]; var nm: String = g.udef(0, pick).n; hint.text = said if said != "" else "%s: %s" % [nm, no] if no != "" else ("Click a green place on the map to deploy the %s there" % nm + (" from the reserve." if g.yard.held(0, pick, g.fac(0)) > 0 else ", ready in %d s." % g.yard.TIME[pick])) if not can.is_empty() else "%s: no place to start it" % nm
+	var no: String = why[pick]; var nm: String = g.udef(0, pick).n; hint.text = said if said != "" else "%s: %s" % [nm, no] if no != "" else ("Click a green place on the map to deploy the %s there" % nm + (" from the reserve." if g.yard.held(0, pick, g.fac(0)) > 0 else ". It is there at once." if g.ros.instant(pick) else ", ready in %d s." % g.yard.TIME[pick])) if not can.is_empty() else "%s: no place to start it" % nm
 	hint.add_theme_color_override("font_color", said_c if said != "" else BAD if no != "" or can.is_empty() else h.INK); _kits(); goods.queue_redraw()
 func _kits() -> void: # the loadouts of the chosen unit
 	var O: Array = g.ld.mine(pick) if g.tech.gen(0, pick) >= 0 else []; var eye: bool = g.eye_.fits(pick) and g.eye_.known(0); var id := "%s %s %s %s" % [pick, g.fac(0), O, eye]
@@ -126,7 +132,7 @@ func _draw_goods() -> void:
 		var k: String = g.ORDER[i]; var y: float = (i + 1) * NEWROW; var d: Dictionary = g.udef(0, k); var no: String = why.get(k, ""); var c: Color = h.INK if no == "" else h.DIM
 		if k == pick: goods.draw_rect(Rect2(0, y, goods.size.x, NEWROW - 1), Color(GOLD, .24))
 		elif i % 2 == 1: goods.draw_rect(Rect2(0, y, goods.size.x, NEWROW - 1), Color(1, 1, 1, .035))
-		f.call(NC.k, y, C.SHORT[k], 100, c); f.call(NC.n, y, d.n, NC.c - NC.n - 8, c); f.call(NC.c, y, "%d supply" % g.tech.price(0, k) if g.tech.gen(0, k) >= 0 else "locked", 80, c); f.call(NC.b, y, "%d s" % g.yard.TIME[k], 44, c); f.call(NC.h, y, str(have.get(k, 0)), 50, c); _stock_cell(k, y); f.call(NC.s, y, no if no != "" else d.role, goods.size.x - NC.s - 6, BAD.lightened(.2) if no != "" else h.DIM)
+		f.call(NC.k, y, C.SHORT[k], 100, c); f.call(NC.n, y, d.n, NC.c - NC.n - 8, c); f.call(NC.c, y, "%d supply" % g.tech.price(0, k) if g.tech.gen(0, k) >= 0 else "locked", 80, c); f.call(NC.b, y, "now" if g.ros.instant(k) else "%d s" % g.yard.TIME[k], 44, c); f.call(NC.h, y, str(have.get(k, 0)), 50, c); _stock_cell(k, y); f.call(NC.s, y, no if no != "" else d.role, goods.size.x - NC.s - 6, BAD.lightened(.2) if no != "" else h.DIM)
 func _stock_cell(k: String, y: float) -> void: # minus, how many stand ready (and are being built), plus
 	var n: int = g.yard.held(0, k, g.fac(0)); var m: int = g.yard.making(0, k, g.fac(0)); var more: bool = C.no_stock(k) == ""
 	for q in [[0.0, "−", n + m > 0], [PLUS, "+", more]]: goods.draw_rect(Rect2(NC.r + q[0], y + 1, 20, 18), Color(1, 1, 1, .16 if q[2] else .04)); goods.draw_string(h.font, Vector2(NC.r + q[0], y + 15), q[1], HORIZONTAL_ALIGNMENT_CENTER, 20, 15, h.INK if q[2] else h.DIM)
@@ -216,13 +222,14 @@ func _send(p: Vector2) -> void:
 		if u != null: C.sel = [u]; last = u
 		else: _say("Select units in the list first", BAD)
 		return
-	var A := aimed(p); var n: int = C.order(A[0], A[1]); if n == 0: _say(h.msg_s, BAD); return
+	var A := aimed(p); var b := beat; beat = false; if b: A[1] = null; A[2] = "Patrol near " + C.place(A[0].x, A[0].y).get_slice(",", 0)
+	var n: int = C.order(A[0], A[1], b); if n == 0: _say(h.msg_s, BAD); return
 	var a2: String = A[2]; var left: int = C.sel.size() - n; _say("%d %s: %s%s" % [n, "unit" if n == 1 else "units", a2.left(1).to_lower() + a2.substr(1), " · %d cannot go there" % left if left > 0 else ""])
 func _draw_places() -> void: # deploying: where the chosen unit can start
 	var on := _start(mouse) if mouse != Vector2.INF else {}; var ok: bool = why.get(pick, "") == ""; var c := GOOD if ok else GOLD
 	for s in can: var q := _at(Vector2(s.x, s.z)); map.draw_circle(q, 13, Color(c, .25)); map.draw_arc(q, 13, 0, TAU, 28, c, 2.2, true)
 	if not on.is_empty(): var q := _at(Vector2(on.x, on.z)); map.draw_arc(q, 18, 0, TAU, 32, Color.WHITE, 2.5, true); h.tx(Vector2(clampf(q.x, 150, MAP - 150), q.y - 24 if q.y > 46 else q.y + 40), "Deploy %s at %s" % [g.udef(0, pick).n, on.n] if ok else why[pick], 15, c.lightened(.3), HORIZONTAL_ALIGNMENT_CENTER, 400, map)
-	h.tx(Vector2(10, MAP - 10), "%s wide · wheel zoom · drag to move" % h.km(span), 12, h.DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, map)
+	g.ros.mark(map, func(wx: float, wz: float) -> Vector2: return _at(Vector2(wx, wz)), map.size); h.tx(Vector2(10, MAP - 10), "%s wide · wheel zoom · drag to move" % h.km(span), 12, h.DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, map)
 func _draw_map() -> void:
 	var r := Rect2(0, 0, MAP, MAP); h.draw_map(map, r, vc.x, vc.y, span, true); if page == "new": _draw_places(); return
 	var at := func(wx: float, wz: float) -> Vector2: return _at(Vector2(wx, wz))
@@ -230,5 +237,6 @@ func _draw_map() -> void:
 	for u in C.sel: if u != hov: C.trace(map, at, u, C.sel.size() <= 12); map.draw_arc(_at(Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz)), 7, 0, TAU, 16, GOLD, 1.8, true)
 	if hov != null: var a := _at(Vector2(hov.pos.x + Map.ox, hov.pos.z + Map.oz)); C.trace(map, at, hov, true); map.draw_arc(a, 9, 0, TAU, 20, Color.WHITE, 2, true); if r.has_point(a): C.tag(map, a + Vector2(0, 70 if a.y < 540 else 0), hov, map.size)
 	if mouse != Vector2.INF and not C.sel.is_empty() and not drag.has("on"):
-		var A := aimed(mouse); var q := _at(A[0]); var c := BAD if A[1] != null else GOOD; map.draw_arc(q, 12, 0, TAU, 24, c, 2, true); h.tx(Vector2(clampf(q.x, 120, MAP - 120), q.y - 18 if q.y > 40 else q.y + 34), A[2], 15, c.lightened(.3), HORIZONTAL_ALIGNMENT_CENTER, 300, map)
+		var A := aimed(mouse); if beat: A[2] = "Patrol here"; A[1] = null
+		var q := _at(A[0]); var c := BAD if A[1] != null else GOOD; map.draw_arc(q, 12, 0, TAU, 24, c, 2, true); h.tx(Vector2(clampf(q.x, 120, MAP - 120), q.y - 18 if q.y > 40 else q.y + 34), A[2], 15, c.lightened(.3), HORIZONTAL_ALIGNMENT_CENTER, 300, map)
 	h.tx(Vector2(10, MAP - 10), "%s wide · wheel zoom · drag to move" % h.km(span), 12, h.DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, map)

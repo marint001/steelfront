@@ -47,6 +47,97 @@ func wade(u: Ent) -> float: # how fast a unit on the ground gets on: 1 = as usua
 	if u.is_player and hint < g.match_t: hint = g.match_t + 40; g.hud.msg("Crossing a river without a bridge is very slow")
 	return .35 if u.kin == "inf" else clampf(1.3 / maxf(.1, absf(u.speed)), .1, 1.0)
 
+# ---------------- finding a way ----------------
+# Map.route() only knows roads. Everything next to them is planned here: straight on where the ground is dry, over standing bridges where a river lies in between.
+const FORD := {wheels = 10000.0, feet = 2500.0} # metres of detour that are better than crossing a river without a bridge
+const RAMP := 25.0      # a driver lines up this far in front of a bridge
+const WIDEST := 600000.0 # metres of ground looked at for one way, so that a long one does not stop the game
+var legs := {}; var deep := {}; var looked := 0.0 # legs between two bridges, they never change; whether a stretch of river has to be forded
+func lead(u: Ent) -> void: # finds the way to u.goal
+	var a := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); var b := Vector2(u.goal.x + Map.ox, u.goal.z + Map.oz); var foot := u.kin == "inf"
+	var q := way(a, b, u.off or (foot and a.distance_to(b) <= 2000), foot, g.city.ban(u.team)); u.routed = true; u.pi = 0; u.path = q[0]; u.hard = q[1]
+func way(a: Vector2, b: Vector2, off: bool, foot := false, ban := 0) -> Array: # [x, z, x, z ..., for each point: 1 = the stretch that leads there is a road or a bridge]. Nothing: straight on. off: across country
+	var ford: float = FORD.feet if foot else FORD.wheels; var X := []
+	if off: X = across(a, b, ford, ban); if X[1] == 0: return X[2]
+	var R := Map.route(a.x, a.y, b.x, b.y, ban)
+	if R.is_empty(): return X[2] if off else across(a, b, ford, ban)[2]
+	var n := R.size(); var r0 := Vector2(R[0], R[1]); var r1 := Vector2(R[n - 2], R[n - 1]); var A := across(a, r0, ford, ban); var B := across(r1, b, ford, ban)
+	if off or A[1] > 0 or B[1] > 0 or not A[2][0].is_empty() or not B[2][0].is_empty(): # is the road worth the trouble of getting to it?
+		var c: float = A[0] + B[0]; for i in range(2, n, 2): c += Vector2(R[i] - R[i - 2], R[i + 1] - R[i - 1]).length()
+		if not off: X = across(a, b, ford, ban)
+		if X[0] < c * (1.0 if off else .8): return X[2]
+	var H := PackedByteArray(); H.resize(n / 2); H.fill(1); H[0] = 0
+	return [A[2][0] + R + B[2][0], A[2][1] + H + B[2][1]]
+func _ends(B: Dictionary) -> Array: # where a driver lines up on both sides
+	if not B.has("ends"):
+		B.ends = []
+		for q in [[B.a, -B.d], [B.b, B.d]]:
+			var p: Vector2 = q[0]
+			for s in [RAMP, 15.0, 7.0]: var c: Vector2 = q[0] + q[1] * s; if Map.raw(c.x, c.y) > .6 and Map.river(c.x, c.y) < Map.height(c.x, c.y) + .5: p = c; break
+			B.ends.append(p)
+	return B.ends
+func across(a: Vector2, b: Vector2, ford: float, ban := 0) -> Array: # [what it costs in metres, rivers to ford (and seas), way as in way()]
+	var D := a.distance_to(b); var none := [PackedFloat64Array(), PackedByteArray()]; looked = 0.0; var c0 := leg(a, b, ban); if c0 == Vector2.ZERO: return [D, 0, none]
+	var P: Array[Vector2] = [a, b]; var id: Array[int] = [-1, -1]; var far := D * 1.6 + 10000.0 # two places per bridge
+	for B in Map.br:
+		if not B.up: continue
+		var E := _ends(B); if a.distance_to(E[0]) + b.distance_to(E[0]) < far: P.append(E[0]); P.append(E[1]); id.append(B.id); id.append(B.id)
+	var F := PackedFloat64Array(); var Q := []; var done := {}; var most := D + c0.x * ford + c0.y; var stop := most # the direct way is the one to beat
+	var rest := PackedFloat64Array(); for p in P: rest.append(p.distance_to(b))
+	var push := func(f: float, it: Array) -> void: var i := F.bsearch(-f); F.insert(i, -f); Q.insert(i, it) # the cheapest one is the last
+	var onward := func(it: Array) -> void: # the best place after this one that nobody has looked at yet
+		var N: PackedVector2Array = it[5]; while it[6] < N.size() and done.has(int(N[it[6]].y)): it[6] += 1
+		if it[6] < N.size() and N[it[6]].x < stop: var m := int(N[it[6]].y); push.call(N[it[6]].x, [it[0] + P[it[1]].distance_to(P[m]), m, it, false, it[4], null, 0]); it[6] += 1
+	push.call(D, [0.0, 0, null, true, 0, null, 0]) # [cost up to here, place, item before it, sure, rivers forded, places after it, how many of them are done]
+	while not Q.is_empty():
+		var f: float = -F[-1]; var it: Array = Q.pop_back(); F.resize(F.size() - 1); var n: int = it[1]; if f > stop: break
+		var sure: bool = it[3]; if not sure: onward.call(it[2])
+		if done.has(n): continue
+		if not sure: # so far only a straight line: look at the ground now
+			var c := _between(P, id, it[2][1], n, ban); it[3] = true; if looked > WIDEST: break
+			if c != Vector2.ZERO: it[0] += c.x * ford + c.y; it[4] += int(c.x) + (1000 if c.y >= 1e6 else 0); push.call(it[0] + rest[n], it); continue
+		done[n] = 1
+		if n == 1: return [it[0], it[4], _line(P, id, it)]
+		if n > 1: var m := n ^ 1; if not done.has(m): var g1: float = it[0] + P[n].distance_to(P[m]); push.call(g1 + rest[m], [g1, m, it, true, it[4], null, 0])
+		var c0_: Vector2 = P[n]; var g0: float = it[0]; var N := PackedVector2Array(); for m in range(1, P.size()): var h := g0 + c0_.distance_to(P[m]) + rest[m]; if h < stop: N.append(Vector2(h, m))
+		N.sort(); it[5] = N; onward.call(it)
+	return [most, int(c0.x) + (1000 if c0.y >= 1e6 else 0), none]
+func _between(P: Array[Vector2], id: Array[int], i: int, j: int, ban: int) -> Vector2:
+	if i < 2 or j < 2 or ban > 0: return leg(P[i], P[j], ban)
+	var x := id[i] * 2 + (i & 1); var y := id[j] * 2 + (j & 1); var k := mini(x, y) * 8192 + maxi(x, y)
+	if not legs.has(k): legs[k] = leg(P[i], P[j])
+	return legs[k]
+func _line(P: Array[Vector2], id: Array[int], it: Array) -> Array:
+	var L := PackedFloat64Array(); var H := PackedByteArray(); var N := []; var at = it; while at != null: N.push_front(at[1]); at = at[2]
+	for i in range(1, N.size() - 1):
+		var n: int = N[i]; var over: bool = i > 1 and N[i - 1] == n ^ 1; var B: Dictionary = Map.br[id[n]]
+		if over: for q in ([B.a, B.b] if n & 1 else [B.b, B.a]): L.append(q.x); L.append(q.y); H.append(1)
+		L.append(P[n].x); L.append(P[n].y); H.append(1 if over else 0)
+	return [L, H]
+func leg(a: Vector2, b: Vector2, ban := 0) -> Vector2: # straight from a to b: rivers to ford, and metres to add for water and for land it must not enter
+	var D := a.distance_to(b); if D < 1: return Vector2.ZERO
+	looked += D; var n := ceili(D / 100.0); var sea := 0; var worst := 0; var bad := 0; var hit := {}; var step := D / n
+	for i in n + 1:
+		var q := a.lerp(b, float(i) / n); if Map.raw(q.x, q.y) < .6 and Map.river(q.x, q.y) == Map.NONE: sea += 1; worst = maxi(worst, sea)
+		else: sea = 0
+		if ban > 0 and i % 5 == 0 and Map.cell(q.x, q.y) & 7 == ban: bad += 1
+	var R: float = Map.RC; var x := floori(a.x / R); var z := floori(a.y / R); var ex := floori(b.x / R); var ez := floori(b.y / R); var d := b - a; var sx := 1 if d.x > 0 else -1; var sz := 1 if d.y > 0 else -1 # every 500 m cell the line touches
+	var tx := ((x + (1 if sx > 0 else 0)) * R - a.x) / d.x if absf(d.x) > 1e-6 else 1e18; var tz := ((z + (1 if sz > 0 else 0)) * R - a.y) / d.y if absf(d.y) > 1e-6 else 1e18; var ax := R / maxf(1e-9, absf(d.x)); var az := R / maxf(1e-9, absf(d.y))
+	for guard in 4000:
+		var i := Map._vc(x * R + 1, z * R + 1)
+		if i >= 0 and Map.vmask[i] & 1:
+			var l: PackedInt32Array = Map.vhash[Vector2i(x, z)]
+			for o in range(0, l.size(), 2):
+				var k := Vector2i(l[o], l[o + 1]); if hit.has(k): continue
+				var p: PackedFloat64Array = Map.riv[k.x].p; var s := k.y * 4; if Geometry2D.segment_intersects_segment(a, b, Vector2(p[s], p[s + 1]), Vector2(p[s + 4], p[s + 5])) != null and _deep(k, p, s): hit[k] = 1
+		if x == ex and z == ez: break
+		if tx < tz: x += sx; tx += ax
+		else: z += sz; tz += az
+	return Vector2(hit.size(), (1e6 if worst * step > 250 else 0.0) + bad * 5 * step * 12)
+func _deep(k: Vector2i, p: PackedFloat64Array, s: int) -> bool: # a brook is no obstacle
+	if not deep.has(k): var x := (p[s] + p[s + 4]) / 2; var z := (p[s + 1] + p[s + 5]) / 2; deep[k] = (p[s + 3] + p[s + 7]) / 2 - Map.height(x, z) >= .9
+	return deep[k]
+
 # ---------------- hits ----------------
 func _box(B: Dictionary, o: Vector3, d: Vector3, mx: float) -> float: # how far along the ray the bridge is hit, -1 = not at all
 	var a := Map.local(B.a.x, B.a.y, B.ya); var f := Vector3(B.d.x, (B.yb - B.ya) / B.L, B.d.y); var q := o - a; var s := Vector3(-B.d.y, 0, B.d.x)
