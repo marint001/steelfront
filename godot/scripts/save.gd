@@ -61,7 +61,7 @@ func pack() -> Dictionary:
 		if e.spot != Vector2.INF: L[-1].spot = [e.spot.x, e.spot.y]
 		var hp: Dictionary = g.haul.pack(e, idx); if not hp.is_empty(): L[-1].haul = hp
 	var C = g.cmd; var W := func(n: String) -> Array: return g.get(n).map(func(l): return l.map(func(p): return p.n))
-	return {ver = VER, when = Time.get_datetime_string_from_system(false, true).left(16), unix = Time.get_unix_time_from_system(), S = g.S.duplicate(), match_t = g.match_t, bleed = g.bleed, tickets = g.tickets.duplicate(), sup = g.sup.duplicate(), abil = g.abil.duplicate(), stats = g.stats.duplicate(), cmd_t = g.cmd_t.duplicate(true), intc = g.intc.duplicate(),
+	return {ver = VER, when = Time.get_datetime_string_from_system(false, true).left(16), unix = Time.get_unix_time_from_system(), S = g.S.duplicate(), match_t = g.match_t, bleed = g.bleed, tickets = g.tickets.duplicate(), sup = g.sup.duplicate(), abil = g.abil.duplicate(), stats = g.stats.duplicate(true), cmd_t = g.cmd_t.duplicate(true), intc = g.intc.duplicate(),
 		points = g.points.map(func(p): return [p.n, p.owner, p.prog]), focus = W.call("focus"), defend = W.call("defend"), ents = L, tech = g.tech.pack().duplicate(true), forts = g.fort.pack() if g.fort.on() or g.sand.on() else {}, sand = g.sand.pack(), spawn = g.spawn_sel.get("n", ""),
 		cam = [g.cam_yaw, g.cam_pitch, g.zoom], cmd = {x = C.x, z = C.z, d = C.d, yaw = C.yaw, pitch = C.pitch, auto = C.auto, reinf = C.reinf, shape = g.cvy.shape}, play = g.state == "play", gone = g.ops.gone.duplicate(true), yard = g.yard.pack(), roster = g.ros.pack(), mark = g.guide.mark.duplicate(), bridges = g.bri.pack(), plan = g.pln.pack(idx), found = g.fog.pack(), raid = g.raid.pack(idx), lite = g.lit.marks.duplicate(), alarm = g.alm.pack()}
 
@@ -99,6 +99,7 @@ func load_game(slot: String) -> bool:
 		if q.in_v >= 0: e.in_v = all[q.in_v]; e.in_v.cargo.append(e); e.node.visible = false
 	for q in d.points: for p in g.points: if p.n == q[0]: p.owner = q[1]; p.prog = q[2]; g._flag_look(p)
 	for k in ["match_t", "bleed", "tickets", "sup", "abil", "stats", "cmd_t", "intc"]: g.set(k, d[k])
+	g.stats.merge(g.no_stats()) # older saves: only kills and deaths of the player
 	g.abil.erase("z") # older saves: the orbital strike
 	for k in ["focus", "defend"]: g.set(k, d[k].map(func(l): return g.points.filter(func(p): return l.has(p.n))))
 	g.ops.gone = d.get("gone", [{}, {}]); g.tech.unpack(d.tech); g.yard.unpack(d.get("yard", {})); g.ros.unpack(d.get("roster", {})); g.guide.mark = d.get("mark", {}).duplicate(); g.bri.unpack(d.get("bridges", [])); if d.has("forts") and not d.forts.is_empty(): g.fort.unpack(d.forts)

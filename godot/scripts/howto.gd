@@ -17,7 +17,7 @@ const PAGES := {
 "{I} changes how the autopilot drives: along the roads, or straight across country. In a plane: around the enemy air defence your side knows, or straight through.",
 "# Good to know",
 "{J} changes your unit. You can do it in the middle of a lost fight, it does not count as a death.",
-"{T} follows your missile, bomb or shell with the camera. {H} shows the keys of the unit you control. The page <All keys> has every one of them. {Esc} pauses, saves and opens the settings. There you can choose your own keys.",
+"{T} follows your missile, bomb or shell with the camera. {H} shows the keys of the unit you control. The page <All keys> has every one of them. {Esc} pauses, saves, shows the losses of both sides and opens the settings. There you can choose your own keys.",
 "You see an enemy only while one of your own units sees it."],
 "All keys": [],
 "City defence, Sandbox": [

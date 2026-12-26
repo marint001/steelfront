@@ -111,7 +111,7 @@ func look(wx: float, wz: float, dist := 0.0) -> void:
 	if absf(x - vc.x) > vspan * .45 or absf(z - vc.y) > vh() * .45: vc = Vector2(x, z); _clamp_view()
 func possess(u: Ent) -> void:
 	if not selectable(u): return
-	unfollow(); g.still = false; g._origin(u.pos.x + Map.ox, u.pos.z + Map.oz); g.shot = null; g.player = u; u.is_player = true; u.ord = {}; g.state = "play"; g.cam_yaw = u.yaw; g.cam_pitch = -.05 if u.dom == "jet" else -.12; g.zoom = 1; g.lock_c = null; g.lock_t = 0; g.out_t = 0
+	unfollow(); g.still = false; g._origin(u.pos.x + Map.ox, u.pos.z + Map.oz); g.shot = null; g.player = u; u.is_player = true; g.stats.me = true; u.ord = {}; g.state = "play"; g.cam_yaw = u.yaw; g.cam_pitch = -.05 if u.dom == "jet" else -.12; g.zoom = 1; g.lock_c = null; g.lock_t = 0; g.out_t = 0
 	h.big = false; h.span = 40000.0 if u.cls == "air" or u.dom == "sea" or u.dom == "jet" else 10000.0; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; h.msg(u.d.n + " · J returns to command")
 func unpossess() -> void:
 	var u: Ent = g.player

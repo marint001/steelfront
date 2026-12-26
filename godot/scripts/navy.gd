@@ -269,7 +269,7 @@ func blow(u: Ent, hit: Ent = null) -> void: # the drone goes off
 	if hit == null and r[0] > 0: tx = "SPLASH HIT · %d target%s" % [r[0], "s" if r[0] > 1 else ""]
 	g.fx.boom(u.pos + Vector3(0, 1, 0), 22); if me or (u.team == 0 and g.state == "cmd"): g.hud.msg(("Sea drone: " if not me else "") + tx, Color(.62, .96, .62) if tx != "Nothing hit" else Color(1, .69, .66))
 	count[u.team] += 1; if hit != null: hits[u.team] += 1
-	g.kill(u, null)
+	g.kill(u, null, true)
 var count := [0, 0]; var hits := [0, 0]
 func _ram(u: Ent) -> void: # every step: has it run into something?
 	var a: Vector3 = was.get(u, u.pos); was[u] = u.pos

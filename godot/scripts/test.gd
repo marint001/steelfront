@@ -123,6 +123,7 @@ func run(game) -> void:
 	if part in ["all", "glance"]: await glance()
 	if part in ["all", "details"]: await details()
 	if part in ["all", "shapes"]: await shapes()
+	if part in ["all", "losses"]: await losses()
 	if part == "cramsim": await cramsim()
 	if part == "crzsim": await crzsim()
 	if part == "modelperf": await modelperf()
@@ -3815,3 +3816,54 @@ func keys() -> void: # the list on H, the page "All keys", the settings and the 
 		g.hud.help = false; await tap(KEY_H); await frames(3); var L: Array = K.rows(g, g.player); var y := 28.0; for r in L: y += 7 if r.is_empty() else 20
 		var wide: Array = L.filter(func(r): return not r.is_empty() and (_len(r[0]) > 126 or _len(r[1]) > 350)).map(func(r): return r); ok("H fits, " + t, g.hud.help and y < g.hud.size.y - 60 and wide.is_empty(), "%d keys, %.0f px %s" % [L.size(), y, wide]); await snap("keys_" + t); await tap(KEY_H); g.state = "spawn"; g.player.alive = false; g.player = null
 func _len(s: String) -> float: return g.hud.Keys.parts(g, s).reduce(func(a, q): return a + (g.hud.bold if q[1] else g.hud.font).get_string_size(q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x, 0.0)
+
+# ---------------- asked for on 2026-12-27, for 0.26.0 ----------------
+func _table(v: Control) -> Array: # the rows of the table of losses as they are shown, without the first
+	var L: Array = v.get_child(0).get_children().map(func(l): return l.text); var R := []
+	for i in range(3, L.size(), 3): R.append([L[i], int(L[i + 1].replace(",", "")), int(L[i + 2].replace(",", ""))])
+	return R
+func losses() -> void: # what both sides lost: g.lost, the table on the end screen and on the pause screen, saving
+	var w: Vector2 = await _range_(); var D = g.drn; var H = g.hud; ok("nothing at the start", g.stats == g.no_stats(), str(g.stats)); var bl := [0, 0, 0, 0, 0, 0, 0]; var rd := bl.duplicate(); var sn := bl.duplicate(); var x := [0.0]
+	var mk := func(ty: String, t: int) -> Ent: x[0] += 40.0; var e: Ent = g.make_unit(ty, t, Vector3(x[0], Map.gh(Vector3(x[0], 0, 0)), 0), 0.0); e.extra = true; g.live.append(e); return e
+	var same := func(n: String) -> void: ok(n, g.stats.lost[0] == bl and g.stats.lost[1] == rd and g.stats.seen == sn, "%s, expected %s %s %s" % [g.stats, bl, rd, sn])
+	for q in [["inf", 0, 3], ["snip", 0, 1], ["tank", 1, 2], ["hmv", 1, 1], ["mlrs", 1, 1], ["heli", 2, 1], ["jet", 2, 2], ["cargo", 2, 1], ["ship", 3, 1], ["rboat", 3, 1], ["uav", 6, 1]]:
+		for i in q[2]: g.kill(mk.call(q[0], 0), null if i else mk.call("tank", 1)); bl[q[1]] += 1
+		for i in q[2] + 1: # the last one was not seen by anybody
+			var e: Ent = mk.call(q[0], 1); if i < q[2]: g.spotted[0][e] = g.match_t + 3; sn[q[1]] += 1
+			else: g.spotted[0].erase(e)
+			g.kill(e, null); rd[q[1]] += 1
+	same.call("units of every kind, shot or not"); var n0: float = g.tickets[1]
+	# passengers one by one: the truck was seen, the men inside were not
+	for t in 2:
+		var v: Ent = mk.call("apc", t); if t: g.spotted[0][v] = g.match_t + 3
+		for i in 4: g.tr.board(mk.call("inf", t), v)
+		var on: int = v.cargo.size(); ok("four men on board", on == 4); g.kill(v, null); if t: rd[1] += 1; rd[0] += on; sn[1] += 1
+		else: bl[1] += 1; bl[0] += on
+	same.call("passengers count one by one, never revealed"); ok("tickets as before", g.tickets[1] == n0 - 5, "%d" % (n0 - g.tickets[1]))
+	# buildings are known from the start, defences have to be found
+	var f1 := _place("mgp", "ru", w + Vector2(300, 0)); f1.team = 1; var f2 := _place("atgm", "ru", w + Vector2(340, 0)); f2.team = 1; g.fog.find(f2); var f3 := _place("dep", "us", w + Vector2(380, 0)); g.kill(f1, null); g.kill(f2, null); g.kill(f3, null); g.kill(g.sites[1][2].structs.filter(func(e): return not e.aux)[0], null); g.kill(g.sites[0][2].structs.filter(func(e): return not e.aux)[0], null)
+	rd[4] += 2; sn[4] += 1; rd[5] += 1; sn[5] += 1; bl[5] += 2; same.call("defences and buildings")
+	# drones: shot down, jammed, out of battery are lost. An attack drone that explodes, a hunter that got its target and a light one that lands are not
+	for id in g.tech.TREE: for c in g.FACS: for t in 2: g.tech.done[t][c + ":" + id] = true
+	var team: Ent = mk.call("fpv", 0); var foe: Ent = mk.call("fpv", 1); var fly := func(u: Ent, k: String) -> Ent:
+		for i in u.cool.size(): u.cool[i] = 0.0
+		D.launch(u, g.W[k], u.pos + Vector3(0, 0, 900), null); return D.list[-1]
+	var q1: Ent = fly.call(team, "fiber"); g.kill(q1, foe); var q2: Ent = fly.call(team, "fiber"); q2.bat = 0.0; D.step(q2, .05); bl[6] += 2
+	var q3: Ent = fly.call(foe, "fiber"); g.spotted[0][q3] = g.match_t + 3; D.lose(q3, "jammed"); var q4: Ent = fly.call(foe, "fiber"); g.spotted[0].erase(q4); g.kill(q4, null); rd[6] += 2; sn[6] += 1; ok("all of them ended", not (q1.alive or q2.alive or q3.alive or q4.alive))
+	D.detonate(fly.call(team, "fiber"), null); var q5: Ent = fly.call(team, "fiber"); D.lose(q5, "got its target", true); same.call("drones, but not those that did their work")
+	var q6: Ent = g.make_unit("d_lite", 0, Vector3(0, 500, 0), 0.0); q6.extra = true; q6.own = team; q6.wp = g.W.lite; q6.px = {w = q6.wp, dead = false}; q6.lane = {i = 0}; g.lit._landed(q6, {}); ok("a light drone landed", not q6.alive)
+	var s1: Ent = mk.call("usv", 1); g.spotted[0][s1] = g.match_t + 3; g.nav.blow(s1); var s2: Ent = mk.call("usv", 1); g.spotted[0][s2] = g.match_t + 3; g.kill(s2, null); rd[6] += 1; sn[6] += 1; ok("a sea drone went off", not s1.alive)
+	g.ros.go_away(mk.call("tank", 0)); g.sand.drop(mk.call("tank", 1)); g.fort._gone(_place("mgp", "us", w + Vector2(420, 0))); g.step(.05); same.call("landed, retired, removed, replaced, went off: no loss")
+	# the commander steers a unit
+	H.losses(H.pause_t, false); ok("no line about yourself before you steered anything", H.pause_t.get_child_count() == 1); var me: Ent = mk.call("tank", 0); g.cmd.possess(me); var hid: Ent = mk.call("tank", 1); g.spotted[0].erase(hid); g.kill(hid, me); rd[1] += 1; sn[1] += 1; same.call("what you destroy yourself you know about"); g.kill(me, null); bl[1] += 1; g.cmd.enter(true); ok("you yourself", g.stats.kills == 1 and g.stats.deaths == 1 and g.stats.me)
+	# the pause screen: only what Blue knows
+	var tk := func(foes: Array) -> Array: return range(7).map(func(i): return [g.LOST[i], bl[i], foes[i]])
+	H.toggle_pause(); await frames(3); ok("the pause screen shows what Blue has seen", _table(H.pause_t) == tk.call(sn) and sn != rd and H.pause_t.get_child(1).text == "You yourself: 1 kill, 1 death", str(_table(H.pause_t))); ok("it fits", Rect2(Vector2.ZERO, H.size).encloses(Rect2(H.pause_box.position, H.pause_box.size * H.pause_box.scale)), "%s %s" % [H.pause_box.size, H.pause_box.scale]); await snap("losses_pause")
+	H.toggle_pause(); var W := get_window(); var m0 := W.mode; W.mode = Window.MODE_WINDOWED; W.size = Vector2i(1280, 720); await frames(20); H.toggle_pause(); await frames(3); ok("it fits in a small window", Rect2(Vector2.ZERO, H.size).encloses(Rect2(H.pause_box.position, H.pause_box.size * H.pause_box.scale)), "window %s, box %s, %s" % [W.size, H.pause_box.size, H.pause_box.scale]); await snap("losses_pause_720"); H.toggle_pause(); W.mode = m0; await frames(10)
+	# saved, loaded, and a save from before
+	var slot := "test_l%d" % OS.get_process_id(); ok("written", g.save.write(slot)); g.kill(mk.call("inf", 0), null); ok("a kept copy does not change", g.save.pack().stats.lost[0] == g.stats.lost[0] and not is_same(g.save.pack().stats.lost, g.stats.lost)); g.stats = g.no_stats(); ok("loaded", g.save.load_game(slot)); g.set_process(false); same.call("the same numbers after loading"); ok("yours too", g.stats.kills == 1 and g.stats.deaths == 1 and g.stats.me)
+	var d: Dictionary = g.save.read(slot); d.stats = {kills = 3, deaths = 2}; var f := FileAccess.open(g.save.path(slot), FileAccess.WRITE); f.store_var(d); f.close(); ok("an older save loads", g.save.load_game(slot) and g.stats.kills == 3 and g.stats.deaths == 2 and g.stats.lost == g.no_stats().lost and g.stats.seen == g.no_stats().seen, str(g.stats)); g.set_process(false); g.kill(mk.call("inf", 0), null); ok("and counts from there", g.stats.lost[0][0] == 1); DirAccess.remove_absolute(g.save.path(slot))
+	# the end screen shows everything
+	g.stats = {kills = 4, deaths = 2, me = true, lost = [bl, rd], seen = sn}; bl[0] += 1200; g.end_match(true); await frames(4); ok("the end screen shows all losses", _table(H.end_t) == tk.call(rd) and H.end_t.get_child(1).text == "You yourself: 4 kills, 2 deaths" and "Victory" in H.end_l.text, H.end_l.text.replace("\n", " · ")); ok("it fits too", Rect2(Vector2.ZERO, H.size).encloses(Rect2(H.end_box.position, H.end_box.size * H.end_box.scale))); await snap("losses_end"); H.end_box.hide()
+	g.S.mode = "hunt"; g.S.role = "fight"; g.S.prog = false; g.start(); await frames(5); for q in g.hunt.tels: g.kill(q.e, null)
+	ok("the last launcher is in the table", g.state == "end" and _table(H.end_t)[1][2] >= g.hunt.total, "%s of %d" % [_table(H.end_t)[1], g.hunt.total]); await frames(3); await snap("losses_hunt"); H.end_box.hide(); g.S.mode = "capture"; g.set_process(true)
