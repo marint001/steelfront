@@ -572,7 +572,7 @@ func kill(e: Ent, by, used := false) -> void: # used: a sea drone that went off
 	wr.add(e)
 	if not demo and not e.aux: tickets[e.team] -= int(e.d.get("tickets", 1)) if e.unit else 15
 	var won: int = tech.bounty(e, by.team) if by and by.team != e.team else 0; if won > 0: sup[by.team] = maxf(sup[by.team], minf(tech.storage(), sup[by.team] + won))
-	if not demo and (not e.unit or e.is_player or (by and by.is_player) or (player and e.pos.distance_squared_to(player.pos) < 2.25e8) or (state == "cmd" and near_cam(e.pos, 15000))): hud.feed(by.d.n + (" (You)" if by.is_player else "") if by else "", by.team if by else -1, e.d.n + (" (You)" if e.is_player else "") + (" · +%d supply" % won if won > 0 and by.team == 0 else ""), e.team)
+	if not demo and (not e.aux or fog.known(e) or by and by.is_player) and (not e.unit or e.is_player or (by and by.is_player) or (player and e.pos.distance_squared_to(player.pos) < 2.25e8) or (state == "cmd" and near_cam(e.pos, 15000))): hud.feed(by.d.n + (" (You)" if by.is_player else "") if by else "", by.team if by else -1, e.d.n + (" (You)" if e.is_player else "") + (" · +%d supply" % won if won > 0 and by.team == 0 else ""), e.team)
 	if by and by.is_player and by.team != e.team: stats.kills += 1; tech.reward(e)
 	if e.type == "tel": hunt.killed(e, by) # may end the match, so everything is counted before
 	if e.is_player: stats.deaths += 1; shot = null; state = "dead"; dead_t = 3.2; hud.killer = by.d.n if by else "crash or strike"

@@ -66,6 +66,7 @@ func run(game) -> void:
 	if part in ["all", "keys"]: await keys()
 	if part in ["all", "riders"]: await riders()
 	if part == "lateperf": await lateperf()
+	if part == "stepperf": await stepperf()
 	if part in ["all", "yards"]: await yards()
 	if part in ["all", "wrecks"]: await wrecks()
 	if part in ["all", "repair"]: await repair()
@@ -4035,3 +4036,12 @@ func riders() -> void: # how many soldiers ride in a new transport: "Soldiers on
 	g.hud.show_spawn(); await frames(8); ok("it fits with everything researched", Rect2(Vector2.ZERO, g.hud.size).encloses(g.hud.spawn_box.get_global_rect()), "%s, %d choices, scale %.2f" % [g.hud.spawn_box.get_global_rect(), g.hud.kit_row.get_child_count(), g.hud.spawn_box.scale.x]); await snap("riders_spawn_all")
 	small.call(true); await frames(12); g.hud.show_spawn(); await frames(8); ok("the respawn window in a small window", Rect2(Vector2.ZERO, g.hud.size).encloses(g.hud.spawn_box.get_global_rect()), "%s in %s" % [g.hud.spawn_box.get_global_rect(), g.hud.size]); await snap("riders_small_spawn"); small.call(false); await frames(8)
 	g.tech.pts = 99.0; g.sup[0] = 2.0; g.spawn_sel = first.call("apc"); g.deploy("apc"); ok("too little supply as one unit", g.player.cargo.size() == 2 and "2 of 8 soldiers got in, no supply left" in g.hud.msg_s, g.hud.msg_s); await frames(3); await snap("riders_play_few"); T.men.clear(); g.S.prog = false
+func stepperf() -> void: # milliseconds of the rules alone in a large battle, 5 minutes in: --size=, --every, --one (no other processors). --steps= steps measured
+	var n := 400; for a in OS.get_cmdline_user_args(): if a.begins_with("--steps="): n = int(a.substr(8))
+	g.hud.menu.hide(); g.S.prog = false; g.S.size = big; g.S.start = 10; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; seed(5); g.start(); await frames(5); g.cmd.set_auto(2); g.set_process(false)
+	for i in 3000: g.step(.1); if i % 100 == 0: await frames(1)
+	var f := []; if g.has_method("m_"): g.set("T_", {})
+	for i in n: var a := Time.get_ticks_usec(); g.step(.025); f.append(Time.get_ticks_usec() - a); if i % 20 == 0: await frames(1)
+	var sum: int = f.reduce(func(a, b): return a + b, 0); f.sort(); print("SIM step %d per side: %.2f ms on average, middle %.2f, 1 of 100 over %.1f, %d alive, %d projectiles" % [big, sum / 1000.0 / n, f[n / 2] / 1000.0, f[n * 99 / 100] / 1000.0, g.live.size(), g.projs.size()])
+	if g.has_method("m_"): var K: Array = g.get("T_").keys(); K.sort_custom(func(a, b): return g.get("T_")[a] > g.get("T_")[b]); for k in K: print("SIM   %-14s %.3f" % [k, g.get("T_")[k] / 1000.0 / n])
+	ok("measured", true)
