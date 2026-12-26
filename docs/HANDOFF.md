@@ -124,12 +124,24 @@ Air update (0.13.0): the owner asked for realistic missiles: "please dont make t
 
 **Tests of 0.17.0:** all 51 parts pass (3 of them speed tests, run alone). Frame time 16.5 ms on the owner's PC. AI against AI (`citysim`, 30 minutes), Red takes 0 to 3 of the 14 cities; no human has played either mode yet.
 
-## The player as a pilot, target lock, data link (0.20.0; `scripts/pilot.gd`, `g.pil`; test `pilot`, `--case=0..4`)
+## Soldiers into trucks, APCs and helicopters by order, speeds (0.20.0; `transport.gd`, `command.gd`; test `board`, `--case=0..2`)
+
+Asked by the owner on 2026-12-26: they could not order infantry into a truck.
+
+- **Commander**: right click on an own transport with soldiers selected (`_guard`, `aboard`), G or its button (`load_or_unload`: soldiers find the nearest transport within 5 km, an empty transport picks up soldiers within 2 km), or a click on it on the map of the list of units (`aimed`).
+- `tr.call_up(soldiers, transports)` gives the transport a `job` with `seat` and an order with `lift`, the soldiers an order with `board`; `_load` runs four times a second. The transport drives to those more than 120 m away (`NEARBY`), group after group. Another order for the transport ends it (`call_off`). Loaded, its order has `full`: it waits and does not unload, a helicopter hovers.
+- As the driver, G loads within 70 m as before and calls soldiers from 250 m.
+- Fault corrected: in Strict, a loaded transport without orders let its soldiers out at once, so a new APC was empty.
+- **Speed**: panel in the camera behind a unit (`_speed_tag`), in the text of one selected unit, and on the pages for deploying, respawning and research (`army_view.speed`: top speed, on roads for vehicles, with afterburner for jets; it repeats the factors of `drive`, `_player` and `fastest` in `game.gd`).
+
+## The player as a pilot, target lock, data link (0.20.0; `scripts/pilot.gd`, `g.pil`; test `pilot`, `--case=0..6`)
 
 Asked by the owner on 2026-12-25 after playing 0.19.2.
 
 - **Lock**: Ctrl takes the enemy closest to the crosshair that Blue sees (`under`, `take`, `pin`), red box, for every kind of unit. Missiles, guided bombs, rockets and artillery go for it, and a weapon that flies to a point follows it (`_proj.mark`). A click on an enemy on the big map does the same (`guide.foe_at`). The fog of war still holds: a target nobody sees any more is lost.
 - **Kamikaze truck and FPV drones**: the target is the lock, then the marker on the map, then the crosshair (`drone_aim`); the HUD names it.
+- **Kamikaze drones do not track** (owner, 2026-12-26: they fly to a place chosen before the launch, they have navigation but no radar, and they are for bases and buildings). `px.tpt` is fixed in `launch`; for a moving target `drn.ahead` takes its speed and heading at that moment and the flight time (`eta`, within 1 s), for the player, the commander and the AI. `e.tgt` of such a drone only serves warnings. In a drone truck a click on the big map also picks buildings (`guide.foe_at`); the map shows the lock as a red box and the place as a yellow cross. Test `pilot`, cases 5 and 6.
+- The propeller drone dives from 400 m instead of 700 m (`DIVE`): from 3.5 km, 88 instead of 84 of 89 arrive at random places near the flags, the others hit trees or hills; undefended buildings 14 of 14 before and after (`--test=kamsim`, `--dive=700`, `--jet`).
 - **Flying**: the lever sets thrust, not speed, so turns and climbs cost speed; the plane banks before it turns; A and D roll. A half circle at full pull costs an F-4 about 280 km/h and an F-16 about the same. AI planes still use `fly` in `game.gd` with the same thrust and drag.
 - **Autopilot**: K in the air keeps course and height (or flies to the marker), Shift+K flies home and lands. The old fault "autopilot off and the plane is on the ground" was an `else` bound to the wrong `if` in `airops._manual`.
 - **Bomb sight**: line and circle where the bomb lands now, B looks through the sight, and with a locked target the bomb drops by itself while the button is held (`release`).

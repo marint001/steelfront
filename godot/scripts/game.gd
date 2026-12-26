@@ -682,7 +682,7 @@ func drive(u: Ent, dt: float, stop: bool, slow: float, _staying := true) -> void
 		if ed < 14 or (u.pi > 0 and (ex * sx + ez * sz) / l < 4 and ed < 60): u.pi += 2; continue
 		if u.pi > 0 and ed > 45: var s := minf(l, ((u.pos.x - kx) * sx + (u.pos.z - kz) * sz) / l + 35); if s > 0: ex = kx + sx / l * s + sz / l * 2.2 - u.pos.x; ez = kz + sz / l * s - sx / l * 2.2 - u.pos.z
 		dx = ex; dz = ez; road = u.paved(); break
-	if not u.is_player and not u.cargo.is_empty() and (dd < 90 or (u.ord.is_empty() and t != null and t.alive and t.cls != "air" and u.pos.distance_to(t.pos) < 600)): tr.unload_all(u, true)
+	if not u.is_player and not u.cargo.is_empty() and not u.job.has("seat") and not u.ord.get("full", false) and (dd < 90 and not (u.ord.is_empty() and autonomy(u.team) == 0) or (u.ord.is_empty() and t != null and t.alive and t.cls != "air" and u.pos.distance_to(t.pos) < 600)): tr.unload_all(u, true)
 	var des := atan2(dx, dz)
 	for k in 7: var q := u.pos + Vector3(sin(des), 0, cos(des)) * 16; if Map.open(q) and Map.in_bounds(q) and not city.bans(u, q) and (u.kin == "inf" or Map.gh(q) - u.pos.y < 13): break; des += .6 * u.side
 	u.av_t -= dt; if u.av_t <= 0: col.steer(u, des, minf(dd, sqrt(dx * dx + dz * dz)), road)
@@ -1108,7 +1108,7 @@ func _rwr(dt: float) -> void: # missile warning: beeps speed up as the missile c
 	if n < 1e9: fx.beep(2100 if n < 400 else 1700); beep_t = clampf(n / 1600, .07, .5)
 	elif lock_w > 0: fx.beep(950); beep_t = .55
 func step(dt: float) -> void:
-	match_t += dt; live = ents.filter(func(e): return e.alive and e.in_v == null); ops.update(); haul.update(dt); nav.update(dt); grid.clear()
+	match_t += dt; live = ents.filter(func(e): return e.alive and e.in_v == null); ops.update(); haul.update(dt); tr.loading(dt); nav.update(dt); grid.clear()
 	for e in live: var g := Vector2i(floori(e.pos.x / 800), floori(e.pos.z / 800)); if grid.has(g): grid[g].append(e)
 	else: grid[g] = [e]
 	for t in 2:

@@ -130,15 +130,22 @@ func map_input(e: InputEvent) -> bool: # true: it was for the map
 func foe_at(p: Vector2) -> Ent:
 	if g.state != "play" or g.player == null or not g.player.alive: return null
 	var w := ground_at(p); var bd: float = 9 * view.z / frame().size.x; var b: Ent = null
-	for e in g.live: if e.unit and g.pil.can_pin(e) and not g.drn.small(e): var d := w.distance_to(Vector2(e.pos.x + Map.ox, e.pos.z + Map.oz)); if d < bd: bd = d; b = e
+	var kam: bool = g.player.kin == "kam" # a drone truck picks buildings as well
+	for e in g.live: if (e.unit or kam) and g.pil.can_pin(e) and not g.drn.small(e): var d := w.distance_to(Vector2(e.pos.x + Map.ox, e.pos.z + Map.oz)); if d < bd: bd = d; b = e
 	return b
 func _click(p: Vector2) -> void: # a click close to a flag or a base means that place
-	var hit := foe_at(p); if hit != null: g.pil.take(hit); return # a spotted enemy: lock it, for missiles, rockets and kamikaze drones
+	var hit := foe_at(p); if hit != null: g.pil.take(hit); return # a spotted enemy: lock it, for missiles, rockets and kamikaze drones (these also take a building)
 	var w := ground_at(p); var bd := 14 * view.z / frame().size.x; var b := {x = clampf(w.x, -Map.hx, Map.hx), z = clampf(w.y, -Map.hz, Map.hs)}
 	for q in g.points + g.sites[0] + g.sites[1]: var d := w.distance_to(Vector2(q.x, q.z)); if d < bd: bd = d; b = q
 	put(b.x, b.z)
 func draw_map(o: CanvasItem, r: Rect2, P: Callable) -> void: # route and marker, on every map
 	g.art.draw_map(o, r, P)
+	var e: Ent = g.pil.pin
+	if e != null and g.pil.can_pin(e): # the locked enemy, and the place a kamikaze drone would fly to
+		var q: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if r.has_point(q): o.draw_rect(Rect2(q - Vector2(9, 9), Vector2(18, 18)), Color(1, .25, .2), false, 2.5)
+		if g.player != null and g.player.kin == "kam" and e.cls != "air":
+			var a: Vector3 = g.pil.drone_aim(g.player, Vector3.ZERO)[0]; var c1: Vector2 = P.call(a.x + Map.ox, a.z + Map.oz)
+			if r.has_point(c1): for s in [Vector2(6, 6), Vector2(6, -6)]: o.draw_line(c1 - s, c1 + s, YEL, 2.5, true)
 	if mark.is_empty(): return
 	var c: Vector2 = P.call(mark.x, mark.z)
 	if g.player != null and g.player.alive:

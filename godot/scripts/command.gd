@@ -31,8 +31,9 @@ func _wrap(t: Label) -> Label: t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART;
 func _panel() -> void:
 	panel = PanelContainer.new(); panel.add_theme_stylebox_override("panel", h._sb(h.PANEL, 8, 12)); add_child(panel); panel.position = Vector2(14, 14); var v := VBoxContainer.new(); v.custom_minimum_size.x = 330; panel.add_child(v)
 	l_sel = h._lab("", 20, h.INK); l_sel.clip_text = true; v.add_child(l_sel); l_sub = _wrap(h._lab("", 14)); l_sub.custom_minimum_size.y = 40; v.add_child(l_sub)
-	var o := _grid(v, 3); _b(o, "hold", g.opt.t("{H}  Hold"), hold); _b(o, "pat", g.opt.t("{Y}  Patrol"), patrol, true); _b(o, "rel", g.opt.t("{R}  Act freely"), release); _b(o, "home", g.opt.t("{B}  Base, repair"), go_home); _b(o, "unl", g.opt.t("{G}  Unload"), unload); _b(o, "pos", "Enter  Control", func(): if sel.size() == 1: possess(sel[0])); _b(o, "find", g.opt.t("{F}  Find"), find); _b(o, "shell", g.opt.t("{K}  Tanks shell"), shell); _b(o, "lift", g.opt.t("{P}  Airlift"), airlift, true); _b(o, "esc", "Escort", escort); bt.esc.tooltip_text = "Destroyers keep station around a carrier and shoot down what attacks it. Select the carrier to call the two nearest free destroyers, or select destroyers to send them to the nearest carrier. You can also right-click your own ship with destroyers selected"; bt.lift.tooltip_text = "A transport plane takes the selected vehicles and soldiers from an airbase to where you click: by parachute, or to another airbase of yours"
+	var o := _grid(v, 3); _b(o, "hold", g.opt.t("{H}  Hold"), hold); _b(o, "pat", g.opt.t("{Y}  Patrol"), patrol, true); _b(o, "rel", g.opt.t("{R}  Act freely"), release); _b(o, "home", g.opt.t("{B}  Base, repair"), go_home); _b(o, "unl", g.opt.t("{G}  Unload"), load_or_unload); _b(o, "pos", "Enter  Control", func(): if sel.size() == 1: possess(sel[0])); _b(o, "find", g.opt.t("{F}  Find"), find); _b(o, "shell", g.opt.t("{K}  Tanks shell"), shell); _b(o, "lift", g.opt.t("{P}  Airlift"), airlift, true); _b(o, "esc", "Escort", escort); bt.esc.tooltip_text = "Destroyers keep station around a carrier and shoot down what attacks it. Select the carrier to call the two nearest free destroyers, or select destroyers to send them to the nearest carrier. You can also right-click your own ship with destroyers selected"; bt.lift.tooltip_text = "A transport plane takes the selected vehicles and soldiers from an airbase to where you click: by parachute, or to another airbase of yours"
 	_b(o, "fol", g.opt.t("{C}  Follow"), follow, true); _b(o, "off", "Off-road", offroad, true); _b(o, "ret", "Retire", retire); _b(o, "up", "Upgrade", upgrade); _b(o, "how", "F1  Help", func(): h.howto.open("Commander"))
+	bt.unl.tooltip_text = "Load: selected soldiers get into the selected or the nearest truck, APC or transport helicopter, and a transport selected alone picks up the nearest soldiers. It comes to them when they are far away. You can also right-click a transport with soldiers selected. Unload: everybody gets out"
 	bt.hold.tooltip_text = "They stay exactly here and shoot at what comes in range, until you give another order or press Act freely"; bt.pat.tooltip_text = "Then click a place: they keep moving around in the area there, fight what they meet and never leave it for good. Soldiers 250 m around it, vehicles 600 m, helicopters 2.5 km, ships 3 km, jets 9 km"
 	bt.ret.tooltip_text = "Sends the selected units home for good and makes room for better ones. You get back 60% of the price next to a base or flag of yours, 30% elsewhere, less when they are damaged. Press twice"; bt.up.tooltip_text = "Hands in selected Cold War units whose modern type is researched and builds the modern one: you pay the difference. It starts at the nearest base or flag and takes over the order. Press twice"
 	bt.fol.tooltip_text = "The camera flies behind the selected unit and stays with it. Middle mouse button turns it, wheel zooms. Press again to stop"; bt.off.tooltip_text = "The selected ground units go straight to the target, not along the roads. The way is shorter, but on roads they drive a quarter faster, and rivers without a bridge are crossed very slowly. Press again for roads"
@@ -59,7 +60,7 @@ func deploy() -> void: # the button and I
 	if g.sand.on(): g.sand.toggle()
 	else: h.army.toggle("new")
 func keys_changed() -> void: # the player chose other keys
-	for q in [["hold", "{H}  Hold"], ["pat", "{Y}  Patrol"], ["rel", "{R}  Act freely"], ["home", "{B}  Base, repair"], ["unl", "{G}  Unload"], ["find", "{F}  Find"], ["shell", "{K}  Tanks shell"], ["lift", "{P}  Airlift"], ["tech", "{U}  Research"], ["fort", "{L}  Defences"], ["army", "{O}  Units"], ["buy", "{I}  Deploy units"], ["fol", "{C}  Follow"], ["plan", "{F2}  Plan"]]: bt[q[0]].text = g.opt.t(q[1])
+	for q in [["hold", "{H}  Hold"], ["pat", "{Y}  Patrol"], ["rel", "{R}  Act freely"], ["home", "{B}  Base, repair"], ["find", "{F}  Find"], ["shell", "{K}  Tanks shell"], ["lift", "{P}  Airlift"], ["tech", "{U}  Research"], ["fort", "{L}  Defences"], ["army", "{O}  Units"], ["buy", "{I}  Deploy units"], ["fol", "{C}  Follow"], ["plan", "{F2}  Plan"]]: bt[q[0]].text = g.opt.t(q[1])
 func _refresh() -> void:
 	var by := {}; var cnt := {}; var tot := 0
 	for u in sel: by[u.type] = by.get(u.type, 0) + 1
@@ -67,11 +68,12 @@ func _refresh() -> void:
 	if sel.is_empty(): l_sel.text = "Nothing selected"; l_sub.text = "Drag a box or click a unit, on the ground or on the map. Right-click gives orders."
 	elif sel.size() == 1:
 		var u: Ent = sel[0]; l_sel.text = u.d.n; var s: String = doing(u)[0]
-		l_sub.text = "%d%% health · %s%s" % [ceili(u.hp / u.d.hp * 100), s, " · %d on board" % u.cargo.size() if not u.cargo.is_empty() else ""] + (" · off-road" if u.off else "")
+		l_sub.text = "%d%% health · %d km/h · %s%s" % [ceili(u.hp / u.d.hp * 100), h.kmh(u), s, " · %d on board" % u.cargo.size() if not u.cargo.is_empty() else ""] + (" · off-road" if u.off else "")
 	else: l_sel.text = "%d units" % sel.size(); l_sub.text = " · ".join(g.ORDER.filter(func(k): return by.has(k)).map(func(k): return "%d %s" % [by[k], SHORT[k]])) + (" · %d go off-road" % sel.filter(func(u): return u.off).size() if sel.any(func(u): return u.off) else "")
 	bt.fol.disabled = sel.is_empty() and fol == null; bt.fol.set_pressed_no_signal(fol != null); var gr := sel.filter(func(u): return u.dom == "ground"); bt.off.disabled = gr.is_empty(); bt.off.set_pressed_no_signal(not gr.is_empty() and gr.all(func(u): return u.off))
 	for k in FIRE: bt["s" + k].set_pressed_no_signal(armed == k)
 	for k in ["hold", "pat", "rel", "home", "unl", "find"]: bt[k].disabled = sel.is_empty()
+	bt.unl.text = g.opt.t("{G}  Load" if wants_load() else "{G}  Unload")
 	bt.pat.set_pressed_no_signal(armed == "patrol"); var old: Array = sel.filter(g.ros.modern)
 	bt.ret.disabled = sel.is_empty(); bt.ret.text = "Sure? +%d" % g.ros.total(sel) if g.ros.ask == "retire" else "Retire"; bt.up.disabled = old.is_empty(); bt.up.text = "Sure? −%d" % g.ros.cost(old) if g.ros.ask == "up" else "Upgrade"
 	bt.lift.disabled = sel.is_empty(); bt.lift.set_pressed_no_signal(armed == "lift"); bt.pos.disabled = sel.size() != 1; l_auto.text = AUTON[auto][1]; l_sup.text = "Supply %d · units %d/%d" % [int(g.sup[0]), T.team_count(0), g.cap(0)] + (" (+%d)" % g.yard.coming(0) if g.yard.coming(0) > 0 else "") + (" · +%.1f/s" % g.tech.income(0) if g.tech.on() else "")
@@ -195,6 +197,9 @@ func doing(u: Ent) -> Array: # [text, wait | move | fight]
 	if not u.op.is_empty(): return g.ops.doing(u)
 	var pj: Dictionary = g.pln.job(u); if not pj.is_empty(): return ["Launching in %d s, planned attack" % maxi(0, ceili(pj.at - g.match_t)), "fight"]
 	if g.mis.jobs.has(u): return ["Fire mission, %d rounds left" % g.mis.jobs[u].n, "fight"]
+	if u.job.has("seat"): return ["Picking up soldiers, %d of %d seats taken" % [u.cargo.size(), T.seats(u)], "move"]
+	if u.ord.get("board") is Ent: return ["Going aboard " + u.ord.board.d.n, "move"]
+	if u.ord.get("full", false): return ["Loaded, waiting for an order", "wait"]
 	var o := u.ord; var au: int = g.autonomy(0); var foe: bool = u.tgt != null and u.tgt.alive and u.tgt.team == 1 and seen(u.tgt) and u.los and u.pos.distance_to(u.tgt.pos) < u.max_r
 	if not o.is_empty():
 		if o.esc != null: return ["Escorting " + o.esc.d.n, "move"]
@@ -258,7 +263,29 @@ func escort() -> void: # the button: from the carrier or from the destroyers
 			if u.type != "ship": continue
 			var V: Array = g.live.filter(func(e): return e.type == "cv" and e.team == 0 and e.alive); V.sort_custom(func(a, b): return a.pos.distance_squared_to(u.pos) < b.pos.distance_squared_to(u.pos)); if not V.is_empty() and T.escort(u, V[0]): n += 1
 	h.msg("%d destroyer%s escorting" % [n, "" if n == 1 else "s"] if n > 0 else "No free destroyer" if not C.is_empty() else "You have no carrier" if L.any(func(u): return u.type == "ship") else "Select a carrier or destroyers first", Color.WHITE if n > 0 else Color(1, .69, .66)); ui_t = 0; map_t = 0
-func _guard(f: Callable) -> bool: # right click on an own ship: destroyers escort it, vehicles and soldiers board a landing craft. f finds the ship under the pointer
+func wants_load() -> bool: # what G does: soldiers in the selection get in, a transport with soldiers lets them out, an empty one picks some up
+	return sel.any(T.soldier) or (sel.any(T.lifts) and sel.all(func(u): return u.cargo.is_empty()))
+func load_or_unload() -> void:
+	if wants_load(): embark()
+	else: unload()
+const NEAR_T := 5000.0; const NEAR_S := 2000.0 # how far away transports and soldiers that are not selected may be
+func embark() -> void:
+	var S := sel.filter(T.soldier); var V := sel.filter(T.lifts); var near := func(a: Ent, L: Array) -> float: return L.reduce(func(m, q): return minf(m, T.far(a, q)), INF)
+	if V.is_empty(): # the nearest transports, as many as it takes
+		var A: Array = g.ents.filter(func(v): return v.team == 0 and not v.is_player and T.lifts(v) and T.room(v) > 0 and T.reachable(S[0], v) and near.call(v, S) < NEAR_T); A.sort_custom(func(a, b): return near.call(a, S) < near.call(b, S)); var k := S.size()
+		for v in A: if k > 0: V.append(v); k -= T.room(v)
+		if V.is_empty(): h.msg("No truck, APC or transport helicopter with a free seat within %s" % h.km(NEAR_T), Color(1, .69, .66)); return
+	elif S.is_empty():
+		S = g.ents.filter(func(u): return u.team == 0 and u.type == "inf" and T.soldier(u) and not u.ord.get("keep", false) and not u.ord.has("board") and near.call(u, V) < NEAR_S); S.sort_custom(func(a, b): return near.call(a, V) < near.call(b, V))
+		if S.is_empty(): h.msg("No free soldiers within %s" % h.km(NEAR_S), Color(1, .69, .66)); return
+		S = S.slice(0, V.reduce(func(m, v): return m + T.room(v), 0))
+	aboard(S, V)
+func aboard(S: Array, V: Array) -> int: # and says what happens
+	var all: int = V.reduce(func(m, v): return m + maxi(0, T.room(v)), 0); var n: int = T.call_up(S, V); var nm: String = V[0].d.n if V.size() == 1 else "%d transports" % V.size()
+	h.msg("%d soldier%s going aboard %s%s" % [n, "" if n == 1 else "s", nm, ", no seat for %d" % (S.size() - n) if n < S.size() else ""] if n > 0 else g.opt.t("%s: no free seat, {G} lets the soldiers out") % nm if all == 0 else "Water in between: use a helicopter or a landing craft", Color.WHITE if n > 0 else Color(1, .69, .66)); ui_t = 0; map_t = 0; return n
+func _guard(f: Callable) -> bool: # right click on an own transport: soldiers get in; on an own ship: destroyers escort it, vehicles and soldiers board a landing craft. f finds the ship under the pointer
+	if sel.any(T.soldier):
+		var v: Ent = f.call(func(e): return e.team == 0 and T.lifts(e) and not e.is_player); if v != null: aboard(sel.filter(T.soldier), [v]); return true
 	if sel.any(func(u): return selectable(u) and u.dom == "ground"):
 		var b: Ent = f.call(func(e): return e.team == 0 and e.alive and g.nav.lander(e))
 		if b != null:
@@ -294,7 +321,7 @@ func go_home() -> void:
 func unload() -> void:
 	var n := 0; var high := false
 	for u in sel:
-		if u.cargo.is_empty(): continue
+		T.call_off(u); if u.cargo.is_empty(): continue
 		if u.type == "cargo" and u.op.is_empty() and g.haul.agl(u) > 120: u.job = {out = 0.0}; n += u.cargo.size(); continue
 		if T.can_unload(u): n += T.unload_all(u)
 		else: high = true
@@ -454,7 +481,7 @@ func _map_input(e: InputEvent) -> void:
 			MOUSE_BUTTON_MIDDLE: drag = {pan = true}
 			MOUSE_BUTTON_RIGHT:
 				if disarm(): return
-				var t := _near_world(w, seen, near); if t != null or not _guard(func(q): return _near_world(w, q, near)): order(w if t == null else Vector2(t.pos.x + Map.ox, t.pos.z + Map.oz), t)
+				var t := _near_world(w, seen, near); if t != null or not _guard(func(q): return _near_world(w, q, minf(near, 600)) if sel.any(T.soldier) else _near_world(w, q, near)): order(w if t == null else Vector2(t.pos.x + Map.ox, t.pos.z + Map.oz), t)
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN: var n: float = g.sat.zoom(vspan, e.button_index == MOUSE_BUTTON_WHEEL_UP, vmax()); vc = w + (vc - w) * n / vspan; vspan = n; _clamp_view()
 		return
 	var D := drag; drag = {}; map_t = 0
@@ -490,7 +517,7 @@ func keydown(k: Key) -> void:
 		KEY_Y: patrol()
 		KEY_R: release()
 		KEY_B: go_home()
-		KEY_G: unload()
+		KEY_G: load_or_unload()
 		KEY_K: shell()
 		KEY_P: airlift()
 		KEY_DELETE: retire()
@@ -549,6 +576,7 @@ func _tip() -> void: # once, the first time somebody commands
 func _draw() -> void:
 	if g == null: return
 	if g.shot != null: h.marks(self, g.pil.link(h, self, g.cam.position, size / 2), g.cam.position, size / 2); return # what your side sees, also from the missile
+	if fol != null and not big: _speed_tag()
 	if not big:
 		for u in sel.slice(0, 40): if u != hover: _trace3(u, sel.size() <= 6)
 		if hover != null: _trace3(hover, true)
@@ -571,6 +599,11 @@ func _draw() -> void:
 	if g.still: h.tx(Vector2(size.x / 2, size.y * .3), "PAUSED", 34, h.KH, HORIZONTAL_ALIGNMENT_CENTER, 600, self); h.tx(Vector2(size.x / 2, size.y * .3 + 24), g.opt.t("You can still give orders · {Space} continues"), 15, h.INK, HORIZONTAL_ALIGNMENT_CENTER, 600, self)
 	for p in pings: var q: Vector2 = h.proj(Map.local(p[0].x, p[0].y, maxf(0, Map.height(p[0].x, p[0].y)))); if q != Vector2.INF: draw_arc(q, 10 + p[1] * 40, 0, TAU, 32, p[2], 2.5, true)
 	if drag.has("box"): var r := Rect2(drag.a, drag.b - drag.a).abs(); draw_rect(r, Color(.62, .85, 1, .14)); draw_rect(r, Color(.62, .85, 1, .9), false, 1.5)
+func _speed_tag() -> void: # the camera behind a unit: what it is, how fast it goes and what it does
+	var v := fol; while v.in_v != null: v = v.in_v
+	var c := Vector2(size.x / 2, size.y - 92); draw_style_box(h._sb(h.PANEL), Rect2(c.x - 200, c.y, 400, 78)); var s := "%d km/h" % h.kmh(v)
+	if v.cls == "air": s += "   ·   alt %d m" % maxf(0, v.pos.y - Map.ghw(v.pos))
+	h.tx(c + Vector2(0, 21), v.d.n, 16, h.INK, HORIZONTAL_ALIGNMENT_CENTER, 390, self); h.tx(c + Vector2(0, 47), s, 22, Color(1, .85, .4), HORIZONTAL_ALIGNMENT_CENTER, 390, self); h.tx(c + Vector2(0, 67), doing(v)[0], 13, h.DIM, HORIZONTAL_ALIGNMENT_CENTER, 390, self)
 func _draw_map() -> void:
 	var S := tmap.size; h.draw_map(tmap, Rect2(Vector2.ZERO, S), vc.x, vc.y, vspan, true); var k := S.x / vspan; var at := func(wx: float, wz: float) -> Vector2: return (Vector2(wx, wz) - vc) * k + S / 2
 	if big: for u in g.live: if selectable(u) and u != hover and not sel.has(u): trace(tmap, at, u, false)

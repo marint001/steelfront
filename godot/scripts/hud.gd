@@ -6,6 +6,7 @@ var msg_t := 0.0; var msg_s := ""; var msg_c := INK; var feeds: Array = []; var 
 var howto; var fort; var army; var plan; var fort_b: Button; var tech_box: PanelContainer; var tb := {}; var tech_l: Label; var tech_n: Label; var tech_a: Button; var tech_t := 0.0; var saves_box: PanelContainer; var save_b: Button; var tech_b: Button; var tech_c: Button
 func keys_changed() -> void: # buttons that show a key
 	tech_b.text = g.opt.t("Research  {U}"); tech_c.text = g.opt.t("Close  {U}"); fort_b.text = g.opt.t("Defences  {L}"); fort.keys_changed(); g.cmd.keys_changed()
+func kmh(u: Ent) -> int: return roundi(absf(u.speed if u.dom == "sea" or (u.dom == "ground" and u.kin != "inf") else u.vel.length()) * 3.6)
 func km(m: float) -> String: return "%d m" % roundi(m) if m < 1000 else "%.1f km" % (m / 1000) if m < 10000 else "%d km" % roundi(m / 1000)
 func setup(game) -> void:
 	g = game; set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; font = load("res://data/font.woff2"); var im := Image.new(); im.load_png_from_buffer(FileAccess.get_file_as_bytes("res://data/map.bin")); _paint_rivers(im); map_tex = ImageTexture.create_from_image(im); sv.span = 2 * maxf(Map.hx, Map.hz)
@@ -74,8 +75,8 @@ func show_spawn() -> void:
 	spawn_n.visible = g.S.mode == "hunt" or g.tech.personal(); tech_b.visible = g.tech.on(); fort_b.visible = g.fort.on(); spawn_n.text = "You have %d points. Vehicles and aircraft cost points, riflemen are free. You earn points by destroying enemies and by taking flags yourself." % int(g.tech.pts) if g.S.mode != "hunt" else "%d hidden launchers are firing at your cities. You lose if 3 cities fall. Every launch marks a search area in orange: get there and find the launcher before it moves. Helicopters and jets search best." % g.hunt.left()
 	_pickers(); spawn_box.show(); spawn_l.text = ({flag = "Flag: ", cv = "Carrier: "}.get(g.spawn_sel.get("kind", ""), "Base: ")) + g.spawn_sel.get("n", "none"); for c in unit_grid.get_children(): c.queue_free()
 	for i in g.ORDER.size():
-		var ty: String = g.ORDER[i]; var d: Dictionary = g.udef(0, ty); var b := _btn("%s  %s\n%s" % ["1234567890-"[i] if i < 11 else " ", d.n, d.role if not g.tech.on() else "Research it first" if g.tech.gen(0, ty) < 0 else "%d points · %s" % [g.tech.fee(ty), d.role] if g.tech.personal() and g.tech.fee(ty) > 0 else d.role], func(): g.deploy(ty); if g.state == "play": spawn_box.hide()); b.disabled = not g.avail(0, ty) or not g.tech.can_pay(ty) or not g.rep.supplies(0, ty, g.spawn_sel); if g.tech.gen(0, ty) >= 0 and not g.rep.supplies(0, ty, g.spawn_sel): b.text = "%s  %s\n%s" % ["1234567890-"[i] if i < 11 else " ", d.n, g.rep.why(0, ty, g.spawn_sel)]
-		b.tooltip_text = (d.role + "\n" + army.about(d)).strip_edges(); b.custom_minimum_size = Vector2(208, 54); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_theme_font_size_override("font_size", 14); b.clip_text = true; unit_grid.add_child(b)
+		var ty: String = g.ORDER[i]; var d: Dictionary = g.udef(0, ty); var b := _btn("%s  %s\n%s" % ["1234567890-"[i] if i < 11 else " ", d.n, army.speed(d)[0] + " · " + d.role if not g.tech.on() else "Research it first" if g.tech.gen(0, ty) < 0 else "%s · %d points · %s" % [army.speed(d)[0], g.tech.fee(ty), d.role] if g.tech.personal() and g.tech.fee(ty) > 0 else army.speed(d)[0] + " · " + d.role], func(): g.deploy(ty); if g.state == "play": spawn_box.hide()); b.disabled = not g.avail(0, ty) or not g.tech.can_pay(ty) or not g.rep.supplies(0, ty, g.spawn_sel); if g.tech.gen(0, ty) >= 0 and not g.rep.supplies(0, ty, g.spawn_sel): b.text = "%s  %s\n%s" % ["1234567890-"[i] if i < 11 else " ", d.n, g.rep.why(0, ty, g.spawn_sel)]
+		b.tooltip_text = (d.role + "\n" + army.speed(d)[1] + "\n" + army.about(d)).strip_edges(); b.custom_minimum_size = Vector2(208, 54); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_theme_font_size_override("font_size", 14); b.clip_text = true; unit_grid.add_child(b)
 	_kit_row(); smap.queue_redraw(); await get_tree().process_frame; await get_tree().process_frame; fit(spawn_box)
 func _kit_row() -> void: # loadouts of the jets, bombers and ships the player takes over
 	for c in kit_row.get_children(): kit_row.remove_child(c); c.queue_free()
@@ -298,13 +299,13 @@ func _draw() -> void:
 	if g.dmg_t > 0: draw_rect(Rect2(Vector2.ZERO, S), Color(1, .1, .05, g.dmg_t * .6), false, 40)
 	# unit, weapons, abilities
 	draw_style_box(_sb(PANEL), Rect2(14, S.y - 100, 380, 86)); tx(Vector2(28, S.y - 72), u.d.n, 21); var hp: float = u.hp / u.d.hp; draw_rect(Rect2(28, S.y - 62, 352, 8), Color(1, 1, 1, .15)); draw_rect(Rect2(28, S.y - 62, 352 * hp, 8), Color(.5, .83, .42) if hp > .5 else Color(.9, .76, .3) if hp > .25 else RED)
-	var st := "Speed %d km/h" % (absf(u.speed if u.dom == "sea" or (u.dom == "ground" and u.kin != "inf") else u.vel.length()) * 3.6); if u.vel.length() > 340: st += "  Mach %.1f" % (u.vel.length() / 340)
+	var st := "Speed %d km/h" % kmh(u); if u.vel.length() > 340: st += "  Mach %.1f" % (u.vel.length() / 340)
 	if u.cls == "air": st += "    Alt %d m    Flares %d" % [u.pos.y - Map.ghw(u.pos), u.flares]
 	if u.dom == "jet": st += "    Thr %d%%    %.1f G" % [u.throttle * 100, u.gs]
 	if u.dom == "jet" and u.d.has("fly") and u.op.is_empty(): st += ("    AFTERBURNER" if u.burn else "    AIR BRAKE" if u.brk > .3 else "") + ("    GEAR" if g.ops.wheels(u) else "") + ("    FLAPS" if g.flaps(u) > .3 else "")
 	if u.type in ["cargo", "lcu"]: st += "    Load %d/%d" % [g.haul.used(u), g.haul.hold(u)]
 	if g.tr.seats(u) > 0: st += "    On board %d/%d" % [u.cargo.size(), g.tr.seats(u)]
-	if u.in_v != null: st = "Riding in " + u.in_v.d.n
+	if u.in_v != null: st = "Riding in %s    %d km/h" % [u.in_v.d.n, kmh(u.in_v)]
 	tx(Vector2(28, S.y - 28), st, 15, DIM); var n := u.w.size(); if n > 0: draw_style_box(_sb(PANEL), Rect2(S.x - 404, S.y - 26 - n * 26, 390, n * 26 + 12))
 	if u.d.has("orbit"): tx(Vector2(S.x - 26, S.y - 28), "JAMMED, sees nothing" if u.jam > 0 else "shows enemies within " + km(u.d.sight) if not u.d.has("radar") else "shows aircraft within %s, ships within %s" % [km(u.d.radar[0]), km(u.d.radar[1])], 16, RED if u.jam > 0 else INK, HORIZONTAL_ALIGNMENT_RIGHT, 380)
 	if u.dom == "sea": var dl: String = g.shd.line(u); if dl != "": tx(Vector2(S.x - 392, S.y - 4 - (n + 1) * 26), dl, 13, DIM)
@@ -312,7 +313,7 @@ func _draw() -> void:
 	var ab := [["Z", "Orbital strike", "z"], ["X", "Satellite recon", "x"], ["V", "Cruise salvo", "v"], ["P", "Air support", "p"]]
 	for i in 4: var r := Rect2(mid.x - 305 + i * 154, S.y - 62, 148, 48); draw_style_box(_sb(PANEL), r); var cd: float = g.abil[ab[i][2]] if i < 3 else g.sup_.cd; var lk: bool = i < 3 and not g.tech.strike_ok(0, ab[i][2]); tx(r.position + Vector2(74, 21), g.opt.t("{%s}  %s" % [ab[i][0], ab[i][1]]), 14, DIM if cd > 0 or lk else INK, HORIZONTAL_ALIGNMENT_CENTER, 146); tx(r.position + Vector2(74, 39), "not researched" if lk else "%ds" % ceili(cd) if cd > 0 else "ready", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 146)
 	var wp := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); if g.drn.fly != null: _drone_panel(mid); wp = Vector2(g.drn.fly.pos.x + Map.ox, g.drn.fly.pos.z + Map.oz)
-	if u.kin == "kam": tx(Vector2(S.x - 26, S.y - 36 - n * 26), g.opt.t("LMB: drone to %s · RMB: nearest enemy base · {Ctrl} locks what is under the crosshair" % g.pil.drone_aim(u, Vector3.ZERO)[2]), 14, KH, HORIZONTAL_ALIGNMENT_RIGHT, 620)
+	if u.kin == "kam": tx(Vector2(S.x - 26, S.y - 36 - n * 26), g.opt.t("LMB: drone to %s · RMB: nearest enemy base · {M} and click: pick a building" % g.pil.drone_aim(u, Vector3.ZERO)[2]), 14, KH, HORIZONTAL_ALIGNMENT_RIGHT, 620)
 	if u.type == "jam": tx(Vector2(S.x - 26, S.y - 36 - n * 26), g.drn.jam_line(u), 14, KH, HORIZONTAL_ALIGNMENT_RIGHT, 620)
 	if u.d.has("scope") and u.in_v == null: tx(Vector2(S.x - 26, S.y - 36 - n * 26), "Hold RMB: %s, wheel changes the magnification" % ("binoculars" if u.d.has("eyes") else "scope"), 14, KH, HORIZONTAL_ALIGNMENT_RIGHT, 390)
 	if big:
@@ -369,13 +370,14 @@ func _tech_refresh() -> void:
 	for r in pickers: for b in r.get_children(): if tech_box.is_ancestor_of(b): var f: String = b.get_meta("f"); b.text = "%s · %d of %d done%s" % [g.FAC[f].n, cnt.call(T.done[0].keys(), f), cnt.call(T.all(0), f), " · %d running" % cnt.call(A, f) if cnt.call(A, f) > 0 else ""]
 	tech_n.text = "Running: %s\nProjects at once: %d of %d. %s   Click a project to queue it, with everything it needs. Click again to take it out." % ["   ·   ".join(A.map(func(p): return "%s %d%%" % [T.title(0, p), T.progress(0, p) * 100]) + W.map(func(p): return T.title(0, p) + " waits")) if not T.run[0].is_empty() else "nothing" if first == "" else "nothing yet, %s waits for %d supply" % [T.title(0, first), T.cost(first)], T.slots(0), most, "" if T.slots(0) == most else "Repair your research centre to continue the others." if g.fort.labs(0) < all and g.fort.jobs.all(func(j): return j.t != 0 or j.ty != "lab") else "A research centre is being built." if g.fort.labs(0) < all else g.opt.t("For one more, build a research centre at a base ({L}).")]
 	for ty in tb:
-		var id: String = T.key(0, ty); var b: Button = tb[ty]; var i: int = T.queue[0].find(id); b.tooltip_text = T.compare(ty); var s: String; var c := INK; var bg := Color(1, 1, 1, .08); b.disabled = T.done[0].has(id)
+		var id: String = T.key(0, ty); var b: Button = tb[ty]; var i: int = T.queue[0].find(id); var sd: Dictionary = T.unit_of(ty); b.tooltip_text = ("%s\n%s\n" % [sd.role, army.speed(sd)[1]] if not sd.is_empty() else "") + T.compare(ty); var s: String; var c := INK; var bg := Color(1, 1, 1, .08); b.disabled = T.done[0].has(id)
 		if b.disabled: s = "ready"; c = Color(.62, .9, .6); bg = Color(.3, .6, .3, .2)
 		elif T.run[0].has(id): s = "%d%%, %s left" % [T.progress(0, id) * 100, _mins(T.run[0][id])] if A.has(id) else "%d%%, waits for a research centre" % (T.progress(0, id) * 100); c = KH; bg = Color(.84, .78, .56, .24 if A.has(id) else .12)
 		else:
 			s = "%d supply, %s" % [T.cost(id), _mins(T.TREE[ty][1])]
 			if i >= 0: s = "waiting for %d supply" % T.cost(id) if id == first and free > 0 else "no. %d in line · %s" % [i + 1, s]; c = KH
 			elif not T.open(0, id): s += " · needs " + T.title(0, T.needs(0, id).filter(func(r): return not T.done[0].has(r))[0], T.STRIKES.has(id)); c = DIM
+		if not sd.is_empty(): s = "%s · %s" % [army.speed(sd)[0], s]
 		b.text = "%s\n%s" % [T.title(0, id, false), s]; b.add_theme_color_override("font_color", c); b.add_theme_color_override("font_disabled_color", c)
 		for q in ["normal", "disabled"]: b.get_theme_stylebox(q).bg_color = bg
 func _mins(s: float) -> String: return "%d:%02d" % [int(s) / 60, int(s) % 60]

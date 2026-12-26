@@ -105,6 +105,9 @@ func title(t: int, id: String, tag := true) -> String: # tag: with the country, 
 	var p := key(t, id); id = ident(p); if STRIKES.has(id): return STRIKES[id]
 	var F: Dictionary = g.FAC[land(p)]; var n: String = DRONES[id] if DRONES.has(id) else F.sdef[WORKS[id]].n if WORKS.has(id) else F["def" if id.ends_with("2") else "odef"][id.left(-1)].n
 	return "%s (%s)" % [n, TAG[land(p)]] if tag and g.mixed(t) else n
+func unit_of(id: String) -> Dictionary: # the unit a project gives your side; {} for strikes, buildings and what soldiers carry
+	if STRIKES.has(id) or DRONES.has(id) or WORKS.has(id): return {}
+	return g.FAC[land(key(0, id))]["def" if id.ends_with("2") else "odef"].get(id.left(-1), {})
 func needs(t: int, p: String) -> Array: # what has to be finished first: of the same country, or of any country for a strike
 	var L := []
 	for r in TREE[ident(p)][2]:

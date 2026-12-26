@@ -75,7 +75,8 @@ func point(u: Ent, i: int, ap: Vector3) -> Vector3: # where the weapon goes: the
 
 # ---------------- kamikaze drones and drones you fly ----------------
 func drone_aim(u: Ent, ap: Vector3) -> Array: # where a kamikaze drone goes: [place, unit or null, words]. The lock comes first, then the marker on the map, then the crosshair
-	if pin != null and pin.cls != "air": return [pin.center(), pin, pin.d.n]
+	if pin != null and pin.cls != "air": # a moving one: the place where it will be
+		var p: Vector3 = g.drn.ahead(u, u.w[0], pin); var m := Vector2(p.x - pin.pos.x, p.z - pin.pos.z).length(); return [p, pin, pin.d.n + (" (%s ahead of it)" % g.hud.km(m) if m > 15 else "")]
 	var m: Dictionary = g.guide.mark
 	if not m.is_empty(): var p: Vector3 = Map.local(m.x, m.z); p.y = maxf(0, Map.ghw(p)); return [p, null, "the marker on the map" if m.n == "Marker" else m.n]
 	return [ap, null, "the crosshair"]

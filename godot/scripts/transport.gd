@@ -88,7 +88,8 @@ func airlift(u: Ent, dt: float) -> void:
 	if not full and not u.rtb and u.ord.is_empty() and free: u.rtb = true; u.goal = Vector3.INF
 	if u.goal == Vector3.INF: g.pick_goal(u)
 	var d := Vector3(u.goal.x - u.pos.x, 0, u.goal.z - u.pos.z); var dd := maxf(1, d.length()); var gr: float = Map.ghw(u.pos); var h := u.pos.y - gr
-	var land: bool = dd < 150 and free and (full or u.rtb) and (u.ord.is_empty() or not u.ord.keep and u.ord.pat == 0); var sp: float = 0.0 if dd < 6 else minf(u.d.spd, dd * .35)
+	var pick: bool = u.job.has("seat") # soldiers were called to it
+	var land: bool = dd < 150 and free and (full or u.rtb or pick) and (u.ord.is_empty() or not u.ord.keep and u.ord.pat == 0); var sp: float = 0.0 if dd < 6 else minf(u.d.spd, dd * .35)
 	if land and dd > 40: g.col.goal(u) # not into trees or onto a hangar
 	u.vel.x += (d.x / dd * sp - u.vel.x) * minf(1, dt * .9); u.vel.z += (d.z / dd * sp - u.vel.z) * minf(1, dt * .9)
 	var alt: float = gr if land and dd < 40 else maxf(maxf(Map.ghw(u.pos + u.vel * 1.5), Map.ghw(u.pos + u.vel * 4)), gr) + (25.0 if land else 55.0)
@@ -97,6 +98,7 @@ func airlift(u: Ent, dt: float) -> void:
 	if u.tgt != null and u.tgt.alive: g.aim_at(u, u.tgt.center())
 	g.heli_move(u, dt)
 	if not (land and dd < 40 and h < 3.5): u.wt = 0; return
+	if pick: u.wt = 0; return
 	u.wt += dt
 	if full and not u.rtb:
 		if u.wt > 1.5:
@@ -106,6 +108,62 @@ func airlift(u: Ent, dt: float) -> void:
 	elif u.rtb and u.wt > 10:
 		u.wt = 0
 		if load_squad(u, squad_size(u.type)) > 0: u.rtb = false; g.pick_goal(u)
+
+# ---------------- soldiers called to a truck, an APC or a transport helicopter ----------------
+# The transport has job {wait = who is still coming, t, go = it drives to them, still = seconds without moving, walk = it cannot get closer} and an
+# order with `lift`; the soldiers have an order with `board` = the transport. When everybody is in, its order has `full`: it waits with them on board.
+const NEARBY := 120.0; const CALL := 250.0 # metres they walk to it by themselves; metres from which soldiers come to the player's own vehicle
+var lift_t := 0.0
+func soldier(u: Ent) -> bool: return u.unit and u.alive and u.kin == "inf" and not u.is_player and u.in_v == null and u.ride == null and u.fall.is_empty() and not u.extra
+func lifts(v: Ent) -> bool: return v.unit and v.alive and seats(v) > 0 and v.in_v == null and not v.extra
+func room(v: Ent) -> int: return seats(v) - v.cargo.size() - (v.job.wait.size() if v.job.has("seat") else 0)
+func far(a: Ent, b: Ent) -> float: return Vector2(a.pos.x - b.pos.x, a.pos.z - b.pos.z).length()
+func reachable(u: Ent, v: Ent) -> bool: return v.dom != "ground" or g.nav.isle(u.pos.x + Map.ox, u.pos.z + Map.oz) == g.nav.isle(v.pos.x + Map.ox, v.pos.z + Map.oz)
+func call_up(L: Array, V: Array) -> int: # everybody goes to the nearest of these transports with a free seat. Returns how many are coming
+	var n := 0
+	for u in L:
+		var v: Ent = null; for q in V: if u.team == q.team and room(q) > 0 and reachable(u, q) and (v == null or far(u, q) < far(u, v)): v = q
+		if v == null: continue
+		if u.ord.get("board") is Ent and u.ord.board.job.has("wait"): u.ord.board.job.wait.erase(u)
+		if not v.job.has("seat"):
+			v.job = {seat = true, wait = [], t = 0.0, go = false, still = 0.0, walk = false}
+			if not v.is_player: v.rtb = false; v.ord = _here(v); v.ord.lift = true; g.pick_goal(v)
+		g.haul.leave_out(u); u.rtb = false; u.ord = _here(u); u.ord.board = v; g.pick_goal(u); v.job.wait.append(u); n += 1
+	return n
+func _here(u: Ent) -> Dictionary: var o := order_at(u.pos.x + Map.ox, u.pos.z + Map.oz); o.stay = true; return o
+func _send(u: Ent, p: Vector3) -> void: u.ord.x = p.x + Map.ox; u.ord.z = p.z + Map.oz; u.ord.done = -1.0; g.pick_goal(u)
+func call_off(v: Ent) -> void: # those who are not in yet stay where they are
+	if not v.job.has("seat"): return
+	for u in v.job.wait: if u.alive and u.in_v == null and u.ord.get("board") == v: u.ord = {}; rethink(u)
+	v.job = {}
+func loading(dt: float) -> void:
+	lift_t -= dt; if lift_t > 0: return
+	lift_t = .25
+	for v in g.live: if v.job.has("seat"): _load(v, .25)
+func _load(v: Ent, dt: float) -> void:
+	var J := v.job; J.t += dt
+	if not v.is_player and not v.ord.get("lift", false): call_off(v); return # it got another order
+	var halt := v.vel.length() < 2 if v.dom == "heli" else absf(v.speed) < 1.5
+	if halt and (v.dom != "heli" or v.pos.y - Map.ghw(v.pos) < 4): for u in J.wait: if u.alive and u.in_v == null and u.ord.get("board") == v and far(u, v) < v.r + 14 and board(u, v): u.ord = {}
+	J.wait = J.wait.filter(func(u): return u.alive and u.in_v == null and u.ord.get("board") == v and (not v.is_player or far(u, v) < 800))
+	if J.wait.is_empty() or v.cargo.size() >= seats(v) or J.t > 900: _loaded(v); return
+	var b: Ent = J.wait[0]; for u in J.wait: if far(u, v) < far(b, v): b = u
+	J.still = J.still + dt if halt and J.go else 0.0; if J.still > 15: J.walk = true
+	var reach: float = 1500.0 if J.walk or v.is_player else NEARBY; var stop := far(b, v) < reach
+	if not v.is_player:
+		if stop and J.go: J.go = false; _send(v, v.pos)
+		elif not stop and (not J.go or Vector2(v.ord.x - b.pos.x - Map.ox, v.ord.z - b.pos.z - Map.oz).length() > 40): J.go = true; _send(v, b.pos)
+	for u in J.wait:
+		var to: Vector3 = v.pos if far(u, v) < reach else u.pos
+		if Vector2(u.ord.x - to.x - Map.ox, u.ord.z - to.z - Map.oz).length() > (8.0 if to == v.pos else 60.0): _send(u, to)
+func _loaded(v: Ent) -> void:
+	call_off(v); var n := v.cargo.size()
+	if not v.is_player:
+		v.ord = {} if n == 0 else _here(v)
+		if n > 0: v.ord.full = true; v.ord.done = g.match_t; v.ord.keep = v.dom == "heli" # a helicopter waits in the air
+		g.pick_goal(v)
+	if v.is_player: say(g.opt.t("%d soldiers on board, {G} to unload") % n)
+	elif v.team == 0 and g.state == "cmd": say("%s: %d of %d seats taken · right-click where they should get out" % [v.d.n, n, seats(v)] if n > 0 else "%s: nobody came on board" % v.d.n)
 
 # G: get in, get out, load or unload, depending on what the player is
 func player_board() -> void:
@@ -119,14 +177,17 @@ func player_board() -> void:
 	if u.type == "cargo": g.haul.pilot(); return
 	if seats(u) > 0:
 		if not u.cargo.is_empty():
+			call_off(u)
 			if can_unload(u): say("%d soldiers dismounted" % unload_all(u))
 			else: say("Too high to unload, land first", true)
 			return
 		var n := 0; var near: Array = g.live.filter(func(e): return e.team == u.team and e.kin == "inf" and e.in_v == null and e.pos.distance_to(u.pos) < 70)
 		near.sort_custom(func(a, b): return a.pos.distance_squared_to(u.pos) < b.pos.distance_squared_to(u.pos))
 		for e in near: if board(e, u): n += 1
-		if n > 0: say(g.opt.t("%d soldiers on board, {G} to unload") % n)
-		else: say("No friendly infantry within 70 m", true)
+		var more: Array = g.live.filter(func(e): return e.team == u.team and soldier(e) and far(e, u) < CALL); more.sort_custom(func(a, b): return far(a, u) < far(b, u)); var k := call_up(more, [u])
+		if k > 0: say("%d soldiers on board, %d more on their way. Wait for them" % [n, k] if n > 0 else "%d soldiers are coming, wait for them" % k)
+		elif n > 0: say(g.opt.t("%d soldiers on board, {G} to unload") % n)
+		else: say("No friendly infantry within %d m" % CALL, true)
 		return
 	if u.kin != "inf": return
 	var b: Ent = null; var bd := 20.0
@@ -285,6 +346,7 @@ func rethink(u: Ent) -> void: u.goal = Vector3.INF; u.gt = 0
 func think(u: Ent) -> void:
 	if u.extra or not u.fall.is_empty() or u.ride != null and u.ord.is_empty() or (not commanding() and u.ord.is_empty()): return
 	var o := u.ord; var au: int = g.autonomy(u.team)
+	if o.get("board") is Ent and not o.board.alive: u.ord = {}; rethink(u); o = u.ord # the transport is lost
 	if not o.is_empty():
 		if o.esc != null: # x and z follow the escorted ship, see guard()
 			if not o.esc.alive: u.ord = {}; rethink(u)
@@ -299,7 +361,7 @@ func think(u: Ent) -> void:
 				if o.done < 0 and Map.local(o.x, o.z).distance_to(Vector3(u.pos.x, 0, u.pos.z)) < o.pat + near: o.done = g.match_t
 			if o.done < 0 and Vector2(q.x, q.z).length() < near: o.done = g.match_t
 			if o.ret and o.done >= 0 and u.hp >= u.d.hp * .95: u.ord = o.prev; rethink(u)
-			elif o.done >= 0 and not o.ret and not lasts(o) and au > 0 and not u.job.has("wait") and not (g.nav.lander(u) and not u.cargo.is_empty()) and g.match_t - o.done > (25 if au == 2 and commanding() else 120) and not u.cargo.any(func(c): return c.is_player): u.ord = {}; rethink(u)
+			elif o.done >= 0 and not o.ret and not lasts(o) and au > 0 and not u.job.has("wait") and not o.has("board") and not (g.nav.lander(u) and not u.cargo.is_empty()) and g.match_t - o.done > (25 if au == 2 and commanding() else 120) and not u.cargo.any(func(c): return c.is_player): u.ord = {}; rethink(u)
 	if not commanding() or au == 0 or u.kin == "inf" or u.dom == "jet" or u.no_ret or u.hp >= u.d.hp * .35 or (not u.ord.is_empty() and (u.ord.ret or u.ord.keep)): return
 	var b := home_base(u)
 	if b.is_empty(): return
