@@ -31,8 +31,8 @@ func think(u: Ent) -> void: # every half second, after it has looked for a targe
 	if not plain(u) or u.tgt != null or u.in_v != null or u.ride != null or not u.fall.is_empty() or u.job.has("seat"): return
 	if o.is_empty() and g.autonomy(u.team) == 0 or not o.is_empty() and (o.keep or o.esc != null or o.tgt != null or o.has("board") or o.ret or (o.done < 0 and o.pat == 0)): return
 	var b: Ent = null; var bd := HUNT
-	for e: Ent in g.live:
-		if e.team == u.team or not e.unit or not e.alive or not e.dom == "ground" or e.type == "tel": continue
+	for e: Ent in g.around(1 - u.team, u.pos, HUNT):
+		if not e.unit or not e.alive or e.in_v != null or not e.dom == "ground" or e.type == "tel": continue
 		var d: float = e.pos.distance_to(u.pos); if d < bd and g.drn.known(e, u.team) and can(u, e) and not g.city.shut(u, e.pos): bd = d; b = e
 	if b != null: hunt(u, b)
 func _back(u: Ent) -> void: # what he did before

@@ -15,13 +15,14 @@ const AREA := 30000.0                        # metres: a missile for a light spy
 const LITE := [.022, .5]                     # a close-in gun at a light spy drone: chance a second at its best, and the share of the magazine it keeps for missiles
 const SURF := 28000.0                        # missiles against aircraft reach ships only this far, and do this share of their damage
 const SURF_DMG := .5
-var g; var t := 0.0; var foes := [[], []]; var claims := {}; var flak: Array = []; var types := {}; var log := {guns = 0, msl = 0} # foes: what team 0, 1 has to stop; claims: missiles on their way to a unit
-func clear() -> void: foes = [[], []]; claims = {}; flak = []; t = 0
+var g; var t := 0.0; var crew: Array = []; var foes := [[], []]; var claims := {}; var flak: Array = []; var types := {}; var log := {guns = 0, msl = 0} # foes: what team 0, 1 has to stop; claims: missiles on their way to a unit
+func clear() -> void: foes = [[], []]; claims = {}; flak = []; crew = []; t = 0
 func table(e: Ent) -> Dictionary: # {} when it has no such defence
+	if e.prot != null: return e.prot
 	var k := "%s/%s/%d" % [e.type, e.fac, e.gen if e.unit else 1]
 	if not types.has(k):
 		var n: String = e.type + ("_old" if e.unit and e.gen == 0 else ""); var D: Dictionary = Map.meta.SHIELD.who.get(n, {}).get(e.fac, {}); types[k] = {} if e.unit and e.gen == 0 and e.type != "ship" else D # the old gun vehicles cannot hit missiles
-	return types[k]
+	e.prot = types[k]; return e.prot
 func gun(k: String) -> Dictionary: return Map.meta.SHIELD.guns[k]
 func state(e: Ent) -> Dictionary:
 	if e.sh.is_empty(): e.sh = {guns = table(e).get("guns", []).map(func(q): return {k = q[0], at = Vector3(q[1], q[2], q[3]) if q.size() > 1 else Vector3.INF, yaw = deg_to_rad(q[4]) if q.size() > 4 else 0.0, left = float(gun(q[0]).secs), rel = 0.0, tgt = null, sw = 0.0, idle = 0.0}), air = [], near = {da = 0, dr = 0.0, dc = 0.0}, deck = null, hand = -99.0}
@@ -35,14 +36,15 @@ func covers(e: Ent, u: Ent) -> bool: return u.dom == "drone" and e.unit and tabl
 func update(dt: float) -> void:
 	t -= dt; var scan := t <= 0; if scan: t = SCAN; _look()
 	_bursts()
-	for e in g.live:
-		var D := table(e); if D.is_empty() or not e.alive or e.out: continue
+	for e: Ent in crew:
+		var D := table(e); if not e.alive or e.out or e.in_v != null: continue
 		var busy: bool = not g.threats.is_empty() or not foes[e.team].is_empty(); if e.sh.is_empty() and not busy: continue
 		state(e); if D.has("guns"): _guns(e, D, dt, scan and busy)
 		if D.has("msl"): _launcher(e, D.msl, e, dt, scan and busy and not g.emc.off(e))
 		if D.has("near"): _launcher(e, D.near, e.sh.near, dt, scan and busy)
 		if scan and e.type == "ship": _deck(e)
 func _look() -> void:
+	crew = g.live.filter(func(e): return not table(e).is_empty())
 	g.threats = g.projs.filter(func(p): return not p.dead and not p.cos and p.itgt == null and (p.w.k == "missile" or p.w.k == "bomb" or p.w.k == "rocket" or p.w.indirect) and not (p.tgt and p.tgt.cls == "air"))
 	claims = {}; for p in g.projs: if p.tgt != null and not p.dead: claims[p.tgt] = claims.get(p.tgt, 0) + 1
 	for p in g.threats: p.aimed = 0

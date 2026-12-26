@@ -27,6 +27,7 @@ func run(game) -> void:
 		if a.begins_with("--test="): part = a.substr(7)
 		if a.begins_with("--size="): big = int(a.substr(7))
 	g.yard.quick = not part in ["yard", "battle", "perf", "airsim", "techsim", "collsim", "huntsim", "citysim"] # the other parts buy units to test something else
+	g.opt.v.fast = not "--slow" in OS.get_cmdline_user_args() # --slow: without the remembered places and heights
 	g.opt.v.few = not "--every" in OS.get_cmdline_user_args() # --every: far units calculated every step, to compare
 	await frames(60)
 	if part in ["all", "core"]: await core()
@@ -67,6 +68,7 @@ func run(game) -> void:
 	if part in ["all", "riders"]: await riders()
 	if part == "lateperf": await lateperf()
 	if part == "stepperf": await stepperf()
+	if part in ["all", "fast"]: await fast()
 	if part in ["all", "yards"]: await yards()
 	if part in ["all", "wrecks"]: await wrecks()
 	if part in ["all", "repair"]: await repair()
@@ -1601,13 +1603,13 @@ func tap(k: int) -> void: # press and let go of a key, like a player
 	for down in [true, false]: var e := InputEventKey.new(); e.physical_keycode = k as Key; e.keycode = k as Key; e.unicode = k if k >= KEY_0 and k <= KEY_9 else 0; e.pressed = down; Input.parse_input_event(e); await frames(2)
 func settings() -> void: # the settings window, its file, chosen keys: scripts/settings.gd
 	var O = g.opt; var vp := get_viewport(); ok("tests use their own file", O.file == "user://settings_test.cfg"); ok("standard is High", O.preset() == "high" and vp.scaling_3d_scale == 1.0 and vp.msaa_3d == Viewport.MSAA_2X and g.cam.fov == 65.0)
-	for n in ["Graphics", "Screen", "Sound", "Mouse and keys"]: O.tab = n; O.open(); await frames(4); await snap("settings_" + n.left(5)); ok(n + " fits on the screen", Rect2(Vector2.ZERO, g.hud.size).encloses(O.box.get_rect()), "%v of %v" % [O.box.size, g.hud.size])
+	for n in ["Graphics", "Speed", "Screen", "Sound", "Mouse and keys"]: O.tab = n; O.open(); await frames(4); await snap("settings_" + n.left(5)); ok(n + " fits on the screen", Rect2(Vector2.ZERO, g.hud.size).encloses(O.box.get_rect()), "%v of %v" % [O.box.size, g.hud.size])
 	O.v.merge(O.PRESETS.low, true); O.apply(); await frames(3); var far := 0.0
 	for t in g.world.deco.values(): for o in t.get_children(): if o is MultiMeshInstance3D: far = maxf(far, o.visibility_range_end)
 	var e: Ent = g.live.filter(func(q): return q.m.has("lod"))[0]; ok("Low does what it says", is_equal_approx(vp.scaling_3d_scale, .7) and vp.msaa_3d == Viewport.MSAA_DISABLED and not g.env.ssao_enabled and far == 1200.0 and is_equal_approx(e.m.lod[0][0].visibility_range_end, clampf(e.m.lod[0][3] * .4, 40, 4000)), "trees to %.0f m" % far)
 	O.v.shadow = 0; O.apply(); ok("shadows off", not g.sun.shadow_enabled); O.v.shadow = 1; O.v.vol = 50; O.v.beep = 0; O.apply(); ok("volume", absf(AudioServer.get_bus_volume_db(0) + 6.02) < .1 and g.fx.beeper.volume_db < -60)
 	O.tab = "Mouse and keys"; O.wait = KEY_T; O.show_box(); await tap(KEY_SEMICOLON); ok("new key for the missile camera", O.phys(KEY_T) == KEY_SEMICOLON and O.logic(KEY_SEMICOLON) == KEY_T and O.logic(KEY_T) == KEY_NONE and O.t("{T} next") == OS.get_keycode_string(KEY_SEMICOLON) + " next")
-	O.tab = "Graphics"; O.open(); await frames(2); var fe: LineEdit = O.body.find_child("FpsField", true, false); var fs: HSlider = fe.get_parent().get_child(1); fs.value = 60; ok("the slider limits the frame rate", Engine.max_fps == 60 and fe.text == "60"); fe.grab_focus(); fe.edit(); fe.text = ""; await tap(KEY_7); await tap(KEY_5); await tap(KEY_ENTER); await frames(2); ok("a typed number does too", O.v.fps == 75 and Engine.max_fps == 75 and O.box.visible, "%d" % Engine.max_fps); await snap("settings_fps"); fe.text = "5"; fe.text_submitted.emit("5"); ok("never below 30", Engine.max_fps == 30); fs.value = fs.max_value; ok("right end: no limit", Engine.max_fps == 0 and fe.text == ""); O.tab = "Mouse and keys"
+	O.tab = "Speed"; O.open(); await frames(2); var fe: LineEdit = O.body.find_child("FpsField", true, false); var fs: HSlider = fe.get_parent().get_child(1); fs.value = 60; ok("the slider limits the frame rate", Engine.max_fps == 60 and fe.text == "60"); fe.grab_focus(); fe.edit(); fe.text = ""; await tap(KEY_7); await tap(KEY_5); await tap(KEY_ENTER); await frames(2); ok("a typed number does too", O.v.fps == 75 and Engine.max_fps == 75 and O.box.visible, "%d" % Engine.max_fps); await snap("settings_fps"); fe.text = "5"; fe.text_submitted.emit("5"); ok("never below 30", Engine.max_fps == 30); fs.value = fs.max_value; ok("right end: no limit", Engine.max_fps == 0 and fe.text == ""); O.tab = "Mouse and keys"
 	O.wait = KEY_M; O.show_box(); await tap(KEY_G); ok("a key in use is swapped", O.phys(KEY_M) == KEY_G and O.phys(KEY_G) == KEY_M, O.note); await snap("settings_swap"); O.wait = KEY_B; await tap(KEY_1); ok("fixed keys are refused", O.phys(KEY_B) == KEY_B and O.wait == KEY_B, O.note); await tap(KEY_ESCAPE); ok("Esc cancels the key first", O.wait == 0 and O.box.visible); await tap(KEY_ESCAPE); ok("Esc closes the window", not O.box.visible)
 	O.v.sens = 200; O.v.inv = true; ok("mouse", O.look(Vector2(3, 4)) == Vector2(6, -8)); O.save_file(); O.v = O.STD.duplicate(); O.std_keys(); ok("read", O.load_file()); ok("kept in the file", O.v.sens == 200 and O.v.scale == 70 and O.v.vol == 50 and O.phys(KEY_T) == KEY_SEMICOLON and O.phys(KEY_M) == KEY_G)
 	g.S.size = 4; g.S.role = "fight"; g.S.mode = "capture"; g.hud.menu.hide(); g.start(); await frames(5); g.spawn_sel = g.spawn_points(0)[0]; g.deploy("inf"); await frames(5); await tap(KEY_G); ok("the chosen key works in the game", g.hud.big); await tap(KEY_G); await tap(KEY_M); ok("the old one does not", not g.hud.big)
@@ -2138,7 +2140,7 @@ func _far(u: Ent, v: Ent) -> float: return Vector2(u.pos.x - v.pos.x, u.pos.z - 
 func _new(ty: String, x: float, z: float, h := -1.0, t := 0) -> Ent: # at x, z around the origin, h metres above the ground
 	var p := Vector3(x, 0, z); p.y = Map.gh(p) if h < 0 else 0.0; var u: Ent = g.make_unit(ty, t, p, 0.0, false, 1, ["us", "ru"][t]); u.extra = true
 	if h >= 0: if u.dom == "jet": g.ops.lift(u, h); g.ops.fill(u); u.speed = u.d.spd; u.fwd = Vector3(0, 0, 1); u.vel = u.fwd * u.speed
-	g.step(.01); return u
+	g.big_t = 0.0; g.step(.01); return u # sorted into the squares of the map at once
 func _convoy(k: int, w: Vector2) -> void:
 	var T = g.tr; var V = g.cvy
 	if k <= 1: # fighters with a bomber, with a slow transport plane
@@ -4036,12 +4038,34 @@ func riders() -> void: # how many soldiers ride in a new transport: "Soldiers on
 	g.hud.show_spawn(); await frames(8); ok("it fits with everything researched", Rect2(Vector2.ZERO, g.hud.size).encloses(g.hud.spawn_box.get_global_rect()), "%s, %d choices, scale %.2f" % [g.hud.spawn_box.get_global_rect(), g.hud.kit_row.get_child_count(), g.hud.spawn_box.scale.x]); await snap("riders_spawn_all")
 	small.call(true); await frames(12); g.hud.show_spawn(); await frames(8); ok("the respawn window in a small window", Rect2(Vector2.ZERO, g.hud.size).encloses(g.hud.spawn_box.get_global_rect()), "%s in %s" % [g.hud.spawn_box.get_global_rect(), g.hud.size]); await snap("riders_small_spawn"); small.call(false); await frames(8)
 	g.tech.pts = 99.0; g.sup[0] = 2.0; g.spawn_sel = first.call("apc"); g.deploy("apc"); ok("too little supply as one unit", g.player.cargo.size() == 2 and "2 of 8 soldiers got in, no supply left" in g.hud.msg_s, g.hud.msg_s); await frames(3); await snap("riders_play_few"); T.men.clear(); g.S.prog = false
-func stepperf() -> void: # milliseconds of the rules alone in a large battle, 5 minutes in: --size=, --every, --one (no other processors). --steps= steps measured
-	var n := 400; for a in OS.get_cmdline_user_args(): if a.begins_with("--steps="): n = int(a.substr(8))
+func fast() -> void: # the remembered places and heights (setting "fast") give the same answers as asking every time
+	g.hud.menu.hide(); g.S.prog = false; g.S.size = 128; g.S.start = 10; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; seed(5); g.start(); await frames(5); g.cmd.set_auto(2); g.set_process(false); g.opt.v.fast = true
+	for i in 900: g.step(.1); if i % 60 == 0: await frames(1)
+	var diff := 0; var seen := 0; var all := 0
+	for turn in 6:
+		for i in 60: g.step(.05)
+		await frames(1); g.big_t = 0.0; g._sort_big(.01); var R := []; var keep: Array = g.spotted.duplicate(); var con: Dictionary = g.fog.contacts.duplicate()
+		for way in [true, false]: g.fast = way; g.spotted = [{}, {}]; for i in g.live.size() / 10 + 2: g._spot(0.0); if i == g.live.size() / 10 + 1: R.append(g.spotted)
+		g.spotted = keep; g.fog.contacts = con; g.fast = true
+		for t in 2:
+			for e in g.live: if e.unit and e.team == t: all += 1; var a: bool = R[0][1 - t].has(e); var b: bool = R[1][1 - t].has(e); seen += int(b); diff += int(a != b)
+	ok("the same units are seen", diff == 0 and seen > 40, "%d of %d seen, %d different" % [seen, all, diff])
+	var off := 0; var n := 0; for u in g.live: if u.dom == "ground" and u.kin != "inf" and u.fall.is_empty() and u.ride == null: n += 1; off += int(absf(u.pos.y - Map.stand(u.pos, .9)) > .6)
+	ok("vehicles stand on the ground", off == 0 and n > 30, "%d of %d not" % [off, n])
+func stepperf() -> void: # milliseconds of the rules alone in a large battle, 5 minutes in: --size=, --every, --slow. --steps= steps measured, --warm= steps of 0.1 s before that
+	var n := 400; var warm := 3000
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--steps="): n = int(a.substr(8))
+		elif a.begins_with("--warm="): warm = int(a.substr(7))
 	g.hud.menu.hide(); g.S.prog = false; g.S.size = big; g.S.start = 10; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; seed(5); g.start(); await frames(5); g.cmd.set_auto(2); g.set_process(false)
-	for i in 3000: g.step(.1); if i % 100 == 0: await frames(1)
+	for i in warm: g.step(.1); if i % 100 == 0: await frames(1)
 	var f := []; if g.has_method("m_"): g.set("T_", {})
-	for i in n: var a := Time.get_ticks_usec(); g.step(.025); f.append(Time.get_ticks_usec() - a); if i % 20 == 0: await frames(1)
+	var both := "--both" in OS.get_cmdline_user_args(); var two := [[], []] # --both: the two ways in turn, in the same battle
+	for i in n:
+		if both: g.opt.v.fast = i / 20 % 2 == 0
+		if i % 20 == 0: g.big_t = 0.0; await frames(1)
+		var a := Time.get_ticks_usec(); g.step(.025); a = Time.get_ticks_usec() - a; f.append(a); two[i / 20 % 2].append(a)
+	if both: for i in 2: print("SIM %s: %.2f ms" % [["fast", "as before"][i], two[i].reduce(func(x, y): return x + y, 0) / 1000.0 / two[i].size()])
 	var sum: int = f.reduce(func(a, b): return a + b, 0); f.sort(); print("SIM step %d per side: %.2f ms on average, middle %.2f, 1 of 100 over %.1f, %d alive, %d projectiles" % [big, sum / 1000.0 / n, f[n / 2] / 1000.0, f[n * 99 / 100] / 1000.0, g.live.size(), g.projs.size()])
 	if g.has_method("m_"): var K: Array = g.get("T_").keys(); K.sort_custom(func(a, b): return g.get("T_")[a] > g.get("T_")[b]); for k in K: print("SIM   %-14s %.3f" % [k, g.get("T_")[k] / 1000.0 / n])
 	ok("measured", true)

@@ -250,9 +250,13 @@ const NEAR := 650.0 # from here to the middle of a tile its trees are the light 
 func _mm(par: Node3D, me: Mesh, xf: Array, cols: Array, light: Mesh = null) -> MultiMeshInstance3D:
 	if xf.is_empty(): return null
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = me; mm.instance_count = xf.size()
-	for i in xf.size(): mm.set_instance_transform(i, xf[i]); mm.set_instance_color(i, cols[i])
+	var B := PackedFloat32Array(); B.resize(xf.size() * 16); var n := 0 # all at once, and never read back: that would make the game wait for the graphics
+	for i in xf.size():
+		var T: Transform3D = xf[i]; var b := T.basis; var q := T.origin; var c: Color = cols[i]
+		B[n] = b.x.x; B[n + 1] = b.y.x; B[n + 2] = b.z.x; B[n + 3] = q.x; B[n + 4] = b.x.y; B[n + 5] = b.y.y; B[n + 6] = b.z.y; B[n + 7] = q.y; B[n + 8] = b.x.z; B[n + 9] = b.y.z; B[n + 10] = b.z.z; B[n + 11] = q.z; B[n + 12] = c.r; B[n + 13] = c.g; B[n + 14] = c.b; B[n + 15] = c.a; n += 16
+	mm.buffer = B
 	var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.visibility_range_end = tree_far; par.add_child(o); if light == null: return o
-	var m2 := MultiMesh.new(); m2.transform_format = MultiMesh.TRANSFORM_3D; m2.use_colors = true; m2.mesh = light; m2.instance_count = xf.size(); m2.buffer = mm.buffer; var o2 := MultiMeshInstance3D.new(); o2.multimesh = m2; o2.visibility_range_begin = NEAR; o2.visibility_range_end = tree_far; o.visibility_range_end = minf(NEAR, tree_far); par.add_child(o2); o.set_meta("light", o2); return o
+	var m2 := MultiMesh.new(); m2.transform_format = MultiMesh.TRANSFORM_3D; m2.use_colors = true; m2.mesh = light; m2.instance_count = xf.size(); m2.buffer = B; var o2 := MultiMeshInstance3D.new(); o2.multimesh = m2; o2.visibility_range_begin = NEAR; o2.visibility_range_end = tree_far; o.visibility_range_end = minf(NEAR, tree_far); par.add_child(o2); o.set_meta("light", o2); return o
 func lay(o: MultiMeshInstance3D, i: int, X: Transform3D) -> void: # a tree falls over
 	o.multimesh.set_instance_transform(i, X); if o.has_meta("light"): o.get_meta("light").multimesh.set_instance_transform(i, X)
 var tree_far := 3200.0

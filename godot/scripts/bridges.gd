@@ -45,7 +45,7 @@ func place(B: Dictionary) -> String: # "near Surin"
 # ---------------- crossing ----------------
 func wade(u: Ent) -> float: # how fast a unit on the ground gets on: 1 = as usual
 	var x: float = u.pos.x + Map.ox; var z: float = u.pos.z + Map.oz; var y := Map.river(x, z)
-	if y - Map.height(x, z) < .9 or Map.deck(u.pos) > Map.NONE: return 1.0
+	if y == Map.NONE or y - Map.height(x, z) < .9 or Map.deck(u.pos) > Map.NONE: return 1.0
 	if u.is_player and hint < g.match_t: hint = g.match_t + 40; g.hud.msg("Crossing a river without a bridge is very slow")
 	return .35 if u.kin == "inf" else clampf(1.3 / maxf(.1, absf(u.speed)), .1, 1.0)
 

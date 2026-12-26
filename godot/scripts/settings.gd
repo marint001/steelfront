@@ -2,7 +2,7 @@ extends Node
 # Settings: graphics, sound, mouse and keys, kept in user://settings.cfg. "High" is the look the game was made with.
 # Keys: the code everywhere asks for the standard key (KEY_T = missile camera). phys() and logic() translate to and from the key the player chose,
 # and t("{T} next") writes the chosen key into a text.
-const STD := {full = false, vsync = true, fps = 0, scale = 100, aa = 1, shadow = 3, trees = 3200, detail = 100, fx = true, fov = 65, view = 100, grass = 2, show = true, compass = true, signs = true, vol = 100, beep = 100, sens = 100, inv = false, mute = true, rest = 120, few = true, tip = true} # tip: the commander has not seen the first hint yet
+const STD := {full = false, vsync = true, fps = 0, scale = 100, aa = 1, shadow = 3, trees = 3200, detail = 100, fx = true, fov = 65, view = 100, grass = 2, show = true, compass = true, signs = true, vol = 100, beep = 100, sens = 100, inv = false, mute = true, rest = 120, few = true, fast = true, tip = true} # tip: the commander has not seen the first hint yet
 const PRESETS := {low = {scale = 70, aa = 0, shadow = 1, trees = 1200, detail = 40, fx = false, view = 60, grass = 0}, medium = {scale = 85, aa = 1, shadow = 2, trees = 2000, detail = 70, fx = true, view = 80, grass = 1}, high = {scale = 100, aa = 1, shadow = 3, trees = 3200, detail = 100, fx = true, view = 100, grass = 2}, ultra = {scale = 100, aa = 2, shadow = 4, trees = 3200, detail = 160, fx = true, view = 130, grass = 3}}
 const SHADOW := [[], [2048, 300, 0], [4096, 450, 1], [4096, 700, 2], [8192, 1200, 3]] # atlas size, distance in metres, softness
 const KEYS := [
@@ -109,10 +109,12 @@ func _limit() -> void: # frame rate limit: a slider, and a field for an exact nu
 	s.value_changed.connect(func(x): v.fps = 0 if x >= FAST else int(x); e.text = str(v.fps) if v.fps > 0 else ""; Engine.max_fps = v.fps); s.drag_ended.connect(func(_c): save_file())
 	var typed := func(_t = ""): v.fps = clampi(int(e.text), 30, 1000) if int(e.text) > 0 else 0; e.text = str(v.fps) if v.fps > 0 else ""; s.set_value_no_signal(FAST if v.fps == 0 else mini(v.fps, FAST - 5)); Engine.max_fps = v.fps; save_file()
 	e.text_submitted.connect(func(_t): typed.call(); e.release_focus()); e.focus_exited.connect(typed)
+func _standard() -> void:
+	var tip: bool = v.tip; v = STD.duplicate(); v.tip = tip; std_keys(); note = ""; apply(); save_file(); g.hud.keys_changed(); show_box()
 func show_box() -> void:
 	var c: VBoxContainer = box.get_child(0); while c.get_child_count() > 1: var o := c.get_child(1); c.remove_child(o); o.queue_free()
 	c.add_theme_constant_override("separation", 10); var tabs := HBoxContainer.new(); c.add_child(tabs)
-	for n in ["Graphics", "Screen", "Sound", "Mouse and keys"]: var b: Button = g.hud._btn(n, func(): tab = n; wait = 0; note = ""; show_box()); b.toggle_mode = true; b.set_pressed_no_signal(tab == n); b.custom_minimum_size.x = 170; tabs.add_child(b)
+	for n in ["Graphics", "Speed", "Screen", "Sound", "Mouse and keys"]: var b: Button = g.hud._btn(n, func(): tab = n; wait = 0; note = ""; show_box()); b.toggle_mode = true; b.set_pressed_no_signal(tab == n); b.custom_minimum_size.x = 150; tabs.add_child(b)
 	body = VBoxContainer.new(); body.custom_minimum_size.y = 560; body.add_theme_constant_override("separation", 6); c.add_child(body)
 	if tab == "Graphics":
 		var h := _row("Quality"); var now := preset()
@@ -121,7 +123,9 @@ func show_box() -> void:
 		_pick("3D resolution", "scale", [[50, "50%"], [70, "70%"], [85, "85%"], [100, "Full"]], "Helps most on a slow graphics card. Text stays sharp.")
 		_pick("Shadows", "shadow", [[0, "Off"], [1, "Low"], [2, "Medium"], [3, "High"], [4, "Ultra"]]); _pick("View distance", "view", [[60, "Near"], [80, "Medium"], [100, "Far"], [130, "Very far"]], "How far you see land. More when you fly high."); _pick("Grass", "grass", [[0, "Off"], [1, "Low"], [2, "Medium"], [3, "High"]], "Grass around you. Costs a little speed."); _pick("Trees and houses up to", "trees", [[1200, "1.2 km"], [2000, "2 km"], [3200, "3.2 km"]]); _pick("Model detail", "detail", [[40, "Low"], [70, "Medium"], [100, "High"], [160, "Ultra"]], "How far away vehicles keep their full detail")
 		_pick("Smooth edges", "aa", [[0, "Off"], [1, "2x"], [2, "4x"], [3, "8x"]]); _pick("Soft shading and glow", "fx", [[false, "Off"], [true, "On"]])
+	elif tab == "Speed":
 		_pick("Units and missiles far away", "few", [[true, "Every third step"], [false, "Every step"]], "Faster battles. Speeds, travel times and hits stay the same. If something far away looks wrong, choose Every step: that is how it was before.")
+		_pick("Large battles", "fast", [[true, "Fast calculation"], [false, "As before"]], "Fast remembers who is where and how high the ground is instead of asking again and again. Both ways follow the same rules. If units behave strangely, choose As before.")
 		_limit()
 	elif tab == "Screen":
 		_slide("Field of view", "fov", 50, 100, 1, "°")
@@ -137,5 +141,5 @@ func show_box() -> void:
 			for q in s[1]:
 				var k: int = q[0]; var h := HBoxContainer.new(); col.add_child(h); var l: Label = g.hud._lab(q[1], 15, g.hud.INK); l.custom_minimum_size.x = 190; h.add_child(l)
 				var b: Button = g.hud._btn("..." if wait == k else nm(k), func(): wait = k; note = "Press the new key for \"%s\"" % q[1]; show_box(), wait == k); b.custom_minimum_size.x = 96; b.add_theme_font_size_override("font_size", 15); h.add_child(b)
-	var f := HBoxContainer.new(); c.add_child(f); f.add_child(g.hud._btn("Close", close, true)); f.add_child(g.hud._btn("Everything back to standard", func(): var tip: bool = v.tip; v = STD.duplicate(); v.tip = tip; std_keys(); note = ""; apply(); save_file(); g.hud.keys_changed(); show_box()))
+	var f := HBoxContainer.new(); c.add_child(f); f.add_child(g.hud._btn("Close", close, true)); f.add_child(g.hud._btn("Everything back to standard", _standard))
 	box.reset_size(); box.position = (g.hud.size - box.size) / 2

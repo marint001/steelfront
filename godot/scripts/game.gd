@@ -751,7 +751,11 @@ func drive(u: Ent, dt: float, stop: bool, slow: float, _staying := true) -> void
 	if not u.is_player and not u.cargo.is_empty() and u.ride == null and not u.job.has("seat") and not u.ord.get("full", false) and u.ord.get("esc") == null and dd < 90 and not (u.ord.is_empty() and autonomy(u.team) == 0): tr.unload_all(u, true)
 	if not u.cargo.is_empty() and sqd.contact(u): sqd.dismount(u)
 	var des: float = atan2(dx, dz) + (cvy.lean(u) if not road and u.ord.has("grp") else 0.0)
-	for k in 7: var q := u.pos + Vector3(sin(des), 0, cos(des)) * 16; if Map.open(q) and Map.in_bounds(q) and not city.bans(u, q) and (u.kin == "inf" or Map.gh(q) - u.pos.y < 13): break; des += .6 * u.side
+	var wx_ := u.pos.x + Map.ox; var wz_ := u.pos.z + Map.oz; var same := fast and absf(wx_ - u.wa_x) + absf(wz_ - u.wa_z) < 4 and absf(des - u.wa) < .06 # 16 m ahead was free a moment ago
+	if not same: u.wa = des; u.wa_x = wx_; u.wa_z = wz_
+	for k in 0 if same else 7:
+		if k > 0: u.wa = INF
+		var q := u.pos + Vector3(sin(des), 0, cos(des)) * 16; if _free(u, q): break; des += .6 * u.side
 	u.av_t -= dt; if u.av_t <= 0: col.steer(u, des, minf(dd, sqrt(dx * dx + dz * dz)), road)
 	if u.av < 100: des = u.av
 	var sp: float = 0.0 if stop else u.d.spd * slow * (.45 if dd < 30 else 1.0) * (1.25 if road and u.kin != "inf" else 1.0); if u.ord.has("grp") and not u.is_player: sp = cvy.pace(u, sp)
@@ -764,6 +768,8 @@ func drive(u: Ent, dt: float, stop: bool, slow: float, _staying := true) -> void
 		if u.paved(): u.pi += 2 if u.pi < u.path.size() - 4 else 0
 		elif u.pi < u.path.size(): u.routed = false # off the roads every point leads to a bridge or a road: leave none out, look again
 	if u.stuck > 5: u.last = u.pos; u.stuck = 0
+func _free(u: Ent, q: Vector3) -> bool: # can a unit on the ground go there?
+	var y := Map.gh(q); return (y > .6 or Map.river(q.x + Map.ox, q.z + Map.oz) > Map.NONE) and Map.in_bounds(q) and not city.bans(u, q) and (u.kin == "inf" or y - u.pos.y < 13)
 const ROTOR := {acc = 1.0, turn = 1.0, climb = 12.0, side = .5} # a helicopter without its own line in src/js/flight.js
 func ai_heli(u: Ent, dt: float) -> void:
 	if u.ord.get("esc") != null: cvy.near(u, dt)
@@ -857,16 +863,16 @@ func drop_flares(u: Ent) -> void:
 
 # ================= movement =================
 const REACH := 1.6 # metres over which a slope is measured: per frame, a kerb of a few centimetres would be a wall at a high frame rate
-func _steep(u: Ent, low: float) -> bool: # too steep for wheels and tracks
+func _steep(u: Ent, low: float, y: float) -> bool: # too steep for wheels and tracks. y: the height under it
 	var v := Vector3(u.vel.x, 0, u.vel.z); if v.length_squared() < 1e-6: return false
-	return (Map.stand(u.pos + v.normalized() * REACH, low) - Map.stand(u.pos, low)) / REACH > .9
+	return (Map.stand(u.pos + v.normalized() * REACH, low) - y) / REACH > .9
 func ground_move(u: Ent, dt: float) -> void:
 	var inf := u.kin == "inf"; var low := 1.2 if inf else .9; var slow: float = bri.wade(u); var n: Vector3 = u.pos + Vector3(u.vel.x, 0, u.vel.z) * dt * slow; n.y = u.pos.y; var h := Map.stand(n, low)
 	if city.bars(u, n): u.speed *= .5
-	elif (h > (-.6 if inf else .4) or Map.open(n)) and (inf or not _steep(u, low)): u.pos.x = n.x; u.pos.z = n.z
+	elif (h > (-.6 if inf else .4) or Map.open(n)) and (inf or not _steep(u, low, u.pos.y if fast and u.pos.x + Map.ox == u.at_x and u.pos.z + Map.oz == u.at_z else Map.stand(u.pos, low))): u.pos.x = n.x; u.pos.z = n.z
 	else: u.speed *= .5
 	u.ct -= dt; if u.ct <= 0: col.ground(u, dt)
-	var g := Map.stand(u.pos, low); if inf: u.vy -= 22 * dt; u.pos.y += u.vy * dt; if u.pos.y <= g: u.pos.y = g; u.vy = 0
+	var g := h if fast and u.pos.x == n.x and u.pos.z == n.z else Map.stand(u.pos, low); u.at_x = u.pos.x + Map.ox; u.at_z = u.pos.z + Map.oz; if inf: u.vy -= 22 * dt; u.pos.y += u.vy * dt; if u.pos.y <= g: u.pos.y = g; u.vy = 0
 	if not inf: u.pos.y = g
 	u.vel.y = 0
 func heli_move(u: Ent, dt: float) -> void:
@@ -930,7 +936,8 @@ func sync(u: Ent, dt: float) -> void:
 		"ground":
 			if u.kin == "inf": n.rotation = Vector3(0, u.yaw, 0); _legs(u, dt)
 			else:
-				var e := 3.0; var nn := Vector3(Map.stand(u.pos - Vector3(e, 0, 0)) - Map.stand(u.pos + Vector3(e, 0, 0)), 2 * e, Map.stand(u.pos - Vector3(0, 0, e)) - Map.stand(u.pos + Vector3(0, 0, e))).normalized(); u.up = u.up.lerp(nn, minf(1, dt * 6 + .01)).normalized(); n.basis = Basis(Quaternion(Vector3.UP, u.up)) * Basis(Vector3.UP, u.yaw)
+				var e := 3.0; var wp := Vector3(u.pos.x + Map.ox, u.pos.y, u.pos.z + Map.oz); if not fast or wp.distance_squared_to(u.nat) > (.09 if near_cam(u.pos, 1200) else 6.0): u.nat = wp; u.nn = Vector3(Map.stand(u.pos - Vector3(e, 0, 0)) - Map.stand(u.pos + Vector3(e, 0, 0)), 2 * e, Map.stand(u.pos - Vector3(0, 0, e)) - Map.stand(u.pos + Vector3(0, 0, e))).normalized()
+				u.up = u.up.lerp(u.nn, minf(1, dt * 6 + .01)).normalized(); n.basis = Basis(Quaternion(Vector3.UP, u.up)) * Basis(Vector3.UP, u.yaw)
 				_wheels(u, dt)
 				if u.speed > 5 and randf() < dt * 14 and near_cam(u.pos, 1500): fx.emit(0, u.pos - Vector3(sin(u.yaw), 0, cos(u.yaw)) * 3.5, fx.rv(.8) + Vector3(0, .8, 0), 2.2, .7, 3, Color(.55, .48, .36, .28), 1.0)
 		"heli": n.basis = Basis.from_euler(Vector3(u.pitch, u.yaw, u.roll), EULER_ORDER_YXZ)
@@ -1208,6 +1215,7 @@ const UNSEEN := 3500.0   # metres from the camera: closer units are always calcu
 const HIDDEN := 9000.0   # the same for missiles, whose smoke is seen further
 const CLOSE_BY := 5000.0 # size of the squares in `big`: a missile with an enemy in its square or the next ones is calculated every step
 var tick := 0; var few := true; var big := [{}, {}]; var sides := [[], []]; var big_t := 0.0 # by team: 5 km square: its units and buildings; all of them
+var fast := true; var pp := [PackedVector2Array(), PackedVector2Array()]; var pr := [[], []] # packed lists in the order of `sides`: places in world metres, and how far each one could see at most (squared): aircraft, ships, the rest. Running through them costs a tenth of asking the units themselves (setting "fast")
 func _sort_big(dt: float) -> void: # who is where, roughly, four times a second
 	big_t -= dt; if big_t > 0: return
 	big_t = .25; big = [{}, {}]; sides = [[], []]
@@ -1215,6 +1223,26 @@ func _sort_big(dt: float) -> void: # who is where, roughly, four times a second
 		var k := Vector2i(floori((e.pos.x + Map.ox) / CLOSE_BY), floori((e.pos.z + Map.oz) / CLOSE_BY)); var B: Dictionary = big[e.team]; sides[e.team].append(e)
 		if B.has(k): B[k].append(e)
 		else: B[k] = [e]
+	if not fast: return
+	for t in 2:
+		var P := PackedVector2Array(); var A := PackedFloat32Array(); var V := PackedFloat32Array(); var G := PackedFloat32Array()
+		for e: Ent in sides[t]: var m := _most(e); P.append(Vector2(e.pos.x + Map.ox, e.pos.z + Map.oz)); A.append(m.x * m.x); V.append(m.y * m.y); G.append(m.z * m.z)
+		pp[t] = P; pr[t] = [A, V, G]
+func _most(o: Ent) -> Vector3: # how far it sees an aircraft or drone, a ship or sea drone, anything else, under the best conditions: never less than _spot() finds, 400 m more because the places are up to a quarter of a second old
+	var a := 9000.0; var s := 15000.0; var g := 3000.0
+	match o.dom:
+		"struct": a = maxf(8000, o.see); s = 3000.0
+		"sea": a = 45000.0; s = 40000.0; g = 12000.0
+		"jet": a = maxf(9000, o.d.get("air", 25000.0)); s = 30000.0; g = 7000.0
+		"heli": a = 10000.0; s = 6000.0; g = 6000.0
+	if o.d.has("eyes"): s *= maxf(1, o.d.eyes); g *= maxf(1, o.d.eyes)
+	if o.type == "wtow": a = maxf(a, eye_.TOWER.air); s = maxf(s, eye_.TOWER.ship); g = maxf(g, eye_.TOWER.armor)
+	if o.type == "aa": a *= 2.5
+	if o.d.has("radar"): a = maxf(a, o.d.radar[0]); s = maxf(s, o.d.radar[1])
+	if o.d.has("sight"): a = maxf(a, o.d.sight); s = maxf(s, o.d.sight * 1.5); g = maxf(g, o.d.sight)
+	if o.type in ["dradar", "rdn"]: a = maxf(a, drn.RADAR)
+	if o.radar: a = maxf(a, maxf(eye_.FAST, eye_.PLANE))
+	return Vector3(maxf(a, drn.HEARS.get(o.type, 0.0)), s, g) + Vector3.ONE * 400
 func around(t: int, p: Vector3, r: float) -> Array: # everybody of team t who may be within r metres: a few more, never one less
 	r += 300.0; if r > CLOSE_BY * 2.5: return sides[t]
 	var x := p.x + Map.ox; var z := p.z + Map.oz; var L := []
@@ -1229,7 +1257,7 @@ func far_shot(p: Dictionary) -> bool: # a guided missile on its way, with nothin
 	for i in range(-1, 2): for j in range(-1, 2): if B.has(Vector2i(x + i, z + j)): return false
 	return true
 func step(dt: float) -> void:
-	match_t += dt; live = ents.filter(func(e): return e.alive and e.in_v == null); awy.update(); ops.update(); haul.update(dt); tr.loading(dt); nav.update(dt); grid.clear(); tick += 1; few = opt.v.few; _sort_big(dt)
+	match_t += dt; live = ents.filter(func(e): return e.alive and e.in_v == null); awy.update(); ops.update(); haul.update(dt); tr.loading(dt); nav.update(dt); grid.clear(); tick += 1; few = opt.v.few; fast = opt.v.fast; _sort_big(dt)
 	for e in live: var g := Vector2i(floori(e.pos.x / 800), floori(e.pos.z / 800)); if grid.has(g): grid[g].append(e)
 	else: grid[g] = [e]
 	for t in 2:
@@ -1317,8 +1345,12 @@ func _spot(_dt: float) -> void: # a few targets per frame, so the cost is even
 		var sp: Dictionary = spotted[1 - e.team]; var rc: Dictionary = recon[1 - e.team]; if rc.t > 0 and Vector2(e.pos.x + Map.ox - rc.x, e.pos.z + Map.oz - rc.z).length() < rc.r: sp[e] = match_t + 1.5; if e.team == 1: fog.contacts[e] = [e.pos.x + Map.ox, e.pos.z + Map.oz, match_t]
 		if sp.get(e, 0.0) > match_t + 1.2 and rc.t > 0: continue
 		var a := e.cls == "air"; var s := e.cls == "ship"; var dr := e.dom == "drone"; var seek: bool = dr or e.d.has("orbit"); var loud := e.type == "jam" or e.type == "dradar"; var ep := e.pos
-		for o in live:
-			if o.team == e.team: continue
+		var n := live.size(); var P: PackedVector2Array; var R: PackedFloat32Array; var at := Vector2(ep.x + Map.ox, ep.z + Map.oz); var f := pow(maxf(1, e.stealth), 2); var L: Array = live
+		if fast: L = sides[1 - e.team]; n = L.size(); P = pp[1 - e.team]; R = pr[1 - e.team][0 if a else 1 if s or e.d.has("ram") else 2]
+		if loud: f = INF
+		for i in n:
+			if fast and P[i].distance_squared_to(at) > R[i] * f: continue
+			var o: Ent = L[i]; if o.team == e.team or not o.alive or o.in_v != null: continue
 			var d2 := o.pos.distance_squared_to(ep); if o.dom == "jet" and not a and not o.gnd: d2 -= pow(o.pos.y - ep.y, 2) # from high up a plane sees as much ground as from low down
 			if d2 > 3.6e9 and not o.d.has("radar"): continue # nothing but an AWACS sees further than 60 km
 			if o.type == "wtow" and eye_.tower(o, e): sp[e] = match_t + 3.0; if e.team == 1: fog.contacts[e] = [e.pos.x + Map.ox, e.pos.z + Map.oz, match_t]
