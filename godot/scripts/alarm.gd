@@ -28,6 +28,7 @@ func kind(w: Dictionary) -> String:
 	if w.ballistic: return "ballistic" if w.strat else "rocket"
 	if w.anti: return "ship"
 	return "cruise" if w.strat else "missile"
+func salvo(w: Dictionary) -> bool: return w.k == "missile" and kind(w) == "rocket" # rockets of launchers: many at once, so their triangles are smaller
 func heavy(k: String) -> bool: return k in ["cruise", "ship", "ballistic"]
 func seen(p: Dictionary) -> bool: return p.get("seen", -1.0) >= g.match_t
 func early(p: Dictionary) -> bool: return p.get("since", INF) + LEAD < g.match_t
@@ -149,7 +150,7 @@ func draw_map(h, o: CanvasItem, r: Rect2, P: Callable, names: bool) -> void:
 		if p.team == 1 and heavy(k): # where it goes, and when it is there
 			var d := dest(p); var e: Vector2 = P.call(d.x + Map.ox, d.z + Map.oz); var L: PackedVector2Array = h.cut_line(r, c, e); if L.size() > 1: o.draw_dashed_line(L[0], L[1], Color(col, .75), 1.4, 6)
 			if r.has_point(e) and not ends.any(func(q): return q.distance_to(e) < 26): ends.append(e); o.draw_arc(e, 11, 0, TAU, 24, col, 2, true); h.tx(e + Vector2(0, -15), "%d s" % secs(p), 14, col.lightened(.4), HORIZONTAL_ALIGNMENT_CENTER, 80, o)
-		if r.has_point(c): tri(o, c, Vector2(p.vel.x, p.vel.z), 6.0 if heavy(k) else 4.5, col)
+		if r.has_point(c): tri(o, c, Vector2(p.vel.x, p.vel.z), 6.0 if heavy(k) else 3.0 if salvo(p.w) else 4.5, col, 1.0 if salvo(p.w) else 1.6)
 const FAR := 40000.0 # metres from the camera
 func draw(h, o: CanvasItem) -> void: # in the 3D view: every missile of the enemy that we see, and our own large ones. The one that hunts the player has its big triangle in hud.gd
 	var n := 0
@@ -157,7 +158,7 @@ func draw(h, o: CanvasItem) -> void: # in the 3D view: every missile of the enem
 		if p.dead or p.cos or p.itgt != null or not p.w.k in ["missile", "bomb", "rocket"] or (g.shot != null and is_same(g.shot.get("p"), p)): continue
 		var k := kind(p.w); if (p.team == 0 and not heavy(k)) or (p.team == 1 and not g.demo and not seen(p)) or (g.player != null and p.tgt == g.player): continue
 		var c: Vector2 = h.proj(p.pos); var d: float = p.pos.distance_to(g.cam.position); if c == Vector2.INF or d > FAR or n >= 60: continue
-		n += 1; var f: Vector2 = h.proj(p.pos + p.vel.normalized() * maxf(2, d * .02)); var col := FOE if p.team == 1 else OWN; tri(o, c, f - c if f != Vector2.INF else Vector2.ZERO, 8.0 if heavy(k) else 5.5, col)
+		n += 1; var f: Vector2 = h.proj(p.pos + p.vel.normalized() * maxf(2, d * .02)); var col := FOE if p.team == 1 else OWN; tri(o, c, f - c if f != Vector2.INF else Vector2.ZERO, 8.0 if heavy(k) else 3.5 if salvo(p.w) else 5.5, col, 1.0 if salvo(p.w) else 1.6)
 		if heavy(k) and p.team == 1: h.tx(c + Vector2(0, 24), "%s  %d s" % [p.w.n, secs(p)], 12, col.lightened(.4), HORIZONTAL_ALIGNMENT_CENTER, 260, o)
 func tri(o: CanvasItem, c: Vector2, dir: Vector2, s: float, col: Color, edge := 1.6) -> void: # a slim triangle that points where it flies
 	var f := dir.normalized() if dir.length() > .01 else Vector2(0, -1); var n := f.orthogonal(); var L := func(q: float) -> PackedVector2Array: return PackedVector2Array([c + f * q * 1.3, c - f * q * .9 + n * q * .62, c - f * q * .9 - n * q * .62])
