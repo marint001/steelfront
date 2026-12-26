@@ -65,7 +65,7 @@ func new_match(is_demo: bool, fill := true) -> void: # fill = false: a saved gam
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null; p.mark = null
 	threats = []; awy.clear(); grid.clear(); projs.clear(); ents.clear(); live.clear(); player = null; shot = null; match_t = 0; bleed = 0; save.mine = false; save.t = save.EVERY; tech.reset(); tickets = [int(S.pts), int(S.pts)]; for q in recon: q.t = 0.0
-	fog.contacts.clear(); fog.t = 0; hunt.clear(); drn.clear(); lit.clear(); emc.clear(); lan.clear(); sto.clear(); spotted = [{}, {}]; view[1] = FACS[randi() % 3]; DF = DIFFS[S.diff]; abil = {x = 0.0, v = 30.0}; stats = {kills = 0, deaths = 0}; spawn_sel = {}; intc = [0, 0]
+	fog.contacts.clear(); fog.inview = [{}, {}]; fog.t = 0; hunt.clear(); drn.clear(); lit.clear(); emc.clear(); lan.clear(); sto.clear(); spotted = [{}, {}]; view[1] = FACS[randi() % 3]; DF = DIFFS[S.diff]; abil = {x = 0.0, v = 30.0}; stats = {kills = 0, deaths = 0}; spawn_sel = {}; intc = [0, 0]
 	cmd_t = [[randf_range(60, 100), randf_range(40, 80)], [randf_range(60, 100), randf_range(40, 80)]]
 	var F: Array = points.filter(func(p): return p.n == "Preah Vihear"); _origin(F[0].x, F[0].z)
 	for p in points: p.owner = tech.start_owner(p) if tech.on() else 0 if p.side == side(0) else 1 if p.side == side(1) else -1; p.prog = 1.0 if p.owner == 0 else -1.0 if p.owner == 1 else 0.0; _flag_look(p)
@@ -328,7 +328,7 @@ func fire(u: Ent, i: int, ap: Vector3, tgt: Ent, alt := {}) -> bool: # alt: anot
 		"drone":
 			if not drn.launch(u, w, ap, tgt): return false
 			o = drn.list[-1].px
-		"bullet": dir = (dir + Vector3(0, scp.zero(u, w, ap.distance_to(mp)), 0) + fx.rv(j)).normalized(); o = _proj(w, u, u.team, mp, dir * w.spd + (u.vel if air else Vector3.ZERO), "tracer", w.rng * 1.4 / w.spd); o.g = 2.0; fx.muzzle(mp, .8 if w.dt == "small" else 1.6)
+		"bullet": dir = (dir + Vector3(0, scp.zero(u, w, ap.distance_to(mp)), 0) + fx.rv(j)).normalized(); o = _proj(w, u, u.team, mp, dir * w.spd + (u.vel if air else Vector3.ZERO), "tracer", (maxf(w.rng * 1.4, drn.FLAK * 1.1) if u.tgt != null and drn.spy_(u.tgt) and not u.is_player else w.rng * 1.4) / w.spd); o.g = 2.0; fx.muzzle(mp, .8 if w.dt == "small" else 1.6)
 		"shell":
 			var b := lob(mp, ap, w) if w.mort else ballistic(mp, ap, w.spd, w.g); o = _proj(w, u, u.team, mp, b[0] + fx.rv(j * b[0].length()), "shell", 60); o.g = w.g; fx.muzzle(mp, 5); if w.smart: o.tgt = tgt; o.tpt = ap
 			if near_cam(mp, 3000): for k in 8: fx.emit(0, mp, dir * randf_range(4, 14) + fx.rv(2.5), 1.6, 1, 4.5, Color(.62, .6, .56, .5), 1.6, .6)
@@ -437,7 +437,9 @@ func _step_proj(p: Dictionary, dt: float) -> bool: # false = finished
 				if p.tgt.is_player: miss_w = .3
 				if d > 500 and p.tgt.cls != "air" and p.owner is Ent and p.owner.type == "atgm": tp.y += d * .012 # above the line of sight, clear of bushes and bumps, down at the end
 				if d > 2500 and p.tgt.cls != "air" and p.owner is Ent and p.owner.dom in ["jet", "sea"]: tp = _over(p.pos, tp, minf(p.mx * 2.5, d - 1200))
-				if not hulled(p.tgt) and (d < p.tgt.r + 4 or p.tgt.cls == "air" and p.tgt.dom != "drone" and d < 2.0 * p.spd * dt + 40 and _pass(p, p.tgt, dt) < p.tgt.r + 5): impact(p, p.tgt, "air"); return false # against aircraft the fuse sets it off as it flies past
+				if not hulled(p.tgt) and (d < p.tgt.r + 4 or p.tgt.cls == "air" and (p.tgt.dom != "drone" or drn.spy_(p.tgt)) and d < 2.0 * p.spd * dt + 40 and _pass(p, p.tgt, dt) < p.tgt.r + 5):
+					if drn.spy_(p.tgt) and randf() < drn.DUD: p.tgt = null; p.dead = true; shot_result(p, "MISS", false); fx.boom(p.pos, 4); return false
+					impact(p, p.tgt, "air"); return false # against aircraft the fuse sets it off as it flies past
 				if p.duel == false and p.tgt.cls == "air" and d < war.EW_AT: p.duel = true; war.jam(p)
 		if tp == Vector3.INF and p.tpt != Vector3.INF:
 			tp = p.tpt; var dh := Vector2(tp.x - p.pos.x, tp.z - p.pos.z).length()
@@ -594,7 +596,7 @@ func upd_defence(dt: float) -> void: shd.update(dt) # guns and missiles of ships
 # ================= AI =================
 func can_hit(w: Dictionary, e: Ent) -> bool:
 	if w.k == "drone": return w.grp == "attack" and e.cls != "air" or w.base and e.cls != "air"
-	if e.dom == "drone": return w.k == "bullet" or (w.lock == "air" and not drn.small(e))
+	if e.dom == "drone": return w.k == "bullet" or (w.lock == "air" and (not drn.small(e) or drn.spy_(e)))
 	if w.k == "bomb" or (w.anti and e.cls != "ship") or (w.airOnly and e.cls != "air") or (w.arm and not ld.emits(e)): return false
 	if w.lock == "air": return e.cls == "air" or (w.surf and e.cls == "ship")
 	if e.cls == "air": return w.k == "bullet" and w.dt == "cannon"
@@ -603,9 +605,10 @@ func ai_range(u: Ent, w: Dictionary) -> float: return w.rng * (.95 if w.base els
 func ai_weapon(u: Ent, e: Ent, dist: float, los: bool, need_ready := true) -> int:
 	var b := -1; var be := 0.0
 	for i in u.w.size():
-		var w: Dictionary = u.w[i]; if not can_hit(w, e) or dist > ai_range(u, w) or dist < w.near or (need_ready and (u.rel[i] > 0 or u.ammo[i] <= 0)) or (not los and not indirect(w)): continue
+		var w: Dictionary = u.w[i]; if not can_hit(w, e) or dist > (drn.FLAK if w.k == "bullet" and drn.spy_(e) and drn.flak(u) else ai_range(u, w)) or dist < w.near or (need_ready and (u.rel[i] > 0 or u.ammo[i] <= 0)) or (not los and not indirect(w)): continue
 		if w.k == "drone" and need_ready and not drn.ready(u, w): continue
 		if sqd.waste(u, w, e) or w.smart or w.crz or (e.unit and u.dom == "jet" and sto.land(w)): continue # guns and rockets for soldiers; guided shells: ai_shoot; cruise missiles from the ground: cruise.gd
+		if w.lock == "air" and drn.spy_(e) and (u.unit or not drn.missile(u, e, dist)): continue # vehicles and ships: shield.gd
 		if pln.keeps(u, w) or (w.lock == "air" and shd.covers(u, e)) or (w.k == "shell" and not u.sh.is_empty() and u.sh.deck != null and u.sh.deck != e): continue # kept for a planned attack; drones are left to its own defence; the main gun is busy with a boat
 		if w.surf and e.cls == "ship" and (dist > shd.SURF or nav.boat(e)): continue
 		if u.dom == "sea" and e.d.has("ram") and (w.k == "missile" or (w.k == "shell" and dist < nav.CLOSE)): continue # no cruise missile for a sea drone, and up close the big gun cannot follow it
@@ -627,19 +630,20 @@ func pick_target(u: Ent) -> void:
 			u.tgt = o; u.los = ol; return
 	if u.kin == "kam": u.tgt = drn.strategic(u) if u.ammo[0] > 0 and not (u.ord.get("load", false) and u.ord.done < 0) else null; u.los = true; return
 	if crz.one(u): u.tgt = null; return
-	var c := []; var sp: Dictionary = spotted[u.team]; var gunner: bool = not u.unit or u.type in drn.GUNNERS or u.cls == "air"; var m2 := u.max_r * u.max_r
-	for e: Ent in around(1 - u.team, u.pos, u.max_r):
+	var c := []; var sp: Dictionary = spotted[u.team]; var gunner: bool = not u.unit or u.type in drn.GUNNERS or u.cls == "air"; var fl: float = maxf(u.max_r, drn.FLAK if drn.flak(u) else 0.0); var m2 := u.max_r * u.max_r
+	for e: Ent in around(1 - u.team, u.pos, fl):
 		if not e.alive or e.in_v != null: continue
-		var d2 := e.pos.distance_squared_to(u.pos); if d2 > m2 or (d2 > 490000 * pow(scp.veil(e), 2) and e.unit and sp.get(e, 0.0) < match_t): continue
+		var d2 := e.pos.distance_squared_to(u.pos); if d2 > (fl * fl if drn.spy_(e) else m2) or (d2 > 490000 * pow(scp.veil(e), 2) and e.unit and sp.get(e, 0.0) < match_t): continue
 		if e.dom == "drone" and ((d2 > 90000 and sp.get(e, 0.0) < match_t) or (d2 > 250000 and not gunner) or (u.dom == "jet" and drn.small(e))): continue
 		if u.dom == "jet" and e.cls != "air" and (sto.barred(u, e) or u.ord.get("tgt") != null and u.ord.tgt.alive and u.ord.tgt != e): continue # with an order it keeps its weapons for that target
+		if not e.unit and (e.aux or u.dom != "jet") and not fog.target(u.team, e): continue # nobody of its side has found this defence, or sees this base now. Planes know where the bases are
 		if ops.let_go(u, e) or u.ord.get("esc") != null and u.ord.esc.alive and not cvy.hunts(u, e): continue
 		var d := sqrt(d2); if city.no(u, e.pos): continue
 		if not e.unit and S.mode in ["capture", "city"] and d > 4000 and ai_weapon(u, e, d, false, false) < 0: continue
 		if ai_weapon(u, e, d, true, false) < 0 and not (u.dom == "jet" and e.cls != "air" and d < 6000 and ld.bombs(u)): continue
 		if u.type == "heli" and e.cls == "air" and d > 1500 and ai_weapon(u, e, d, true) < 0: continue # only while a missile against aircraft is loaded
 		var more: float = 1.0 + .6 * shd.claims.get(e, 0) if u.missiles and e != u.tgt else 1.0 # others have already fired a missile at it: take the next one
-		c.append([d * more * ld.bias(u, e) * ops.care(u, e) * (1.8 if not e.unit else 1.0) * (.8 if e == u.tgt else 1.0), e, d])
+		c.append([d * more * ld.bias(u, e) * ops.care(u, e) * (1.8 if not e.unit else 3.0 if drn.spy_(e) else 1.0) * (.8 if e == u.tgt else 1.0), e, d])
 	if u.dom == "jet" and not u.ord.is_empty() and u.ord.done >= 0 and not u.ord.ret: var mid := Map.local(u.ord.x, u.ord.z); var far: float = tr.PATCH + u.ord.pat; c = c.filter(func(q): return Vector2(q[1].pos.x - mid.x, q[1].pos.z - mid.z).length() < far) # it holds a place or patrols
 	c.sort_custom(func(a, b): return a[0] < b[0]); var best: Ent = null; var los := true
 	for i in mini(4, c.size()):
@@ -706,9 +710,10 @@ func ai_shoot(u: Ent, dt: float) -> void:
 	if w.mort: c += t.vel * lob(u.pos, c, w)[2] * .9
 	elif w.k != "missile": c += t.vel * dist / maxf(w.spd, 300) * (2.5 if w.indirect else 1.0)
 	if art.exact(w): c += fx.rv(art.SURE) * Vector3(1, 0, 1)
+	elif w.k == "bullet" and drn.spy_(t): c += fx.rv(dist * drn.WILD)
 	elif w.lock == "": c += fx.rv(minf(dist, 6000) * DF.spread * (drn.spread(u) if t.dom == "drone" else nav.LAY if t.d.has("ram") else 1.0) * (1.6 * (.35 if w.mort else 1.0) * ac if w.indirect else SNIPE if u.type == "snip" else .3 if u.type == "mgp" else .4 if u.kin == "inf" and t.cls != "air" else ac) * (1.25 if t.is_player else 1.0)) * Vector3(1, .4, 1)
 	if u.aux and dist < fog.FLASH: fog.find(u) # whoever is shot at sees where it comes from
-	fire(u, i, c, t if w.lock != "" else null)
+	if fire(u, i, c, t if w.lock != "" else null) and w.lock == "air" and drn.spy_(t): drn.shots[t] = match_t
 func ai_ground(u: Ent, dt: float) -> void:
 	if u.ord.get("esc") != null: cvy.near(u, dt)
 	var t := u.tgt; var stop := false; var slow := 1.0
@@ -1301,8 +1306,7 @@ func _spot(_dt: float) -> void: # a few targets per frame, so the cost is even
 	for q in mini(10, live.size()):
 		spot_i = (spot_i + 1) % live.size(); var e := live[spot_i]
 		if not e.unit:
-			if e.aux: fog.look(e)
-			continue
+			fog.look(e); continue
 		var sp: Dictionary = spotted[1 - e.team]; var rc: Dictionary = recon[1 - e.team]; if rc.t > 0 and Vector2(e.pos.x + Map.ox - rc.x, e.pos.z + Map.oz - rc.z).length() < rc.r: sp[e] = match_t + 1.5; if e.team == 1: fog.contacts[e] = [e.pos.x + Map.ox, e.pos.z + Map.oz, match_t]
 		if sp.get(e, 0.0) > match_t + 1.2 and rc.t > 0: continue
 		var a := e.cls == "air"; var s := e.cls == "ship"; var dr := e.dom == "drone"; var seek: bool = dr or e.d.has("orbit"); var loud := e.type == "jam" or e.type == "dradar"; var ep := e.pos
@@ -1326,12 +1330,14 @@ func _spot(_dt: float) -> void: # a few targets per frame, so the cost is even
 			if dr and o.type == "aa": r *= 2.5 # its own radar
 			if not e.gnd: r = maxf(r * e.stealth * scp.veil(e), minf(r, 4000.0) if e.dom == "jet" else 0.0) # a radar finds a stealth plane late, eyes do not
 			if o.dom == "sea" and o.unit and not nav.boat(o): r = maxf(r, nav.radar(e))
+			if e.type == "d_lite": r = maxf(r, drn.hears(o))
 			var tune := false
 			if seek and (o.type == "dradar" or (o.type == "rdn" and not o.out and not emc.off(o))): r = maxf(r, drn.RADAR); tune = true
 			if o.radar and eye_.sees(o, e): r = maxf(r, eye_.range_of(e)); tune = true
 			if loud and o.dom != "drone": r = maxf(r, drn.LOUD); tune = true
 			if d2 > r * r or (not tune and needs_los(o, e) and not (o.dom == "drone" and o.pos.y > Map.ghw(o.pos) + 60) and not eye(o, e)): continue
 			if a and not dr and d2 > 6.25e6 and not emc.view(o, e): continue # low behind a hill
+			if e.type == "d_lite" and d2 > 6.25e6 and not emc.clear_way(o.pos + Vector3(0, alm.MAST.get(o.type, o.cy + 2.5), 0), e.center()): continue
 			sp[e] = match_t + 3.0; if e.team == 1: fog.contacts[e] = [e.pos.x + Map.ox, e.pos.z + Map.oz, match_t]
 			break
 func _commander(t: int, dt: float) -> void: # satellite and cruise missiles of the AI

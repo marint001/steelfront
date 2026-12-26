@@ -11,11 +11,12 @@ const WATCH := 180.0     # seconds it must be able to stay over a place, or it i
 const APART := 3000.0    # two drones never watch places closer together than this
 const MOST := 16         # in the air at the same time for each side
 const FRESH := 600.0     # seconds a place stays interesting after the last sight of an enemy there, unless a drone finds nobody
+const SAM := 9000.0      # metres to a missile battery
 const BURNT := 420.0     # seconds they keep away from where one was lost
 var g; var homes := {}; var marks: Array = [] # homes: {team or post: {rdy, wait, goal, mark}}; marks: world places of the player
-var t := 0.0; var turn := 0; var seen := [{}, {}]; var bad := [[], []]; var burnt := [[], []]; var land := [[], []]; var cand := [[], []]
+var t := 0.0; var turn := 0; var seen := [{}, {}]; var bad := [[], []]; var burnt := [[], []]; var sams := [[], []]; var land := [[], []]; var cand := [[], []]
 func setup(game) -> void: g = game
-func clear() -> void: homes = {}; marks = []; t = 0.0; seen = [{}, {}]; bad = [[], []]; burnt = [[], []]; land = [[], []]; cand = [[], []]
+func clear() -> void: homes = {}; marks = []; t = 0.0; seen = [{}, {}]; bad = [[], []]; burnt = [[], []]; sams = [[], []]; land = [[], []]; cand = [[], []]
 func w() -> Dictionary: return g.W.lite
 static func at(e: Ent) -> Vector2: return Vector2(e.pos.x + Map.ox, e.pos.z + Map.oz)
 func keeps(u: Ent) -> bool: return (u.type == "fpv" and u.unit and u.in_v == null or u.type == "dpad" and not u.out) and u.alive # may it launch them?
@@ -51,7 +52,8 @@ func _look(tm: int) -> void: # cand: [place, how much it matters]
 		elif u.tgt != null and u.tgt.alive and u.tgt.cls != "air": C.append([at(u.tgt), 4.0])
 	for p in g.points: C.append([Vector2(p.x, p.z), .12 if p.owner == tm else .4 if g.focus[tm].has(p) else .3])
 	cand[tm] = C.filter(func(q): return tm == 1 or not g.city.on() or not g.city.deep(q[0].x, q[0].y, g.city.AIR))
-func _dangers(tm: int) -> void: # bad: [x, z, metres to keep away]
+func _dangers(tm: int) -> void: # bad: [x, z, metres to keep away]; sams: known missile batteries, places near them are worth less
+	sams[tm] = g.live.filter(func(q): return q.team != tm and q.alive and not q.out and q.type in ["msl", "pd", "sam"] and (not q.aux or g.drn.known(q, tm))).map(at)
 	var L := []; var now: float = g.match_t
 	burnt[tm] = burnt[tm].filter(func(q): return q[3] > now)
 	for q in g.live:
@@ -101,6 +103,7 @@ func _think(u: Ent) -> void:
 			var v: float = q[1] / (1 + pow(d / 9000, 2)); if not H.goal.is_empty() and H.goal.on.distance_to(q[0]) < APART: v *= 1.6 # stays with what it watches
 			if v <= bs: continue
 			var tl := stay(u, q[0]); if tl < WATCH: continue
+			if sams[tm].any(func(b): return b.distance_to(q[0]) < SAM): v *= .4
 			v *= clampf(tl / 500, .4, 1); if v <= bs or _taken(u, q[0]): continue
 			var s := safe(tm, q[0], me); if s == Vector2.INF: continue
 			bs = v; G = {p = s, on = q[0], v = v}
@@ -147,7 +150,7 @@ func _landed(e: Ent, H: Dictionary) -> void:
 	e.alive = false; e.hp = 0; e.px.dead = true; e.node.queue_free()
 func gone(e: Ent) -> void: # shot down, jammed or out of fuel: the crew needs two minutes for the next one
 	var H: Dictionary = homes.get(e.own, {}); if not H.is_empty() and e.lane.has("i"): H.rdy[e.lane.i] = g.match_t + w().prep; H.wait = g.match_t + w().prep
-	if e.bat > 0 and e.own != null and e.own.alive: var p := at(e); burnt[e.team].append([p.x, p.y, Map.meta.JAM.r + 500.0, g.match_t + BURNT, null]) # whatever it was, not there again
+	if e.bat > 0 and e.own != null and e.own.alive: var p := at(e); burnt[e.team].append([p.x, p.y, 4500.0 if sams[e.team].any(func(b): return b.distance_to(p) < g.drn.SHOT) else Map.meta.JAM.r + 500.0, g.match_t + BURNT, null]) # whatever it was, not there again; missiles reach further
 
 # ---------------- the player ----------------
 func ready() -> bool: return homes.keys().any(func(u): return u.team == 0 and keeps(u))

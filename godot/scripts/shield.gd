@@ -11,6 +11,8 @@ const DECK := [500.0, 9000.0, 5000.0]        # the main gun against boats: from,
 const FLAK := [.035, .055, .03]              # chance of one shell to stop a small, a slow and a jet drone
 const CRUISE := 1.4                         # guns hit cruise missiles that much better than others: large, straight and without tricks
 const HAND := 5.0                            # the player's main gun shoots by itself when it was not fired for so long
+const AREA := 30000.0                        # metres: a missile for a light spy drone only when nothing else that flies is known within this
+const LITE := [.022, .5]                     # a close-in gun at a light spy drone: chance a second at its best, and the share of the magazine it keeps for missiles
 const SURF := 28000.0                        # missiles against aircraft reach ships only this far, and do this share of their damage
 const SURF_DMG := .5
 var g; var t := 0.0; var foes := [[], []]; var claims := {}; var flak: Array = []; var types := {}; var log := {guns = 0, msl = 0} # foes: what team 0, 1 has to stop; claims: missiles on their way to a unit
@@ -24,6 +26,10 @@ func gun(k: String) -> Dictionary: return Map.meta.SHIELD.guns[k]
 func state(e: Ent) -> Dictionary:
 	if e.sh.is_empty(): e.sh = {guns = table(e).get("guns", []).map(func(q): return {k = q[0], at = Vector3(q[1], q[2], q[3]) if q.size() > 1 else Vector3.INF, yaw = deg_to_rad(q[4]) if q.size() > 4 else 0.0, left = float(gun(q[0]).secs), rel = 0.0, tgt = null, sw = 0.0, idle = 0.0}), air = [], near = {da = 0, dr = 0.0, dc = 0.0}, deck = null, hand = -99.0}
 	return e.sh
+func calm(e: Ent) -> bool: # nothing else in the air around it that its missiles are for
+	for u in foes[e.team]: if u.alive and u.dom != "sea" and not g.drn.small(u) and sees(e, u) and u.pos.distance_to(e.pos) < AREA: return false
+	for p in g.threats: if p.team != e.team and not p.dead and p.w.k != "shell" and p.pos.distance_to(e.pos) < AREA: return false
+	return true
 func covers(e: Ent, u: Ent) -> bool: return u.dom == "drone" and e.unit and table(e).has("msl") # the missiles of its defence take care of drones, those of its loadout are kept for aircraft
 
 func update(dt: float) -> void:
@@ -59,7 +65,7 @@ func _guns(e: Ent, D: Dictionary, dt: float, scan: bool) -> void:
 			var d: float = p.pos.distance_to(e.pos); if d < far and (d < 500 or (e.pos - p.pos).dot(p.vel) > 0): L.append([_in(e, p.pos, p.vel), p, d])
 		for u in foes[e.team]:
 			if not u.alive: continue
-			var d: float = u.pos.distance_to(e.pos); if d < far and sees(e, u): L.append([_in(e, u.pos, u.vel) + (0.0 if u.dom != "sea" else 3.0), u, d])
+			var d: float = u.pos.distance_to(e.pos); if d < (g.drn.FLAK if g.drn.spy_(u) else far) and sees(e, u): L.append([_in(e, u.pos, u.vel) + (3.0 if u.dom == "sea" else 60.0 if g.drn.spy_(u) else 0.0), u, d])
 		L.sort_custom(func(a, b): return a[0] < b[0])
 	for q in G:
 		var K := gun(q.k)
@@ -86,7 +92,9 @@ func _good(e: Ent, q: Dictionary, K: Dictionary, x) -> bool:
 	if x is Dictionary:
 		if K.p <= 0 or x.dead or x.gone: return false
 	elif not x.alive or x.gnd or not sees(e, x): return false
-	if pos.distance_to(e.pos) > K.r: return false
+	if x is Ent and g.drn.spy_(x):
+		if K.p <= 0 or q.left < K.secs * LITE[1] or pos.distance_to(e.pos) > g.drn.FLAK: return false
+	elif pos.distance_to(e.pos) > K.r: return false
 	return not e.unit or absf(angle_difference(e.yaw + q.yaw, atan2(pos.x - e.pos.x, pos.z - e.pos.z))) < ARC
 func _burst(e: Ent, q: Dictionary, K: Dictionary, dt: float) -> void: # fires only while there is something to hit, so what a short burst leaves is there for the next one
 	var x = q.tgt; q.left -= dt; log.guns += 1; var d: float = x.pos.distance_to(e.pos); var near: float = 1.25 - d / K.r
@@ -98,7 +106,9 @@ func _burst(e: Ent, q: Dictionary, K: Dictionary, dt: float) -> void: # fires on
 		var c: Vector3 = x.pos if x is Dictionary else x.center(); g._proj(g.W.phx, e, e.team, mp, ((c + x.vel * d / 1100 - mp).normalized() + g.fx.rv(.012)) * 1100, "tracer", minf(2.4, d / 1100 + .25)).cos = true; g.fx.muzzle(mp, 1.6 if K.p > 0 else .7); if randf() < .3: g.fx.sfx(K.snd, e.pos, .9 if K.p > 0 else .5)
 	if x is Dictionary: if randf() < dt * K.p * g.hardness(x) * (CRUISE if g.alm.kind(x.w) == "cruise" else 1.0) * near: g.shoot_down(x, e); q.tgt = null
 	if x is Dictionary: return
-	if x.dom == "drone" or x.d.has("ram"):
+	if g.drn.spy_(x):
+		if randf() < dt * LITE[0] * clampf(1.6 - d / g.drn.FLAK, .5, 1): g.kill(x, e); q.tgt = null
+	elif x.dom == "drone" or x.d.has("ram"):
 		if randf() < dt * K.q[0 if x.d.has("ram") else 1 if g.drn.small(x) else 2] * (near + .15): g.kill(x, e); q.tgt = null
 	elif randf() < dt * 5: g.damage(x, K.dps * .2 * near * (.55 if x.dom == "sea" else 1.0), e) # one good burst in five
 
@@ -121,12 +131,16 @@ func _launcher(e: Ent, M: Dictionary, s, dt: float, scan: bool) -> void: # s: wh
 	if not M.has("only"):
 		for u in foes[e.team]:
 			if not u.alive or u.dom == "sea" or claims.has(u) or not sees(e, u) or (u == e.tgt and not e.is_player and u.dom != "drone" and not e.w.is_empty()): continue
+			if g.drn.spy_(u): # only when there is nothing else to do
+				var o := own(e); if best != null or M.has("w") or u.pos.distance_to(e.pos) > maxf(M.r, o.get("rng", 0.0) * .8) or not g.drn.missile(e, u, u.pos.distance_to(e.pos)): continue
+				bs = 1e17; best = u; continue
 			var slow := false
 			if u.dom == "drone": if u.wp.dmg <= 0 or g.drn.small(u): continue
 			if u.dom == "drone": slow = u.wp.spd < 120; if slow and s.da >= M.mag * SLOW: continue
 			var d: float = u.pos.distance_to(e.pos) / maxf(.3, u.stealth); if d >= M.r or d < 400: continue
 			var tt := _in(e, u.pos, u.vel) + (LATER.slow if slow else 0.0 if u.dom == "drone" else LATER.plane); if tt < bs and Map.los(from, u.center()): bs = tt; best = u
 	if best != null: _launch(e, M, s, best)
+	if best is Ent and g.drn.spy_(best): g.drn.shots[best] = g.match_t
 func _bal(e: Ent, M: Dictionary) -> bool: return M.has("bal") and (not M.has("need") or e.w.any(func(w): return w.key == M.need))
 func _launch(e: Ent, M: Dictionary, s, x) -> void:
 	var at: Vector3 = x.pos if x is Dictionary else x.center(); var mp: Vector3 = e.center() + Vector3(0, 4, 0); var dr: Vector3 = (at - mp).normalized(); dr.y = maxf(dr.y, .45)

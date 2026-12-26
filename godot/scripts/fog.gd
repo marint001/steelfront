@@ -44,19 +44,34 @@ func find(e: Ent) -> void: # for the side that does not own it
 	var t := 1 - e.team; if g.spotted[t].get(e, 0.0) == INF: return
 	g.spotted[t][e] = INF
 	if t == 0 and not g.demo and g.state != "menu": g.hud.feed("Found: %s, %s" % [e.d.n, e.site.get("n", "")], 0, "", 0, "")
-func look(e: Ent) -> void: # called now and then for every defence: does the other side see it?
-	var t := 1 - e.team; if not e.alive or g.spotted[t].get(e, 0.0) == INF: return
-	var rc: Dictionary = g.recon[t]; if rc.t > 0 and Vector2(e.pos.x + Map.ox - rc.x, e.pos.z + Map.oz - rc.z).length() < rc.r: find(e); return
+# The buildings of a base are on every map, but weapons that shoot over the hills fire at them by themselves only while somebody of the side sees them: `inview`.
+const VIEW := 8.0 # seconds a building counts as seen after the last look; everybody has his turn every one or two seconds
+var inview := [{}, {}] # by side: {building of the other side: match time}
+func target(tm: int, e: Ent) -> bool: return (g.spotted[tm] if e.unit or e.aux else inview[tm]).get(e, 0.0) >= g.match_t # may a unit of this side choose it without an order?
+func look(e: Ent) -> void: # called now and then for every building: does the other side see it?
+	var t := 1 - e.team; if not e.alive or e.aux and g.spotted[t].get(e, 0.0) == INF or not _in_sight(e, t): return
+	if e.aux: find(e)
+	else: inview[t][e] = g.match_t + VIEW
+func _hears(o: Ent, e: Ent) -> bool: # a plane that carries anti-radar missiles finds a radar that is switched on as far as those reach, unless a hill is in between
+	if o.dom != "jet" or o.gnd or not g.ld.emits(e): return false
+	for w in o.w: if w.arm and o.pos.distance_squared_to(e.pos) < w.rng * w.rng: return g.emc.clear_way(o.center(), e.center() + Vector3(0, 6, 0))
+	return false
+func _in_sight(e: Ent, t: int) -> bool:
+	var rc: Dictionary = g.recon[t]; if rc.t > 0 and Vector2(e.pos.x + Map.ox - rc.x, e.pos.z + Map.oz - rc.z).length() < rc.r: return true
 	for o in g.live:
 		if o.team != t or not o.alive: continue
 		var r: float = 2000.0 if o.dom == "struct" else sight(o)
 		if o.type == "wtow": r = 0.0 if o.out else g.eye_.TOWER.armor
 		elif o.d.has("eyes"): r *= o.d.eyes
 		if e.r < 4: r *= .6 # a post behind sandbags is harder to find than a radar
-		if r <= 0 or o.pos.distance_squared_to(e.pos) > r * r: continue
+		if not e.aux and r > 0: r += e.r * .6 # an airbase is large
+		if r <= 0 or o.pos.distance_squared_to(e.pos) > r * r:
+			if not e.aux or not _hears(o, e): continue
+			return true
 		if o.type == "wtow": if not Map.los(o.pos + Vector3(0, g.eye_.TALL, 0), e.center() + Vector3(0, 1.5, 0)): continue
 		if o.type != "wtow" and g.needs_los(o, e) and not (o.dom == "drone" and o.pos.y > Map.ghw(o.pos) + 60) and not g.eye(o, e): continue
-		find(e); return
+		return true
+	return false
 func pack() -> Array: # by place, because defences that were built are saved apart from the others
 	var L := []
 	for t in 2: for e in g.spotted[t]: if e.alive and e.aux and g.spotted[t][e] == INF: L.append([t, e.type, roundi(e.pos.x + Map.ox), roundi(e.pos.z + Map.oz)])

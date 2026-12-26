@@ -103,6 +103,7 @@ func run(game) -> void:
 	if part in ["all", "bridge"]: await bridge()
 	if part in ["all", "roads"]: await roads()
 	if part in ["all", "lite"]: await lite()
+	if part in ["all", "unseen"]: await unseen()
 	if part in ["all", "across"]: await across()
 	if part in ["all", "maps"]: await maps()
 	if part in ["all", "sea"]: await sea()
@@ -124,6 +125,7 @@ func run(game) -> void:
 	if part in ["all", "details"]: await details()
 	if part in ["all", "shapes"]: await shapes()
 	if part == "cramsim": await cramsim()
+	if part in ["all", "spy"]: await spysim()
 	if part == "crzsim": await crzsim()
 	if part == "modelperf": await modelperf()
 	if part == "planeperf": await planeperf()
@@ -3262,6 +3264,7 @@ func _lite(k: int) -> void:
 		for i in 9000: D.spy(v, .1); if i > 3000: var r := Vector2(v.pos.x - v.goal.x, v.pos.z - v.goal.z).length(); lo = minf(lo, r); hi = maxf(hi, r); sp = maxf(sp, v.speed)
 		ok("220 while it circles, on its circle", sp * 3.6 < 226 and lo > 1000 and hi < 2000, "%.0f km/h, %.0f to %.0f m" % [sp * 3.6, lo, hi]); return
 	g.S.mode = "sandbox"; g.S.prog = false; g.start(); await frames(6); g.sand.act = 0; g.sand.eye = false; for p in g.points: p.owner = 1
+	for s in g.sites[1]: for e in s.structs: e.out = true # their missiles would end every test
 	var w := Vector2(-90000, -62000); g._origin(w.x, w.y); var me: Dictionary = {n = "Test", x = w.x, z = w.y, prog = 1.0, owner = 0, side = "th"}; var ps := {n = "Test", x = w.x, z = w.y, structs = [], post = me, tm = 0}; var base: Ent = g.fort.put("dpad", 0, w.x, w.y, 0.0, "us", ps)
 	var foe := func(ty: String, x: float, z: float) -> Ent: var e: Ent = post(ty, 1, Map.local(w.x + x, w.y + z)); e.pos.y = Map.gh(e.pos); e.ord = g.tr.order_at(w.x + x, w.y + z); e.ord.keep = true; return e
 	match k:
@@ -3285,12 +3288,13 @@ func _lite(k: int) -> void:
 			var m := w + Vector2(0, 25000); var e: Ent = foe.call("tank", 0, 25000); e.w = []; await _lite_sim(3); ok("the player may send it that far", I.send(m) and "lost" in g.hud.msg_s, g.hud.msg_s); var see := [0, 0.0]
 			await _lite_sim(2700, func(): see[0] += int(D.known(e, 0))); ok("it watches there, and the next one follows", see[0] > 3000 and D.stats.d_lite[0] >= 2, "in view for %d of 45 minutes, %s" % [see[0] / 600, D.stats])
 		4: # it keeps away from a jammer and a gun it knows of, and still watches; the target of the artillery comes first
-			var j: Ent = foe.call("jam", 0, 4500); var a: Ent = foe.call("aa", 3500, 7000); var e: Ent = foe.call("tank", 1500, 8500); for q in [j, a, e]: q.w = q.w if q == a else []; g.spotted[0][q] = g.match_t + 40
+			var j: Ent = foe.call("jam", 0, 4500); var a: Ent = foe.call("aa", 3500, 7000); var e: Ent = foe.call("tank", 1500, 8500); for q in [j, a, e]: q.w = q.w.filter(func(x): return x.k == "bullet") if q == a else []; g.spotted[0][q] = g.match_t + 40
+			a.ammo = [int(a.w[0].mag)]; a.max_r = a.w[0].rng; a.dr = 1e9 # its gun only
 			var near := [1e9, 1e9, 0, 0]; var f := func():
 				for q in [j, e]: g.spotted[0][q] = g.match_t + 3
 				g.spotted[0][a] = g.match_t + 3
 				for d in I.out(base): near[0] = minf(near[0], d.pos.distance_to(j.pos)); near[1] = minf(near[1], d.pos.distance_to(a.pos)); near[2] += 1; near[3] += int([j, a, e].any(func(q): return q.pos.distance_to(d.pos) < 4000))
-			await _lite_sim(900, f); ok("it goes around the jammer", near[0] > Map.meta.JAM.r, "%.0f m, jammer reaches %.0f" % [near[0], Map.meta.JAM.r]); ok("and stays out of reach of the gun", near[1] > I.reach(a) - 250, "%.0f m, gun reaches %.0f" % [near[1], I.reach(a) - 200]); ok("nothing lost, still in view of an enemy", D.stats.d_lite[2] + D.stats.d_lite[3] == 0 and near[3] > near[2] * .5, "%s, %d%% of the time close enough" % [D.stats, 100 * near[3] / maxi(1, near[2])])
+			await _lite_sim(900, f); ok("it goes around the jammer", near[0] > Map.meta.JAM.r, "%.0f m, jammer reaches %.0f" % [near[0], Map.meta.JAM.r]); ok("and stays out of reach of the gun", near[1] > I.reach(a) - 250, "%.0f m, gun reaches %.0f" % [near[1], I.reach(a) - 200]); ok("not jammed, in view of an enemy", D.stats.d_lite[2] == 0 and near[3] > near[2] * .5, "%s, %d%% of the time close enough" % [D.stats, 100 * near[3] / maxi(1, near[2])])
 			for q in [j, a, e]: g.kill(q, null)
 			I.seen[0] = {}; I.burnt[0] = []; await _lite_sim(3); var gun := post("spg", 0, Map.local(w.x, w.y - 300)); gun.ord = g.tr.order_at(w.x, w.y - 300); gun.ord.keep = true; var x: Ent = foe.call("tank", -7000, 0); x.w = []; for i in 4: var y: Ent = foe.call("tank", 6000, 300 * i); y.w = []; g.spotted[0][y] = g.match_t + 9999
 			g.spotted[0][x] = g.match_t + 9999; g.mis._begin(gun, 0, I.at(x), x); await _lite_sim(4, func(): if g.mis.jobs.has(gun): g.mis.jobs[gun].wait = 9.0); ok("first to what the artillery shoots at", I.homes[base].goal.on.distance_to(I.at(x)) < 800, "%.0f m from it" % I.homes[base].goal.on.distance_to(I.at(x)))
@@ -3815,3 +3819,61 @@ func keys() -> void: # the list on H, the page "All keys", the settings and the 
 		g.hud.help = false; await tap(KEY_H); await frames(3); var L: Array = K.rows(g, g.player); var y := 28.0; for r in L: y += 7 if r.is_empty() else 20
 		var wide: Array = L.filter(func(r): return not r.is_empty() and (_len(r[0]) > 126 or _len(r[1]) > 350)).map(func(r): return r); ok("H fits, " + t, g.hud.help and y < g.hud.size.y - 60 and wide.is_empty(), "%d keys, %.0f px %s" % [L.size(), y, wide]); await snap("keys_" + t); await tap(KEY_H); g.state = "spawn"; g.player.alive = false; g.player = null
 func _len(s: String) -> float: return g.hud.Keys.parts(g, s).reduce(func(a, q): return a + (g.hud.bold if q[1] else g.hud.font).get_string_size(q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x, 0.0)
+func unseen() -> void: # nobody fires by himself at a defence or a base that his side has not found: fog.gd, `target`. --case=0 Blue fires, 1 Red
+	var C := _case(); for t in 2: if C in [-1, t]: await _unseen(t)
+func _unseen(t: int) -> void:
+	g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.prog = false; g.S.side = "th"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); await frames(4); quiet(); g.cmd.set_auto(0); g.set_process(false); var n: String = ["Blue", "Red"][t]
+	for q in 2: for s in g.sites[q]: for e in s.structs: if e.aux: e.alive = false; e.node.queue_free()
+	var B: Ent = null; var w := Vector2.ZERO; var k := 0 # a base of the other side with dry ground 30 km away
+	while B == null:
+		var S: Dictionary = g.sites[1 - t][k / 24]; var a := (k % 24) * TAU / 24; w = Vector2(S.x + cos(a) * 30000, S.z + sin(a) * 30000); k += 1
+		if Map.in_bounds(Map.local(w.x, w.y)) and Map.height(w.x, w.y) > 2 and not Map.wet(Map.local(w.x, w.y)): B = S.structs.filter(func(e): return e.alive and not e.aux)[0]
+	g._origin(w.x, w.y); var f: String = ["us", "ru"][t]; var o: String = ["ru", "us"][t]; var L := []
+	for ty in ["mlrs", "spg"]: var u := post(ty, t, Map.local(w.x + L.size() * 60, w.y)); u.pos.y = Map.gh(u.pos); u.fac = f; u.hp = 1e9; L.append(u)
+	var M: Ent = L[0]; var fired := {}; var see := func(): for p in g.projs: if p.owner is Ent and L.has(p.owner): fired[p.owner] = fired.get(p.owner, 0) + 1
+	var run := func(sec: float, until := Callable()) -> void:
+		for i in int(sec / .1):
+			g.step(.1); see.call(); if i % 50 == 0: await frames(1)
+			if until.is_valid() and until.call(): return
+	var P: Dictionary = {n = "Test", x = w.x, z = w.y + 12000, prog = 0.0, owner = 1 - t, side = "th"}; var ps := {n = "Test", x = P.x, z = P.z, structs = [], post = P, tm = 1 - t}
+	var post_: Ent = g.fort.put("aaa", 1 - t, w.x, w.y + 12000, 0.0, o, ps); post_.w = []; var tank := post("tank", 1 - t, Map.local(w.x + 2500, w.y + 13000)); tank.w = []; tank.pos.y = Map.gh(tank.pos)
+	await run.call(90.0); ok("%s: 90 s without a shot at what nobody has seen" % n, fired.is_empty() and M.tgt == null, "%s, base %.0f km, post 12 km, target %s" % [fired.values(), B.pos.distance_to(M.pos) / 1000, M.tgt.d.n if M.tgt else "none"])
+	g.fog.find(post_); await run.call(60.0, func(): return fired.has(M)); ok("%s: found, the launcher fires at the post" % n, fired.has(M) and M.tgt == post_, "after %.0f s" % g.match_t); post_.alive = false; post_.node.queue_free(); g.projs.clear(); fired.clear(); M.ammo[0] = int(M.w[0].mag); M.rel[0] = 0.0
+	await run.call(20.0); ok("%s: quiet again" % n, fired.is_empty(), str(fired.values())); var hv: Ent = null
+	hv = post("hmv", t, B.pos + Vector3(0, 0, 1500)); hv.w = []; hv.pos.y = Map.gh(hv.pos); hv.hp = 1e9; hv.pos.y += 0; for i in 24: hv.pos = B.pos + Vector3(sin(i * TAU / 24), 0, cos(i * TAU / 24)) * 900; hv.pos.y = Map.gh(hv.pos); if g.eye(hv, B): break
+	var at_ := hv.pos; for i in M.w.size(): M.ammo[i] = int(M.w[i].mag); M.rel[i] = 0.0
+	await run.call(120.0, func(): hv.pos = at_; hv.vel = Vector3.ZERO; return fired.has(M)); ok("%s: somebody sees the base, the launcher fires at it" % n, fired.has(M) and M.tgt != null and not M.tgt.unit and not M.tgt.aux, "%s %.0f km away" % [M.tgt.d.n if M.tgt else "nothing", M.tgt.pos.distance_to(M.pos) / 1000 if M.tgt else 0.0])
+	hv.alive = false; hv.node.queue_free(); g.projs.clear(); await run.call(12.0); g.projs.clear(); fired.clear(); for i in M.w.size(): M.ammo[i] = int(M.w[i].mag); M.rel[i] = 0.0
+	await run.call(40.0); ok("%s: the watcher is gone, no more shots" % n, fired.is_empty(), str(fired.values()))
+	M.ord = g.tr.order_at(B.pos.x + Map.ox, B.pos.z + Map.oz, B); await run.call(120.0, func(): return fired.has(M)); ok("%s: an order always counts" % n, fired.has(M))
+	g.set_process(true)
+func spysim() -> void: # half an hour with Red's light spy drones over a Blue position: how long do they live, who stops them? --case=0 guns, 1 and a drone radar, 2 and missiles, 3 only a Patriot, 4 only a HAWK, 5 a carrier with missiles, 6 two guns, 7 a C-RAM, 8 one of each
+	var C := maxi(0, _case()); var secs := 1800; for a in OS.get_cmdline_user_args(): if a.begins_with("--secs="): secs = int(a.substr(7))
+	var w := await _range_(); var S: Dictionary = g.sites[0][0]; for q in g.sites[0]: for e in q.structs: e.see = 0.0; e.out = true
+	for q in g.sites[1]: for e in q.structs: e.out = true
+	var G := []; var L: Array = [[["aaa", 0, 0], ["aaa", 200, 50], ["ciws", 100, -100]], [["aaa", 0, 0], ["aaa", 200, 50], ["ciws", 100, -100], ["rdn", -150, 0]], [["aaa", 0, 0], ["aaa", 200, 50], ["ciws", 100, -100], ["rdn", -150, 0], ["msl", 0, 250], ["pd", 200, 250], ["sam", -200, 250]], [["sam", 0, 0]], [["msl", 0, 0]], [], [["aaa", 0, 0], ["aaa", 200, 50]], [["ciws", 0, 0]], [["aaa", 0, 0], ["ciws", 100, -100]]][C]
+	for q in L: G.append(_place(q[0], "us", w + Vector2(q[1], q[2])))
+	if C in [0, 1, 2, 5]: var aa: Ent = _new("aa", 60, 120); aa.ord = g.tr.order_at(w.x + 60, w.y + 120); aa.ord.keep = true; G.append(aa)
+	var bait: Ent = _new("tank", 30, 60); bait.w = []; bait.ord = g.tr.order_at(w.x + 30, w.y + 60); bait.ord.keep = true; bait.hp = 1e9; var P := []
+	for i in 4:
+		var o: Vector2 = w + Vector2(i * 900 - 450, 11000)
+		for k in 24: var c := w + Vector2(sin(k * TAU / 24), cos(k * TAU / 24)) * 11000 + Vector2(i * 900, 0); if Map.in_bounds(Map.local(c.x, c.y)) and Map.height(c.x, c.y) > 2: o = c
+		P.append(o)
+	for o in P: var ps := {n = "Test", x = o.x, z = o.y, structs = [], post = {n = "Test", x = o.x, z = o.y, prog = 0.0, owner = 1, side = "kh"}, tm = 1}; var b: Ent = g.fort.put("dpad", 1, o.x, o.y, 0.0, "ru", ps); g.live.append(b); b.hp = 1e9
+	for f in g.FACS: g.tech.done[1][f + ":quad"] = true; g.tech.done[1][f + ":lite"] = true
+	var born := {}; var ends := []; var by := {}; var near := 0.0; var seen := 0.0; var aimed := 0.0; var msl := {}; var watch_ := 0.0; var close := 1e9; var bul := 0
+	g.on_kill = Callable(); var t0: float = g.match_t
+	for i in secs * 10:
+		g.spotted[1][bait] = g.match_t + 2; g.step(.1)
+		var D: Array = g.drn.list.filter(func(e): return e.alive and e.type == "d_lite")
+		for e in D:
+			var d: float = e.pos.distance_to(bait.pos); close = minf(close, d); if not born.has(e): born[e] = [g.match_t, 0.0]
+			if d < 6000: near += .1; born[e][1] += .1; seen += .1 if g.drn.known(e, 0) else 0.0
+			if d < 4000: watch_ += .1
+			if G.any(func(q): return q.alive and (q.tgt == e or not q.sh.is_empty() and q.sh.guns.any(func(x): return x.tgt is Ent and x.tgt == e))): aimed += .1
+		for e in born.keys(): if not e.alive: ends.append([g.match_t - born[e][0], born[e][1]]); born.erase(e)
+		for p in g.projs: if p.tgt is Ent and g.drn.spy_(p.tgt) and p.owner is Ent and p.team == 0 and not p.has("cnt"): p.cnt = 1; msl[msl.size()] = p.owner.type
+		if i % 100 == 0: await frames(1)
+	var kinds := {}; for k in msl.values(): kinds[k] = kinds.get(k, 0) + 1
+	print("SIM spy case %d: drone seconds within 6 km %d, seen %d, a gun aimed %d, watching (4 km) %d of %d s, closest %.0f m, missiles %s, launched/jammed/shot %s, by %s, life in all and within 6 km %s" % [C, near, seen, aimed, watch_, secs, close, kinds, g.drn.stats.get("d_lite"), g.drn.stats.keys().filter(func(k): return k.begins_with("by ")).map(func(k): return [k, g.drn.stats[k][0]]), ends.map(func(q): return [int(q[0]), int(q[1])])])
+	ok("guns or missiles go for it, and stop some", (aimed > 0 or not msl.is_empty()) and g.drn.stats.get("d_lite", [0, 0, 0, 0])[3] > 0)

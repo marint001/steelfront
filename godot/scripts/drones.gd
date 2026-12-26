@@ -13,10 +13,19 @@ const RADAR := 9000.0
 const LOUD := 8000.0   # jammers and radars transmit, so the enemy finds them from this far
 var FUSE_MISS := .5  # share of missiles that fail against a kamikaze drone
 var DIVE := {d_kam = 400.0, d_kamj = 700.0} # metres before its place a kamikaze drone starts to dive. Later is steeper, so fewer end in a tree (`--test=kamsim`); the jet turns too wide for that
+# The light spy drone is small and flies 700 m high. Radars of the air defence find it far away, gun crews hear it. Guns shoot at it further than at anything else, but
+# rarely hit; a missile goes up only when nothing else is in the air around the battery, one at a time.
+const HEARS := {aa = 4000.0, aaa = 4000.0, ciws = 4000.0, msl = 10000.0, rdo = 10000.0, pd = 12000.0, radar = 12000.0, sam = 15000.0, dradar = 15000.0, rdn = 15000.0} # metres at which these find it, when no hill is in between
+const FLAK := 3500.0   # how far guns shoot at it
+const WILD := .026     # and how badly: metres beside it for every metre of distance
+const SHOT := 15000.0  # how far missiles go for it
+const PAUSE := 30.0    # seconds between two missiles at the same one
+const DUD := .6        # share of them that fail
 const RELOAD := 60.0   # seconds at a base to load a kamikaze truck
 var g; var list: Array[Ent] = []; var fly: Ent = null; var t := 0.0; var jams := [[], []]; var radars := [[], []]; var warn := 0.0
+var shots := {} # light spy drone: when the last missile was fired at it
 var stats := {} # type: [launched, hits, jammed, shot or hunted], both sides together
-func clear() -> void: list = []; fly = null; jams = [[], []]; radars = [[], []]; stats = {}
+func clear() -> void: shots = {}; list = []; fly = null; jams = [[], []]; radars = [[], []]; stats = {}
 func _count(ty: String, i: int) -> void:
 	if not stats.has(ty): stats[ty] = [0, 0, 0, 0]
 	stats[ty][i] += 1
@@ -106,6 +115,12 @@ func jam_known(tm: int, p: Vector3) -> bool: # does this side know that radio dr
 func cued(tm: int, p: Vector3) -> bool: return g.eye_.near(tm, p) or radars[tm].any(func(q): return q.alive and q.pos.distance_to(p) < RADAR)
 
 func spread(u: Ent) -> float: return {aa = 15.0, inf = 4.0}.get(u.kin, 13.0) * (.8 if cued(u.team, u.pos) else 1.0) # how much worse guns shoot at a drone
+
+# ---------------- the light spy drone as a target ----------------
+func spy_(e: Ent) -> bool: return e.type == "d_lite"
+func hears(o: Ent) -> float: return 0.0 if o.out or g.emc.off(o) else HEARS.get(o.type, 0.0)
+func flak(u: Ent) -> bool: return u.type == "aa" or not u.unit and u.type in ["aaa", "ciws"]
+func missile(u: Ent, e: Ent, dist: float) -> bool: return dist < SHOT and shots.get(e, -99.0) + PAUSE < g.match_t and g.shd.claims.get(e, 0) == 0 and g.shd.calm(u) # may this battery spend one on it now?
 
 # ---------------- flight ----------------
 func step(e: Ent, dt: float) -> void:
@@ -205,7 +220,7 @@ func shot_down(e: Ent, by) -> void: # called by g.kill
 	_count(e.type, 3); if by: _count("by " + by.type, 0)
 	e.px.dead = true; _end(e, "%s shot down%s" % [e.d.n, " by " + by.d.n if by else ""], false)
 func _end(e: Ent, tx: String, good: bool) -> void:
-	e.alive = false; e.hp = 0; e.node.queue_free(); var u := e.own; if e.type == "d_lite": g.lit.gone(e)
+	e.alive = false; e.hp = 0; shots.erase(e); e.node.queue_free(); var u := e.own; if e.type == "d_lite": g.lit.gone(e)
 	if u != null and u.alive: for i in u.w.size(): if u.w[i] == e.wp: u.cool[i] = maxf(u.cool[i], e.wp.prep)
 	g.shot_result(e.px, tx, good)
 	if fly == e:
