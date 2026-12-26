@@ -16,6 +16,7 @@ var path := PackedFloat64Array(); var hard := PackedByteArray(); var pi := 0; va
 var egress := 0.0; var ex := Vector3.ZERO; var bp := 0.0; var bc := 0; var max_r := 800.0; var ship_pt := Vector3.INF; var site: Dictionary = {}
 var da := 0.0; var dr := 0.0; var dc := 0.0; var ga := 0.0; var sh := {}; var missiles := false   # point defence: missiles used, reload, next launch; its guns and what they shoot at, see shield.gd. missiles: carries some
 var due := 0.0; var quiet_t := 0.0 # far away: time not calculated yet; calculated every step until then, see far_off in game.gd
+var men := -1 # a transport: how many soldiers the player wants in it, -1 = the usual number, see transport.gd
 var rest := 0.0; var back := {} # a new unit stays where it appeared until then (match time), see yard.gd; the order a drone truck goes on with once it is loaded, see drones.gd
 var direct := false; var lane := {} # planes and helicopters: straight to the target or around air defence, and the way it takes, see airway.gd
 var gen := 1; var paid := 0 # equipment generation (0 Cold War, 1 modern) and what the player paid for it, see tech.gd

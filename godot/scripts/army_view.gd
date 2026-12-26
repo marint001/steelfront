@@ -8,7 +8,7 @@ const COL := {n = 34.0, hp = 262.0, what = 346.0, place = 566.0}; const HEAD := 
 var NEWROW := 19.0; const NC := {k = 12.0, n = 100.0, v = 282.0, c = 356.0, b = 424.0, h = 466.0, r = 526.0, s = 606.0}; const NH := {k = "Type", n = "Unit", v = "Speed", c = "Costs", b = "Time", h = "You have", r = "Reserve", s = ""}; const PLUS := 44.0 # from the minus to the plus of the reserve
 const ROW := 26.0; const W := 760.0; const H := 546.0; const MAP := 640.0
 var h; var g; var C; var box: PanelContainer; var head: Label; var types: GridContainer; var kinds: HBoxContainer; var list: Control; var bar: VScrollBar; var map: Control; var hint: Label; var still_b: Button; var close_b: Button; var bt := {}; var tb := {}; var kb := {}
-var page := "units"; var units: VBoxContainer; var shop: VBoxContainer; var goods: Control; var acts: HBoxContainer; var works: Label; var kits: HBoxContainer; var kitl: Label; var tip: Label; var kit_of := ""; var tabs := {}; var pick := "tank"; var can: Array = []; var why := {}; var have := {}; var over: Ent = null # can: places where pick can start
+var page := "units"; var units: VBoxContainer; var shop: VBoxContainer; var goods: Control; var acts: HBoxContainer; var works: Label; var kits: HBoxContainer; var kitl: Label; var crew: HBoxContainer; var men := {}; var tip: Label; var kit_of := ""; var tabs := {}; var pick := "tank"; var can: Array = []; var why := {}; var have := {}; var over: Ent = null # can: places where pick can start
 var acts2: HBoxContainer; var beat := false # the next click on the map says where to patrol
 var L: Array = []; var type := "*"; var kind := "all"; var sort := "n"; var last: Ent = null; var t := 0.0; var from := "" # L: rows [unit, doing, kind, place]; from: the game state it was opened in
 var vc := Vector2.ZERO; var span := 0.0; var drag := {}; var mouse := Vector2.INF; var said := ""; var said_c := GOOD
@@ -19,7 +19,10 @@ func setup(hud) -> void:
 	still_b = h._btn("", func(): g.still = not g.still; t = 0); still_b.toggle_mode = true; still_b.custom_minimum_size.x = 150; top.add_child(still_b); close_b = h._btn("", close, true); top.add_child(close_b)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 16); v.add_child(row)
 	shop = VBoxContainer.new(); shop.custom_minimum_size.x = W; shop.add_theme_constant_override("separation", 8); row.add_child(shop); h.country(shop, func(): t = 0); goods = Control.new(); goods.custom_minimum_size = Vector2(W, NEWROW * (g.ORDER.size() + 1)); goods.draw.connect(_draw_goods); goods.gui_input.connect(_goods_input); shop.add_child(goods)
-	kits = HBoxContainer.new(); kits.custom_minimum_size.y = 28; shop.add_child(kits); kitl = h._lab("", 14, h.INK); kitl.custom_minimum_size = Vector2(W, 40); kitl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; shop.add_child(kitl)
+	kits = HBoxContainer.new(); kits.custom_minimum_size.y = 28; shop.add_child(kits); kitl = h._lab("", 14, h.INK); kitl.custom_minimum_size = Vector2(410, 40); kitl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; kitl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var low := HBoxContainer.new(); low.custom_minimum_size = Vector2(W, 40); low.add_theme_constant_override("separation", 16); shop.add_child(low); crew = HBoxContainer.new(); crew.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; low.add_child(crew); low.add_child(kitl) # soldiers on board, and next to it what the unit is for
+	crew.add_child(h._lab("Soldiers on board", 15, h.KH)); men.less = _small(crew, "−", func(): _men(-1), 28); men.n = h._lab("", 15, h.INK); men.n.custom_minimum_size.x = 62; men.n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; crew.add_child(men.n); men.more = _small(crew, "+", func(): _men(1), 28); men.cost = h._lab("", 14, h.DIM); men.cost.custom_minimum_size.x = 76; crew.add_child(men.cost)
+	for c in [crew, men.less, men.more]: c.tooltip_text = "How many soldiers start in every new one you order. They are paid when it starts. A helicopter also fetches this many from its base each time, with 0 it waits there"
 	var l := VBoxContainer.new(); units = l; l.custom_minimum_size.x = W; l.add_theme_constant_override("separation", 5); row.add_child(l)
 	types = GridContainer.new(); types.columns = 6; l.add_child(types); kinds = HBoxContainer.new(); l.add_child(kinds)
 	for k in KIND: kb[k] = _small(kinds, KIND[k], func(): kind = k; bar.value = 0, 124)
@@ -127,7 +130,9 @@ func _refresh_new(cnt: Dictionary) -> void:
 	can = C.starts(pick) if g.tech.gen(0, pick) >= 0 else []; var tm: int = C.T.team_count(0); head.text = "Supply %d%s   ·   %d of %d units   ·   reserve %d of %d" % [g.sup[0], " (+%.1f per second)" % g.tech.income(0) if g.tech.on() else "", tm, g.cap(0), g.yard.held(0), g.yard.room(0)]; works.text = g.yard.line(); works.tooltip_text = works.text
 	var no: String = why[pick]; var nm: String = g.udef(0, pick).n; hint.text = said if said != "" else "%s: %s" % [nm, no] if no != "" else ("Click a green place on the map to deploy the %s there" % nm + (" from the reserve." if g.yard.held(0, pick, g.fac(0)) > 0 else ". It is there at once." if g.ros.instant(pick) else ", ready in %d s." % g.yard.TIME[pick])) if not can.is_empty() else "%s: no place to start it" % nm
 	hint.add_theme_color_override("font_color", said_c if said != "" else BAD if no != "" or can.is_empty() else h.INK); _kits(); goods.queue_redraw()
+func _men(d: int) -> void: C.T.choose(pick, C.T.wanted(pick) + d); said = ""
 func _kits() -> void: # the loadouts of the chosen unit
+	var most: int = C.T.most(pick) if g.tech.gen(0, pick) >= 0 else 0; crew.visible = most > 0; var n: int = C.T.wanted(pick); men.n.text = "%d of %d" % [n, most]; men.less.disabled = n <= 0; men.more.disabled = n >= most; men.cost.text = "+%d supply" % (n * g.tech.price(0, "inf")) if C.T.use_supply() else ""
 	var O: Array = g.ld.mine(pick) if g.tech.gen(0, pick) >= 0 else []; var eye: bool = g.eye_.fits(pick) and g.eye_.known(0); var atm: bool = g.ext.fits(pick) and g.ext.known(0); var gsh: bool = g.ext.guns(pick) and g.ext.ready(0); var id := "%s %s %s %s %s %s" % [pick, g.fac(0), O, eye, atm, gsh]
 	if id != kit_of:
 		kit_of = id; for c in kits.get_children(): kits.remove_child(c); c.queue_free()
@@ -139,8 +144,8 @@ func _kits() -> void: # the loadouts of the chosen unit
 	for b in kits.get_children(): if b.has_meta("eye"): b.set_pressed_no_signal(b.get_meta("eye") == g.eye_.want)
 	for b in kits.get_children(): if b.has_meta("ext"): b.set_pressed_no_signal(b.get_meta("ext")[1] == g.ext.get(b.get_meta("ext")[0]))
 	for b in kits.get_children(): if b.has_meta("k"): b.set_pressed_no_signal(b.get_meta("k") == g.ld.chosen(pick))
-	kitl.text = "%s: %s" % [Map.meta.LOADS.info[g.ld.chosen(pick)], g.ld.text(pick, g.ld.chosen(pick))] if not O.is_empty() else "Warns of drones within 3 km and aircraft within 8 km, and helps guns to hit drones." if eye else g.udef(0, pick).role
-	tip.text = (speed(g.udef(0, pick))[1] + "  " + ("" if eye else about(g.udef(0, pick)))).strip_edges()
+	kitl.text = "%s: %s" % [Map.meta.LOADS.info[g.ld.chosen(pick)], g.ld.text(pick, g.ld.chosen(pick))] if not O.is_empty() else "Warns of drones within 3 km and aircraft within 8 km%s." % ("" if most > 0 else ", and helps guns to hit drones") if eye else g.udef(0, pick).role
+	tip.text = (speed(g.udef(0, pick))[1] + "  " + ("The small radar also helps guns to hit drones." if eye and most > 0 else "" if eye else about(g.udef(0, pick)))).strip_edges()
 func _draw_goods() -> void:
 	var f := func(x: float, y: float, s: String, w: float, c: Color) -> void: goods.draw_string(h.font, Vector2(x, y + 15), _cut(s, w), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
 	goods.draw_rect(Rect2(Vector2.ZERO, goods.size), Color(0, 0, 0, .3)); goods.draw_rect(Rect2(0, 0, goods.size.x, NEWROW), Color(.13, .16, .12)); for k in NC: f.call(NC[k], 0, NH[k], 120, h.DIM)
@@ -169,7 +174,7 @@ func _deploy(p: Vector2) -> void:
 	t = 0; var s := _start(p); if s.is_empty(): _say(why[pick] if why.get(pick, "") != "" else "Click one of the green places. The unit cannot start elsewhere.", BAD); return
 	var u: Ent = C.buy(pick, s); if C.queued: _say("%s for %s, ready in %d s. Click again for another one." % [g.udef(0, pick).n, s.n, g.yard.TIME[pick]])
 	elif u == null: _say(h.msg_s, BAD)
-	else: _say("%s deployed at %s. Click again for another one, or open \"Your units\" to send it somewhere." % [u.d.n, s.n]); last = u
+	else: _say("%s deployed at %s. Click again for another one, or open \"Your units\" to send it somewhere." % [u.d.n, s.n] if C.T.lack == "" else "%s deployed at %s, %s" % [u.d.n, s.n, C.T.lack], GOOD if C.T.lack == "" else GOLD); last = u
 	h.msg_t = 0
 func _draw_list() -> void:
 	list.draw_rect(Rect2(0, 0, list.size.x, list.size.y), Color(0, 0, 0, .3)); var y0: float = ROW - bar.value; var f := func(x: float, y: float, s: String, w: float, c: Color) -> void: list.draw_string(h.font, Vector2(x, y + 18), _cut(s, w), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
