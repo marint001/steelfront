@@ -26,14 +26,14 @@ let DIFF=DIFFS[1];
 // Ranges are real-world scale on this map (metres). Long-range missiles fly faster than the real ones so strikes land in minutes.
 const W={
  m4:{n:'M4 Carbine',k:'bullet',dmg:18,dt:'small',spd:700,rof:.11,mag:30,rel:2.2,rng:500,spread:.007,snd:'rifle'},
- jav:{n:'Javelin AT missile',k:'missile',dmg:900,dt:'at',splash:6,spd:190,rof:1,mag:1,rel:7,rng:2500,lock:'ground',lockT:1.2,turn:2.6,loft:.35,snd:'launch'},
+ jav:{n:'Javelin AT missile',k:'missile',dmg:900,dt:'at',splash:6,spd:190,rof:1,mag:1,rel:12,rng:2500,lock:'ground',lockT:1.2,turn:2.6,loft:.35,snd:'launch'},
  m256:{n:'120mm main gun',k:'shell',dmg:700,dt:'at',splash:6,spd:1400,g:9.8,rof:3.5,mag:1,rel:0,rng:3000,spread:.0015,snd:'cannon'},
  coax:{n:'M240 coax MG',k:'bullet',dmg:14,dt:'small',spd:800,rof:.08,mag:100,rel:4,rng:900,spread:.009,snd:'mg'},
  m284:{n:'155mm howitzer',k:'shell',dmg:600,dt:'he',splash:22,spd:520,g:22,rof:5,mag:1,rel:0,rng:12000,spread:.004,snd:'arty',indirect:true},
  stinger:{n:'Stinger SAM',k:'missile',dmg:450,dt:'he',splash:5,spd:650,rof:1.2,mag:4,rel:8,rng:4500,lock:'air',lockT:.8,turn:3.2,snd:'launch'},
  xm914:{n:'30mm cannon',k:'bullet',dmg:45,dt:'cannon',splash:2,spd:1000,rof:.15,mag:60,rel:4,rng:2000,spread:.005,snd:'c30'},
- gmlrs:{n:'GMLRS rockets',k:'missile',guide:'point',dmg:650,dt:'he',splash:24,spd:800,rof:.6,mag:6,rel:14,rng:40000,turn:1.5,loft:.45,snd:'launch'},
- atacms:{n:'ATACMS ballistic missile',k:'missile',guide:'point',dmg:2200,dt:'he',splash:40,spd:1300,rof:1,mag:1,rel:40,rng:120000,turn:1.3,loft:.6,snd:'launch'},
+ gmlrs:{n:'GMLRS rockets',k:'missile',guide:'point',dmg:650,dt:'he',splash:24,spd:800,rof:.6,mag:6,rel:20,rng:40000,turn:1.5,loft:.45,snd:'launch'},
+ atacms:{n:'ATACMS ballistic missile',k:'missile',guide:'point',dmg:2200,dt:'he',splash:40,spd:1300,rof:1,mag:1,rel:50,rng:120000,turn:1.3,loft:.6,snd:'launch'},
  m230:{n:'30mm chain gun',k:'bullet',dmg:40,dt:'cannon',splash:2,spd:800,rof:.1,mag:100,rel:5,rng:1500,spread:.008,snd:'c30'},
  hellfire:{n:'Hellfire missiles',k:'missile',dmg:900,dt:'at',splash:7,spd:420,rof:.8,mag:8,rel:20,rng:8000,lock:'ground',lockT:.8,turn:2.6,snd:'launch'},
  hydra:{n:'Hydra 70 rockets',k:'rocket',dmg:180,dt:'he',splash:9,spd:700,g:2,rof:.12,mag:19,rel:10,rng:4000,spread:.012,snd:'rocket'},

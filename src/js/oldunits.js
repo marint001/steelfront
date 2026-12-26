@@ -7,11 +7,11 @@
 Object.assign(W,{
  // United States
  m16:wv('m4',{n:'M16A1 rifle',dmg:16,rng:450,spread:.009,mag:20}),
- law:{n:'M72 LAW',k:'rocket',dmg:420,dt:'at',splash:4,spd:300,g:1,rof:1,mag:1,rel:6,rng:400,spread:.006,snd:'rocket'},
+ law:{n:'M72 LAW',k:'rocket',dmg:420,dt:'at',splash:4,spd:300,g:1,rof:1,mag:1,rel:10,rng:400,spread:.006,snd:'rocket'},
  m68:wv('m256',{n:'105mm M68 gun',dmg:480,rng:2300,spd:1300,rof:4.5,spread:.0022}),
  m185:wv('m284',{n:'155mm howitzer M185',dmg:480,splash:20,spd:450,rng:9000,rof:7,spread:.006}),
  vads:wv('xm914',{n:'20mm Vulcan',dmg:26,rof:.06,mag:120,rng:1800,spread:.008}),
- m26:wv('gmlrs',{n:'M26 rockets',dmg:420,splash:26,mag:12,rof:.5,rel:26,rng:30000,scatter:140}),
+ m26:wv('gmlrs',{n:'M26 rockets',dmg:420,splash:26,mag:12,rof:.5,rel:32,rng:30000,scatter:140}),
  m197:wv('m230',{n:'20mm M197 cannon',dmg:26,rng:1300}),tow:wv('hellfire',{n:'TOW missiles',dmg:700,rng:3500,spd:280,rel:24,lockT:1.2,turn:1.8}),
  m60d:wv('m134',{n:'M60 door guns',rof:.09,mag:200}),
  m61a:wv('gau22',{n:'20mm M61 cannon',dmg:38,rng:1400}),aim9e:wv('aim9',{n:'AIM-9 Sidewinder',dmg:520,rng:7000,spd:750,turn:2.4,lockT:1.3}),
@@ -21,9 +21,9 @@ Object.assign(W,{
 });
 Object.assign(W,{
  // China
- t56:wv('m16',{n:'Type 56 rifle',dmg:20,rof:.12,rng:400,spread:.01,mag:30}),rpg69:wv('law',{n:'Type 69 RPG',dmg:480,rel:5}),
+ t56:wv('m16',{n:'Type 56 rifle',dmg:20,rof:.12,rng:400,spread:.01,mag:30}),rpg69:wv('law',{n:'Type 69 RPG',dmg:480}),
  t69g:wv('m68',{n:'100mm Type 69 gun',dmg:440,rng:2200}),pl66:wv('m185',{n:'152mm howitzer PL-66',dmg:500,rng:9500}),
- g37:wv('xm914',{n:'Twin 37mm gun',dmg:48,rof:.14,mag:40,rng:2200}),r122c:wv('m26',{n:'122mm Type 81 rockets',dmg:260,splash:20,mag:40,rof:.22,rel:40,rng:18000,scatter:170}),
+ g37:wv('xm914',{n:'Twin 37mm gun',dmg:48,rof:.14,mag:40,rng:2200}),r122c:wv('m26',{n:'122mm Type 81 rockets',dmg:260,splash:20,mag:40,rof:.22,rel:46,rng:18000,scatter:170}),
  t54g:wv('m2',{n:'Type 54 12.7mm'}),z5g:wv('m60d',{n:'12.7mm door gun',dmg:18,rof:.12}),
  g23p:wv('m197',{n:'23mm gun pods',dmg:28}),hj8:wv('tow',{n:'HJ-8 missiles',mag:4,rng:3200}),r57:wv('hydra',{n:'57mm rockets',dmg:110,mag:32}),
  g301:wv('gau22',{n:'30mm Type 30-1 cannon',dmg:60,rof:.08,mag:60,rng:1300}),pl5:wv('aim9e',{n:'PL-5 missile',mag:2,rel:12}),b250:wv('mk82',{n:'250 kg bombs',dmg:800,splash:21,mag:2,rel:14}),
@@ -32,7 +32,7 @@ Object.assign(W,{
 });
 Object.assign(W,{
  // Russia (some are variants of the Chinese entries above)
- akm:wv('t56',{n:'AKM rifle'}),rpg7:wv('law',{n:'RPG-7',dmg:500,rel:5}),
+ akm:wv('t56',{n:'AKM rifle'}),rpg7:wv('law',{n:'RPG-7',dmg:500}),
  u5ts:wv('m68',{n:'115mm U-5TS gun',dmg:500,spd:1450,rof:5}),d22:wv('m185',{n:'152mm howitzer D-22',dmg:500,rng:9800,rof:7.5}),
  azp23:wv('xm914',{n:'Quad 23mm AZP-23',dmg:22,rof:.045,mag:200,rng:1900,spread:.009}),grad:wv('r122c',{n:'122mm Grad rockets',rng:20000}),
  kpvt:wv('m2',{n:'KPVT 14.5mm',dmg:30,rof:.13}),mi4g:wv('m60d',{n:'12.7mm belly gun',dmg:18,rof:.12}),

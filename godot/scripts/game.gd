@@ -12,7 +12,7 @@ var points: Array = []; var sites := [[], []]; var tickets := [2000, 2000]; var 
 var state := "menu"; var demo := true; var player: Ent = null; var match_t := 0.0; var bleed := 0.0; var spot_i := 0
 var cam_yaw := 0.0; var cam_pitch := -.1; var cam_dir := Vector3(0, 0, 1); var zoom := 1.0; var aim := Vector3.ZERO; var fired := false
 var pil; var grd; var lock_c: Ent = null; var lock_t := 0.0; var lock_ok := false; var miss_w := 0.0; var lock_w := 0.0; var beep_t := 0.0; var hit_t := 0.0; var dmg_t := 0.0; var out_t := 0.0; var dead_t := 0.0; var cine := 0.0
-var spawn_sel: Dictionary = {}; var abil := {x = 0.0, v = 30.0}; var shot = null; var auto_shot := false; var stats := {kills = 0, deaths = 0}; var threats: Array = []
+var spawn_sel: Dictionary = {}; var abil := {x = 0.0, v = 30.0}; var shot = null; var auto_shot := false; var stats := no_stats(); var threats: Array = []
 
 const FACS := ["us", "cn", "ru"]
 var view := ["us", "ru"] # a side with all three arsenals ("mix"): the country it picks equipment from right now
@@ -65,7 +65,7 @@ func new_match(is_demo: bool, fill := true) -> void: # fill = false: a saved gam
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null; p.mark = null
 	threats = []; awy.clear(); grid.clear(); projs.clear(); ents.clear(); live.clear(); player = null; shot = null; match_t = 0; bleed = 0; save.mine = false; save.t = save.EVERY; tech.reset(); tickets = [int(S.pts), int(S.pts)]; for q in recon: q.t = 0.0
-	fog.contacts.clear(); fog.inview = [{}, {}]; fog.t = 0; hunt.clear(); drn.clear(); lit.clear(); emc.clear(); lan.clear(); sto.clear(); spotted = [{}, {}]; view[1] = FACS[randi() % 3]; DF = DIFFS[S.diff]; abil = {x = 0.0, v = 30.0}; stats = {kills = 0, deaths = 0}; spawn_sel = {}; intc = [0, 0]
+	fog.contacts.clear(); fog.inview = [{}, {}]; fog.t = 0; hunt.clear(); drn.clear(); lit.clear(); emc.clear(); lan.clear(); sto.clear(); spotted = [{}, {}]; view[1] = FACS[randi() % 3]; DF = DIFFS[S.diff]; abil = {x = 0.0, v = 30.0}; stats = no_stats(); spawn_sel = {}; intc = [0, 0]
 	cmd_t = [[randf_range(60, 100), randf_range(40, 80)], [randf_range(60, 100), randf_range(40, 80)]]
 	var F: Array = points.filter(func(p): return p.n == "Preah Vihear"); _origin(F[0].x, F[0].z)
 	for p in points: p.owner = tech.start_owner(p) if tech.on() else 0 if p.side == side(0) else 1 if p.side == side(1) else -1; p.prog = 1.0 if p.owner == 0 else -1.0 if p.owner == 1 else 0.0; _flag_look(p)
@@ -549,8 +549,14 @@ func damage(e: Ent, amt: float, o, at := Vector3.INF, w := {}) -> void: # at, w:
 	if e.hp <= 0: kill(e, o)
 	elif not e.unit: rep.hit(e, amt, at, w, o)
 var on_kill := Callable() # simulations count who kills what
-func kill(e: Ent, by) -> void:
+const LOST := ["Soldiers", "Vehicles", "Aircraft", "Ships", "Defences", "Buildings", "Drones"]
+static func no_stats() -> Dictionary: return {kills = 0, deaths = 0, me = false, lost = [[0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]], seen = [0, 0, 0, 0, 0, 0, 0]} # kills, deaths: the unit the player steers, me: did the commander steer one; lost: of both sides, as in LOST; seen: the losses of Red that Blue knows about
+func lost(e: Ent, by) -> void: # with or without a shooter. What is taken away without dying (retired, replaced, landed, removed in the Sandbox) does not come here
+	var k := 6 if e.dom == "drone" or e.d.has("ram") or e.d.has("orbit") and not e.d.has("radar") else (5 if not e.aux or e.type in ["dep", "lab", "mine", "fact"] else 4) if not e.unit else 0 if e.kin == "inf" else 2 if e.cls == "air" else 3 if e.dom == "sea" else 1
+	stats.lost[e.team][k] += 1; if e.team == 1 and (fog.known(e) or by and by.is_player): stats.seen[k] += 1
+func kill(e: Ent, by, used := false) -> void: # used: a sea drone that went off
 	if not e.alive: return
+	if not used: lost(e, by)
 	if e.dom == "drone":
 		fx.boom(e.pos, 3); if not demo and ((by and by.is_player) or (e.own and e.own.is_player)): hud.feed(by.d.n if by else "", by.team if by else -1, e.d.n, e.team)
 		if by and by.is_player and by.team != e.team: tech.reward(e)
@@ -566,8 +572,8 @@ func kill(e: Ent, by) -> void:
 	if not demo and not e.aux: tickets[e.team] -= int(e.d.get("tickets", 1)) if e.unit else 15
 	var won: int = tech.bounty(e, by.team) if by and by.team != e.team else 0; if won > 0: sup[by.team] = maxf(sup[by.team], minf(tech.storage(), sup[by.team] + won))
 	if not demo and (not e.unit or e.is_player or (by and by.is_player) or (player and e.pos.distance_squared_to(player.pos) < 2.25e8) or (state == "cmd" and near_cam(e.pos, 15000))): hud.feed(by.d.n + (" (You)" if by.is_player else "") if by else "", by.team if by else -1, e.d.n + (" (You)" if e.is_player else "") + (" · +%d supply" % won if won > 0 and by.team == 0 else ""), e.team)
-	if e.type == "tel": hunt.killed(e, by)
 	if by and by.is_player and by.team != e.team: stats.kills += 1; tech.reward(e)
+	if e.type == "tel": hunt.killed(e, by) # may end the match, so everything is counted before
 	if e.is_player: stats.deaths += 1; shot = null; state = "dead"; dead_t = 3.2; hud.killer = by.d.n if by else "crash or strike"
 
 # ================= point defence =================

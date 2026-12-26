@@ -5,7 +5,7 @@
 // ---------------- the carrier as a unit: merged with the drones' tables, so the Electron game never sees it ----------------
 W.a72=Object.assign({},W.m2,{n:'30mm 2A72 cannon',dmg:Math.round(W.m2.dmg*2.2),rof:W.m2.rof*2,mag:60,rng:1900});
 // anti-tank missiles of the modern carriers: Javelin on the remote weapon station (CROWS-J), HJ-73C on the turret, Kornet in a box beside the turret
-Object.assign(W,{jav_v:Object.assign({},W.jav,{n:'Javelin (CROWS-J)',rel:16,look:'jav'}),hj73:{n:'HJ-73C missile',k:'missile',dmg:750,dt:'at',splash:6,spd:220,rof:1,mag:1,rel:16,rng:3000,lock:'ground',lockT:1.3,turn:1.8,snd:'launch',look:'hj8'},korn_v:Object.assign({},W.kornet,{n:'9M133 Kornet',mag:2,rof:4,rel:26,rng:4500,look:'kornet'})});
+Object.assign(W,{jav_v:Object.assign({},W.jav,{n:'Javelin (CROWS-J)',rel:22,look:'jav'}),hj73:{n:'HJ-73C missile',k:'missile',dmg:750,dt:'at',splash:6,spd:220,rof:1,mag:1,rel:22,rng:3000,lock:'ground',lockT:1.3,turn:1.8,snd:'launch',look:'hj8'},korn_v:Object.assign({},W.kornet,{n:'9M133 Kornet',mag:2,rof:4,rel:36,rng:4500,look:'kornet'})});
 DR.ORDER.unshift('apc');DR.MIX.apc=.045;DR.NEED.apc='depot';DR.COST.apc=4;
 DR.def.apc={n:'Armoured Carrier',role:'Carries 8 soldiers, machine gun and anti-tank missile',cls:'armor',hp:600,spd:26,turn:1.1,r:4,cy:1.6,dom:'ground',w:['m2','jav_v'],seats:8,wheels:1,camD:15,camH:5.5};
 Object.assign(DR.u.us,{apc:{n:'M1126 Stryker'}});Object.assign(DR.u.cn,{apc:{n:'Type 08 Carrier',w:['qjz','hj73']}});Object.assign(DR.u.ru,{apc:{n:'BTR-82A',role:'Carries 8 soldiers, 30mm cannon and Kornet missiles',w:['a72','korn_v'],hp:560}});

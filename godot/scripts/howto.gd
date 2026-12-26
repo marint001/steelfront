@@ -17,7 +17,7 @@ const PAGES := {
 "{I} changes how the autopilot drives: along the roads, or straight across country. In a plane: around the enemy air defence your side knows, or straight through.",
 "# Good to know",
 "{J} changes your unit. You can do it in the middle of a lost fight, it does not count as a death.",
-"{T} follows your missile, bomb or shell with the camera. {H} shows the keys of the unit you control. The page <All keys> has every one of them. {Esc} pauses, saves and opens the settings. There you can choose your own keys.",
+"{T} follows your missile, bomb or shell with the camera. {H} shows the keys of the unit you control. The page <All keys> has every one of them. {Esc} pauses, saves, shows the losses of both sides and opens the settings. There you can choose your own keys.",
 "You see an enemy only while one of your own units sees it."],
 "All keys": [],
 "City defence, Sandbox": [
@@ -45,7 +45,7 @@ const PAGES := {
 "# Sniper and scout",
 "Hold <Right click> to look through the scope or the binoculars. The wheel changes the magnification. A scout who sees the target makes your artillery shoot much straighter.",
 "# An anti-tank missile for trucks and carriers",
-"Trucks and carriers without one can get an anti-tank missile for 2 supply: choose it on the deploy page, or select them in the units window ({O}) and press <Anti-tank missile>. With research on it comes with the missile post. It fires one missile, then loads for 15 to 18 seconds, and reaches 3 to 4.5 km.",
+"Trucks and carriers without one can get an anti-tank missile for 2 supply: choose it on the deploy page, or select them in the units window ({O}) and press <Anti-tank missile>. With research on it comes with the missile post. It fires one missile, then loads for 20 to 24 seconds, and reaches 3 to 4.5 km.",
 "# Ride and carry",
 "{G} gets you into a transport or out of it. As the driver, {G} lets your soldiers out. With an empty vehicle it loads soldiers near you and calls those within 250 m: wait until they are in.",
 "{Q} sends your allies to the place under your crosshair.",

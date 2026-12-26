@@ -179,11 +179,11 @@ func _find(e: Ent) -> Ent:
 	return b
 func _hunt(e: Ent, dt: float) -> void:
 	if e.tgt == null or not e.tgt.alive: e.tgt = prey(e, 3000)
-	if e.tgt == null: lose(e, "no target"); return
+	if e.tgt == null: lose(e, "no target", true); return
 	var to := e.tgt.pos + e.tgt.vel * clampf(e.pos.distance_to(e.tgt.pos) / 90, 0, 8) - e.pos; e.px.tpt = e.tgt.pos; var a := e.pos; _move(e, to, e.wp.spd, dt); e.pos.y = maxf(e.pos.y, Map.ghw(e.pos) + 4); e.ga -= dt
 	if e.ga <= 0 and g.seg_d2(a, e.pos, e.tgt.pos) < 36:
-		if randf() < e.d.pk: _count("d_hunt", 1); g.kill(e.tgt, e.own); lose(e, "got its target")
-		elif e.lk > 0: lose(e, "missed its target")
+		if randf() < e.d.pk: _count("d_hunt", 1); g.kill(e.tgt, e.own); lose(e, "got its target", true)
+		elif e.lk > 0: lose(e, "missed its target", true)
 		else: e.ga = 2.5; e.lk = 1 # missed, turns around for one more pass
 func _quad(e: Ent, dt: float) -> void:
 	var v := Vector3.ZERO; var sp: float = e.wp.spd; var gr := Map.ghw(e.pos)
@@ -215,7 +215,10 @@ func detonate(e: Ent, hit: Ent) -> void:
 	if hit == null and r[0] > 0: good = true; _count(e.type, 1); tx = "SPLASH HIT · %d target%s" % [r[0], "s" if r[0] > 1 else ""]
 	if good: g.raid.struck(e.px)
 	g.fx.boom(e.pos, maxf(4, w.splash * .6)); _end(e, tx, good)
-func lose(e: Ent, why: String) -> void: if e.alive: e.px.dead = true; _end(e, "%s: %s" % [e.d.n, why], false)
+func lose(e: Ent, why: String, used := false) -> void: # used: it did what it was launched for, like an attack drone that explodes. That is no loss (g.lost)
+	if not e.alive: return
+	if not used: g.lost(e, null)
+	e.px.dead = true; _end(e, "%s: %s" % [e.d.n, why], false)
 func shot_down(e: Ent, by) -> void: # called by g.kill
 	_count(e.type, 3); if by: _count("by " + by.type, 0)
 	e.px.dead = true; _end(e, "%s shot down%s" % [e.d.n, " by " + by.d.n if by else ""], false)

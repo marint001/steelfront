@@ -47,7 +47,7 @@ const FORT={
   m120:{n:'120mm mortar M120',k:'shell',dmg:300,dt:'he',splash:19,spd:270,g:9.8,rof:6,mag:1,rel:0,rng:7200,near:250,spread:.004,snd:'arty',indirect:true,mort:true},
   pp55:{n:'120mm mortar Type 55',k:'shell',dmg:290,dt:'he',splash:19,spd:250,g:9.8,rof:5.6,mag:1,rel:0,rng:5700,near:250,spread:.005,snd:'arty',indirect:true,mort:true},
   sani:{n:'120mm mortar 2S12',k:'shell',dmg:310,dt:'he',splash:19,spd:268,g:9.8,rof:6,mag:1,rel:0,rng:7100,near:300,spread:.0045,snd:'arty',indirect:true,mort:true},
-  m26p:Object.assign({},W.m26,{near:2500,look:'m26'}),r122p:Object.assign({},W.r122c,{near:2500,look:'r122c'}),gradp:Object.assign({},W.grad,{near:2500,look:'grad'}),
+  m26p:Object.assign({},W.m26,{rel:26,near:2500,look:'m26'}),r122p:Object.assign({},W.r122c,{rel:40,near:2500,look:'r122c'}),gradp:Object.assign({},W.grad,{rel:40,near:2500,look:'grad'}),
   vads_t:Object.assign({},W.vads,{rng:2200}),g37_t:Object.assign({},W.g37,{rng:2600}),zu23:Object.assign({},W.azp23,{n:'Twin 23mm ZU-23-2',rof:.06,mag:100,rng:2400}),
   hawk:{n:'MIM-23 HAWK',k:'missile',dmg:600,dt:'he',splash:14,spd:850,rof:3,mag:3,rel:32,rng:24000,lock:'air',lockT:1.5,turn:2.1,snd:'launch'},
   hq2:{n:'HQ-2 missile',k:'missile',dmg:900,dt:'he',splash:20,spd:950,rof:5,mag:2,rel:36,rng:24000,lock:'air',lockT:1.5,turn:1.5,snd:'launch'},
