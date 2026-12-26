@@ -31,13 +31,21 @@ func unload_all(v: Ent, keep_player := false) -> int:
 			n += 1
 			if not v.ord.is_empty() and v.ord.tgt == null: u.ord = order_at(v.ord.x, v.ord.z); u.ord.stay = v.ord.stay
 	return n
-func squad_size(ty: String) -> int: return {uh60 = 7, apc = 8, cargo = 8}.get(ty, 3)
+func squad_size(ty: String) -> int: return {uh60 = 7, apc = 8, cargo = 8}.get(ty, 3) # the usual number: the AI and everything that comes by itself
+var men := {}  # how many soldiers the player wants in a new transport, by unit type: "Soldiers on board" on the deploy page and in the respawn window
+var lack := "" # what to tell the player when the last squad was not complete, "" when it was
+func most(ty: String) -> int: return int(g.udef(0, ty).get("seats", 0)) # seats of what Blue builds now
+func wanted(ty: String) -> int: return mini(men.get(ty, squad_size(ty)), most(ty))
+func choose(ty: String, n: int) -> void: men[ty] = clampi(n, 0, most(ty))
+func squad(v: Ent) -> int: return squad_size(v.type) if v.men < 0 else mini(v.men, seats(v)) # what this one starts with, and what a helicopter fetches
 func load_squad(v: Ent, want: int) -> int: # the player's own transport may go over the unit limit
-	var n := 0
+	var n := 0; lack = ""
 	for i in want:
-		if team_count(v.team) >= g.cap(v.team) + (want if v.is_player else 0) or not pay(v.team, "inf", v.fac): break
-		if not (g.haul.stow if v.type == "cargo" else board).call(g.make_unit("inf", v.team, v.pos, v.yaw, false, -1, v.fac), v): break
+		if team_count(v.team) >= g.cap(v.team) + (want if v.is_player else 0): lack = "unit limit reached"; break
+		if not pay(v.team, "inf", v.fac): lack = "no supply left"; break
+		if not (g.haul.stow if v.type == "cargo" else board).call(g.make_unit("inf", v.team, v.pos, v.yaw, false, -1, v.fac), v): lack = "it is full"; break
 		n += 1
+	if lack != "": lack = "%d of %d soldiers got in, %s" % [n, want, lack]
 	return n
 func team_count(t: int) -> int:
 	var n := 0
@@ -109,7 +117,7 @@ func airlift(u: Ent, dt: float) -> void:
 			if u.ord.is_empty(): u.rtb = true; g.pick_goal(u)
 	elif u.rtb and u.wt > 10:
 		u.wt = 0
-		if load_squad(u, squad_size(u.type)) > 0: u.rtb = false; g.pick_goal(u)
+		if load_squad(u, squad(u)) > 0: u.rtb = false; g.pick_goal(u)
 
 # ---------------- soldiers called to a truck, an APC or a transport helicopter ----------------
 # The transport has job {wait = who is still coming, t, go = it drives to them, still = seconds without moving, walk = it cannot get closer} and an

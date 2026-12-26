@@ -64,6 +64,7 @@ func run(game) -> void:
 	if part in ["all", "far"]: await far()
 	if part in ["all", "fresh"]: await fresh()
 	if part in ["all", "keys"]: await keys()
+	if part in ["all", "riders"]: await riders()
 	if part == "lateperf": await lateperf()
 	if part in ["all", "yards"]: await yards()
 	if part in ["all", "wrecks"]: await wrecks()
@@ -3815,3 +3816,94 @@ func keys() -> void: # the list on H, the page "All keys", the settings and the 
 		g.hud.help = false; await tap(KEY_H); await frames(3); var L: Array = K.rows(g, g.player); var y := 28.0; for r in L: y += 7 if r.is_empty() else 20
 		var wide: Array = L.filter(func(r): return not r.is_empty() and (_len(r[0]) > 126 or _len(r[1]) > 350)).map(func(r): return r); ok("H fits, " + t, g.hud.help and y < g.hud.size.y - 60 and wide.is_empty(), "%d keys, %.0f px %s" % [L.size(), y, wide]); await snap("keys_" + t); await tap(KEY_H); g.state = "spawn"; g.player.alive = false; g.player = null
 func _len(s: String) -> float: return g.hud.Keys.parts(g, s).reduce(func(a, q): return a + (g.hud.bold if q[1] else g.hud.font).get_string_size(q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x, 0.0)
+func riders() -> void: # how many soldiers ride in a new transport: "Soldiers on board" on the deploy page and in the respawn window, see transport.gd
+	g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.prog = true; g.S.start = 30; g.S.fb = "mix"; g.S.fr = "ru"; g.S.side = "th"; g.hud.menu.hide(); g.start(); await frames(5); quiet(); g.S.size = 64; g.S.start = 30; var C = g.cmd; var T = g.tr; var Y = g.yard; var A = g.hud.army; var S := ["hmv", "apc", "uh60"]
+	C.set_auto(0); C.reinf = false; g.tech.auto[1] = false; g.fort.auto[1] = false; g.set_process(false); T.men.clear()
+	var gone := func(u: Ent) -> void:
+		for c in u.cargo: c.in_v = null; c.alive = false; c.node.queue_free()
+		u.cargo = []; u.alive = false; u.node.queue_free(); g.ents = g.ents.filter(func(e): return e.alive or not e.unit); g.live = g.live.filter(func(e): return e.alive)
+	var first := func(ty: String) -> Dictionary: return C.starts(ty)[0]
+	# every transport of the three arsenals and both generations: nobody, three and a full one, deployed at once
+	var bad := []; var many := 0
+	for gen in 2: for f in g.FACS:
+		for id in ["uh601"] if gen == 0 else ["hmv2", "apc2", "uh602"]: g.tech.give(0, id, f)
+		g.view[0] = f
+		for ty in S:
+			if g.tech.gen(0, ty) != gen: continue
+			var most: int = T.most(ty); if T.wanted(ty) != mini(T.squad_size(ty), most): bad.append("%s %s starts with %d" % [f, ty, T.wanted(ty)])
+			for n in [0, 3, most]:
+				T.choose(ty, n); g.sup[0] = 200.0; var u: Ent = C.buy(ty, first.call(ty)); many += 1
+				if u == null or u.fac != f or u.gen != gen or u.cargo.size() != n or u.men != n or absf(200 - g.tech.price(0, ty) - n * g.tech.price(0, "inf") - g.sup[0]) > .1 or T.lack != "": bad.append("%s %s %d: %d on board, supply %.0f, %s" % [f, ty, n, u.cargo.size() if u else -1, g.sup[0], g.hud.msg_s])
+				if u != null: gone.call(u)
+			T.men.erase(ty)
+	ok("0, 3 and all seats in every transport, each soldier paid", bad.is_empty() and many == 45, "%d bought %s" % [many, bad]); T.choose("hmv", 99); ok("never more than the seats", T.wanted("hmv") == T.most("hmv") and T.most("hmv") == 4); T.choose("hmv", -5); ok("nor less than none", T.wanted("hmv") == 0); T.men.clear()
+	# too little supply, and the unit limit
+	g.view[0] = "us"; T.choose("apc", 8); g.sup[0] = g.tech.price(0, "apc") + 3.0; var few: Ent = C.buy("apc", first.call("apc")); ok("too little supply: says how many got in", few.cargo.size() == 3 and "3 of 8 soldiers got in, no supply left" in g.hud.msg_s, g.hud.msg_s); gone.call(few)
+	g.S.prog = false; g.S.size = T.team_count(0) + 3; g.sup[0] = 200.0; few = C.buy("apc", first.call("apc")); ok("unit limit: says so too", few.cargo.size() == 2 and "2 of 8 soldiers got in, unit limit reached" in g.hud.msg_s and absf(200 - g.tech.price(0, "apc") - 2 - g.sup[0]) < .1, g.hud.msg_s); gone.call(few); g.S.size = 64; g.S.prog = true
+	# the row on the deploy page
+	T.men.clear(); g.sup[0] = 200.0; g.set_process(true); g.still = true; A.toggle("new"); A.pick = "apc"; A._refresh(); await frames(6); var click := func(b: Button) -> void: for down in [true, false]: mouse(b.get_global_rect().get_center() if b.scale == Vector2.ONE and A.box.scale == Vector2.ONE else b.get_global_transform() * (b.size / 2), 1, down)
+	ok("a full APC to begin with, no more fit in", A.crew.visible and A.men.n.text == "8 of 8" and A.men.more.disabled and A.men.cost.text == "+8 supply", "%s %s" % [A.men.n.text, A.men.cost.text]); for i in 3: click.call(A.men.less); await frames(3)
+	A._refresh(); ok("minus takes one off", T.wanted("apc") == 5 and A.men.n.text == "5 of 8" and A.men.cost.text == "+5 supply", A.men.n.text); click.call(A.men.more); await frames(3); A._refresh(); ok("plus adds one", T.wanted("apc") == 6, A.men.n.text); await frames(6); await snap("riders_page_apc"); ok("the page fits", Rect2(Vector2.ZERO, g.hud.size).encloses(A.box.get_global_rect()), str(A.box.get_global_rect()))
+	A.pick = "hmv"; A._refresh(); await frames(3); ok("each type has its own number", A.men.n.text == "3 of 4", A.men.n.text); for i in 4: click.call(A.men.less); await frames(2)
+	A._refresh(); ok("down to none", T.wanted("hmv") == 0 and A.men.less.disabled, A.men.n.text); await frames(4); await snap("riders_page_truck"); A.pick = "tank"; A._refresh(); await frames(4); ok("nothing for a tank", not A.crew.visible); await snap("riders_page_tank")
+	g.tech.give(0, "rds2", "us"); g.tech.give(0, "atg1", "us"); A.pick = "uh60"; A._refresh(); await frames(4); await snap("riders_page_heli"); A.pick = "hmv"; A._refresh(); await frames(4); await snap("riders_page_all"); ok("and with radar and missile", A.box.size.y < 960 and Rect2(Vector2.ZERO, g.hud.size).encloses(A.box.get_global_rect()) and A.crew.get_global_rect().end.x <= A.map.get_global_rect().position.x, str(A.crew.get_global_rect()))
+	var win: Window = get_window(); var was_ := [win.mode, win.size]; var small := func(on: bool) -> void:
+		if on: win.mode = Window.MODE_WINDOWED; win.size = Vector2i(1280, 720)
+		else: win.size = was_[1]; win.mode = was_[0]
+	small.call(true); await frames(12); A._fit(); await frames(8); ok("in a small window too", Rect2(Vector2.ZERO, g.hud.size).encloses(A.box.get_global_rect()), "%s in %s, window %s" % [A.box.get_global_rect(), g.hud.size, win.size]); await snap("riders_small_page"); small.call(false); await frames(12); A._fit()
+	T.choose("apc", 8); g.sup[0] = g.tech.price(0, "apc") + 3.0; A.pick = "apc"; A._refresh(); A._deploy(A._at(Vector2(first.call("apc").x, first.call("apc").z))); A._refresh(); await frames(4); ok("the page says how many got in", "3 of 8 soldiers" in A.hint.text and g.hud.font.get_string_size(A.hint.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x < A.hint.size.x, A.hint.text); await snap("riders_page_few"); A.close(); g.still = false; g.set_process(false); if A.last != null: gone.call(A.last)
+	# built first: what was chosen with the order counts, and from the reserve
+	Y.quick = false; bad = []; var born := func(ty: String) -> Array: return g.ents.filter(func(e): return e.unit and e.alive and e.team == 0 and e.type == ty)
+	for ty in S:
+		for n in [0, 3, T.most(ty)]:
+			g.sup[0] = 400.0; T.choose(ty, n); C.buy(ty, first.call(ty)); T.choose(ty, 1); if not C.queued: bad.append("%s was not ordered" % ty)
+			for i in 80: if born.call(ty).is_empty(): await sim(1)
+			var U: Array = born.call(ty); if U.size() != 1 or U[0].cargo.size() != n: bad.append("%s %d, built: %s" % [ty, n, U.map(func(u): return u.cargo.size())])
+			for u in U: gone.call(u)
+			# the reserve replaces a loss by itself
+			T.choose(ty, n); C.reserve(ty); T.choose(ty, 1); await sim(Y.TIME[ty] + 1.5); if Y.held(0, ty) != 1: bad.append("%s not in the reserve" % ty)
+			var lost_: Ent = g.make_unit(ty, 0, Map.local(first.call(ty).x, first.call(ty).z, 0), 0); g.kill(lost_, null); await sim(3); U = born.call(ty); if U.size() != 1 or U[0].cargo.size() != n: bad.append("%s %d, replaces a loss: %s" % [ty, n, U.map(func(u): return u.cargo.size())])
+			for u in U: gone.call(u)
+			# and by hand: the number that the page shows now
+			C.reserve(ty); await sim(Y.TIME[ty] + 1.5); T.choose(ty, n); var r: Ent = C.buy(ty, first.call(ty)); if r == null or C.queued or r.cargo.size() != n: bad.append("%s %d, by hand from the reserve: %s" % [ty, n, g.hud.msg_s])
+			if r != null: gone.call(r)
+			g.wr.clear()
+	ok("0, 3 and all seats, built and from the reserve", bad.is_empty(), str(bad))
+	T.choose("apc", 8); g.sup[0] = g.tech.price(0, "apc") + 1.0; C.buy("apc", first.call("apc")); g.sup[0] = 0.0; g.hud.feeds.clear(); for i in 60: if born.call("apc").is_empty(): g.sup[0] = 2.2; await sim(1)
+	var said: Array = g.hud.feeds.filter(func(q): return q != null).map(func(q): return q[0]); few = born.call("apc")[0]; ok("too little supply when it is ready: a message", few.cargo.size() < 8 and said.any(func(s): return "%d of 8 soldiers got in, no supply left" % few.cargo.size() in s), str(said)); gone.call(few)
+	# the modern one that replaces an old transport takes the same number
+	Y.quick = true; g.sup[0] = 100.0; var old_: Ent = g.make_unit("hmv", 0, Map.local(first.call("hmv").x, first.call("hmv").z, 0), 0, false, 0, "us"); old_.pos.y = Map.gh(old_.pos); old_.men = 2; g.live.append(old_); var up_: String = g.ros.upgrade([old_]); await sim(3); var U2: Array = born.call("hmv"); ok("an upgrade keeps the number", U2.size() == 1 and U2[0].gen == 1 and U2[0].cargo.size() == 2, up_); for u in U2: gone.call(u)
+	Y.quick = false
+	# the AI and what comes by itself keep the usual number
+	T.choose("uh60", 1); g.sup = [400.0, 400.0]; Y.begin(1, "uh60", "ru", "mix", false, g.ext.mark(1, false)); Y.begin(0, "uh60", "us", "mix", false, g.ext.mark(0, false)); await sim(37)
+	var N: Array = [0, 1].map(func(t): return g.ents.filter(func(e): return e.unit and e.alive and e.team == t and e.type == "uh60").map(func(e): return e.cargo.size())); ok("Red and automatic reinforcements: 7 as before", N == [[7], [7]], str(N)); for e in g.ents.filter(func(e): return e.unit and e.alive and e.type == "uh60"): gone.call(e)
+	# saved: the choice, the unit, an order and the reserve
+	Y.quick = true; g.sup[0] = 400.0; T.choose("uh60", 4); var h: Ent = C.buy("uh60", first.call("uh60")); Y.quick = false; T.choose("apc", 5); C.reserve("apc"); await sim(21.5); T.choose("hmv", 2); C.buy("hmv", first.call("hmv")); T.choose("hmv", 0); ok("before saving", h.cargo.size() == 4 and Y.held(0, "apc") == 1 and Y.coming(0, "hmv") == 1)
+	var slot := "test_riders%d" % OS.get_process_id(); var file: Dictionary = g.save.pack(); var put := func(d: Dictionary) -> void: var o := FileAccess.open(g.save.path(slot), FileAccess.WRITE); o.store_var(d); o.close()
+	put.call(file); T.men = {uh60 = 9}; g.save.load_game(slot); g.set_process(false); C = g.cmd; var hs: Array = born.call("uh60"); ok("the choice is back after loading", T.wanted("uh60") == 4 and T.wanted("apc") == 5 and T.wanted("hmv") == 0, str(T.men)); ok("so are the helicopter, the order and the reserve", hs.size() == 1 and hs[0].men == 4 and hs[0].cargo.size() == 4 and Y.jobs[0][0].men == 2 and Y.stock[0][0].men == 5)
+	g.sup[0] = 400.0; await sim(16); ok("the order is finished with two on board", born.call("hmv").size() == 1 and born.call("hmv")[0].cargo.size() == 2, str(born.call("hmv").map(func(e): return e.cargo.size()))); g.kill(g.make_unit("apc", 0, Map.local(first.call("apc").x, first.call("apc").z, 0), 0), null); await sim(3); ok("the reserve sends one with five", born.call("apc").size() == 1 and born.call("apc")[0].cargo.size() == 5, str(born.call("apc").map(func(e): return e.cargo.size())))
+	file = file.duplicate(true); file.erase("men"); for q in file.ents: if q is Dictionary: q.erase("men") # as an older version wrote it
+	for L in file.yard.jobs + file.yard.stock: for q in L: q.erase("men")
+	put.call(file); g.save.load_game(slot); g.set_process(false); C = g.cmd; DirAccess.remove_absolute(ProjectSettings.globalize_path(g.save.path(slot))); hs = born.call("uh60"); g.sup[0] = 400.0; await sim(16); ok("an older save still loads, with the usual numbers", hs.size() == 1 and hs[0].men == -1 and hs[0].cargo.size() == 4 and born.call("hmv").size() == 1 and born.call("hmv")[0].cargo.size() == 3, str(born.call("hmv").map(func(e): return e.cargo.size())))
+	# a helicopter that fetches soldiers by itself
+	C.set_auto(1); Y.jobs = [[], []]; Y.stock = [[], []]; for q in [[4, 4], [-1, 7], [0, 0]]:
+		for e in g.ents.filter(func(e): return e.unit and e.alive and e.team == 0): gone.call(e)
+		var B: Dictionary = g.sites[0].filter(func(b): return b.structs.any(func(e): return e.type == "depot"))[0]; g._origin(B.x, B.z); h = g.make_unit("uh60", 0, Map.local(B.x, B.z, Map.height(B.x, B.z) + 40), 0); h.men = q[0]; h.rtb = true; h.hp = 1e7; g.live.append(h); g.sup[0] = 200.0; var top := 0
+		for i in 150: await sim(1); top = maxi(top, h.cargo.size()); if top > 0: break
+		ok("it fetches %d" % q[1] if q[0] != 0 else "with 0 it waits at its base", top == q[1] and (q[0] != 0 or h.pos.y - Map.ghw(h.pos) < 5 and "Waiting at its base" in C.doing(h)[0]), "%d, %s, supply %.0f" % [top, C.doing(h)[0], g.sup[0]])
+	Y.quick = true; T.men.clear()
+	# as one unit: the respawn window
+	g.S.prog = false; g.S.size = 64; g.S.role = "fight"; g.S.fb = "us"; g.start(); await frames(6); g.set_process(true); g.hud.show_spawn(); await frames(6); var box := func(s: String) -> OptionButton:
+		for b in g.hud.kit_row.get_children(): if b is OptionButton and b.text.begins_with(s): return b
+		return null
+	var names := [["hmv", "Truck", 4], ["apc", "APC", 8], ["uh60", "Heli", 10]]; ok("the respawn window asks for truck, APC and helicopter", names.all(func(q): return box.call(q[1]) != null and box.call(q[1]).item_count == q[2] + 1), str(g.hud.kit_row.get_children().map(func(b): return b.text)))
+	ok("it fits", Rect2(Vector2.ZERO, g.hud.size).encloses(g.hud.spawn_box.get_global_rect()), str(g.hud.spawn_box.get_global_rect())); await snap("riders_spawn"); var pop: OptionButton = box.call("Heli"); pop.show_popup(); await frames(4); await snap("riders_spawn_open"); pop.get_popup().hide(); bad = []
+	for q in names: for n in [0, 3, q[2]]:
+		g.spawn_sel = first.call(q[0]); g.hud._kit_row(); var b: OptionButton = box.call(q[1]); b.select(n); b.item_selected.emit(n); g.deploy(q[0]); if g.player == null or g.player.type != q[0] or g.player.cargo.size() != n: bad.append("%s %d: %s" % [q[0], n, g.player.cargo.size() if g.player else -1])
+		await frames(2); if n == 3: await snap("riders_play_" + q[0])
+		g.redeploy(); quiet(); g.S.size = 64; await frames(2) # else the soldiers who got out fill the army
+	ok("0, 3 and all seats when the player takes one", bad.is_empty(), str(bad)); ok("the window remembers", T.men == {hmv = 4, apc = 8, uh60 = 10}, str(T.men))
+	g.S.prog = true; g.start(); await frames(6); for id in ["hmv2", "apc2", "uh601", "uh602", "rds2", "atg1", "jet1", "jet2", "bomber1", "bomber2", "ship1", "ship2", "cas1", "cas2", "lfgt2", "hfgt2", "sbomb2", "spg2", "gsh2"]: g.tech.give(0, id)
+	g.hud.show_spawn(); await frames(8); ok("it fits with everything researched", Rect2(Vector2.ZERO, g.hud.size).encloses(g.hud.spawn_box.get_global_rect()), "%s, %d choices, scale %.2f" % [g.hud.spawn_box.get_global_rect(), g.hud.kit_row.get_child_count(), g.hud.spawn_box.scale.x]); await snap("riders_spawn_all")
+	small.call(true); await frames(12); g.hud.show_spawn(); await frames(8); ok("the respawn window in a small window", Rect2(Vector2.ZERO, g.hud.size).encloses(g.hud.spawn_box.get_global_rect()), "%s in %s" % [g.hud.spawn_box.get_global_rect(), g.hud.size]); await snap("riders_small_spawn"); small.call(false); await frames(8)
+	g.tech.pts = 99.0; g.sup[0] = 2.0; g.spawn_sel = first.call("apc"); g.deploy("apc"); ok("too little supply as one unit", g.player.cargo.size() == 2 and "2 of 8 soldiers got in, no supply left" in g.hud.msg_s, g.hud.msg_s); await frames(3); await snap("riders_play_few"); T.men.clear(); g.S.prog = false

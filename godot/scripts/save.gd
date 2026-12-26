@@ -52,7 +52,7 @@ func pack() -> Dictionary:
 	var L := []
 	for e in ents:
 		if not e.unit: L.append([e.alive, e.hp, g.rep.pack(e)]); continue
-		L.append({ty = e.type, gen = e.gen, fac = e.fac, kit = e.kit, radar = e.radar, atm = e.atm, gsh = g.ext.slot(e) >= 0, team = e.team, x = e.pos.x + Map.ox, y = e.pos.y, z = e.pos.z + Map.oz, yaw = e.yaw, hp = e.hp, ammo = Array(e.ammo), rel = Array(e.rel), flares = e.flares, vel = e.vel, speed = e.speed, thr = e.throttle, fwd = e.fwd, rtb = e.rtb, no_ret = e.no_ret, paid = e.paid, shell = e.shell, off = e.off, direct = e.direct, ord = _ord(g.pln.order(e) if g.pln.busy(e) else g.mis.order(e), idx), in_v = idx.get(e.in_v, -1), me = e.is_player})
+		L.append({ty = e.type, gen = e.gen, fac = e.fac, kit = e.kit, radar = e.radar, atm = e.atm, gsh = g.ext.slot(e) >= 0, men = e.men, team = e.team, x = e.pos.x + Map.ox, y = e.pos.y, z = e.pos.z + Map.oz, yaw = e.yaw, hp = e.hp, ammo = Array(e.ammo), rel = Array(e.rel), flares = e.flares, vel = e.vel, speed = e.speed, thr = e.throttle, fwd = e.fwd, rtb = e.rtb, no_ret = e.no_ret, paid = e.paid, shell = e.shell, off = e.off, direct = e.direct, ord = _ord(g.pln.order(e) if g.pln.busy(e) else g.mis.order(e), idx), in_v = idx.get(e.in_v, -1), me = e.is_player})
 		var cv: Array = g.cvy.pack(e); if not cv.is_empty(): L[-1].grp = cv
 		if e.dom == "jet": L[-1].air = g.ops.pack(e, idx)
 		var sd: Array = g.shd.pack(e); if not sd.is_empty(): L[-1].shd = sd
@@ -63,7 +63,7 @@ func pack() -> Dictionary:
 	var C = g.cmd; var W := func(n: String) -> Array: return g.get(n).map(func(l): return l.map(func(p): return p.n))
 	return {ver = VER, when = Time.get_datetime_string_from_system(false, true).left(16), unix = Time.get_unix_time_from_system(), S = g.S.duplicate(), match_t = g.match_t, bleed = g.bleed, tickets = g.tickets.duplicate(), sup = g.sup.duplicate(), abil = g.abil.duplicate(), stats = g.stats.duplicate(), cmd_t = g.cmd_t.duplicate(true), intc = g.intc.duplicate(),
 		points = g.points.map(func(p): return [p.n, p.owner, p.prog]), focus = W.call("focus"), defend = W.call("defend"), ents = L, tech = g.tech.pack().duplicate(true), forts = g.fort.pack() if g.fort.on() or g.sand.on() else {}, sand = g.sand.pack(), spawn = g.spawn_sel.get("n", ""),
-		cam = [g.cam_yaw, g.cam_pitch, g.zoom], cmd = {x = C.x, z = C.z, d = C.d, yaw = C.yaw, pitch = C.pitch, auto = C.auto, reinf = C.reinf, shape = g.cvy.shape}, play = g.state == "play", gone = g.ops.gone.duplicate(true), yard = g.yard.pack(), roster = g.ros.pack(), mark = g.guide.mark.duplicate(), bridges = g.bri.pack(), plan = g.pln.pack(idx), found = g.fog.pack(), raid = g.raid.pack(idx), lite = g.lit.marks.duplicate(), alarm = g.alm.pack()}
+		cam = [g.cam_yaw, g.cam_pitch, g.zoom], cmd = {x = C.x, z = C.z, d = C.d, yaw = C.yaw, pitch = C.pitch, auto = C.auto, reinf = C.reinf, shape = g.cvy.shape}, play = g.state == "play", gone = g.ops.gone.duplicate(true), yard = g.yard.pack(), roster = g.ros.pack(), mark = g.guide.mark.duplicate(), bridges = g.bri.pack(), plan = g.pln.pack(idx), found = g.fog.pack(), raid = g.raid.pack(idx), lite = g.lit.marks.duplicate(), men = g.tr.men.duplicate(), alarm = g.alm.pack()}
 
 # ---------------- reading ----------------
 func _unord(o: Dictionary, ents: Array) -> Dictionary:
@@ -82,7 +82,7 @@ func load_game(slot: String) -> bool:
 			if not q[0]: s.alive = false; g.wr.ruin(s)
 			elif q.size() > 2: g.rep.unpack(s, q[2])
 			continue
-		var e: Ent = g.make_unit(q.ty, q.team, Map.local(q.x, q.z, q.y), q.yaw, q.me, q.gen, q.get("fac", ""), q.get("kit", "mix")); all.append(e); e.hp = q.hp; e.flares = q.flares; e.vel = q.vel; e.speed = q.speed; e.throttle = q.thr; e.fwd = q.fwd; e.rtb = q.rtb; e.no_ret = q.no_ret; e.paid = q.paid; e.shell = q.get("shell", false); e.off = q.get("off", false); e.direct = q.get("direct", false)
+		var e: Ent = g.make_unit(q.ty, q.team, Map.local(q.x, q.z, q.y), q.yaw, q.me, q.gen, q.get("fac", ""), q.get("kit", "mix")); all.append(e); e.hp = q.hp; e.flares = q.flares; e.vel = q.vel; e.speed = q.speed; e.throttle = q.thr; e.fwd = q.fwd; e.rtb = q.rtb; e.no_ret = q.no_ret; e.paid = q.paid; e.shell = q.get("shell", false); e.off = q.get("off", false); e.direct = q.get("direct", false); e.men = q.get("men", -1)
 		if q.get("radar", false): g.eye_.fit(e)
 		if q.get("atm", false): g.ext.fit(e)
 		if q.get("gsh", false): g.ext.arm(e)
@@ -102,7 +102,8 @@ func load_game(slot: String) -> bool:
 	g.abil.erase("z") # older saves: the orbital strike
 	for k in ["focus", "defend"]: g.set(k, d[k].map(func(l): return g.points.filter(func(p): return l.has(p.n))))
 	g.ops.gone = d.get("gone", [{}, {}]); g.tech.unpack(d.tech); g.yard.unpack(d.get("yard", {})); g.ros.unpack(d.get("roster", {})); g.guide.mark = d.get("mark", {}).duplicate(); g.bri.unpack(d.get("bridges", [])); if d.has("forts") and not d.forts.is_empty(): g.fort.unpack(d.forts)
-	g.fog.unpack(d.get("found", [])); g.pln.unpack(d.get("plan", []), all); g.raid.unpack(d.get("raid", []), all); g.lit.marks = d.get("lite", []); g.alm.unpack(d.get("alarm", [])); g.live = g.ents.filter(func(e): return e.alive and e.in_v == null); var C = g.cmd; var u: Ent = g.player
+	g.fog.unpack(d.get("found", [])); g.pln.unpack(d.get("plan", []), all); g.raid.unpack(d.get("raid", []), all); g.lit.marks = d.get("lite", []); if d.has("men"): g.tr.men = d.men.duplicate()
+	g.alm.unpack(d.get("alarm", [])); g.live = g.ents.filter(func(e): return e.alive and e.in_v == null); var C = g.cmd; var u: Ent = g.player
 	if g.sand.on(): g.sand.begin(); g.sand.unpack(d.get("sand", {}))
 	if g.S.role == "command": C.enter(true); C.auto = d.cmd.auto; C.reinf = d.cmd.reinf; g.cvy.shape = d.cmd.get("shape", 0); C.yaw = d.cmd.yaw; C.pitch = d.cmd.pitch; C.look(d.cmd.x, d.cmd.z, d.cmd.d)
 	if u != null and d.play:

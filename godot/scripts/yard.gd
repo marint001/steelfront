@@ -6,8 +6,8 @@ extends RefCounted
 const TIME := {inf = 10.0, hmv = 15.0, fpv = 15.0, apc = 20.0, aa = 25.0, jam = 25.0, dradar = 25.0, tank = 30.0, spg = 30.0, kam = 30.0, uav = 30.0, mlrs = 35.0, uh60 = 35.0, heli = 45.0, jet = 45.0, cas = 40.0, lfgt = 40.0, hfgt = 55.0, sbomb = 80.0, cargo = 60.0, uavl = 60.0, bomber = 75.0, ship = 80.0, awacs = 90.0, cv = 90.0, snip = 15.0, scout = 12.0, kamj = 40.0, crz = 45.0, dti = 45.0, d11a = 45.0, phl3 = 40.0, rm70 = 30.0, lcu = 40.0, rboat = 25.0, usv = 25.0}
 const SHARE := .15     # the reserve holds this part of the unit limit, at least 2
 var g
-var jobs := [[], []]   # {ty, f, gen, kit, eye, atm, gsh, paid, left, hold (for the reserve), n, kind, x, z}: n is the place a commander chose, x and z where it is in world metres
-var stock := [[], []]  # {ty, f, gen, kit, eye, atm, gsh, paid}; atm, gsh: anti-tank missile, guided shells (extras.gd)
+var jobs := [[], []]   # {ty, f, gen, kit, eye, atm, gsh, men, paid, left, hold (for the reserve), n, kind, x, z}: n is the place a commander chose, x and z where it is in world metres
+var stock := [[], []]  # {ty, f, gen, kit, eye, atm, gsh, men, paid}; atm, gsh: anti-tank missile, guided shells (extras.gd); men: soldiers on board, -1 = the usual number (transport.gd)
 var quick := false     # tests: everything is ready at once
 func clear() -> void: jobs = [[], []]; stock = [[], []]
 
@@ -23,7 +23,7 @@ func all(t: int, ty: String) -> int: return coming(t, ty) + held(t, ty) + making
 func begin(t: int, ty: String, f: String, kit: String, eye: bool, at := {}, hold := false) -> bool: # at: {n, kind, x, z}; false when there is not enough supply
 	var pr: int = g.tech.price(t, ty, f) if g.tr.use_supply() else 0
 	if not g.tr.pay(t, ty, f): return false
-	jobs[t].append({ty = ty, f = f, gen = maxi(0, g.tech.gen(t, ty, f)), kit = kit, eye = eye, atm = at.get("atm", false), gsh = at.get("gsh", false), paid = pr, left = 0.0 if quick else TIME.get(ty, 30.0), hold = hold, n = at.get("n", ""), kind = at.get("kind", ""), x = at.get("x", 0.0), z = at.get("z", 0.0), why = at.get("why", "your order" if at.has("n") else "auto-reinforce"), ord = at.get("ord", {})}); return true
+	jobs[t].append({ty = ty, f = f, gen = maxi(0, g.tech.gen(t, ty, f)), kit = kit, eye = eye, atm = at.get("atm", false), gsh = at.get("gsh", false), men = at.get("men", -1), paid = pr, left = 0.0 if quick else TIME.get(ty, 30.0), hold = hold, n = at.get("n", ""), kind = at.get("kind", ""), x = at.get("x", 0.0), z = at.get("z", 0.0), why = at.get("why", "your order" if at.has("n") else "auto-reinforce"), ord = at.get("ord", {})}); return true
 func take(t: int, ty: String, f := "") -> Dictionary: # out of the reserve, the newest equipment first; {} when there is none
 	var b := {}
 	for q in stock[t]: if q.ty == ty and (f == "" or q.f == f) and (b.is_empty() or q.gen > b.gen): b = q
@@ -61,7 +61,7 @@ func update(dt: float) -> void:
 		for j in now:
 			j.left -= dt
 			if j.left > 0: left.append(j)
-			elif j.hold: stock[t].append({ty = j.ty, f = j.f, gen = j.gen, kit = j.kit, eye = j.eye, atm = j.get("atm", false), gsh = j.get("gsh", false), paid = j.paid}); _say(t, "%s is ready in the reserve" % g.udef(t, j.ty, j.gen, j.f).n)
+			elif j.hold: stock[t].append({ty = j.ty, f = j.f, gen = j.gen, kit = j.kit, eye = j.eye, atm = j.get("atm", false), gsh = j.get("gsh", false), men = j.get("men", -1), paid = j.paid}); _say(t, "%s is ready in the reserve" % g.udef(t, j.ty, j.gen, j.f).n)
 			elif out(t, j) == null: j.left = 2.0; j.late = true; left.append(j) # no place for it now, asks again soon
 		jobs[t] = left + jobs[t]
 func _say(t: int, s: String) -> void: if t == 0 and g.state == "cmd": g.hud.feed(s, 0, "", 0, "")
@@ -77,7 +77,8 @@ func out(t: int, j: Dictionary) -> Ent: # it leaves the works; null when it cann
 	if r.is_empty(): return null
 	var u: Ent = g.make_unit(j.ty, t, r[0], r[1], false, j.gen, j.f, j.kit); if u.dom == "jet": g.ops.start(u, r)
 	if g.still: g.live.append(u) # otherwise it only counts from the next step on
-	if g.tr.seats(u) > 0: g.tr.load_squad(u, g.tr.squad_size(j.ty))
+	var few := ""
+	if g.tr.seats(u) > 0: u.men = j.get("men", -1); g.tr.load_squad(u, g.tr.squad(u)); few = g.tr.lack if u.men >= 0 else ""
 	if not g.demo and j.eye: g.eye_.fresh(u)
 	if not g.demo: g.ext.give(u, j)
 	if t == 0 and g.tr.commanding(): g.ros.note(u, j.get("why", "your order"))
@@ -86,6 +87,7 @@ func out(t: int, j: Dictionary) -> Ent: # it leaves the works; null when it cann
 		u.ord = g.tr.order_at(o.x, o.z); u.ord.keep = o.keep; u.ord.stay = o.stay; u.ord.pat = o.pat; if u.op.is_empty(): g.pick_goal(u)
 	elif t == 0 and not g.demo and g.tr.commanding() and g.autonomy(0) > 0 and g.opt.v.rest > 0: u.rest = g.match_t + g.opt.v.rest; g.tr.rethink(u) # it waits here first, the commander may have plans for it
 	if j.n != "": _say(t, "%s ready at %s" % [u.d.n, sp.get("n", "the front")])
+	if few != "": _say(t, "%s: %s" % [u.d.n, few])
 	return u
 
 # ---------------- words and saving ----------------

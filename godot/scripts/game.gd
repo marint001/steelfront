@@ -259,7 +259,8 @@ func deploy(ty: String) -> void:
 	if eye_.want and eye_.can(player) and (not tech.personal() or tech.pts >= eye_.COST): eye_.fit(player); player.paid += eye_.COST if tech.personal() else 0; tech.pts -= eye_.COST if tech.personal() else 0
 	ext.deploy(player)
 	cam_yaw = r[1]; cam_pitch = -.12; zoom = 1; lock_c = null; lock_t = 0; out_t = 0; state = "play"; hud.span = 40000.0 if player.dom == "jet" or player.cls == "air" or player.dom == "sea" else 10000.0; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; hud.msg(player.d.n + nav.hint(player))
-	if (tr.seats(player) > 0 or ty == "cargo") and tr.load_squad(player, tr.squad_size(ty)) > 0: hud.msg(opt.t("%s · %d soldiers on board, {G} to unload") % [player.d.n, player.cargo.size()])
+	if tr.seats(player) > 0: player.men = tr.wanted(ty)
+	if (tr.seats(player) > 0 or ty == "cargo") and (tr.load_squad(player, tr.squad(player)) > 0 or tr.lack != ""): hud.msg("%s · %s" % [player.d.n, opt.t("%d soldiers on board, {G} to unload") % player.cargo.size() if tr.lack == "" else tr.lack])
 func redeploy() -> void:
 	if player == null or not player.alive: return
 	if S.role == "command": cmd.unpossess(); return

@@ -216,6 +216,7 @@ func doing(u: Ent) -> Array: # [text, wait | move | fight]
 	if foe: return ["Fighting " + u.tgt.d.n, "fight"]
 	if u.rtb and u.kin == "kam": # empty
 		var to := ", then back to " + place(u.back.x, u.back.z).get_slice(",", 0) if not u.back.is_empty() else ""; return ["Loading drones, %d s%s" % [ceili(g.drn.RELOAD - u.wt), to], "wait"] if u.wt > 0 else ["Empty, to %s for new drones%s" % [T.home_base(u).get("n", "the base"), to], "move"]
+	if u.rtb and u.men == 0 and u.cargo.is_empty() and u.dom == "heli" and u.pos.y - Map.ghw(u.pos) < 9: return ["Waiting at its base, it fetches nobody by itself", "wait"]
 	if u.rtb: return ["Returning to base", "move"]
 	if u.rest > g.match_t: return ["New, waits %d s for your order" % ceili(u.rest - g.match_t), "wait"]
 	if au == 0: return ["Waiting for orders", "wait"]
@@ -420,28 +421,29 @@ func no_stock(ty: String) -> String: # why no more of it can be built for the re
 	return g.ops.full(0, ty) if g.ops.full(0, ty) != "" else _air(ty)
 func reserve(ty: String) -> bool: # one more for the reserve
 	var no := no_stock(ty); if no != "": h.msg(no, Color(1, .69, .66)); return false
-	return g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, g.ext.mark(0, true), true)
+	return g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, _more(ty), true)
+func _more(ty: String) -> Dictionary: return g.ext.mark(0, true).merged({men = T.wanted(ty)}) # what the player chose for it on the deploy page
 var queued := false # the last buy() started building instead of deploying at once
 func buy(ty: String, b := {}) -> Ent: # b: one of starts(ty); without it the one nearest to the camera. Returns the unit when one was ready in the reserve, else it has to be built first
-	queued = false; var bad := Color(1, .69, .66); var no := no_buy(ty); if no != "": h.msg(no, bad); return null
+	queued = false; T.lack = ""; var bad := Color(1, .69, .66); var no := no_buy(ty); if no != "": h.msg(no, bad); return null
 	var L := starts(ty); var bd := 1e18
 	if b.is_empty(): for s in L: var q := Vector2(s.x - x, s.z - z).length(); if q < bd: bd = q; b = s
 	if b.is_empty() or not L.any(func(s): return s.n == b.n and s.kind == b.kind): h.msg("%s cannot start there" % g.udef(0, ty).n, bad); return null
 	var now: bool = g.ros.instant(ty); var had: float = g.sup[0]
 	if not g.yard.quick and not now and g.yard.held(0, ty, g.fac(0)) == 0:
-		queued = g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, b.merged(g.ext.mark(0, true))); h.msg("%s for %s, ready in %d s" % [g.udef(0, ty).n, b.n, g.yard.TIME[ty]]); return null
+		queued = g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, b.merged(_more(ty))); h.msg("%s for %s, ready in %d s" % [g.udef(0, ty).n, b.n, g.yard.TIME[ty]]); return null
 	var r: Array = g.spawn_pos(ty, 0, b)
 	if r.is_empty() and now: # it is there as soon as there is room
-		queued = g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, b.merged(g.ext.mark(0, true))); if queued: g.yard.jobs[0][-1].left = 0.0; g.yard.jobs[0][-1].late = true; g.ros.spent(had - g.sup[0]); h.msg("%s for %s, waits for a free place" % [g.udef(0, ty).n, b.n])
+		queued = g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, b.merged(_more(ty))); if queued: g.yard.jobs[0][-1].left = 0.0; g.yard.jobs[0][-1].late = true; g.ros.spent(had - g.sup[0]); h.msg("%s for %s, waits for a free place" % [g.udef(0, ty).n, b.n])
 		return null
 	if r.is_empty(): h.msg("No place to deploy it" if g.udef(0, ty).dom != "jet" else "Every place at the hangars is taken, wait for a takeoff", bad); return null
 	var q: Dictionary = g.yard.take(0, ty, g.fac(0)); var kept := not q.is_empty(); if q.is_empty(): T.pay(0, ty); q = {gen = -1, kit = g.ld.chosen(ty), eye = g.eye_.want}.merged(g.ext.mark(0, true))
 	var u: Ent = g.make_unit(ty, 0, r[0], r[1], false, q.gen, g.fac(0), q.kit); if u.dom == "jet": g.ops.start(u, r)
 	if g.still: g.live.append(u) # otherwise it only counts from the next step on
-	if T.seats(u) > 0: T.load_squad(u, T.squad_size(ty))
+	if T.seats(u) > 0: u.men = T.wanted(ty); T.load_squad(u, u.men) # they get in and are paid now, also with one from the reserve
 	if q.eye: g.eye_.fresh(u)
 	g.ext.give(u, q)
-	g.ros.spent(had - g.sup[0]); g.ros.note(u, "your order, from the reserve" if kept else "your order"); var keep := fol; add_sel([u], g.key(KEY_SHIFT)); fol = keep; h.msg("%s deployed at %s" % [u.d.n, b.n]); return u
+	g.ros.spent(had - g.sup[0]); g.ros.note(u, "your order, from the reserve" if kept else "your order"); var keep := fol; add_sel([u], g.key(KEY_SHIFT)); fol = keep; h.msg("%s deployed at %s" % [u.d.n, b.n] + ("" if T.lack == "" else ", " + T.lack)); return u
 
 # ---------------- input ----------------
 func _gui_input(e: InputEvent) -> void: # the 3D view
