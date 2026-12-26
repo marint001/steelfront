@@ -61,24 +61,26 @@ func home_base(u: Ent) -> Dictionary:
 		if not s.structs.any(func(e): return e.alive and not e.aux): continue
 		var d: float = Map.local(s.x, s.z).distance_squared_to(u.pos)
 		if d < bd: bd = d; b = s
+	if u.dom in ["ground", "heli"]: for s in g.fort.posts[u.team].values(): # a supply depot at a flag or a bridge
+		var d: float = Map.local(s.x, s.z).distance_squared_to(u.pos); if d < bd and s.structs.any(func(e): return g.fort.serves(e, u)): bd = d; b = s
 	return b
 func repair_point(u: Ent, b: Dictionary) -> Vector3:
 	if u.dom == "sea" and not g.nav.boat(u) or g.nav.boat(u) and g.nav.on_river(u).is_empty():
 		var p: Ent = g.near_st(u.team, "port", u.pos)
 		if p != null and p.ship_pt != Vector3.INF: return p.ship_pt
 	var at: Vector3 = Map.local(b.x, b.z)
-	for e in b.structs: if e.alive and not e.aux and e.type != "radar" and e.type != "sam": at = e.pos; break
-	var o := Vector3(randf_range(-60, 60), 0, randf_range(60, 90)); at += -o if Map.gh(at + o) < 1 else o; at.y = Map.ghw(at) # not in the harbour
+	for e in b.structs: if g.fort.serves(e, u) and (e.aux == b.has("post")): at = e.pos; break
+	var o := Vector3(randf_range(-60, 60), 0, randf_range(60, 90)) * (.5 if b.has("post") else 1.0); at += -o if Map.gh(at + o) < 1 else o; at.y = Map.ghw(at) # not in the harbour
 	at = g.col.open(at, 16.0 if u.cls == "air" else 4.0, u.cls == "air")
 	return at
 func repair(dt: float) -> void: # units near a friendly base or port
 	for e in g.live:
 		if not e.unit or e.hp >= e.d.hp or e.dom == "jet": continue # aircraft land for that, see airops.gd
 		var r: float = g.ops.near_port(e) if e.type == "cv" else 4500.0 if e.dom == "sea" else 900.0 if e.cls == "air" else 260.0
-		for t in g.sites[e.team]:
+		for t in g.fort.places(e.team):
 			var near := false
 			for s in t.structs:
-				if not s.alive or s.out or s.aux or s.type == "radar" or s.type == "sam" or (e.dom == "sea" and s.type != "port"): continue
+				if not g.fort.serves(s, e) or (e.dom == "sea" and s.type != "port"): continue
 				if Vector2(s.pos.x - e.pos.x, s.pos.z - e.pos.z).length() < r: near = true; break
 			if near: e.hp = minf(e.d.hp, e.hp + e.d.hp * .025 * dt); break
 
@@ -87,7 +89,7 @@ func airlift(u: Ent, dt: float) -> void:
 	var full := not u.cargo.is_empty(); var free: bool = not u.ord.is_empty() or g.autonomy(u.team) > 0
 	if not full and not u.rtb and u.ord.is_empty() and free: u.rtb = true; u.goal = Vector3.INF
 	if u.goal == Vector3.INF: g.pick_goal(u)
-	var d := Vector3(u.goal.x - u.pos.x, 0, u.goal.z - u.pos.z); var dd := maxf(1, d.length()); var gr: float = Map.ghw(u.pos); var h := u.pos.y - gr
+	var d := Vector3(u.goal.x - u.pos.x, 0, u.goal.z - u.pos.z); var dd := maxf(1, d.length()); var gr: float = Map.ghw(u.pos); var h := u.pos.y - gr; if dd > 2500: var W: Vector3 = g.awy.next(u, u.goal); d = Vector3(W.x - u.pos.x, 0, W.z - u.pos.z).normalized() * dd
 	var pick: bool = u.job.has("seat") # soldiers were called to it
 	var land: bool = dd < 150 and free and (full or u.rtb or pick) and (u.ord.is_empty() or not u.ord.keep and u.ord.pat == 0); var sp: float = 0.0 if dd < 6 else minf(u.d.spd, dd * .35)
 	if land and dd > 40: g.col.goal(u) # not into trees or onto a hangar
@@ -230,6 +232,7 @@ func beat(u: Ent) -> void: # the next place of a patrol
 	o.px = p.x; o.pz = p.y; o.wait = 0.0; o.late = g.match_t + 60 + me.distance_to(p) / maxf(2, u.d.spd) * 3; g.pick_goal(u)
 func leash(u: Ent) -> Array: # [middle, metres]: a helicopter does not go further than that to fight. []: wherever it likes
 	var o := u.ord
+	if o.get("esc") != null: return [o.esc.pos, 1500.0]
 	if not o.is_empty(): return [] if o.tgt != null or u.goal == Vector3.INF else [Map.local(o.x, o.z), o.pat * 1.4] if o.pat > 0 else [u.goal, HOVER]
 	if u.team != 0 or not commanding() or u.goal == Vector3.INF: return []
 	return [u.goal, HOVER] if g.autonomy(0) == 0 else [u.goal, 3000.0] if g.autonomy(0) == 1 and not u.post.is_empty() else []
@@ -290,8 +293,9 @@ func hitch(u: Ent) -> void: # soldiers hop on a truck that is next to them
 	for v in g.live: if v.team == u.team and not v.is_player and v.dom == "ground" and v.unit and seats(v) > v.cargo.size() and v.pos.distance_to(u.pos) < 40 and board(u, v): break
 # ---------------- escort: destroyers keep station around a carrier or another ship ----------------
 func escort(u: Ent, v: Ent) -> bool:
-	if u == v or u.type != "ship" or v.cls != "ship" or u.team != v.team or not v.alive or (v.ord.get("esc") == u): return false
-	u.ord = order_at(v.pos.x + Map.ox, v.pos.z + Map.oz); u.ord.esc = v; u.rtb = false; g.pick_goal(u); return true
+	if not g.cvy.pair(u, v): return false
+	g.haul.leave_out(u)
+	u.ord = order_at(v.pos.x + Map.ox, v.pos.z + Map.oz); u.ord.esc = v; u.rtb = false; u.wt = 0; g.ops.recall(u); g.pick_goal(u); return true
 func escorts(v: Ent) -> Array: return g.live.filter(func(e): return e.alive and e.type == "ship" and e.ord.get("esc") == v)
 func call_escort(v: Ent, n: int) -> int: # the nearest destroyers without something better to do. Returns how many escort it now
 	var L: Array = g.live.filter(func(e): return e.type == "ship" and e.team == v.team and e.alive and e != v and not e.is_player and (e.ord.is_empty() or e.ord.done >= 0 and not e.ord.ret and not e.ord.keep)); L.sort_custom(func(a, b): return a.pos.distance_squared_to(v.pos) < b.pos.distance_squared_to(v.pos))
@@ -324,6 +328,7 @@ func guard(u: Ent, dt: float) -> bool: # steers an escort. False when it has no 
 	var F := formation(v); var k: Vector2 = F.post.get(u, Vector2(0, RING)); var to: Vector3 = v.pos; var ahead := Vector2(sin(v.yaw), cos(v.yaw))
 	for f in [1.0, .7, .45]: # closer where the water is shallow
 		to = v.pos + Vector3(k.x, 0, k.y).rotated(Vector3.UP, F.axis) * f; if Map.gh(to) < -7: break
+	if Map.gh(to) >= -7: to = g.cvy.deep(u, v)
 	u.ord.x = to.x + Map.ox; u.ord.z = to.z + Map.oz; u.goal = to; var q := Vector2(to.x - u.pos.x, to.z - u.pos.z); var d := q.length(); var des: float; var sp: float
 	if d > 5000: # far away: along the sea route
 		if u.path.size() < 2 or Map.local(u.path[-2], u.path[-1]).distance_to(to) > 2500: u.routed = false

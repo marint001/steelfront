@@ -50,7 +50,7 @@ static func speed(d: Dictionary) -> Array: # [top speed, the whole story]. The s
 		"heli": return ["%d km/h" % k.call(d.spd), "Speed: %d km/h, %d with Shift when you fly it." % [k.call(d.spd), k.call(d.spd * 1.3)]]
 		"sea": return ["%d km/h" % k.call(d.spd), "Speed: %d km/h (%d knots)." % [k.call(d.spd), roundi(d.spd * 1.944)]]
 	if d.spd < 10: return ["%d km/h" % k.call(d.spd), "Speed: %d km/h on foot, %d when you sprint yourself." % [k.call(d.spd), k.call(d.spd * 1.7)]]
-	return ["%d km/h" % k.call(d.spd * 1.25), "Speed: %d km/h on roads, %d across country." % [k.call(d.spd * 1.25), k.call(d.spd)]]
+	return ["%d / %d km/h" % [k.call(d.spd), k.call(d.spd * 1.25)], "Speed: %d km/h on roads and with Shift, %d across country." % [k.call(d.spd * 1.25), k.call(d.spd)]]
 func _say(s: String, c := GOOD) -> void: said = s; said_c = c
 
 func toggle(p := "units") -> void:
@@ -67,7 +67,7 @@ func _all_places() -> void: # show every flag and base of yours
 func _fit() -> void: h.fit(box)
 func open() -> void:
 	if not g.state in ["play", "cmd"]: return
-	h.plan.close(); C = g.cmd; over = null; h._pickers(); if g.state == "play": page = "units"
+	h.plan.close(); h.raid.close(); C = g.cmd; over = null; h._pickers(); if g.state == "play": page = "units"
 	if h.tech_box.visible: h.toggle_tech()
 	if h.fort.box.visible: h.fort.toggle()
 	from = g.state; type = "*"; kind = "all"; last = null; said = ""; drag = {}; bar.value = 0

@@ -22,6 +22,8 @@ const FORT={
   atgm:{cost:16,t:45,tech:'atg1',flag:1,g:'gnd',r:4000,cap:[4,2],info:'Guided missiles that destroy tanks within 4 km'},
   mort:{cost:14,t:45,tech:'mor1',flag:1,g:'ind',r:7000,cap:[4,2],info:'Shells spotted ground forces within 7 km, over hills'},
   rkp:{cost:60,t:120,tech:'rkp1',g:'ind',r:20000,cap:[2,0],info:'Rockets at spotted ground forces, up to 20 km or more'},
+  // a depot in the field: loads drone trucks and mends vehicles and helicopters around it, also at a flag that was taken
+  dep:{cost:40,t:90,tech:'dep1',flag:1,g:'dep',r:260,cap:[1,1],info:'Loads drone trucks, repairs vehicles and helicopters near it'},
   // cap = its own limit at a base and at a flag; it takes none of the places for defences
   rds:{cost:5,t:30,tech:'rds2',flag:1,g:'eye',r:3000,cap:[8,4],info:'Warns: drones 3-10 km, aircraft and incoming fire 8 km'},
   // most = so many for the whole side; it takes none of the places for defences
@@ -31,10 +33,10 @@ const FORT={
   fact:{cost:120,t:120,tech:'',g:'eco',r:0,cap:[1,1],make:.16,info:'Earns supply like three mines. The enemy goes for it'}},
  def:{
   aaa:{n:'',s:'AA GUN',hp:700,r:4.5,w:[],aux:true},msl:{n:'',s:'SAM',hp:1100,r:7,w:[],aux:true},
-  rdo:{n:'',s:'RADAR',hp:900,r:6,w:[],aux:true},rdn:{n:'',s:'RADAR',hp:1300,r:7,w:[],aux:true},jmst:{n:'',s:'JAMMER',hp:900,r:6,w:[],aux:true},wtow:{n:'',s:'WATCHTOWER',hp:650,r:4.2,w:[],aux:true},mgp:{n:'',s:'MG POST',hp:300,r:2.6,w:[],aux:true},atgm:{n:'',s:'AT POST',hp:300,r:2.8,w:[],aux:true},mort:{n:'',s:'MORTAR',hp:420,r:3.4,w:[],aux:true},rkp:{n:'',s:'ROCKETS',hp:800,r:6.2,w:[],aux:true},rds:{n:'',s:'SMALL RADAR',hp:220,r:1.7,w:[],aux:true},lab:{n:'',s:'RESEARCH',hp:2200,r:12,w:[],aux:true},mine:{n:'',s:'MINE',hp:1300,r:9,w:[],aux:true},fact:{n:'',s:'FACTORY',hp:2600,r:14,w:[],aux:true}},
- u:{us:{aaa:{n:'M167 Vulcan Gun',w:['vads_t']},msl:{n:'HAWK Battery',w:['hawk']},rdo:{n:'AN/TPS-43 Radar'},rdn:{n:'Sentinel A4 Radar'},wtow:{n:'Watchtower, PPS-5 Radar'},mgp:{n:'M2 .50 Cal Post',w:['m2p']},atgm:{n:'TOW Missile Post',w:['tow2p']},mort:{n:'M120 Mortar Pit',w:['m120']},rkp:{n:'M26 Rocket Outpost',w:['m26p']},rds:{n:'RPS-42 Small Radar'},jmst:{n:'Jammer Station'},lab:{n:'Research Centre'},mine:{n:'Mine'},fact:{n:'Factory'}},
-  cn:{aaa:{n:'Type 74 Twin 37mm Gun',w:['g37_t']},msl:{n:'HQ-2 Battery',w:['hq2']},rdo:{n:'JY-8 Radar'},rdn:{n:'YLC-8E Radar'},wtow:{n:'Watchtower, Type 374 Radar'},mgp:{n:'QJZ-89 Gun Post',w:['qjzp']},atgm:{n:'HJ-8E Missile Post',w:['hj8p']},mort:{n:'Type 55 Mortar Pit',w:['pp55']},rkp:{n:'122mm Rocket Outpost',w:['r122p']},rds:{n:'SR72 Small Radar'},jmst:{n:'Jammer Station'},lab:{n:'Research Centre'},mine:{n:'Mine'},fact:{n:'Factory'}},
-  ru:{aaa:{n:'ZU-23-2 Gun',w:['zu23']},msl:{n:'S-75 Dvina Battery',w:['s75']},rdo:{n:'P-18 Radar'},rdn:{n:'Nebo-M Radar'},wtow:{n:'Watchtower, Kredo Radar'},mgp:{n:'Kord Gun Post',w:['kordp']},atgm:{n:'Kornet Missile Post',w:['kornp']},mort:{n:'2S12 Sani Mortar Pit',w:['sani']},rkp:{n:'Grad Rocket Outpost',w:['gradp']},rds:{n:'Repeynik Small Radar'},jmst:{n:'Pole-21 Jammer'},lab:{n:'Research Centre'},mine:{n:'Mine'},fact:{n:'Factory'}}},
+  rdo:{n:'',s:'RADAR',hp:900,r:6,w:[],aux:true},rdn:{n:'',s:'RADAR',hp:1300,r:7,w:[],aux:true},jmst:{n:'',s:'JAMMER',hp:900,r:6,w:[],aux:true},wtow:{n:'',s:'WATCHTOWER',hp:650,r:4.2,w:[],aux:true},mgp:{n:'',s:'MG POST',hp:300,r:2.6,w:[],aux:true},atgm:{n:'',s:'AT POST',hp:300,r:2.8,w:[],aux:true},mort:{n:'',s:'MORTAR',hp:420,r:3.4,w:[],aux:true},rkp:{n:'',s:'ROCKETS',hp:800,r:6.2,w:[],aux:true},rds:{n:'',s:'SMALL RADAR',hp:220,r:1.7,w:[],aux:true},dep:{n:'',s:'DEPOT',hp:900,r:6.5,w:[],aux:true},lab:{n:'',s:'RESEARCH',hp:2200,r:12,w:[],aux:true},mine:{n:'',s:'MINE',hp:1300,r:9,w:[],aux:true},fact:{n:'',s:'FACTORY',hp:2600,r:14,w:[],aux:true}},
+ u:{us:{aaa:{n:'M167 Vulcan Gun',w:['vads_t']},msl:{n:'HAWK Battery',w:['hawk']},rdo:{n:'AN/TPS-43 Radar'},rdn:{n:'Sentinel A4 Radar'},wtow:{n:'Watchtower, PPS-5 Radar'},mgp:{n:'M2 .50 Cal Post',w:['m2p']},atgm:{n:'TOW Missile Post',w:['tow2p']},mort:{n:'M120 Mortar Pit',w:['m120']},rkp:{n:'M26 Rocket Outpost',w:['m26p']},rds:{n:'RPS-42 Small Radar'},jmst:{n:'Jammer Station'},dep:{n:'Supply Depot'},lab:{n:'Research Centre'},mine:{n:'Mine'},fact:{n:'Factory'}},
+  cn:{aaa:{n:'Type 74 Twin 37mm Gun',w:['g37_t']},msl:{n:'HQ-2 Battery',w:['hq2']},rdo:{n:'JY-8 Radar'},rdn:{n:'YLC-8E Radar'},wtow:{n:'Watchtower, Type 374 Radar'},mgp:{n:'QJZ-89 Gun Post',w:['qjzp']},atgm:{n:'HJ-8E Missile Post',w:['hj8p']},mort:{n:'Type 55 Mortar Pit',w:['pp55']},rkp:{n:'122mm Rocket Outpost',w:['r122p']},rds:{n:'SR72 Small Radar'},jmst:{n:'Jammer Station'},dep:{n:'Supply Depot'},lab:{n:'Research Centre'},mine:{n:'Mine'},fact:{n:'Factory'}},
+  ru:{aaa:{n:'ZU-23-2 Gun',w:['zu23']},msl:{n:'S-75 Dvina Battery',w:['s75']},rdo:{n:'P-18 Radar'},rdn:{n:'Nebo-M Radar'},wtow:{n:'Watchtower, Kredo Radar'},mgp:{n:'Kord Gun Post',w:['kordp']},atgm:{n:'Kornet Missile Post',w:['kornp']},mort:{n:'2S12 Sani Mortar Pit',w:['sani']},rkp:{n:'Grad Rocket Outpost',w:['gradp']},rds:{n:'Repeynik Small Radar'},jmst:{n:'Pole-21 Jammer'},dep:{n:'Supply Depot'},lab:{n:'Research Centre'},mine:{n:'Mine'},fact:{n:'Factory'}}},
  w:{
   // posts against ground forces. mort = a high arc whose charge fits the distance (game.gd, `lob`)
   m2p:Object.assign({},W.m2,{rng:1900,spread:.002,mag:200}),qjzp:Object.assign({},W.qjz,{rng:1900,spread:.002,mag:200}),kordp:Object.assign({},W.kord,{rng:1900,spread:.002,mag:200}),
@@ -188,6 +190,18 @@ const F={
   cbox(g,1.3,1.1,1.9,m.bx[1],-3.3,.7,-2.3,.05);for(let k=0;k<4;k++)box(g,1,.06,.04,m.dk,-3.3,.45+k*.17,-1.33);cyl(g,.07,.07,.6,m.dk,-3.3,1.5,-2.9,'y',8);rod(g,[-2.6,.2,-2],[1,.25,-1.2],.04,.04,m.dk,5);satd(g,2.1,2.7,.4,.55,.5,m);
   return{g,camoScale:1.5};},
  // research centre: laboratory block with a glass front, a second hall in the country's own style, test aerials on the roof, power and cooling behind it
+ // supply depot: a tent roof over crates and drones in their boxes, fuel bladders, a fuel tank with its pump, a container, sandbags
+ dep(f,t,lo){const m=M(f),P=pal(t),g=new THREE.Group(),tm=team(t),pt=dm('paint',P.body),cv=dm('plain',f==='us'?0x8d8463:f==='cn'?0x66704e:0x5c6645),fb=dm('rubber',0x2f3429);
+  cyl(g,8,8.2,1.5,dm('plain',0x8a8268),0,-.65,0,'y',lo?10:28);
+  prism(g,[[-3.4,2.7],[3.4,2.7],[0,4.3]],-4.6,1.2,cv);box(g,5.8,.3,6.9,cv,-1.7,2.72,0);
+  if(lo){box(g,4.4,1.3,4.6,m.bx[0],-1.7,.75,0);cyl(g,1,1,3.6,pt,4.4,1.35,-1.6,'z',8);box(g,2.4,2.4,5,m.bx[1],-6,1.3,-.2);return{g,dust:.5,camoScale:2};}
+  for(const x of[-4.4,-1.7,1])for(const z of[-3.2,3.2]){cyl(g,.06,.06,2.7,m.st,x,1.4,z,'y',8);rod(g,[x,2.6,z],[x*1.04-.05,.1,z*1.38],.015,.015,m.dk,4);}
+  for(let k=0;k<9;k++){const c=k%3,r=Math.floor(k/3);crate(g,m,-4+c*.75,.1+(r===2?.5:0),-2+(r%2)*1.5,k%3,1.25);}for(let k=0;k<3;k++){box(g,1.3,.12,1.3,m.bx[1],-.6+(k%2)*1.1,.17,-1.6+k*1.5);cbox(g,1.1,.8,1.1,cv,-.6+(k%2)*1.1,.63,-1.6+k*1.5,.06);}
+  for(let k=0;k<2;k++){cbox(g,.8,.55,3,pt,-3.6+k*.95,.42,2,.03);for(const z of[.8,3.1])box(g,.84,.06,.1,m.dk,-3.6+k*.95,.7,z);}
+  cyl(g,1,1,3.6,pt,4.4,1.45,-1.6,'z',26);for(const z of[-3,-1.6,-.2]){cyl(g,1.03,1.03,.06,m.st,4.4,1.45,z,'z',26);box(g,1.5,.6,.16,m.st,4.4,.4,z);}cyl(g,.24,.24,.18,m.st,4.4,2.5,-1.6,'y',14);cbox(g,.7,1.2,.5,m.ye,4.4,.7,1,.04);box(g,.4,.25,.03,m.gl,4.4,1,1.27);rod(g,[4.7,.9,1.2],[5.5,.2,2],.035,.035,m.dk,6);
+  ball(g,1.3,.42,1.9,fb,4.2,.4,4,18,10);ball(g,1.3,.42,1.9,fb,1.4,.4,5,18,10);rod(g,[4.2,.3,2.4],[4.4,.3,1.2],.05,.05,m.dk,6);
+  container(g,-6.2,-.4,.1,m.bx[1],m,0);sandbags(g,-1.5,7,0,4,m,3);sandbags(g,5.6,-4.4,.8,3,m,3);box(g,3,.3,.06,tm,-1.7,2.55,3.47);cyl(g,.03,.02,5,m.gr,1.4,2.6,-3.6,'y',6);
+  return{g,dust:.5,camoScale:2};},
  lab(f,t,lo){const m=M(f),g=new THREE.Group(),tm=team(t),wl=m.wl,tr=m.tr,gl=m.gl;box(g,23,1.4,18.5,m.cn,0,-.58,0);
   const W0=f==='us'?13:f==='cn'?12:14,H0=f==='ru'?8.6:7.2,D0=7.6,x0=-3.4,z0=-2.2,fl=f==='ru'?3:2,fh=H0/fl,zf=z0+D0/2,xl=x0-W0/2;
   if(lo){box(g,W0,H0,D0,wl,x0,H0/2+.1,z0);for(let k=0;k<fl;k++)box(g,W0-1.4,fh*.45,.1,gl,x0,.1+fh*(k+.55),zf+.02);box(g,W0+.3,.5,D0+.3,tr,x0,H0+.2,z0);}

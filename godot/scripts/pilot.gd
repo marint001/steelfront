@@ -128,14 +128,14 @@ func player(u: Ent, f: float, s: float, burner: bool, dt: float) -> void: # the 
 func key_hold() -> void: # K in the air
 	var u: Ent = g.player
 	if not hold.is_empty(): let_go(u); g.hud.msg("Autopilot off, you have control"); return
-	start(u); g.hud.msg("Autopilot: to the marker on the map" if hold.mark else "Autopilot: keeps course and height")
-func start(u: Ent) -> void: hold = {yaw = atan2(u.fwd.x, u.fwd.z), alt = maxf(u.pos.y, _floor(u)), v = clampf(u.speed, u.d.minSpd * 1.4, u.d.maxSpd), mark = not g.guide.mark.is_empty()}
+	start(u); g.hud.msg(g.opt.t("Autopilot: to the marker, %s, at %s · {I} %s" % (["straight", g.hud.km(hold.alt), "around air defence"] if g.awy.straight else ["around known air defence", g.hud.km(hold.alt), "straight"])) if hold.mark else "Autopilot: keeps course and height")
+func start(u: Ent, mark: bool = not g.guide.mark.is_empty()) -> void: hold = {yaw = atan2(u.fwd.x, u.fwd.z), alt = maxf(maxf(u.pos.y, _floor(u)), minf(g.awy.cruise(u), Vector2(g.guide.mark.x - u.pos.x - Map.ox, g.guide.mark.z - u.pos.z - Map.oz).length() * .1) if mark else 0.0), v = clampf(u.speed, u.d.minSpd * 1.4, u.d.maxSpd), mark = mark}
 func let_go(u: Ent) -> void: # the view goes back to where the plane flies, so that it does not dive after the mouse
 	hold = {}; sight = false; ahead(u)
 func ahead(u: Ent) -> void: g.cam_yaw = atan2(u.fwd.x, u.fwd.z); g.cam_pitch = clampf(asin(clampf(u.fwd.y, -1, 1)), .02, .3); u.throttle = maxf(u.throttle, .7)
 func _floor(u: Ent) -> float: # the lowest height that clears the hills ahead
 	var h := 0.0
-	for t in [0.0, 3.0, 6.0, 10.0, 15.0]: h = maxf(h, Map.ghw(u.pos + u.vel * t))
+	for t in [0.0, 3.0, 6.0, 10.0, 15.0, 21.0, 28.0]: h = maxf(h, Map.ghw(u.pos + u.vel * t))
 	return h + LOWEST
 func _course(u: Ent, f: float, s: float, dt: float) -> Vector3: # A and D change the course, W and S the height
 	var turn := s; if sight: turn = clampf(s, -1, 1) * .5
@@ -144,8 +144,10 @@ func _course(u: Ent, f: float, s: float, dt: float) -> Vector3: # A and D change
 	if hold.mark and m.is_empty(): hold.mark = false
 	if s != 0: hold.mark = false
 	if hold.mark: # to the marker on the map, then round it
-		var to := Vector2(m.x - u.pos.x - Map.ox, m.z - u.pos.z - Map.oz); hold.yaw = atan2(to.x, to.y) + (PI / 2.2 if to.length() < 3500 else 0.0)
-	var alt := maxf(hold.alt, _floor(u)); var y := clampf((alt - u.pos.y) / maxf(300, u.speed * 5), -.25, .4); var des := Vector3(sin(hold.yaw) * sqrt(1 - y * y), y, cos(hold.yaw) * sqrt(1 - y * y))
+		var to := Vector2(m.x - u.pos.x - Map.ox, m.z - u.pos.z - Map.oz); var near := to.length() < 3500; if not near: var W: Vector3 = g.awy.next(u, Map.local(m.x, m.z)); to = Vector2(W.x - u.pos.x, W.z - u.pos.z)
+		hold.yaw = atan2(to.x, to.y) + (PI / 2.2 if near else 0.0)
+	hold.alt = maxf(hold.alt, _floor(u)) # over a hill it climbs once and stays up there, instead of following the ground
+	var y := clampf((hold.alt - u.pos.y) / maxf(300, u.speed * 6), -.2, .35 if g.fgt(u) else .15); var des := Vector3(sin(hold.yaw) * sqrt(1 - y * y), y, cos(hold.yaw) * sqrt(1 - y * y))
 	var a := angle_difference(atan2(u.fwd.x, u.fwd.z), hold.yaw); if absf(a) > .5: var q := atan2(u.fwd.x, u.fwd.z) + signf(a) * .5; des = Vector3(sin(q) * sqrt(1 - y * y), y, cos(q) * sqrt(1 - y * y)) # an easy turn
 	return des
 func _hold(u: Ent, f: float, s: float, burner: bool, dt: float) -> void:
@@ -169,7 +171,8 @@ func toggle_sight() -> void: # B in a plane with bombs: straight down through th
 	if sight: let_go(u); return
 	if bomb(u) < 0: g.hud.msg("No bombs on board"); return
 	if not u.op.is_empty(): g.hud.msg("Take off first"); return
-	if hold.is_empty(): start(u); hold.mark = false
+	if hold.is_empty(): start(u, false)
+	hold.mark = false
 	sight = true; mag = 1.0; g.hud.msg(g.opt.t("Bomb sight: {A} {D} steer, {W} {S} height, wheel zooms, {B} back"))
 func view() -> bool: # the camera of the bomb sight
 	var u: Ent = g.player

@@ -27,7 +27,7 @@ func fresh(u: Ent, share := 1.0) -> void: # a new vehicle of a side that pays wi
 func range_of(e: Ent) -> float: return FAST if e.type.begins_with("d_kam") else DRONE if e.dom == "drone" else PLANE * e.stealth
 func tower(o: Ent, e: Ent) -> bool: # does this watchtower see it? Cars count as vehicles, only people are hard to find
 	if o.out or e.dom == "drone": return false
-	var r: float = TOWER[e.cls if e.cls != "soft" or e.kin == "inf" else "armor"] * (e.stealth if e.cls == "air" else g.scp.veil(e)); if o.pos.distance_squared_to(e.pos) > r * r: return false
+	var r: float = TOWER[e.cls if e.cls != "soft" or e.kin == "inf" else "armor"] * (e.stealth if e.cls == "air" else g.scp.veil(e, false)); if o.pos.distance_squared_to(e.pos) > r * r: return false
 	return e.cls == "air" or Map.los(o.pos + Vector3(0, TALL, 0), e.center() + Vector3(0, 1.5, 0))
 func sees(o: Ent, e: Ent) -> bool: return o.radar and not o.out and o.in_v == null and (e.cls == "air" or e.dom == "drone")
 func near(tm: int, p: Vector3) -> bool: return sets[tm].any(func(q): return q.alive and q.pos.distance_to(p) < DRONE)

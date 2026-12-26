@@ -12,7 +12,7 @@ var at := 0                          # the point of the path to go to next
 var on := false                      # the autopilot drives
 var free := false                    # the steering keys were let go since it began
 var who: Ent = null; var t := 0.0; var far_t := 0.0; var was := Vector2.ZERO; var was_t := 0.0
-var view := Vector3(0, 0, 160000.0); var drag := Vector2.INF; var moved := false # the big map: centre x, z and width
+var view := Vector3(0, 0, 160000.0); var drag := Vector2.INF; var moved := false; var armed := ""; var mouse := Vector2.INF # the big map: centre x, z and width
 func clear() -> void: mark = {}; path = PackedFloat64Array(); left = PackedFloat64Array(); at = 0; on = false; who = null
 func here() -> Vector2: return Vector2(g.player.pos.x + Map.ox, g.player.pos.z + Map.oz)
 func drives(u: Ent) -> bool: return u != null and u.alive and u.in_v == null and (u.dom == "ground" or u.dom == "heli" or u.dom == "sea" and u.type != "cv")
@@ -73,7 +73,12 @@ func key() -> void: # K
 	if u.dom == "ground" and Map.height(mark.x, mark.z) < .6: g.hud.msg("The marker is in the water", Color(1, .69, .66)); return
 	on = true; free = false; _begin(); g.hud.msg("Autopilot: %s, %s" % [mark.n if mark.n != "Marker" else "to the marker", g.hud.km(way())])
 func offroad() -> void: # I: by road or straight across country, for the unit or the vehicle you ride in
-	var u: Ent = g.player if g.player.in_v == null else g.player.in_v; if u.dom != "ground": g.hud.msg("Only ground units use roads"); return
+	var u: Ent = g.player if g.player.in_v == null else g.player.in_v
+	if u.dom == "jet": # planes: around the air defence or straight through
+		var s: bool = not (g.awy.straight if u.is_player else u.direct); if u.is_player: g.awy.straight = s
+		else: u.direct = s
+		u.lane.erase("P"); g.hud.msg("Autopilot: straight to the marker, also past enemy missiles" if s else "Autopilot: around the air defence your side knows"); return
+	if u.dom != "ground": g.hud.msg("Only ground units use roads, and planes their autopilot"); return
 	u.off = not u.off; u.routed = false; u.path = PackedFloat64Array(); route(); if on: _begin()
 	g.hud.msg("Autopilot: straight across country" if u.off else "Autopilot: by road")
 func _begin() -> void:
@@ -104,13 +109,25 @@ func drive(u: Ent, dt: float) -> void: # instead of the keys
 
 # ---------------- the big map in the game ----------------
 func open_map(yes: bool) -> void:
-	g.hud.big = yes; drag = Vector2.INF; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if yes else Input.MOUSE_MODE_CAPTURED
+	g.hud.big = yes; drag = Vector2.INF; armed = ""; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if yes else Input.MOUSE_MODE_CAPTURED
 	if yes and g.player != null: var p := here(); view.x = p.x; view.y = p.y; _hold()
+func arm(k: String) -> void: # X, and Z or V on the open map: the next click says where the satellite looks or the strike lands. The same key again: at the crosshair
+	if not g.tech.strike_ok(0, k): g.use_ability(k); return
+	if g.abil[k] > 0: g.hud.msg("%s: ready in %d s" % [g.tech.STRIKES[k], ceili(g.abil[k])]); return
+	if armed == k: open_map(false); g.use_ability(k); return
+	if not g.hud.big: open_map(true); view.z = maxf(view.z, 160000.0); _hold()
+	armed = k
+func _strike(w: Vector2) -> void:
+	var k := armed; armed = ""; var keep: Vector3 = g.aim; g.aim = Map.local(w.x, w.y, maxf(0, Map.height(clampf(w.x, -Map.hx, Map.hx), clampf(w.y, -Map.hz, Map.hs)))); g.use_ability(k); g.aim = keep
+func foot() -> String: # the line under the big map
+	if armed != "": return g.opt.t("%s: click where · {%s} again: at the crosshair · right click: stop" % [g.tech.STRIKES[armed], armed.to_upper()])
+	return g.hud.km(view.z) + g.opt.t(" wide · click: marker · right click: remove it · drag: move the map · wheel: zoom · {X} satellite recon · {K} drive there · {M} close")
 func frame() -> Rect2: var S: Vector2 = g.hud.size; var s := minf(S.x, S.y) - 60; return Rect2((S - Vector2(s, s)) / 2, Vector2(s, s))
 func _hold() -> void: view.z = clampf(view.z, g.sat.LEAST, Map.full); var c := Map.hold(Vector2(view.x, view.y), view.z, view.z); view.x = c.x; view.y = c.y
 func ground_at(p: Vector2) -> Vector2: var r := frame(); return Vector2(view.x, view.y) + (p - r.get_center()) * view.z / r.size.x
 func map_input(e: InputEvent) -> bool: # true: it was for the map
 	if e is InputEventMouseMotion:
+		mouse = e.position
 		if drag != Vector2.INF:
 			if e.position.distance_to(drag) > 6: moved = true
 			if moved: var k := view.z / frame().size.x; view.x -= (e.position.x - drag.x) * k; view.y -= (e.position.y - drag.y) * k; drag = e.position; _hold()
@@ -123,7 +140,9 @@ func map_input(e: InputEvent) -> bool: # true: it was for the map
 			if drag != Vector2.INF and not moved: _click(e.position)
 			drag = Vector2.INF
 	elif not e.pressed: return true
-	elif e.button_index == MOUSE_BUTTON_RIGHT: drop()
+	elif e.button_index == MOUSE_BUTTON_RIGHT:
+		if armed != "": armed = ""
+		else: drop()
 	elif inside and (e.button_index == MOUSE_BUTTON_WHEEL_UP or e.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 		var p := ground_at(e.position); view.z = g.sat.zoom(view.z, e.button_index == MOUSE_BUTTON_WHEEL_UP, 1e9); _hold(); var q := ground_at(e.position); view.x += p.x - q.x; view.y += p.y - q.y; _hold()
 	return true
@@ -134,12 +153,15 @@ func foe_at(p: Vector2) -> Ent:
 	for e in g.live: if (e.unit or kam) and g.pil.can_pin(e) and not g.drn.small(e): var d := w.distance_to(Vector2(e.pos.x + Map.ox, e.pos.z + Map.oz)); if d < bd: bd = d; b = e
 	return b
 func _click(p: Vector2) -> void: # a click close to a flag or a base means that place
+	if armed != "": _strike(ground_at(p)); return
 	var hit := foe_at(p); if hit != null: g.pil.take(hit); return # a spotted enemy: lock it, for missiles, rockets and kamikaze drones (these also take a building)
 	var w := ground_at(p); var bd := 14 * view.z / frame().size.x; var b := {x = clampf(w.x, -Map.hx, Map.hx), z = clampf(w.y, -Map.hz, Map.hs)}
 	for q in g.points + g.sites[0] + g.sites[1]: var d := w.distance_to(Vector2(q.x, q.z)); if d < bd: bd = d; b = q
 	put(b.x, b.z)
 func draw_map(o: CanvasItem, r: Rect2, P: Callable) -> void: # route and marker, on every map
-	g.art.draw_map(o, r, P)
+	g.art.draw_map(o, r, P); var me: Ent = g.player; var px: float = (P.call(1000.0, 0.0) - P.call(0.0, 0.0)).x / 1000
+	if me != null and me.alive and g.state == "play" and me.kin == "kam": var c0: Vector2 = P.call(me.pos.x + Map.ox, me.pos.z + Map.oz); g.hud._ring(o, r, c0, me.w[0].rng * px, YEL); var top := c0 - Vector2(0, me.w[0].rng * px + 6); if r.grow(-20).has_point(top): g.hud.tx(top, "drones reach %s" % g.hud.km(me.w[0].rng), 13, YEL, HORIZONTAL_ALIGNMENT_CENTER, 200, o)
+	if armed != "" and g.hud.big and r.size.x > 300 and mouse != Vector2.INF: var m: Vector2 = mouse - g.hud.mm.position; g.hud._ring(o, r, m, (g.scan_r() if armed == "x" else 700.0) * px, Color(.5, .9, 1)); o.draw_circle(m, 3, Color(.5, .9, 1))
 	var e: Ent = g.pil.pin
 	if e != null and g.pil.can_pin(e): # the locked enemy, and the place a kamikaze drone would fly to
 		var q: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if r.has_point(q): o.draw_rect(Rect2(q - Vector2(9, 9), Vector2(18, 18)), Color(1, .25, .2), false, 2.5)

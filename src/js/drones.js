@@ -9,7 +9,7 @@ Object.assign(W,{
  fiber:{n:'Fiber FPV drone',k:'drone',drone:'d_fiber',grp:'attack',tech:'fiber',prep:20,rof:2,mag:3,rel:90,dmg:650,dt:'at',splash:4,spd:31,rng:5000},
  hunter:{n:'Hunter drone',k:'drone',drone:'d_hunt',grp:'hunter',tech:'hunter',prep:40,rof:2,mag:4,rel:45,dmg:0,dt:'small',spd:70,rng:4000},
  quad:{n:'Recon quadcopter',k:'drone',drone:'d_quad',grp:'quad',tech:'quad',prep:40,rof:2,mag:2,rel:120,dmg:0,dt:'small',spd:18,rng:6000},
- kam_us:{n:'LUCAS kamikaze drone',k:'drone',drone:'d_kam',guide:'point',base:true,rof:2.5,mag:5,rel:45,dmg:700,dt:'he',splash:16,spd:75,rng:150000},
+ kam_us:{n:'LUCAS kamikaze drone',k:'drone',drone:'d_kam',guide:'point',base:true,rof:2.5,mag:5,rel:60,dmg:700,dt:'he',splash:16,spd:75,rng:150000},
 });
 W.kam_cn=Object.assign({},W.kam_us,{n:'ASN-301 kamikaze drone'});W.kam_ru=Object.assign({},W.kam_us,{n:'Geran-2 kamikaze drone'});
 const DR={

@@ -133,6 +133,7 @@ func move(u: Ent, dt: float) -> void: # instead of ship_move
 	else: u.speed *= .3
 	var y := level(u.pos); u.vel = f * u.speed; u.pos.y = y if absf(y - u.pos.y) > 3 else move_toward(u.pos.y, y, dt * 1.5)
 func sail(u: Ent, dt: float) -> void: # the AI at the helm
+	if u.ord.get("esc") != null: g.cvy.near(u, dt)
 	if u.goal == Vector3.INF: g.pick_goal(u)
 	if u.tgt and u.tgt.alive: g.aim_at(u, u.tgt.center())
 	else: u.aim_yaw = u.yaw; u.aim_pitch = 0

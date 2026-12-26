@@ -235,7 +235,7 @@ func step(u: Ent, dt: float) -> bool: # false: it flies and fights as usual
 	match o.st:
 		"park":
 			if u.is_player and not o.auto: return true
-			if u.type == "cargo" and not u.is_player and g.haul.holds(u) or u.ord.get("parked", false) and not u.is_player: return true # told to hold here
+			if u.type == "cargo" and not u.is_player and g.haul.holds(u) or (u.ord.get("parked", false) or g.cvy.waits(u)) and not u.is_player: return true # told to hold here
 			o.st = "taxi"; way_out(u)
 		"taxi":
 			if not o.has("p"): way_out(u)
@@ -285,7 +285,7 @@ func _inbound(u: Ent, dt: float) -> void: # to the start of the approach, and ci
 	if not ok(b): u.op = {}; if not home(u): retry[u] = g.match_t + 20; if u.is_player: g.hud.msg("No airbase can take you now", Color(1, .69, .66))
 	if not ok(b): return
 	var far := (8000.0 if big(u.d) else 5500.0); var A := touch_at(b) - ahead(b) * far; A.y += far * SLOPE; A.y = maxf(A.y, Map.ghw(A) + 220); var to := A - u.pos; var hd := Vector2(to.x, to.z).length()
-	var turn := 3.2 if big(u.d) else 1.6; var near: bool = hd < 1000 * turn
+	var turn := 3.2 if big(u.d) else 1.6; var near: bool = hd < 1000 * turn and u.pos.y < A.y + 600
 	if near and fl.get(b, []).all(func(q): return _togo(q) < far - 2600):
 		var s := free_spot(b, big(u.d), u) if o.spot < 0 else int(o.spot)
 		if s >= 0: o.spot = s; o.st = "final"; o.t = 0.0; if fl.has(b): fl[b].append(u)
@@ -293,7 +293,8 @@ func _inbound(u: Ent, dt: float) -> void: # to the start of the approach, and ci
 		if s >= 0: return
 	var c := A
 	if hd < 1500 * turn: var w := Vector3(-to.x, 0, -to.z).normalized().rotated(Vector3.UP, .7) * 1000 * turn; c = A + w
-	var des := (c - u.pos).normalized(); var gr := maxf(maxf(Map.ghw(u.pos), Map.ghw(u.pos + u.vel * 3)), maxf(Map.ghw(u.pos + u.vel * 6), Map.ghw(u.pos + u.vel * 10))); if hd > 4000: des.y = clampf((gr + (HIGH if hd > 30000 and o.get("foe") == null else 500.0) - u.pos.y) * .002, -.2, .35) # high over the front, out of reach of most anti-aircraft vehicles; level or down with a fighter behind it, that is faster
+	var way: Vector3 = g.awy.next(u, A) if hd > 15000 and o.get("foe") == null else c; var des := (way - u.pos).normalized(); var gr := maxf(maxf(Map.ghw(u.pos), Map.ghw(u.pos + u.vel * 3)), maxf(Map.ghw(u.pos + u.vel * 6), Map.ghw(u.pos + u.vel * 10))); if hd > 4000: des.y = g.awy.slope(u, g.awy.level(u)) if hd > g.awy.descent(u, gr + 500, .15) + 4000 and o.get("foe") == null else clampf((gr + 500 - u.pos.y) * .002, -.2, .35) # high over the front, out of reach of most anti-aircraft vehicles; level or down with a fighter behind it, that is faster
+	else: des.y = maxf(des.y, -.25)
 	if u.pos.y < gr + 180: des.y = maxf(des.y, clampf((gr + 300 - u.pos.y) / 700, .3, 1.2))
 	if not u.is_player: des = g.clear_of(u, des, gr)
 	u.throttle = 1.0 if hd > 15000 and u.type != "awacs" else .6 if hd > 6000 else .25; if u.flares > 0 and u.flare_cd <= 0 and randf() < dt * 3 and g.missile_on(u): g.drop_flares(u)

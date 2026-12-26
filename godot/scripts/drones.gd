@@ -13,7 +13,7 @@ const RADAR := 9000.0
 const LOUD := 8000.0   # jammers and radars transmit, so the enemy finds them from this far
 var FUSE_MISS := .5  # share of missiles that fail against a kamikaze drone
 var DIVE := {d_kam = 400.0, d_kamj = 700.0} # metres before its place a kamikaze drone starts to dive. Later is steeper, so fewer end in a tree (`--test=kamsim`); the jet turns too wide for that
-const RELOAD := 45.0   # seconds at a base to load a kamikaze truck
+const RELOAD := 60.0   # seconds at a base to load a kamikaze truck
 var g; var list: Array[Ent] = []; var fly: Ent = null; var t := 0.0; var jams := [[], []]; var radars := [[], []]; var warn := 0.0
 var stats := {} # type: [launched, hits, jammed, shot or hunted], both sides together
 func clear() -> void: list = []; fly = null; jams = [[], []]; radars = [[], []]; stats = {}
@@ -196,6 +196,7 @@ func detonate(e: Ent, hit: Ent) -> void:
 	if hit != null: g.damage(hit, w.dmg * Map.meta.DMUL[w.dt][hit.cls], o); _count(e.type, 1); good = true; tx = ("HIT " if hit.alive else "DESTROYED ") + hit.d.n
 	var r: Array = g.splash(e.pos, w, o, e.team, hit)
 	if hit == null and r[0] > 0: good = true; _count(e.type, 1); tx = "SPLASH HIT · %d target%s" % [r[0], "s" if r[0] > 1 else ""]
+	if good: g.raid.struck(e.px)
 	g.fx.boom(e.pos, maxf(4, w.splash * .6)); _end(e, tx, good)
 func lose(e: Ent, why: String) -> void: if e.alive: e.px.dead = true; _end(e, "%s: %s" % [e.d.n, why], false)
 func shot_down(e: Ent, by) -> void: # called by g.kill
@@ -229,7 +230,7 @@ func strategic(u: Ent) -> Ent: # what a kamikaze truck aims at: bases in reach, 
 	if u.tgt != null and u.tgt.alive: return u.tgt
 	var L := []; var r: float = u.w[0].rng * .9
 	for e in g.live:
-		if e.team == u.team or e.cls == "air" or (e.unit and (not known(e, u.team) or not e.kin in ["spg", "mlrs", "aa", "jam", "dradar"])): continue
+		if e.team == u.team or e.cls == "air" or ((e.unit or e.aux) and not known(e, u.team)) or (e.unit and not e.kin in ["spg", "mlrs", "aa", "jam", "dradar"]): continue
 		var d: float = e.pos.distance_to(u.pos)
 		if d < r: L.append([d * randf_range(.7, 1.6) * (.5 if e.built and g.fort.items()[e.type].has("make") else 1.0), e])
 	if L.is_empty(): return null
@@ -263,9 +264,7 @@ func _reload(u: Ent, dt: float) -> void: # a kamikaze truck: empty, home, load, 
 	if u.ammo[0] > 0: u.wt = 0; return
 	if not u.is_player and not u.rtb and not u.ord.get("keep", false):
 		u.rtb = true; u.ord = {}; u.tgt = null; g.tr.rethink(u)
-	var near := false
-	for s in g.sites[u.team]: for e in s.structs: if e.alive and not e.out and not e.aux and Vector2(e.pos.x - u.pos.x, e.pos.z - u.pos.z).length() < 260: near = true
-	if not near: u.wt = 0; return
+	if not g.fort.depot(u.team, u, 260): u.wt = 0; return
 	u.wt += dt
 	if u.wt < RELOAD: return
 	u.wt = 0; u.ammo[0] = int(u.w[0].mag); u.rel[0] = 0.0; u.rtb = false
@@ -279,7 +278,9 @@ func spy(u: Ent, dt: float) -> void: # circles over its goal
 	if u.goal == Vector3.INF: g.pick_goal(u)
 	u.throttle = .6; var o := Vector3(u.pos.x - u.goal.x, 0, u.pos.z - u.goal.z); var r: float = u.d.orbit; var c := u.goal
 	if o.length() < r * 2.5: c = u.goal + o.normalized().rotated(Vector3.UP, .7) * r
-	var des := Vector3(c.x - u.pos.x, 0, c.z - u.pos.z).normalized(); var gr := maxf(Map.ghw(u.pos), Map.ghw(u.pos + u.vel * 8)); des.y = clampf((gr + u.d.alt - u.pos.y) * .002, -.15, .3)
+	if o.length() > 20000: c = g.awy.next(u, u.goal)
+	var des: Vector3 = g.awy.hold(u, c - u.pos); if u.d.has("fly") and (u.speed < u.d.minSpd * 1.6 or g.awy.level(u) - u.pos.y > 200): u.throttle = 1.0
+	if u.pos.y < Map.ghw(u.pos + u.vel * 8) + 200: des.y = .3
 	g.fly(u, des.normalized(), dt)
 func sight(o: Ent, e: Ent) -> float: # how far a drone sees e; nothing while jammed
 	if o.d.has("radar"): return 0.0 if e.gnd else o.d.radar[0] * (.3 if e.dom == "drone" else 1.0) if e.cls == "air" else o.d.radar[1] if e.cls == "ship" else 0.0 # an AWACS finds aircraft and ships, never what is on the ground

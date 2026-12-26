@@ -86,7 +86,7 @@ func call_up(L: Array, w: Vector2) -> String: # these units want to be at w; tel
 	for v in used_p: if not v.gnd and v.op.is_empty(): v.ord = {}; g.ops.home(v)
 	if went == 0: return "Too far from an airbase with a transport plane" if far > 0 else "Too heavy for the planes you have" if big > 0 else "No room left in the planes"
 	var s := "%d of %d units board %s for %s" % [went, U.size(), "a transport plane" if used_p.size() == 1 else "%d transport planes" % used_p.size(), g.cmd.place(w.x, w.y)]
-	if b == null and danger(team).any(func(q): return Vector2(q[0], q[1]).distance_to(w) < q[2] - 1500): s += ". Enemy missiles reach that place"
+	if b == null and g.awy.danger(team, LOW).any(func(q): return Vector2(q[0], q[1]).distance_to(w) < q[2] - g.awy.MARGIN): s += ". Enemy missiles reach that place"
 	return s if went == U.size() else s + (", the rest is too far from an airbase" if far > 0 else ", the rest does not fit")
 func base_of(v: Ent) -> Ent: # where it stands, or will land
 	if v.op.has("b") and v.op.b.alive: return v.op.b
@@ -167,53 +167,25 @@ func goal(v: Ent) -> Vector3: # where the AI wants reinforcements: neutral flags
 	q.y = 0; return q if dry(Vector2(q.x + Map.ox, q.z + Map.oz)) else g.ppos(P)
 
 # ---------------- flying ----------------
-func danger(team: int) -> Array: # [x, z, reach] of the long-range missile sites at enemy bases that still work; everybody knows where bases are
-	var L := []
-	for s in g.sites[1 - team]: for e in s.structs:
-		if e.type in ["sam", "msl"] and e.alive and not e.out and not e.w.is_empty(): L.append([e.pos.x + Map.ox, e.pos.z + Map.oz, float(e.w[0].rng) + 1500])
-	return L
-func route(a: Vector2, b: Vector2, D: Array) -> PackedVector2Array: # the shortest way that stays out of their reach, as far as start and end allow
-	var C := []
-	for q in D: var c := Vector2(q[0], q[1]); var r: float = minf(q[2], minf(c.distance_to(a), c.distance_to(b)) * .97); if r > 3000: C.append([c, r])
-	var clear := func(p: Vector2, q: Vector2) -> bool: return C.all(func(k): return Geometry2D.get_closest_point_to_segment(k[0], p, q).distance_to(k[0]) >= k[1])
-	if clear.call(a, b): return PackedVector2Array([b])
-	var N := [a, b]
-	for k in C: for i in 12: var p: Vector2 = k[0] + Vector2.from_angle(TAU * i / 12) * k[1] * 1.06; if Map.in_bounds(Map.local(p.x, p.y)) and C.all(func(o): return p.distance_to(o[0]) >= o[1]): N.append(p)
-	var cost := [0.0]; var from := [-1]; var open := {0: true}; for i in N.size() - 1: cost.append(INF); from.append(-1)
-	while not open.is_empty():
-		var i := -1; for q in open: if i < 0 or cost[q] < cost[i]: i = q
-		if i == 1: break
-		open.erase(i)
-		for j in N.size(): var c: float = cost[i] + N[i].distance_to(N[j]); if c < cost[j] - 1 and clear.call(N[i], N[j]): cost[j] = c; from[j] = i; open[j] = true
-	if from[1] < 0: return PackedVector2Array([b]) # no way round
-	var P := PackedVector2Array(); var n := 1
-	while n > 0: P.insert(0, N[n]); n = from[n]
-	return P
-func _next(v: Ent, T: Vector3) -> Vector3: # where to steer now to get to T
-	var w := Vector2(T.x + Map.ox, T.z + Map.oz); var me := Vector2(v.pos.x + Map.ox, v.pos.z + Map.oz)
-	if v.path.size() < 2 or Vector2(v.path[-2], v.path[-1]).distance_to(w) > 3000:
-		v.path = PackedFloat64Array(); v.pi = 0; for q in route(me, w, danger(v.team)): v.path.append_array([q.x, q.y])
-	while v.pi < v.path.size() - 2 and me.distance_to(Vector2(v.path[v.pi], v.path[v.pi + 1])) < 2500: v.pi += 2
-	return T if v.pi >= v.path.size() - 2 else Map.local(v.path[v.pi], v.path[v.pi + 1])
 func fly(v: Ent, dt: float) -> void:
 	var b: Ent = null # an airbase to land at
 	if v.job.has("wait") or v.cargo.is_empty():
 		v.job.erase("out"); if v.job.is_empty() and not v.ord.is_empty(): v.ord = {}
 		b = base_of(v)
 	elif not v.ord.is_empty() and v.ord.tgt == null: b = strip(v.team, Vector2(v.ord.x, v.ord.z)); if b != null and not g.ops.ok(b): b = null
-	if b != null: v.goal = b.pos; if b.pos.distance_to(v.pos) < 25000 and g.ops.home(v, b): return
+	if b != null: v.goal = b.pos; if b.pos.distance_to(v.pos) < 45000 and g.ops.home(v, b): return
 	if b == null: if v.goal == Vector3.INF or (v.ord.is_empty() and v.goal_p.is_empty()): g.pick_goal(v)
 	var T := v.goal if v.goal != Vector3.INF else v.pos + v.fwd * 9000
 	if not v.ord.is_empty() and v.ord.tgt != null and v.ord.tgt.alive: T = v.ord.tgt.pos
-	var to := Vector3(T.x - v.pos.x, 0, T.z - v.pos.z); var hd := to.length(); var f := Vector3(v.fwd.x, 0, v.fwd.z).normalized(); var W := _next(v, T); var des := Vector3(W.x - v.pos.x, 0, W.z - v.pos.z).normalized()
+	var to := Vector3(T.x - v.pos.x, 0, T.z - v.pos.z); var hd := to.length(); var f := Vector3(v.fwd.x, 0, v.fwd.z).normalized(); var W: Vector3 = g.awy.next(v, T); var des := Vector3(W.x - v.pos.x, 0, W.z - v.pos.z).normalized()
 	var on := f.dot(des) > .985; var lead: float = v.speed * (v.cargo.size() * GAP / 2 + 1.0)
 	if v.job.has("out"): des = f # straight on while they jump
 	elif v.egress > 0: v.egress -= dt; des = f if hd > 1500 else -des # past it or badly in line: once around
 	elif hd < 3500 and not on and f.dot(des) < .8: v.egress = 45.0
 	elif b == null and hd < lead + 60 and on and agl(v) < 900: v.job = {out = 0.0}
-	var gr := maxf(maxf(Map.ghw(v.pos), Map.ghw(v.pos + v.vel * 4)), maxf(Map.ghw(v.pos + v.vel * 9), Map.ghw(v.pos + v.vel * 15))); var want: float = gr + (LOW if hd < 9000 else float(v.d.alt))
-	des.y = clampf((want - v.pos.y) * .003, -.16, .3); if v.pos.y < gr + 120: des.y = .4
-	v.throttle = .12 if hd < 6000 or v.job.has("out") else .85; if v.flares > 0 and v.flare_cd <= 0 and randf() < dt and g.missile_on(v): g.drop_flares(v)
+	var gr := maxf(maxf(Map.ghw(v.pos), Map.ghw(v.pos + v.vel * 4)), maxf(Map.ghw(v.pos + v.vel * 9), Map.ghw(v.pos + v.vel * 15))); var down: bool = hd < g.awy.descent(v, gr + LOW, .13) + 4500 # high on the way, low only for the drop
+	des.y = clampf((gr + LOW - v.pos.y) * .003, -.16, .3) if down else g.awy.slope(v, g.awy.level(v)); if v.pos.y < gr + 120: des.y = .4
+	v.throttle = .12 if hd < 6000 or v.job.has("out") else .4 if down and des.y < -.05 else .85; if v.flares > 0 and v.flare_cd <= 0 and randf() < dt and g.missile_on(v): g.drop_flares(v)
 	g.fly(v, des.normalized(), dt)
 func _stick(v: Ent, dt: float) -> void: # one after the other
 	v.job.out -= dt; if v.job.out > 0: return
