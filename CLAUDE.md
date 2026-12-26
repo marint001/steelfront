@@ -24,6 +24,35 @@ Single-player 3D military sandbox, inspired by sandbox war games like Neo Warfar
 - Big map: the entire Thailand–Cambodia border with 100 km on each side, real geography, fought over as one map (no sectors). The owner explicitly wants this full scale.
 - When a missile locks onto the player, show a triangle on the incoming missile and play a beeping warning. This is done; keep it working.
 
+## Asked by the owner on 2026-12-26 after playing 0.22.0 (not built yet)
+
+Causes come from reading the code, nothing has been run or changed. The owner answered the open questions the same day; the answers are in the items. Suggested order (the owner has not objected): faults 1 to 7, then 10 to 12, then the rest. When an item is built, move it to `docs/HANDOFF.md` and delete it here.
+
+**Faults**
+
+1. **An APC that escorts a tank drops its soldiers on the road.** `drive` in `game.gd` unloads a carrier within 90 m of its goal unless the order has `full`; an escort's goal is always right behind the tank. Soldiers stay in while `ord.esc` is set and get out only for a real fight (`sqd.contact`, which ignores escorts now) or by order.
+2. **ATACMS and other guided missiles land tens of metres off.** On purpose until now: `missions.gd` adds up to 25 m to guided rockets fired at a place, `salvo` in `game.gd` 28 m to cruise missiles. Wanted: within 5 m for guided weapons; unguided rockets keep their spread.
+3. **C-RAM does not stop cruise missiles.** It may shoot at them, but reaches 2.4 km and they fly 600 m/s: about 4 seconds, one target per gun, against salvos of four. Its radar warns only within 8 km (13 s). `rdo`, `rdn` and base radars never report missiles, only `rds`, C-RAM and vehicle radars do (`watch.gd`).
+4. **A flag was wiped out and the player never learned by what.** Suspects: Red's orbital strike (item 12), a cruise salvo, or a ballistic missile. Wanted: a warning for cruise and ballistic missiles, and afterwards a message that says what hit, where, and what was lost.
+5. **Satellite pictures show found enemy defences at bases only.** `draw_map` in `hud.gd` loops over `g.sites` for the photographs; use `g.fort.places(t)`. The diamonds (`_found`) already cover flags.
+6. **Planes, above all the A-10, fire guided missiles at soldiers.** `ai_weapon` only lowers their value (x .3). Never at soldiers: guns and rockets for them, missiles for vehicles and buildings.
+7. **Roads near Sisophon.** Two gaps in `roads.json`: 6.3 km west of the flag (nodes 898 and 899, 376 m apart, 19.7 km by road) and 7 to 8 km east (912 and 925, 1.4 km apart, 14.6 km by road). 62 dead ends on the whole map look like this. `roads.js` is generated: corrections go into a file of their own that the export applies.
+
+**New**
+
+8. **Details of an enemy unit:** type, role, health, weapons with ranges, speed. Right click when no unit is selected, Alt + right click when some are, because right click is their attack order. Only for units Blue sees.
+9. **Marks: every unit is a square, every missile a triangle**, aircraft too (`link` in `pilot.gd` has triangles for aircraft and diamonds for enemies, `draw_map` in `hud.gd` triangles for aircraft). Own and enemy differ by colour. Slimmer triangle on incoming missiles (`hud.gd`, line width 3.2, outline 6).
+10. **Radars at flags**, so that a flag gets time against cruise missiles: allow `rdo` and `rdn` there, let them find missiles and show those on the map. Today only the small radar may stand at a flag.
+11. **No common limit on air defences** (8 at a base, 2 at a flag), a limit for each type instead. Agreed, base / flag: gun 6/3, C-RAM 4/2, HAWK class 3/1, NASAMS class 3/2, Patriot class 2/1, THAAD class 1/0, old radar 1/1, new radar 1/1, jammer 1/1. City defence stays without limits. AI (`WANT`, `_plan`) and window have to follow.
+12. **Remove the orbital strike** for both sides, there is no counter to it: `use_ability`, `strike` and `_commander` in `game.gd`, `STRIKES` and `TREE` in `tech.gd`, `STR` and key Z in `command.gd`, HUD, How to play, tests. Old saves may have it researched or queued.
+13. **Short-range air-to-air missiles for attack helicopters**, none has them: Stinger (AH-64), TY-90 (Z-10, Z-9W), Igla-V (Ka-52).
+14. **Anti-tank missile as an add-on for carriers without one**, for a little supply, like the small radar (`watch.fit`). The Stryker has a Javelin already; the Cold War carriers have none.
+15. **Cruise missiles from the ground: a truck and a silo**, both. Today only modern destroyers and the salvo (V) have them. Ballistic missiles exist: ATACMS on HIMARS, PHL-16, Iskander. The `tel` launcher is in Missile hunt only.
+16. **Ammunition and condition of own defences at a glance**, at every flag and base: rounds or missiles left, reloading and for how long, health, out of action. Nothing shows the ammunition today; it is in `Ent.sh` (`guns[].left`, `rel`), `da` and `dr` (`shield.gd`, `line` does it for the player's ship) and `ammo`, `rel` of the other defences.
+17. **Road editor in Sandbox**, so that the owner can correct roads found while playing: click to connect, delete, and make sharp bends rounder. Changes are kept in the corrections file of item 7 and apply to every mode.
+
+**Decided against for now:** limited ammunition for defences (they keep refilling free in 24 to 60 s, `shield.js`), and smoke or active protection of vehicles against anti-tank missiles.
+
 ## Run and build
 
 ```bash
