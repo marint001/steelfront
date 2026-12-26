@@ -12,12 +12,12 @@ Object.assign(W,{
  ty90:Object.assign({},W.stinger,{n:'TY-90 missile',mag:4,rel:36,rng:6000,dmg:480,look:'fn16'}),
  iglav:Object.assign({},W.stinger,{n:'9M39 Igla-V',mag:4,rel:36,rng:5200,look:'fn16'}),
  // one launcher on the roof of a carrier. Cold War: slow missiles that the gunner steers
- tow_a:{n:'BGM-71A TOW launcher',k:'missile',dmg:650,dt:'at',splash:5,spd:280,rof:1,mag:1,rel:18,rng:3000,near:65,lock:'ground',lockT:1.4,turn:1.6,snd:'launch',look:'tow'},
- hj73_a:{n:'HJ-73 launcher',k:'missile',dmg:600,dt:'at',splash:5,spd:120,rof:1,mag:1,rel:16,rng:3000,near:400,lock:'ground',lockT:1.6,turn:1.3,snd:'launch',look:'hj8'},
- mal_a:{n:'9M14P Malyutka launcher',k:'missile',dmg:620,dt:'at',splash:5,spd:120,rof:1,mag:1,rel:16,rng:3000,near:400,lock:'ground',lockT:1.6,turn:1.3,snd:'launch',look:'hj8'},
- tow2_a:{n:'TOW 2A launcher',k:'missile',dmg:900,dt:'at',splash:6,spd:300,rof:1,mag:1,rel:16,rng:3750,near:65,lock:'ground',lockT:1.2,turn:1.8,snd:'launch',look:'tow'},
- hj8_a:{n:'HJ-8E launcher',k:'missile',dmg:850,dt:'at',splash:6,spd:270,rof:1,mag:1,rel:15,rng:4000,near:100,lock:'ground',lockT:1.2,turn:1.8,snd:'launch',look:'hj8'},
- kor_a:{n:'Kornet launcher',k:'missile',dmg:1000,dt:'at',splash:6,spd:280,rof:1,mag:1,rel:18,rng:4500,near:100,lock:'ground',lockT:1.2,turn:1.8,snd:'launch',look:'kornet'},
+ tow_a:{n:'BGM-71A TOW launcher',k:'missile',dmg:650,dt:'at',splash:5,spd:280,rof:1,mag:1,rel:24,rng:3000,near:65,lock:'ground',lockT:1.4,turn:1.6,snd:'launch',look:'tow'},
+ hj73_a:{n:'HJ-73 launcher',k:'missile',dmg:600,dt:'at',splash:5,spd:120,rof:1,mag:1,rel:22,rng:3000,near:400,lock:'ground',lockT:1.6,turn:1.3,snd:'launch',look:'hj8'},
+ mal_a:{n:'9M14P Malyutka launcher',k:'missile',dmg:620,dt:'at',splash:5,spd:120,rof:1,mag:1,rel:22,rng:3000,near:400,lock:'ground',lockT:1.6,turn:1.3,snd:'launch',look:'hj8'},
+ tow2_a:{n:'TOW 2A launcher',k:'missile',dmg:900,dt:'at',splash:6,spd:300,rof:1,mag:1,rel:22,rng:3750,near:65,lock:'ground',lockT:1.2,turn:1.8,snd:'launch',look:'tow'},
+ hj8_a:{n:'HJ-8E launcher',k:'missile',dmg:850,dt:'at',splash:6,spd:270,rof:1,mag:1,rel:20,rng:4000,near:100,lock:'ground',lockT:1.2,turn:1.8,snd:'launch',look:'hj8'},
+ kor_a:{n:'Kornet launcher',k:'missile',dmg:1000,dt:'at',splash:6,spd:280,rof:1,mag:1,rel:24,rng:4500,near:100,lock:'ground',lockT:1.2,turn:1.8,snd:'launch',look:'kornet'},
  // guided shells: fired by the gun the howitzer has, so range and speed are those of its normal shell
  excal:Object.assign({},W.m284,{n:'M982 Excalibur shell',mag:4,rof:8,spread:0,smart:true,look:'shell_gd'}),
  gp155:Object.assign({},W.plz,{key:'gp155',n:'GP155 guided shell',mag:4,rof:8,spread:0,smart:true,look:'shell_gd'}),

@@ -124,6 +124,7 @@ func run(game) -> void:
 	if part in ["all", "details"]: await details()
 	if part in ["all", "shapes"]: await shapes()
 	if part in ["all", "losses"]: await losses()
+	if part in ["all", "salvo"]: await salvo()
 	if part == "cramsim": await cramsim()
 	if part == "crzsim": await crzsim()
 	if part == "modelperf": await modelperf()
@@ -3867,3 +3868,9 @@ func losses() -> void: # what both sides lost: g.lost, the table on the end scre
 	g.stats = {kills = 4, deaths = 2, me = true, lost = [bl, rd], seen = sn}; bl[0] += 1200; g.end_match(true); await frames(4); ok("the end screen shows all losses", _table(H.end_t) == tk.call(rd) and H.end_t.get_child(1).text == "You yourself: 4 kills, 2 deaths" and "Victory" in H.end_l.text, H.end_l.text.replace("\n", " · ")); ok("it fits too", Rect2(Vector2.ZERO, H.size).encloses(Rect2(H.end_box.position, H.end_box.size * H.end_box.scale))); await snap("losses_end"); H.end_box.hide()
 	g.S.mode = "hunt"; g.S.role = "fight"; g.S.prog = false; g.start(); await frames(5); for q in g.hunt.tels: g.kill(q.e, null)
 	ok("the last launcher is in the table", g.state == "end" and _table(H.end_t)[1][2] >= g.hunt.total, "%s of %d" % [_table(H.end_t)[1], g.hunt.total]); await frames(3); await snap("losses_hunt"); H.end_box.hide(); g.S.mode = "capture"; g.set_process(true)
+func salvo() -> void: # rockets of launchers: how long they load
+	var W: Dictionary = g.W; var bad := []; var T := {law = 10, rpg69 = 10, rpg7 = 10, jav = 12, hj12 = 12, kornet = 12, tow_a = 24, hj73_a = 22, mal_a = 22, tow2_a = 22, hj8_a = 20, kor_a = 24, jav_v = 22, hj73 = 22, korn_v = 36, refl = 25, gmlrs = 20, phl = 24, tornado = 30, m26 = 32, r122c = 46, grad = 46, atacms = 50, fd480 = 58, isk = 56}
+	for k in T: if W[k].rel != T[k]: bad.append([k, W[k].rel])
+	ok("slower loading", bad.is_empty(), str(bad)); bad = []; T = {tow2p = 13, hj8p = 12, kornp = 14, m26p = 26, r122p = 40, gradp = 40, tow = 24, hj8 = 24, shturm = 24, hellfire = 20, akd10 = 20, vikhr = 20, dti302 = 75, acc160 = 26, extra306 = 65, phl300 = 42, rm122 = 22}
+	for k in T: if W[k].rel != T[k]: bad.append([k, W[k].rel])
+	ok("posts, helicopters and the local launchers as before", bad.is_empty(), str(bad))
