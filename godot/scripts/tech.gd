@@ -9,7 +9,7 @@ const HOME := 5            # flags each side starts with, the ones closest to it
 const GROW := 10.0         # flags beyond that for the full unit limit
 const FREE := ["inf1", "hmv1", "aa1"]
 const DRONES := {quad = "Recon quadcopter", fiber = "Fiber FPV drone", hunter = "Hunter drone"} # equipment for units that carry drones
-const WORKS := {gun1 = "aaa", gun2 = "ciws", msl1 = "msl", msl2 = "pd", bat2 = "sam", abm2 = "abm", rad2 = "rdn", jms2 = "jmst", rds2 = "rds"} # what the player may place at bases, see forts.gd
+const WORKS := {gun1 = "aaa", gun2 = "ciws", msl1 = "msl", msl2 = "pd", bat2 = "sam", abm2 = "abm", rad2 = "rdn", jms2 = "jmst", rds2 = "rds", wat1 = "wtow", atg1 = "atgm", mor1 = "mort", rkp1 = "rkp"} # what the player may place at bases, see forts.gd
 const STRIKES := {x = "Satellite recon", v = "Cruise missile salvo", z = "Orbital strike"}
 # id = unit type + 1 (Cold War) or 2 (modern), or the key of a strike: [supply, seconds, needs]
 const TREE := {
@@ -24,7 +24,7 @@ const TREE := {
 	snip1 = [45, 120, []], scout1 = [35, 100, []], snip2 = [90, 210, ["snip1", "inf2"]], scout2 = [80, 210, ["scout1", "inf2"]],
 	lcu1 = [60, 150, []], lcu2 = [170, 330, ["lcu1", "tank1"]], rboat1 = [45, 120, []], rboat2 = [110, 240, ["rboat1"]], usv2 = [150, 300, ["rboat1", "quad"]],
 	kam2 = [160, 270, ["fpv2"]], kamj2 = [200, 330, ["kam2"]], uav2 = [100, 210, ["quad"]], uavl2 = [240, 360, ["uav2"]], awacs2 = [220, 360, ["jet1", "rad2"]], cv2 = [560, 1140, ["ship2", "jet1"]],
-	gun1 = [40, 120, []], msl1 = [90, 210, ["gun1"]], rad2 = [110, 240, ["msl1"]], gun2 = [150, 300, ["msl1"]], msl2 = [160, 300, ["msl1", "rad2"]], bat2 = [260, 420, ["msl2"]], abm2 = [300, 480, ["bat2"]], jms2 = [90, 180, ["jam2"]], rds2 = [45, 120, ["quad"]], apc2 = [90, 240, ["hmv2"]], cargo1 = [110, 240, ["uh601"]], cargo2 = [230, 420, ["cargo1", "uh602"]],
+	gun1 = [40, 120, []], msl1 = [90, 210, ["gun1"]], rad2 = [110, 240, ["msl1"]], gun2 = [150, 300, ["msl1"]], msl2 = [160, 300, ["msl1", "rad2"]], bat2 = [260, 420, ["msl2"]], abm2 = [300, 480, ["bat2"]], jms2 = [90, 180, ["jam2"]], rds2 = [45, 120, ["quad"]], wat1 = [50, 150, []], atg1 = [50, 150, []], mor1 = [45, 120, []], rkp1 = [110, 240, ["mor1", "mlrs1"]], apc2 = [90, 240, ["hmv2"]], cargo1 = [110, 240, ["uh601"]], cargo2 = [230, 420, ["cargo1", "uh602"]],
 	x = [85, 180, []], v = [225, 360, ["ship1"]], z = [560, 750, ["mlrs2", "x"]]}
 const LOW := .75; const HIGH := 1.3; const SPREAD := 1.5 # stronger equipment costs more to research: strength ^ SPREAD, between LOW and HIGH times the cost above. Strengths: Map.meta.POWER, made by tools/arsenal.mjs
 var g
@@ -134,7 +134,7 @@ func add(t: int, id: String) -> void: # also queues whatever it needs first
 	queue[t].append(id)
 func drop(t: int, id: String) -> void: # and whatever depended on it; a running project gives back what is left
 	id = key(t, id); if not queue[t].has(id): return
-	if run[t].has(id): g.sup[t] = minf(storage(), g.sup[t] + cost(id, t) * run[t][id] / TREE[ident(id)][1]); run[t].erase(id)
+	if run[t].has(id): g.sup[t] = maxf(g.sup[t], minf(storage(), g.sup[t] + cost(id, t) * run[t][id] / TREE[ident(id)][1])); run[t].erase(id)
 	queue[t].erase(id)
 	for q in queue[t].duplicate(): if needs(t, q).any(func(r): return not done[t].has(r) and not queue[t].has(r)): drop(t, q)
 func toggle(id: String) -> void:

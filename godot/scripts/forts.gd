@@ -7,10 +7,10 @@ extends RefCounted
 const REACH := 2000.0; const POST := 350.0 # metres around a base, around a flag
 const MOST := 8; const SMALL := 2          # how many at a base, at a flag
 const GAP := 6.0; const STEEP := 1.8       # metres between two of them; how uneven the ground may be
-const SHARE := .2                          # part of its income that a side spends on defences when it builds by itself
+const SHARE := .25                         # part of its income that a side spends on defences when it builds by itself
 const SEE := {radar = 60000.0, rdo = 30000.0, rdn = 60000.0}; const BASIC := 25000.0 # how far radars find aircraft; BASIC: base radars before "rad2"
 const PAVED := {air = [0, 1, 2, 3, 4, 5], port = [0, 2, 3, 4, 5]} # the parts of a base's footprint (BASE_FOOT in detail_bases.js) that stay clear
-const WANT := {gun = 2, msl = 2, rad = 1, jam = 1, abm = 1, eye = 3, eco = 2}; const NEW := {ciws = 1.5, pd = 1.4, sam = 1.5, rdn = 1.4}
+const WANT := {gun = 2, msl = 2, rad = 1, jam = 1, abm = 1, eye = 3, eco = 2, gnd = 3, ind = 2, wat = 1}; const NEW := {ciws = 1.5, pd = 1.4, sam = 1.5, rdn = 1.4}
 var g; var jobs := []; var posts := [{}, {}]; var fund := [0.0, 0.0]; var auto := [true, true]; var plan := [{}, {}]; var full := false; var no_lab := [0.0, 0.0]; var t := 0.0; var now := 0.0 # full: an old saved game, whose bases have all their defences
 func setup(game) -> void: g = game
 func on() -> bool: return g.tech.on()
@@ -113,10 +113,11 @@ func _unmark(j: Dictionary) -> void:
 func _forget(j: Dictionary) -> void:
 	_unmark(j)
 	for i in jobs.size(): if is_same(jobs[i], j): jobs.remove_at(i); return
-func cancel(j: Dictionary) -> void: g.sup[j.t] = minf(g.tech.storage(), g.sup[j.t] + j.cost * j.left / items()[j.ty].t); _forget(j)
+func cancel(j: Dictionary) -> void: g.sup[j.t] = maxf(g.sup[j.t], minf(g.tech.storage(), g.sup[j.t] + j.cost * j.left / items()[j.ty].t)); _forget(j)
 func sell(e: Ent) -> void:
+	if not e.alive or not e.site.has("structs"): return # shot in the meantime
 	var j = job_of(e); if j != null: cancel(j)
-	g.sup[e.team] = minf(g.tech.storage(), g.sup[e.team] + worth(e)); _gone(e)
+	g.sup[e.team] = maxf(g.sup[e.team], minf(g.tech.storage(), g.sup[e.team] + worth(e))); _gone(e)
 func put(ty: String, tm: int, x: float, z: float, yaw: float, f: String, S: Dictionary) -> Ent:
 	var e: Ent = g.make_struct(ty, tm, x, z, yaw, f); e.aux = true; e.built = true; e.site = S; S.structs.append(e); return e
 func _gone(e: Ent) -> void: # taken away without a bang
@@ -188,7 +189,7 @@ func _plan(tm: int) -> Dictionary:
 		var v: float = (.35 if flag else 1.3 if S.structs.any(func(e): return e.alive and e.type in ["air", "port", "hq"]) else 1.0) * (.5 + 40000 / (40000 + d)) * (1 + minf(S.get("heat", 0.0), 3)); 
 		for ty in items():
 			if ty == "lab" or maker(tm, ty) == "" or not fits(ty, S) or (items()[ty].has("make") and (tm == 1 or not g.city.on())): continue
-			var k: String = items()[ty].g; var c: int = n.get(k, 0); var w: int = 1 if flag and (tm == 1 or not g.city.on()) else WANT[k] + (1 if k in ["gun", "msl"] and S.get("heat", 0.0) > 1 else 0); var s: float = v * NEW.get(ty, 1.0) * randf_range(.7, 1.3) * ({abm = .6, jam = .6, eye = .5, eco = 1.6}.get(k, 1.0))
+			var k: String = items()[ty].g; var c: int = n.get(k, 0); var w: int = (2 if k == "gnd" else 1) if flag and (tm == 1 or not g.city.on()) else WANT[k] + (1 if k in ["gun", "msl"] and S.get("heat", 0.0) > 1 else 0); var s: float = v * NEW.get(ty, 1.0) * randf_range(.7, 1.3) * ({abm = .6, jam = .6, eye = .5, eco = 1.6, gnd = .9, ind = .6, wat = 1.1}.get(k, 1.0))
 			if not full_of(S, ty) and c < w and s / (1 + c) > bs and no_room.get(spot_key(tm, S, ty), 0.0) <= t: bs = s / (1 + c); b = {ty = ty, S = S, old = null, until = t + 120}
 			for e in built(S): if s * .8 > bs and e.type in items()[ty].get("up", []) and job_of(e) == null: bs = s * .8; b = {ty = ty, S = S, old = e, until = t + 120}
 	return b

@@ -80,7 +80,7 @@ func share() -> Dictionary: # {L: launches [{u, i, T, fly}], got: missiles for e
 		got.append(n)
 	return {L = L, got = got}
 func _fly(u: Ent, w: Dictionary, p: Vector3) -> float: # seconds in the air
-	if w.ballistic: return g.art.solve(w, w.spd, u.center(), p).t
+	if w.ballistic: return g.art.solve(w, u.center(), p).t
 	return u.pos.distance_to(p) / w.spd + (4.0 if w.vls or u.dom == "sea" else 1.0) + (maxf(0, w.burn) * .35)
 func launch() -> int:
 	var S := share(); var L: Array = S.L; if L.is_empty(): g.hud.msg("Nothing to launch: no target is in reach, or the missiles are still loading" if not targets.is_empty() else "Choose targets first", BAD); return 0

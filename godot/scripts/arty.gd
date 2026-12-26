@@ -33,7 +33,7 @@ func lead(u: Ent, e: Ent) -> Vector3: # where the target will be when the round 
 	return c
 func flight(u: Ent, p: Vector3) -> float: # seconds
 	var i := sel if u == g.player else 0; var w := gun(u, i); if w.is_empty(): return 0.0
-	if w.ballistic: return solve(w, w.spd, u.center(), p).t
+	if w.ballistic: return solve(w, u.center(), p).t
 	if w.k == "missile": return u.pos.distance_to(p) / w.spd + 5
 	var b: Array = g.ballistic(u.center(), p, w.spd, w.g); return Vector2(p.x - u.pos.x, p.z - u.pos.z).length() / maxf(1, w.spd * cos(b[1]))
 func lay(u: Ent, p: Vector3) -> void:
@@ -55,6 +55,7 @@ func aim() -> void: # the marked enemy closest to the crosshair, or the marker o
 	for e in marks():
 		var a: float = (e.center() - g.cam.position).angle_to(g.cam_dir); if a < b: b = a; tgt = e
 	pt = lead(g.player, tgt) if tgt != null else m
+	if g.pil.pin != null and reach(g.player, g.pil.pin): tgt = g.pil.pin; pt = lead(g.player, tgt) # the locked enemy comes first
 	if pt == Vector3.INF: return
 	lay(g.player, pt); var now := [g.player, sel, tgt, roundf(g.player.pos.distance_to(pt) / 25)]
 	if now != old_: old_ = now; tof = flight(g.player, pt)
@@ -77,19 +78,31 @@ static func air(y: float) -> float: return exp(-maxf(y, 0) / 9000)
 func sim(w: Dictionary, mx: float, el: float, k: float, y0: float, y1: float) -> Vector2: # distance and time until it comes down to the height y1
 	var p := Vector2(0, y0); var c := Vector2(cos(el), sin(el)); var v := c * 45.0; var t := 0.0; var a: float = (mx - 45.0) / maxf(w.burn, .5); var dt := .1 if w.burn < 5 else .2
 	while t < 600:
-		if t < w.burn: v += c * a * dt
-		else: v /= 1 + v.length() * k * air(p.y) * dt; if t < w.burn + 12: dt = .2
-		v.y -= g.GRAV * dt; p += v * dt; t += dt
+		if t < w.burn: v = c * maxf(30, v.length() + (a - g.GRAV * c.y) * dt) # the fins hold the course while the motor burns, as in fly()
+		else:
+			v /= 1 + v.length() * k * air(p.y) * dt; v.y -= g.GRAV * dt
+			if t < w.burn + 12: dt = .2
+		p += v * dt; t += dt
 		if v.y < 0 and p.y < y1: var o := (y1 - p.y) / maxf(1, -v.y); return Vector2(p.x - v.x * o, t - o)
 	return Vector2(p.x, t)
-func tab(w: Dictionary) -> Dictionary: # drag so that it just reaches its range, then the distance for every elevation
+func heavy(w: Dictionary) -> float: # how fast it falls at last in the thick air near the ground, m/s: long and heavy rockets are slowed down the least
+	return 1500.0 if w.burn >= 11 else 1100.0 if w.rng >= 100000 else 700.0 if w.rng >= 40000 else 480.0
+func tab(w: Dictionary) -> Dictionary: # drag and speed when the motor stops, so that it just reaches its range, then the distance for every elevation
 	if tabs.has(w.n): return tabs[w.n]
-	var lo := 0.0; var hi := .002
-	for i in 16:
-		var m := (lo + hi) / 2
-		if maxf(sim(w, w.spd, RAISE, m, 100, 100).x, sim(w, w.spd, .72, m, 100, 100).x) > w.rng * 1.03: lo = m
-		else: hi = m
-	var T := {k = lo, r = []}; for i in ELS: T.r.append(sim(w, w.spd, lerpf(FLAT, RAISE, i / (ELS - 1.0)), lo, 100, 100).x)
+	var far_ := func(mx: float, k: float) -> bool: return maxf(sim(w, mx, RAISE, k, 100, 100).x, sim(w, mx, .72, k, 100, 100).x) > w.rng * 1.03
+	var k: float = g.GRAV / heavy(w) / heavy(w); var mx: float = w.spd; var lo := 0.0; var hi := k
+	if far_.call(mx, k): # it would fly too far: the motor is weaker, the air is not thicker
+		lo = 200.0; hi = mx
+		for i in 16:
+			mx = (lo + hi) / 2
+			if far_.call(mx, k): hi = mx
+			else: lo = mx
+	else:
+		for i in 16:
+			k = (lo + hi) / 2
+			if far_.call(mx, k): lo = k
+			else: hi = k
+	var T := {k = k, mx = mx, r = []}; for i in ELS: T.r.append(sim(w, mx, lerpf(FLAT, RAISE, i / (ELS - 1.0)), k, 100, 100).x)
 	tabs[w.n] = T; return T
 func guess(w: Dictionary, d: float) -> float: # elevation for a distance
 	var r: Array = tab(w).r; if d <= r[0]: return FLAT
@@ -98,15 +111,15 @@ func guess(w: Dictionary, d: float) -> float: # elevation for a distance
 		if r[i] <= r[i - 1]: break
 	return RAISE
 func elev(_u: Ent, w: Dictionary, p: Vector3) -> float: return guess(w, Vector2(p.x - _u.pos.x, p.z - _u.pos.z).length()) if w.ballistic else RAISE
-func solve(w: Dictionary, mx: float, a: Vector3, b: Vector3) -> Dictionary: # {el, k, mx, t}: how to throw it from a to b
-	var d := Vector2(b.x - a.x, b.z - a.z).length(); var k: float = tab(w).k; var el := guess(w, d); var s := sim(w, mx, el, k, a.y, b.y)
-	if el <= FLAT and s.x > d: # too close even for a flat shot: brake rings on the nose, as on the real ones
-		var lo := k; var hi := .02
+func solve(w: Dictionary, a: Vector3, b: Vector3, up := 0.0) -> Dictionary: # {el, k, mx, t}: how to throw it from a to b; up: at least this steep, with a weaker motor
+	var d := Vector2(b.x - a.x, b.z - a.z).length(); var T := tab(w); var k: float = T.k; var mx: float = T.mx; var el := maxf(guess(w, d), up); var s := sim(w, mx, el, k, a.y, b.y)
+	if (el <= FLAT or up > 0) and s.x > d: # too close for the whole motor: it stops earlier. Never more drag instead, or the rocket floats down
+		var lo := 60.0; var hi := mx
 		for i in 14:
-			var m := (lo + hi) / 2; s = sim(w, mx, el, m, a.y, b.y)
-			if s.x > d: lo = m
-			else: hi = m
-		return {el = el, k = hi, mx = mx, t = s.y}
+			mx = (lo + hi) / 2; s = sim(w, mx, el, k, a.y, b.y)
+			if s.x > d: hi = mx
+			else: lo = mx
+		return {el = el, k = k, mx = mx, t = s.y}
 	if d > w.rng * 1.02: # only the big missiles of the hunt: they burn until they are fast enough
 		el = .7; k = 0.0; var lo := mx * .8; var hi := mx * 3
 		for i in 14:
@@ -119,8 +132,18 @@ func solve(w: Dictionary, mx: float, a: Vector3, b: Vector3) -> Dictionary: # {e
 		var s2 := sim(w, mx, el + .01, k, a.y, b.y); var dd := (s2.x - s.x) / .01; if absf(dd) < d * .15: break # near the longest range the elevation changes nothing
 		el = clampf(el + clampf((d - s.x) / dd, -.12, .12), .12, RAISE + .05); s = sim(w, mx, el, k, a.y, b.y)
 	return {el = el, k = k, mx = mx, t = s.y}
+func masked(w: Dictionary, s: Dictionary, a: Vector3, b: Vector3) -> bool: # does a hill stand in the way of this arc?
+	var h := Vector3(b.x - a.x, 0, b.z - a.z); var L := maxf(1, h.length()); h /= L; var p := Vector2(0, a.y); var c := Vector2(cos(s.el), sin(s.el)); var v := c * 45.0; var t := 0.0
+	while t < s.t:
+		if t < w.burn: v = c * maxf(30, v.length() + ((s.mx - 45.0) / maxf(w.burn, .5) - g.GRAV * c.y) * .2)
+		else: v /= 1 + v.length() * s.k * air(p.y) * .2; v.y -= g.GRAV * .2
+		p += v * .2; t += .2; if p.x > L - 150: return false
+		if p.x > 150 and p.y < 4500 and p.y < Map.ghw(a + h * p.x) + 15: return true
+	return false
 func launch(p: Dictionary, tube_: Vector3) -> void:
-	var s := solve(p.w, p.w.spd, p.pos, p.tpt); var h := Vector3(p.tpt.x - p.pos.x, 0, p.tpt.z - p.pos.z).normalized()
+	var s := solve(p.w, p.pos, p.tpt)
+	for up in [.55, RAISE]: if s.el < up - .05 and masked(p.w, s, p.pos, p.tpt): s = solve(p.w, p.pos, p.tpt, up) # over the hill
+	var h := Vector3(p.tpt.x - p.pos.x, 0, p.tpt.z - p.pos.z).normalized()
 	p.arc = true; p.k = s.k; p.mx = s.mx; p.tof = s.t; p.life = s.t * 1.3 + 15; p.dir = h * cos(s.el) + Vector3.UP * sin(s.el); p.loft = 0.0; p.vel = tube_ * maxf(45.0, p.vel.length())
 func fly(p: Dictionary, dt: float) -> void:
 	var w: Dictionary = p.w; p.age += dt; p.trail = p.age < w.burn; p.tip = false

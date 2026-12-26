@@ -51,7 +51,7 @@ func artillery(at: Vector2, t: Ent, sel: Array) -> int: # t: an enemy the player
 func secs(u: Ent, i: int, p: Vector3) -> float: # until the first round lands
 	var w: Dictionary = g.art.gun(u, i); return 3.0 + maxf(0, u.rel[i]) + _flight(u, w, p) + (3.0 if w.ballistic else 0.0)
 func _flight(u: Ent, w: Dictionary, p: Vector3) -> float:
-	if w.ballistic: return g.art.solve(w, w.spd, u.center(), p).t
+	if w.ballistic: return g.art.solve(w, u.center(), p).t
 	if w.k == "missile": return dist(u, p) / w.spd + 5
 	return dist(u, p) / maxf(1, w.spd * cos(g.ballistic(u.center(), p, w.spd, w.g)[1]))
 func _begin(u: Ent, i: int, at: Vector2, t: Ent) -> void:

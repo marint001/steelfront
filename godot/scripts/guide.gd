@@ -5,7 +5,8 @@ const YEL := Color(1, .82, .3); const WIDE := 120.0 # degrees the compass shows
 const NAMES := {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW"}
 var g
 var mark := {}                       # {x, z, n}
-var path := PackedFloat64Array()     # by road for ground units, x and z one after the other; empty: straight on
+var path := PackedFloat64Array()     # by road and over bridges for ground units, x and z one after the other; empty: straight on
+var hard := PackedByteArray()        # which stretches of it are road, see Ent.paved()
 var left := PackedFloat64Array()     # metres from every point of the path to its end
 var at := 0                          # the point of the path to go to next
 var on := false                      # the autopilot drives
@@ -29,9 +30,8 @@ func route() -> void:
 	path = PackedFloat64Array(); left = PackedFloat64Array(); at = 0; far_t = 0; who = g.player; var u: Ent = g.player if g.player == null or g.player.in_v == null else g.player.in_v
 	if mark.is_empty() or u == null: return
 	if u.dom == "sea" and u.type != "cv": path = g.nav.route(u, g.nav.fit(u, Vector2(mark.x, mark.z)) if g.nav.boat(u) else Vector2(mark.x, mark.z)); _lengths(); return
-	if u.dom != "ground" or u.off: return
-	var p := here(); if p.distance_to(Vector2(mark.x, mark.z)) < 400: return
-	path = Map.route(p.x, p.y, mark.x, mark.z, g.city.ban(0)); _lengths()
+	if u.dom != "ground": return
+	var p := here(); var q: Array = g.bri.way(p, Vector2(mark.x, mark.z), u.off or p.distance_to(Vector2(mark.x, mark.z)) < 400, u.kin == "inf", g.city.ban(0)); path = q[0]; hard = q[1]; _lengths()
 func _lengths() -> void:
 	var n := path.size() / 2; left.resize(n); var s := 0.0; var q := Vector2(mark.x, mark.z)
 	for i in range(n - 1, -1, -1): var c := Vector2(path[i * 2], path[i * 2 + 1]); s += c.distance_to(q); left[i] = s; q = c
@@ -46,7 +46,9 @@ func update(dt: float) -> void: # every step
 	t = .5; var p := here(); var d := p.distance_to(Vector2(mark.x, mark.z))
 	if not on and d < {ground = 40.0, heli = 150.0, sea = 400.0}.get(u.dom, 600.0): g.hud.msg("You are at the marker"); clear(); return
 	if left.is_empty(): return
-	if on: at = mini(u.pi / 2, left.size()); return
+	if on:
+		if u.dom == "ground" and u.routed and u.path != path: path = u.path; hard = u.hard; _lengths() # it had to look for another way
+		at = mini(u.pi / 2, left.size()); return
 	var bd := 1e18; var b := at # the nearest of the next stretches of road
 	for i in range(at, mini(at + 40, left.size() - 1)):
 		var a := Vector2(path[i * 2], path[i * 2 + 1]); var c := Vector2(path[i * 2 + 2], path[i * 2 + 3]); var e := Geometry2D.get_closest_point_to_segment(p, a, c).distance_squared_to(p); if e < bd: bd = e; b = i + 1
@@ -78,7 +80,7 @@ func _begin() -> void:
 	var u: Ent = g.player; route(); was = here(); was_t = 0; u.goal = Map.local(mark.x, mark.z)
 	if u.dom != "sea": g.col.goal(u)
 	elif g.nav.boat(u): var q: Vector2 = g.nav.fit(u, Vector2(mark.x, mark.z)); u.goal = Map.local(q.x, q.y)
-	u.path = path; u.pi = 0; u.routed = true; u.stuck = 0; u.last = u.pos
+	u.path = path; u.hard = hard if u.dom == "ground" else PackedByteArray(); u.pi = 0; u.routed = true; u.stuck = 0; u.last = u.pos
 func stop(s := "") -> void:
 	on = false; if g.player != null: g.player.goal = Vector3.INF; g.player.path = PackedFloat64Array(); g.player.routed = false
 	if s != "": g.hud.msg(s)
@@ -125,7 +127,13 @@ func map_input(e: InputEvent) -> bool: # true: it was for the map
 	elif inside and (e.button_index == MOUSE_BUTTON_WHEEL_UP or e.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 		var p := ground_at(e.position); view.z = g.sat.zoom(view.z, e.button_index == MOUSE_BUTTON_WHEEL_UP, 1e9); _hold(); var q := ground_at(e.position); view.x += p.x - q.x; view.y += p.y - q.y; _hold()
 	return true
+func foe_at(p: Vector2) -> Ent:
+	if g.state != "play" or g.player == null or not g.player.alive: return null
+	var w := ground_at(p); var bd: float = 9 * view.z / frame().size.x; var b: Ent = null
+	for e in g.live: if e.unit and g.pil.can_pin(e) and not g.drn.small(e): var d := w.distance_to(Vector2(e.pos.x + Map.ox, e.pos.z + Map.oz)); if d < bd: bd = d; b = e
+	return b
 func _click(p: Vector2) -> void: # a click close to a flag or a base means that place
+	var hit := foe_at(p); if hit != null: g.pil.take(hit); return # a spotted enemy: lock it, for missiles, rockets and kamikaze drones
 	var w := ground_at(p); var bd := 14 * view.z / frame().size.x; var b := {x = clampf(w.x, -Map.hx, Map.hx), z = clampf(w.y, -Map.hz, Map.hs)}
 	for q in g.points + g.sites[0] + g.sites[1]: var d := w.distance_to(Vector2(q.x, q.z)); if d < bd: bd = d; b = q
 	put(b.x, b.z)

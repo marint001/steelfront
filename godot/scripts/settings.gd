@@ -7,15 +7,15 @@ const PRESETS := {low = {scale = 70, aa = 0, shadow = 1, trees = 1200, detail = 
 const SHADOW := [[], [2048, 300, 0], [4096, 450, 1], [4096, 700, 2], [8192, 1200, 3]] # atlas size, distance in metres, softness
 const KEYS := [
 	["Moving", [[KEY_W, "Forward, more throttle"], [KEY_S, "Back, less throttle"], [KEY_A, "Left"], [KEY_D, "Right"], [KEY_SHIFT, "Sprint, afterburner"], [KEY_SPACE, "Jump, climb. Commander: pause"], [KEY_C, "Down, weapon 4. Commander: follow"], [KEY_G, "Get in or out, unload"], [KEY_I, "Off-road. Commander: deploy"], [KEY_P, "Air support. Commander: airlift"]]],
-	["Fighting", [[KEY_E, "Third weapon"], [KEY_R, "Reload"], [KEY_F, "Flares"], [KEY_B, "Artillery sight"], [KEY_Q, "Send allies"], [KEY_O, "List of units"], [KEY_F2, "Plan a missile attack"], [KEY_Z, "Orbital strike"], [KEY_X, "Satellite recon"], [KEY_V, "Cruise missile salvo"]]],
-	["Camera and screens", [[KEY_T, "Missile camera"], [KEY_TAB, "Next missile"], [KEY_Y, "Follow every shot"], [KEY_M, "Map"], [KEY_U, "Research"], [KEY_L, "Base defences"], [KEY_J, "Redeploy"], [KEY_H, "Show controls"], [KEY_N, "Mute"], [KEY_K, "Autopilot. Commander: tanks shell"]]]]
-const FIXED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F1, KEY_F11, KEY_CTRL, KEY_ALT, KEY_META, KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_MINUS, KEY_EQUAL, KEY_BRACKETLEFT, KEY_BRACKETRIGHT]
+	["Fighting", [[KEY_E, "Third weapon"], [KEY_R, "Reload"], [KEY_F, "Flares"], [KEY_B, "Artillery and bomb sight"], [KEY_Q, "Send allies"], [KEY_O, "List of units"], [KEY_F2, "Plan a missile attack"], [KEY_Z, "Orbital strike"], [KEY_X, "Satellite recon"], [KEY_V, "Cruise missile salvo"]]],
+	["Camera and screens", [[KEY_T, "Missile camera"], [KEY_TAB, "Next missile. Commander: newest unit"], [KEY_Y, "Follow every shot. Commander: patrol"], [KEY_M, "Map"], [KEY_U, "Research"], [KEY_L, "Base defences"], [KEY_J, "Redeploy"], [KEY_H, "Show controls"], [KEY_N, "Mute"], [KEY_K, "Autopilot, Shift: go home. Commander: tanks shell"]]]]
+const FIXED := [KEY_DELETE, KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F1, KEY_F11, KEY_CTRL, KEY_ALT, KEY_META, KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_MINUS, KEY_EQUAL, KEY_BRACKETLEFT, KEY_BRACKETRIGHT]
 var g; var v := STD.duplicate(); var file := "user://settings.cfg"; var to := {}; var from := {}; var texts := {}; var box: PanelContainer; var body: VBoxContainer; var tab := "Graphics"; var wait := 0; var fps_l: Label; var fps_t := 0.0; var note := ""
 func setup(game, read: bool) -> void:
 	g = game; process_mode = PROCESS_MODE_ALWAYS; std_keys()
 	if not read: file = "user://settings_test.cfg"
 	elif not load_file() and RenderingServer.get_video_adapter_type() in [RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU, RenderingDevice.DEVICE_TYPE_CPU]: v.merge(PRESETS.low, true) # first start on a PC without a graphics card
-	box = g.hud._box("Settings"); box.get_child(0).custom_minimum_size.x = 900; fps_l = g.hud._lab("", 14, Color(.7, 1, .7)); g.hud.add_child(fps_l); fps_l.set_anchors_preset(Control.PRESET_CENTER_TOP); fps_l.offset_left = -340; fps_l.offset_right = -250; fps_l.offset_top = 36; fps_l.offset_bottom = 56; fps_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; g.hud.keys_changed(); apply()
+	box = g.hud._box("Settings"); box.get_child(0).custom_minimum_size.x = 900; fps_l = g.hud._lab("", 14, Color(.7, 1, .7)); g.hud.add_child(fps_l); fps_l.set_anchors_preset(Control.PRESET_CENTER_TOP); fps_l.offset_left = -326; fps_l.offset_right = -250; fps_l.offset_top = 36; fps_l.offset_bottom = 56; fps_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; g.hud.keys_changed(); apply()
 
 # ---------------- file ----------------
 func load_file() -> bool:

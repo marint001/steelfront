@@ -136,14 +136,14 @@ func sail(u: Ent, dt: float) -> void: # the AI at the helm
 	if u.goal == Vector3.INF: g.pick_goal(u)
 	if u.tgt and u.tgt.alive: g.aim_at(u, u.tgt.center())
 	else: u.aim_yaw = u.yaw; u.aim_pitch = 0
-	var ram: Ent = u.ord.tgt if not u.ord.is_empty() and u.ord.tgt != null else u.tgt if u.d.has("ram") else null
+	var ram: Ent = u.ord.tgt if not u.ord.is_empty() and u.ord.tgt != null else u.tgt if u.d.has("ram") and (u.ord.is_empty() or u.tgt != null and u.tgt.pos.distance_to(u.goal) < 2500) else null # on hold only what comes close
 	if u.d.has("ram") and ram != null and ram.alive: # straight at it once it is close
 		var d := Vector2(ram.pos.x - u.pos.x, ram.pos.z - u.pos.z).length(); u.goal = ram.pos + ram.vel * clampf(d / 25, 0, 20); u.gt = 30; u.wt -= dt
 		if d < 1200: u.path = PackedFloat64Array(); u.pi = 0; u.routed = true
 		elif u.wt <= 0: u.wt = 15; u.routed = false
 	var end := Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z).length(); var q := next(u); var last := u.pi >= u.path.size()
 	var stay: bool = last and end < (25.0 if lander(u) else 60.0) and not (u.d.has("ram") and ram != null)
-	if stay and u.ord.is_empty() and not lander(u) and g.autonomy(u.team) > 0: u.wt += dt; if u.wt > 20: u.wt = 0; g.pick_goal(u)
+	if stay and u.ord.is_empty() and not lander(u) and (u.team == 1 or g.autonomy(u.team) == 2 or not g.tr.commanding()): u.wt += dt; if u.wt > 20: u.wt = 0; g.pick_goal(u)
 	var des := atan2(q.x - u.pos.x, q.z - u.pos.z); var look := maxf(30, u.r * 3)
 	if not (last and lander(u) and end < 150): for k in 9: # around shallows, first on one side, then on the other
 		var a := des + ((k + 1) / 2) * .35 * (u.side if k % 2 else -u.side); var p := u.pos + Vector3(sin(a), 0, cos(a)) * look; if floats(u, p) and Map.in_bounds(p): des = a; break

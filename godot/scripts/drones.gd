@@ -51,6 +51,7 @@ func take(e: Ent) -> void: # fly it yourself
 func drop() -> void: # back to the operator, the drone goes on by itself
 	if fly == null: return
 	if fly.alive: fly.px.tpt = fly.pos + Vector3(fly.fwd.x, 0, fly.fwd.z) * 300; fly.node.visible = true
+	if fly.alive and g.pil.pin != null and g.pil.pin.cls != "air" and fly.wp.grp == "attack": fly.tgt = g.pil.pin; fly.px.tpt = fly.tgt.center(); g.hud.msg("The drone goes for %s by itself" % fly.tgt.d.n) # locked with Ctrl
 	fly = null
 	if g.player != null: g.cam_yaw = g.player.yaw; g.cam_pitch = -.12
 func prey(u: Ent, r: float) -> Ent: # nearest detected enemy drone nobody hunts yet
@@ -72,6 +73,19 @@ func jam(e: Ent, r: float) -> float: # 0 outside every enemy jammer, up to 1 nex
 	var j := 0.0
 	for q in jams[1 - e.team]: if q.alive: j = maxf(j, 1 - Vector2(q.pos.x - e.pos.x, q.pos.z - e.pos.z).length() / r)
 	return j
+func jam_line(u: Ent) -> String: # what the jammer the player drives is doing right now
+	var J: Dictionary = Map.meta.JAM; var n := 0; var b := 0; var k := 0
+	for e in g.live:
+		if e.team == u.team or not e.alive or not known(e, u.team): continue
+		var d := Vector2(e.pos.x - u.pos.x, e.pos.z - u.pos.z).length()
+		if e.d.has("radio") and d < J.r: n += 1
+		elif e.d.has("orbit") and not e.d.has("radar") and d < J.wide: b += 1
+		elif e.dom == "drone" and not e.d.has("radio") and d < J.wide: k += 1
+	var L := []
+	if n > 0: L.append("%d radio drone%s jammed" % [n, "" if n == 1 else "s"])
+	if b > 0: L.append("%d spy drone%s blinded" % [b, "" if b == 1 else "s"])
+	if k > 0: L.append("%d cannot be jammed: shoot!" % k)
+	return "Jammer always on: " + (", ".join(L) if not L.is_empty() else "radio drones fall within %s, spy drones go blind within %s" % [g.hud.km(J.r), g.hud.km(J.wide)])
 func jam_known(tm: int, p: Vector3) -> bool: # does this side know that radio drones fail there?
 	return jams[1 - tm].any(func(q): return q.alive and (not q.unit or known(q, tm)) and q.pos.distance_to(p) < Map.meta.JAM.r)
 func cued(tm: int, p: Vector3) -> bool: return g.eye_.near(tm, p) or radars[tm].any(func(q): return q.alive and q.pos.distance_to(p) < RADAR)
@@ -87,7 +101,7 @@ func step(e: Ent, dt: float) -> void:
 	if e.bat <= 0: lose(e, "battery empty"); return
 	if d.has("radio"):
 		e.jam = jam(e, Map.meta.JAM.r)
-		if e.jam > 0 and randf() < dt * (.05 + e.jam * .8): _count(e.type, 2); lose(e, "jammed"); return
+		if e.jam > 0 and randf() < dt * (.15 + e.jam * .8): _count(e.type, 2); lose(e, "jammed"); return
 	match e.type:
 		"d_quad": _quad(e, dt)
 		"d_hunt": _hunt(e, dt)
@@ -154,6 +168,7 @@ func _quad(e: Ent, dt: float) -> void:
 	e.vel = e.vel.lerp(v, minf(1, dt * 1.5)); e.pos += e.vel * dt; e.yaw = atan2(e.fwd.x, e.fwd.z); e.speed = e.vel.length()
 func _kam(e: Ent, dt: float) -> void: # flies to px.tpt, which the player can move while following it
 	if e.tgt != null and not e.tgt.unit and e.tgt.alive and e.px.tpt.distance_to(e.tgt.pos) < 60: e.px.tpt = e.tgt.center()
+	if e.tgt != null and e.tgt.unit and e.tgt.alive and e.own != null and e.own.is_player and known(e.tgt, e.team): e.px.tpt = e.tgt.center() + e.tgt.vel * minf(30, e.pos.distance_to(e.tgt.pos) / maxf(30, e.speed)) # the player locked it: the drone follows it while somebody sees it
 	var c: Vector3 = e.px.tpt; var a := e.pos; var dh := Vector2(c.x - e.pos.x, c.z - e.pos.z).length()
 	if dh > 700: _cruise(e, c, e.wp.spd, dt)
 	else: _move(e, c - e.pos, e.wp.spd * 1.25, dt)
@@ -233,7 +248,7 @@ func goal(u: Ent) -> Vector3: # support vehicles stay with the army, the truck f
 	return u.pos if P.is_empty() else g.ppos(P)
 func _reload(u: Ent, dt: float) -> void: # a kamikaze truck: empty, home, load, out again
 	if u.ammo[0] > 0: u.wt = 0; return
-	if not u.is_player and not u.rtb:
+	if not u.is_player and not u.rtb and not u.ord.get("keep", false):
 		u.rtb = true; u.ord = {}; u.tgt = null; g.tr.rethink(u)
 	var near := false
 	for s in g.sites[u.team]: for e in s.structs: if e.alive and not e.out and not e.aux and Vector2(e.pos.x - u.pos.x, e.pos.z - u.pos.z).length() < 260: near = true

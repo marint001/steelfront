@@ -15,8 +15,15 @@ const FORT={
   rdo:{cost:14,t:60,tech:'',g:'rad',r:30000,info:'Finds aircraft within 30 km'},
   rdn:{cost:28,t:90,tech:'rad2',g:'rad',r:60000,up:['rdo'],info:'Finds aircraft within 60 km and drones within 9 km'},
   jmst:{cost:22,t:75,tech:'jms2',flag:1,g:'jam',r:2000,info:'Radio drones fail within 2 km'},
+  // the watchtower: finds ground forces, so a side does not need spy drones everywhere. Ranges in godot/scripts/watch.gd
+  wtow:{cost:30,t:75,tech:'wat1',flag:1,g:'wat',r:20000,cap:[1,1],info:'Sees vehicles within 20 km, soldiers 8 km, aircraft 25 km'},
+  // against ground forces: they have limits of their own, so they never take the place of an air defence. near (weapons) = too close to fire
+  mgp:{cost:6,t:30,tech:'',flag:1,g:'gnd',r:1900,cap:[6,3],info:'Stops soldiers, cars and carriers, slow against tanks'},
+  atgm:{cost:16,t:45,tech:'atg1',flag:1,g:'gnd',r:4000,cap:[4,2],info:'Guided missiles that destroy tanks within 4 km'},
+  mort:{cost:14,t:45,tech:'mor1',flag:1,g:'ind',r:7000,cap:[4,2],info:'Shells spotted ground forces within 7 km, over hills'},
+  rkp:{cost:60,t:120,tech:'rkp1',g:'ind',r:20000,cap:[2,0],info:'Rockets at spotted ground forces, up to 20 km or more'},
   // cap = its own limit at a base and at a flag; it takes none of the places for defences
-  rds:{cost:5,t:30,tech:'rds2',flag:1,g:'eye',r:3000,cap:[8,4],info:'Only warns: drones within 3 km, aircraft within 8 km'},
+  rds:{cost:5,t:30,tech:'rds2',flag:1,g:'eye',r:3000,cap:[8,4],info:'Warns: drones 3-10 km, aircraft and incoming fire 8 km'},
   // most = so many for the whole side; it takes none of the places for defences
   lab:{cost:110,t:180,tech:'',g:'lab',r:0,most:2,info:'One more research project at the same time. 2 at most'},
   // City defence only (godot/scripts/city.gd): make = supply a second, before the factor for the army size; cap as above
@@ -24,11 +31,20 @@ const FORT={
   fact:{cost:120,t:120,tech:'',g:'eco',r:0,cap:[1,1],make:.16,info:'Earns supply like three mines. The enemy goes for it'}},
  def:{
   aaa:{n:'',s:'AA GUN',hp:700,r:4.5,w:[],aux:true},msl:{n:'',s:'SAM',hp:1100,r:7,w:[],aux:true},
-  rdo:{n:'',s:'RADAR',hp:900,r:6,w:[],aux:true},rdn:{n:'',s:'RADAR',hp:1300,r:7,w:[],aux:true},jmst:{n:'',s:'JAMMER',hp:900,r:6,w:[],aux:true},rds:{n:'',s:'SMALL RADAR',hp:220,r:1.7,w:[],aux:true},lab:{n:'',s:'RESEARCH',hp:2200,r:12,w:[],aux:true},mine:{n:'',s:'MINE',hp:1300,r:9,w:[],aux:true},fact:{n:'',s:'FACTORY',hp:2600,r:14,w:[],aux:true}},
- u:{us:{aaa:{n:'M167 Vulcan Gun',w:['vads_t']},msl:{n:'HAWK Battery',w:['hawk']},rdo:{n:'AN/TPS-43 Radar'},rdn:{n:'Sentinel A4 Radar'},rds:{n:'RPS-42 Small Radar'},jmst:{n:'Jammer Station'},lab:{n:'Research Centre'},mine:{n:'Mine'},fact:{n:'Factory'}},
-  cn:{aaa:{n:'Type 74 Twin 37mm Gun',w:['g37_t']},msl:{n:'HQ-2 Battery',w:['hq2']},rdo:{n:'JY-8 Radar'},rdn:{n:'YLC-8E Radar'},rds:{n:'SR72 Small Radar'},jmst:{n:'Jammer Station'},lab:{n:'Research Centre'},mine:{n:'Mine'},fact:{n:'Factory'}},
-  ru:{aaa:{n:'ZU-23-2 Gun',w:['zu23']},msl:{n:'S-75 Dvina Battery',w:['s75']},rdo:{n:'P-18 Radar'},rdn:{n:'Nebo-M Radar'},rds:{n:'Repeynik Small Radar'},jmst:{n:'Pole-21 Jammer'},lab:{n:'Research Centre'},mine:{n:'Mine'},fact:{n:'Factory'}}},
+  rdo:{n:'',s:'RADAR',hp:900,r:6,w:[],aux:true},rdn:{n:'',s:'RADAR',hp:1300,r:7,w:[],aux:true},jmst:{n:'',s:'JAMMER',hp:900,r:6,w:[],aux:true},wtow:{n:'',s:'WATCHTOWER',hp:650,r:4.2,w:[],aux:true},mgp:{n:'',s:'MG POST',hp:300,r:2.6,w:[],aux:true},atgm:{n:'',s:'AT POST',hp:300,r:2.8,w:[],aux:true},mort:{n:'',s:'MORTAR',hp:420,r:3.4,w:[],aux:true},rkp:{n:'',s:'ROCKETS',hp:800,r:6.2,w:[],aux:true},rds:{n:'',s:'SMALL RADAR',hp:220,r:1.7,w:[],aux:true},lab:{n:'',s:'RESEARCH',hp:2200,r:12,w:[],aux:true},mine:{n:'',s:'MINE',hp:1300,r:9,w:[],aux:true},fact:{n:'',s:'FACTORY',hp:2600,r:14,w:[],aux:true}},
+ u:{us:{aaa:{n:'M167 Vulcan Gun',w:['vads_t']},msl:{n:'HAWK Battery',w:['hawk']},rdo:{n:'AN/TPS-43 Radar'},rdn:{n:'Sentinel A4 Radar'},wtow:{n:'Watchtower, PPS-5 Radar'},mgp:{n:'M2 .50 Cal Post',w:['m2p']},atgm:{n:'TOW Missile Post',w:['tow2p']},mort:{n:'M120 Mortar Pit',w:['m120']},rkp:{n:'M26 Rocket Outpost',w:['m26p']},rds:{n:'RPS-42 Small Radar'},jmst:{n:'Jammer Station'},lab:{n:'Research Centre'},mine:{n:'Mine'},fact:{n:'Factory'}},
+  cn:{aaa:{n:'Type 74 Twin 37mm Gun',w:['g37_t']},msl:{n:'HQ-2 Battery',w:['hq2']},rdo:{n:'JY-8 Radar'},rdn:{n:'YLC-8E Radar'},wtow:{n:'Watchtower, Type 374 Radar'},mgp:{n:'QJZ-89 Gun Post',w:['qjzp']},atgm:{n:'HJ-8E Missile Post',w:['hj8p']},mort:{n:'Type 55 Mortar Pit',w:['pp55']},rkp:{n:'122mm Rocket Outpost',w:['r122p']},rds:{n:'SR72 Small Radar'},jmst:{n:'Jammer Station'},lab:{n:'Research Centre'},mine:{n:'Mine'},fact:{n:'Factory'}},
+  ru:{aaa:{n:'ZU-23-2 Gun',w:['zu23']},msl:{n:'S-75 Dvina Battery',w:['s75']},rdo:{n:'P-18 Radar'},rdn:{n:'Nebo-M Radar'},wtow:{n:'Watchtower, Kredo Radar'},mgp:{n:'Kord Gun Post',w:['kordp']},atgm:{n:'Kornet Missile Post',w:['kornp']},mort:{n:'2S12 Sani Mortar Pit',w:['sani']},rkp:{n:'Grad Rocket Outpost',w:['gradp']},rds:{n:'Repeynik Small Radar'},jmst:{n:'Pole-21 Jammer'},lab:{n:'Research Centre'},mine:{n:'Mine'},fact:{n:'Factory'}}},
  w:{
+  // posts against ground forces. mort = a high arc whose charge fits the distance (game.gd, `lob`)
+  m2p:Object.assign({},W.m2,{rng:1900,spread:.002,mag:200}),qjzp:Object.assign({},W.qjz,{rng:1900,spread:.002,mag:200}),kordp:Object.assign({},W.kord,{rng:1900,spread:.002,mag:200}),
+  tow2p:{n:'BGM-71E TOW 2A',k:'missile',dmg:900,dt:'at',splash:6,spd:300,rof:1,mag:1,rel:13,rng:3800,lock:'ground',lockT:1.2,turn:1.8,snd:'launch',look:'tow'},
+  hj8p:{n:'HJ-8E missile',k:'missile',dmg:850,dt:'at',splash:6,spd:270,rof:1,mag:1,rel:12,rng:4000,lock:'ground',lockT:1.2,turn:1.8,snd:'launch',look:'hj8'},
+  kornp:{n:'9M133 Kornet',k:'missile',dmg:1000,dt:'at',splash:6,spd:280,rof:1,mag:1,rel:14,rng:5000,lock:'ground',lockT:1.2,turn:1.8,snd:'launch',look:'kornet'},
+  m120:{n:'120mm mortar M120',k:'shell',dmg:300,dt:'he',splash:19,spd:270,g:9.8,rof:6,mag:1,rel:0,rng:7200,near:250,spread:.004,snd:'arty',indirect:true,mort:true},
+  pp55:{n:'120mm mortar Type 55',k:'shell',dmg:290,dt:'he',splash:19,spd:250,g:9.8,rof:5.6,mag:1,rel:0,rng:5700,near:250,spread:.005,snd:'arty',indirect:true,mort:true},
+  sani:{n:'120mm mortar 2S12',k:'shell',dmg:310,dt:'he',splash:19,spd:268,g:9.8,rof:6,mag:1,rel:0,rng:7100,near:300,spread:.0045,snd:'arty',indirect:true,mort:true},
+  m26p:Object.assign({},W.m26,{near:2500,look:'m26'}),r122p:Object.assign({},W.r122c,{near:2500,look:'r122c'}),gradp:Object.assign({},W.grad,{near:2500,look:'grad'}),
   vads_t:Object.assign({},W.vads,{rng:2200}),g37_t:Object.assign({},W.g37,{rng:2600}),zu23:Object.assign({},W.azp23,{n:'Twin 23mm ZU-23-2',rof:.06,mag:100,rng:2400}),
   hawk:{n:'MIM-23 HAWK',k:'missile',dmg:600,dt:'he',splash:14,spd:850,rof:3,mag:3,rel:32,rng:24000,lock:'air',lockT:1.5,turn:2.1,snd:'launch'},
   hq2:{n:'HQ-2 missile',k:'missile',dmg:900,dt:'he',splash:20,spd:950,rof:5,mag:2,rel:36,rng:24000,lock:'air',lockT:1.5,turn:1.5,snd:'launch'},
@@ -45,6 +61,58 @@ const team=t=>dm('team',TEAM[t].col);
 // one missile standing on a rail, nose along +z, taken from detail_weapons.js
 function round(p,k,lo,x,y,z){const g=DETAIL.wpn[k](lo).g;g.position.set(x,y,z);p.add(g);return g;}
 const F={
+ // watchtower: a mast or tower with a cabin, a camera head and a turning ground radar on top
+ wtow(f,t,lo){const m=M(f),P=pal(t),g=new THREE.Group(),tm=team(t),pt=dm('paint',P.body),wh=dm('plain',0xcfd0c8),H=f==='cn'?22:24;pit(g,m,3.6,10,[4,5],lo,4);
+  if(f==='cn'){cyl(g,1.25,1.7,H,m.wl,0,H/2,0,'y',lo?8:24);if(!lo){for(let k=0;k<5;k++)for(const s of[-1,1])box(g,.35,.7,.1,m.gl,s*.0,3+k*4,s*(1.68-k*.09));for(const y of[7,14,21])cyl(g,1.48-y*.012,1.5-y*.012,.18,m.tr,0,y,0,'y',24);box(g,1,2,.12,m.dr,0,1.1,1.68);}}
+  else if(lo){for(const a of[-1,1])for(const b of[-1,1])rod(g,[a*1.3,.1,b*1.3],[a*.7,H,b*.7],.12,.1,m.st,4);}
+  else{lattice(g,0,0,.1,H,2.5,1.35,9,m.st,.075);for(let k=0;k<22;k++)box(g,.42,.04,.04,m.gr,0,.8+k*1.05,1.22-k*.026);if(f==='us')for(let k=0;k<4;k++){const a=k*Math.PI/2+.785;rod(g,[Math.sin(a)*.8,H*.8,Math.cos(a)*.8],[Math.sin(a)*3.5,.1,Math.cos(a)*3.5],.018,.018,m.dk,4);}}
+  // cabin with windows all round, a gallery and a roof
+  const R=f==='cn'?2.1:1.6;if(f==='cn'){cyl(g,R,R-.5,.5,m.tr,0,H+.1,0,'y',lo?8:24);cyl(g,R,R,1.1,m.wl,0,H+.9,0,'y',lo?8:24);cyl(g,R-.06,R-.06,.9,m.gl,0,H+1.85,0,'y',lo?8:24);cyl(g,R+.35,R+.35,.22,m.tr,0,H+2.4,0,'y',lo?8:24);}
+  else{cbox(g,R*2+.9,.16,R*2+.9,m.st,0,H+.05,0,.02);cbox(g,R*2,1.1,R*2,pt,0,H+.65,0,lo?.001:.04);box(g,R*2-.12,.95,R*2-.12,m.gl,0,H+1.65,0);cbox(g,R*2+.5,.18,R*2+.5,m.tr,0,H+2.25,0,.03);
+   if(!lo){for(const a of[-1,1])for(const b of[-1,1]){box(g,.12,1,.12,pt,a*(R-.06),H+1.65,b*(R-.06));rod(g,[a*(R+.4),H+.1,b*(R+.4)],[a*(R+.4),H+1.1,b*(R+.4)],.03,.03,m.st,5);}for(const s of[-1,1]){rod(g,[-R-.4,H+1.1,s*(R+.4)],[R+.4,H+1.1,s*(R+.4)],.025,.025,m.st,5);rod(g,[s*(R+.4),H+1.1,-R-.4],[s*(R+.4),H+1.1,R+.4],.025,.025,m.st,5);}}}
+  box(g,f==='cn'?1.6:R*2+.04,.28,f==='cn'?R*2+.04:R*2+.04,tm,0,H+.5,0);
+  const d=grp(g,0,H+2.9,0);cyl(d,.16,.2,.8,m.gr,0,0,0,'y',lo?6:14);cbox(d,f==='ru'?1.9:1.5,f==='ru'?.6:.8,.28,wh,0,.65,.1,.04);if(!lo){box(d,f==='ru'?1.7:1.3,.04,.03,m.gr,0,.65,.25);cbox(d,.5,.4,.4,m.gr,0,.6,-.2,.03);}
+  if(!lo){const c=grp(g,.9,H+2.75,.9);cyl(c,.05,.05,.5,m.st,0,0,0,'y',8);ball(c,.2,.2,.2,wh,0,.42,0,12,8);cyl(c,.1,.1,.04,m.gl,0,.42,.19,'z',12);cyl(g,.025,.012,3,m.gr,-1.1,H+3.9,-1.1,'y',5);ball(g,.09,.09,.09,m.rd,-1.1,H+5.4,-1.1,8,6);
+   cbox(g,1.2,1.1,1.8,m.bx[1],-2.5,.7,-.9,.05);for(let k=0;k<4;k++)box(g,.04,.06,1.1,m.dk,-1.88,.45+k*.17,-.9);crate(g,m,2.4,.1,-1,0,1.1);crate(g,m,2.4,.54,-1,1,1.1);rod(g,[-1.9,.2,-.6],[-.9,.3,-.4],.04,.04,m.dk,5);}
+  return{g,dish:d,camoScale:2};},
+ // heavy machine gun behind sandbags: tripod, receiver, long barrel, ammunition box, shield
+ mgp(f,t,lo){const m=M(f),P=pal(t),g=new THREE.Group(),tm=team(t),pt=dm('paint',P.body),gun=dm('metal',0x2b2d2c),br=dm('metal',0x9a7b3c);pit(g,m,2.1,8,[3,4],lo,5);
+  const tu=grp(g,0,1.12,0);for(const a of[0,2.5,-2.5])rod(g,[0,1.05,0],[Math.sin(a)*.95,.12,Math.cos(a)*.95],.05,.04,pt,lo?4:8);cyl(g,.09,.11,.22,m.st,0,1.02,0,'y',lo?6:14);
+  const pv=grp(tu,0,.1,0);cbox(pv,.15,.2,f==='us'?.72:.62,gun,0,0,-.1,.02);const L=f==='us'?1.15:1.25;cyl(pv,.027,.021,L,gun,0,.02,.26+L/2,'z',lo?5:12);
+  if(f==='us')cyl(pv,.045,.045,.36,m.st,0,.02,.42,'z',lo?5:14);else cyl(pv,.036,.036,.3,m.st,0,-.05,.5,'z',lo?5:12);cyl(pv,.04,.032,f==='us'?.08:.2,gun,0,.02,.26+L,'z',lo?5:12);
+  cbox(pv,.2,.26,.36,pt,-.24,-.04,.02,.02);const sh=grp(pv,0,.12,.34);for(const s of[-1,1]){const q=plate(sh,pt,s*.36,0,0,.5,.8,s*.25);if(!lo)box(q,.3,.07,.06,m.dk,0,.22,0);}box(sh,.26,.25,.05,pt,0,-.28,.05);
+  if(!lo){for(let k=0;k<5;k++)cyl(pv,.012,.012,.13,br,-.13+k*.012,.07,.0+k*.03-.06,'x',6);for(const s of[-1,1])rod(pv,[s*.07,0,-.46],[s*.07,.13,-.5],.014,.014,m.dk,6);box(pv,.03,.07,.02,m.dk,0,.14,-.36);
+   crate(g,m,-1.1,.1,-.9,0,.7);crate(g,m,-1.1,.38,-.9,1,.7);crate(g,m,1.15,.1,-.7,2,.7);}
+  box(g,1.1,.12,.12,tm,0,1.08,2.1);const q=mz(pv,0,.02,.3+L);return{g,turret:tu,pivot:pv,mz:[q],camoScale:3};},
+ // guided anti-tank missiles: launch tube with sight on a tripod, spare rounds in their tubes
+ atgm(f,t,lo){const m=M(f),P=pal(t),g=new THREE.Group(),tm=team(t),pt=dm('paint',P.body),dk=dm('plain',P.dark),ol=dm('plain',f==='us'?0x59603f:f==='cn'?0x6d7560:0x4d5738);pit(g,m,2.3,8,[3,4],lo,4);
+  const h=f==='ru'?.8:1.0,tu=grp(g,0,h,0);for(const a of[0,2.3,-2.3])rod(g,[0,h,0],[Math.sin(a)*1.0,.12,Math.cos(a)*1.0],.05,.04,pt,lo?4:8);cyl(g,.12,.14,.2,m.st,0,h-.06,0,'y',lo?6:16);
+  const pv=grp(tu,0,.28,0),R=f==='us'?.115:f==='cn'?.085:.085,L=f==='us'?2.1:f==='cn'?1.55:1.3,y=f==='ru'?.24:.1;cyl(pv,R,R,L,ol,0,y,.15,'z',lo?6:20);
+  if(!lo){for(const z of[-.42,.42])cyl(pv,R*1.12,R*1.12,.05,dk,0,y,.15+z*L,'z',20);cyl(pv,R*1.25,R*1.02,.14,dk,0,y,.15-L/2,'z',20);cyl(pv,R*.8,R*.8,.02,m.dk,0,y,.16+L/2,'z',16);}
+  cbox(pv,.3,.34,.42,pt,f==='ru'?0:.28,f==='ru'?-.08:.06,.05,.03);box(pv,.18,.12,.03,m.gl,f==='ru'?0:.28,f==='ru'?-.04:.12,.27);cbox(pv,.26,.16,.5,dk,0,-.12,0,.02);
+  if(!lo){rod(pv,[f==='ru'?-.1:.28,.02,-.16],[f==='ru'?-.1:.28,.02,-.34],.035,.03,m.dk,8);cbox(tu,.2,.2,.2,dk,-.22,.08,-.1,.02);}
+  for(let k=0;k<(lo?1:3);k++)cyl(g,R,R,L*.95,ol,-1.35+k*R*2.15,.12+R,-.5,'z',lo?6:16);if(!lo){for(const z of[-.6,.5])box(g,.75,.05,.08,m.bx[1],-1.13,.13,-.5+z);crate(g,m,1.3,.1,-.8,0);crate(g,m,1.3,.5,-.8,1);}
+  box(g,1.1,.12,.12,tm,0,.88,2.3);const q=mz(pv,0,y,.2+L/2);return{g,turret:tu,pivot:pv,mz:[q],camoScale:3};},
+ // 120 mm mortar: base plate, tube, two legs with the elevation screw, rounds and crates in the pit
+ mort(f,t,lo){const m=M(f),P=pal(t),g=new THREE.Group(),tm=team(t),pt=dm('paint',P.body),gun=dm('metal',0x343735),br=dm('metal',0x7d8060);pit(g,m,2.9,10,[4,5],lo,5);
+  const tu=grp(g,0,.14,0);cyl(tu,.42,.5,.12,m.st,0,.04,-.35,'y',lo?8:24);if(!lo)for(let k=0;k<6;k++){const a=k*Math.PI/3;box(tu,.05,.08,.4,m.dk,Math.sin(a)*.25,.12,-.35+Math.cos(a)*.25);}
+  const pv=grp(tu,0,.18,-.35),L=f==='us'?1.75:1.85;cyl(pv,.082,.09,L,gun,0,0,L/2,'z',lo?6:20);cyl(pv,.105,.1,.22,m.st,0,0,.14,'z',lo?6:18);if(!lo){cyl(pv,.095,.095,.06,m.st,0,0,L-.05,'z',20);cyl(pv,.066,.066,.02,m.dk,0,0,L+.002,'z',16);for(const z of[.95,1.2])cyl(pv,.1,.1,.08,pt,0,0,z,'z',18);}
+  for(const s of[-1,1])rod(tu,[s*.06,1.22,.28],[s*.5,.02,.75],.035,.03,pt,lo?4:8);if(!lo){rod(tu,[-.3,.55,.53],[.3,.55,.53],.02,.02,m.st,6);rod(tu,[0,.6,.5],[0,1.25,.25],.03,.03,m.st,8);cbox(tu,.1,.12,.1,m.dk,-.17,1.2,.28,.01);}
+  if(!lo){for(let k=0;k<7;k++){const x=-1.75+(k%4)*.2,z=-.9+(k>3?.25:0);cyl(g,.06,.06,.36,br,x,.42,z,'y',12);cyl(g,.012,.06,.16,br,x,.68,z,'y',10);cyl(g,.03,.05,.16,m.st,x,.16,z,'y',8);}crate(g,m,1.7,.1,-.9,0,1.1);crate(g,m,1.7,.54,-.9,1,1.1);crate(g,m,1.85,.1,.5,2,1);}else box(g,.8,.5,.5,m.bx[0],-1.5,.35,-.8);
+  box(g,1.2,.12,.12,tm,0,1.08,2.9);const q=mz(pv,0,0,L+.05);return{g,turret:tu,pivot:pv,mz:[q],camoScale:3};},
+ // rocket artillery without the truck: the launcher on a turntable bolted to the ground, a control cabin, spare rockets
+ rkp(f,t,lo){const m=M(f),P=pal(t),g=new THREE.Group(),tm=team(t),pt=dm('paint',P.body),dk=dm('plain',P.dark),ho=dm('plain',0x141513);pit(g,m,5.6,12,[5,6],lo,4);
+  cyl(g,1.9,2.0,.35,m.cn,0,.2,0,'y',lo?10:30);for(let k=0;k<4;k++){const a=k*Math.PI/2+.785;rod(g,[Math.sin(a)*1.2,.5,Math.cos(a)*1.2],[Math.sin(a)*2.9,.22,Math.cos(a)*2.9],.13,.1,pt,lo?4:8);if(!lo)cyl(g,.34,.34,.08,m.st,Math.sin(a)*2.9,.14,Math.cos(a)*2.9,'y',16);}
+  const tu=grp(g,0,.4,0);cyl(tu,1.0,1.1,.35,m.st,0,.15,0,'y',lo?8:26);for(const s of[-1,1])prism(tu,[[-1.3,.3],[.7,.3],[-.5,1.45],[-1.1,1.45]],s*.85-.07,s*.85+.07,pt);box(tu,1.76,.14,.8,tm,0,.38,.5);
+  const pv=grp(tu,0,1.35,-.75);let q;
+  if(f==='us'){const L=4.2;for(const s of[-1,1]){cbox(pv,1.02,.86,L,pt,s*.55,.35,1.2,lo?.001:.03);if(!lo){for(let i=0;i<3;i++)for(let j=0;j<2;j++)cyl(pv,.135,.135,.03,ho,s*.55+(i-1)*.32,.15+j*.4,1.2+L/2,'z',16);for(let k=0;k<6;k++)box(pv,1.06,.9,.06,dk,s*.55,.35,-.7+k*.76);}}box(pv,2.2,.14,2.6,dk,0,-.14,.6);q=mz(pv,.55,.35,1.25+L/2);}
+  else{const L=3.0,w=.155;cbox(pv,w*10+.1,.12,2.4,pt,0,-.12,.8,.02);
+   if(lo)box(pv,w*10,w*4,L,pt,0,.28,.9);else{for(let i=0;i<10;i++)for(let j=0;j<4;j++){const x=(i-4.5)*w,y=.02+j*w;cyl(pv,.071,.071,L,pt,x,y,.9,'z',10);cyl(pv,.058,.058,.02,ho,x,y,.9+L/2+.002,'z',10);}for(const z of[-.45,.8,2.1])cbox(pv,w*10+.12,w*4+.08,.09,dk,0,.255,z,.01);}q=mz(pv,.07,.25,.95+L/2);}
+  if(!lo){for(const s of[-1,1])rod(tu,[s*.45,.4,.45],[s*.45,1.3,.35],.07,.05,m.gr,8);
+   if(f==='us'){cbox(g,1.02,.86,4.0,pt,-3.7,.55,-.4,.03);for(let i=0;i<3;i++)for(let j=0;j<2;j++)cyl(g,.135,.135,.03,ho,-3.7+(i-1)*.32,.35+j*.4,1.61,'z',16);}
+   else for(let k=0;k<9;k++){const x=-4.1+(k%5)*.2,y=.24+(k>4?.18:0);cyl(g,.06,.06,2.6,dk,x+(k>4?.1:0),y,-.4,'z',10);cyl(g,.01,.06,.25,m.st,x+(k>4?.1:0),y,1.03,'z',10);}
+   crate(g,m,-3.6,.1,2.6,1,1.2);crate(g,m,-2.7,.1,3,0,1.2);rod(g,[2.6,.2,-.9],[1.2,.3,-.4],.04,.04,m.dk,5);cbox(g,.06,1.3,.6,m.dk,2.72,1.1,-.6,.01);box(g,.05,.4,.7,m.gl,2.72,1.5,-1.6);cyl(g,.02,.012,2.6,m.dk,4.0,3.2,-2,'y',5);}
+  cbox(g,1.7,1.9,2.6,pt,3.6,1.1,-1.2,lo?.001:.05);box(g,1.74,.22,2.64,tm,3.6,1.75,-1.2);return{g,turret:tu,pivot:pv,mz:[q],camoScale:2};},
  aaa(f,t,lo){const m=M(f),P=pal(t),g=new THREE.Group(),tm=team(t),pt=dm('paint',P.body),dk=dm('plain',P.dark),gun=dm('metal',0x2b2d2c),br=dm('metal',0x9a7b3c);pit(g,m,4.3,10,[4,5],lo);
   if(!lo){crate(g,m,-2.9,.1,-1.4);crate(g,m,-2.9,.1,-.2,1);crate(g,m,-2.85,.5,-.8,0);crate(g,m,2.8,.1,-1.6,2);cyl(g,.29,.29,.88,m.bx[0],2.9,.54,.2,'y',12);}
   const y0=.75,tu=grp(g,0,y0,0);let pv,q;

@@ -235,7 +235,7 @@ func step(u: Ent, dt: float) -> bool: # false: it flies and fights as usual
 	match o.st:
 		"park":
 			if u.is_player and not o.auto: return true
-			if u.type == "cargo" and not u.is_player and g.haul.holds(u): return true
+			if u.type == "cargo" and not u.is_player and g.haul.holds(u) or u.ord.get("parked", false) and not u.is_player: return true # told to hold here
 			o.st = "taxi"; way_out(u)
 		"taxi":
 			if not o.has("p"): way_out(u)
@@ -335,8 +335,10 @@ func _serve(u: Ent, dt: float) -> void: # mended, rearmed and turned round
 # ---------------- the player ----------------
 func auto_key() -> void: # K: on the ground taxi and take off, in the air land
 	var u: Ent = g.player; if u == null or u.dom != "jet" or u.in_v != null: return
+	if u.op.is_empty() and not g.key(KEY_SHIFT): g.pil.key_hold(); return
 	if u.op.is_empty():
-		if home(u): g.hud.msg(g.opt.t("Landing by itself at %s · any flight key takes over") % name(u.op.b))
+		g.pil.hold = {}; g.pil.sight = false
+		if home(u): g.hud.msg(g.opt.t("Landing by itself at %s · any flight key takes over · {K} off") % name(u.op.b))
 		else: g.hud.msg("No airbase can take you now", Color(1, .69, .66))
 		return
 	u.op.auto = not u.op.auto; if not u.op.auto: _manual(u); return
@@ -351,9 +353,10 @@ func wait_for(u: Ent) -> String: # what a taxiing aircraft waits for, "" while i
 	if o.get("bt", 0.0) > 0: return "waiting in the queue"
 	return "" if o.has("hold") and o.s < o.hold - 8 else "waiting, the runway is closed" if not ok(o.b) else "waiting for the runway"
 func _manual(u: Ent) -> void:
-	g.hud.msg("You have control"); if u.gnd: u.op.auto = false; u.op.erase("p"); if u.op.st != "serve": u.op.st = "park"
-	else: u.op = {}
-	u.op.erase("rw")
+	g.hud.msg("You have control")
+	if not u.gnd: u.op = {}; g.pil.ahead(u); return # the view goes where the plane flies, or it would dive after the mouse
+	u.op.auto = false; u.op.erase("p"); u.op.erase("rw")
+	if u.op.st != "serve": u.op.st = "park"
 func name(b: Ent) -> String: return b.d.n if cv(b) else b.site.get("n", "the airbase")
 func player(u: Ent, dt: float, f: float, s: float, sh: bool) -> void: # replaces the flight controls while u.op is set
 	var o := u.op; hint_t -= dt
@@ -397,12 +400,13 @@ func wheels(u: Ent) -> bool: # is the landing gear down?
 	return (u.op.st == "climb" and u.op.t < 3.5) or (u.op.st == "final" and _togo(u) < 2600)
 func hint(u: Ent) -> Array: # [large, small] for the HUD
 	if u.dom != "jet" or u.in_v != null: return []
+	var ah: Array = g.pil.hint(u); if not ah.is_empty() and (not dry(u) or fmod(g.match_t, 12) < 8): return ah
 	var o := u.op; var T := Callable(g.opt, "t")
 	if o.is_empty():
 		if not dry(u) and u.hp > u.d.hp * HURT: return []
 		var b: Ent = null; var bd := 1e18; for q in bases(u.team, u.type if not big(u.d) else ""): if ok(q) and q.pos.distance_to(u.pos) < bd: bd = q.pos.distance_to(u.pos); b = q
 		if b == null: return ["", "No airbase left to land at"] if dry(u) else []
-		return ["", T.call("%s · land at %s, %s away · {K} does it for you") % ["Missiles and bombs used up" if dry(u) else "Badly damaged", name(b), g.hud.km(bd)]]
+		return ["", T.call("%s · land at %s, %s away · Shift+{K} does it for you") % ["Missiles and bombs used up" if dry(u) else "Badly damaged", name(b), g.hud.km(bd)]]
 	match o.st:
 		"serve": return ["Mending and rearming, %d s" % ceili(maxf(0, SERVE - o.t)), T.call("{W} leaves early")]
 		"climb": return ["", "The mouse steers"]
@@ -516,7 +520,7 @@ func sail(u: Ent, dt: float) -> bool:
 	if u.goal == Vector3.INF: g.pick_goal(u)
 	var to := Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z); var d := to.length()
 	if d < 400:
-		if u.ord.is_empty() and u.hp >= u.d.hp * .6 and g.autonomy(u.team) > 0: g.pick_goal(u)
+		if u.ord.is_empty() and u.hp >= u.d.hp * .6 and (u.team == 1 or g.autonomy(u.team) == 2) or not u.ord.is_empty() and u.ord.pat > 0: g.pick_goal(u) # in Balanced a carrier keeps station
 		u.speed = move_toward(u.speed, 0, .4 * dt); g.ship_move(u, dt); return true
 	var des := atan2(to.x, to.y); var free := false
 	for k in 13:
