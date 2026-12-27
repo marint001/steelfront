@@ -3462,6 +3462,10 @@ func _alarm_cram(w: Vector2) -> void:
 		return float(g.intc[0] - i0) / runs / salvo
 	var A := [_place("ciws", "us", w)]; var one: float = await share.call(A, 1, 40, g.W.kalibr); var four: float = await share.call(A, 4, 24, g.W.cj10); ok("one C-RAM stops most single cruise missiles", one > .8, "%d%%" % (one * 100)); ok("and about half of a salvo of four", four > .36 and four < .75, "%d%%" % (four * 100))
 	A.append(_place("ciws", "ru", w + Vector2(150, 0))); var two: float = await share.call(A, 4, 24, g.W.kalibr); ok("two of them most of a salvo", two > .68 and two < 1, "%d%%" % (two * 100))
+	var i1: int = g.intc[0]; for r in 24: # it has flown past already, to a neighbour 3 km further
+		for e in A: e.sh = {}
+		var q := _cruise(r * 2.4, -700.0, Vector3(0, Map.gh(Vector3.ZERO), 0)); q.tpt = q.pos + q.vel.normalized() * 2300; q.tpt.y = Map.ghw(q.tpt); var s := 0.0; while s < 20 and not q.dead and not q.gone: g.step(.05); s += .05
+	ok("they shoot at what already flew past to a neighbour", g.intc[0] - i1 >= 10, "%d of 24" % (g.intc[0] - i1)); g.projs.clear()
 	A[0].sh = {}; var L := []; for k in 2: L.append(_cruise(1.0, 2300.0, Vector3(0, Map.gh(Vector3.ZERO), 0)))
 	g.step(.25); var T := []; for e in A: for q in e.sh.guns: T.append(q.tgt)
 	ok("two guns take two missiles", T.size() == 2 and T[0] != null and T[1] != null and not is_same(T[0], T[1]))

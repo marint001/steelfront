@@ -10,6 +10,7 @@ const SLOW := .5                             # share of the missiles that slow d
 const DECK := [500.0, 9000.0, 5000.0]        # the main gun against boats: from, to; against flying drones: to
 const FLAK := [.035, .055, .03]              # chance of one shell to stop a small, a slow and a jet drone
 const CRUISE := 1.4                         # guns hit cruise missiles that much better than others: large, straight and without tricks
+const OTHERS := 2.0                          # seconds a missile that already flew past to a neighbour may wait longer than one that comes here
 const HAND := 5.0                            # the player's main gun shoots by itself when it was not fired for so long
 const AREA := 30000.0                        # metres: a missile for a light spy drone only when nothing else that flies is known within this
 const LITE := [.022, .5]                     # a close-in gun at a light spy drone: chance a second at its best, and the share of the magazine it keeps for missiles
@@ -57,6 +58,9 @@ func sees(e: Ent, u: Ent) -> bool: return g.spotted[e.team].get(u, 0.0) >= g.mat
 func _in(e: Ent, pos: Vector3, vel: Vector3) -> float: # seconds until it is here, when it comes closer
 	var r: Vector3 = e.pos - pos; var d := maxf(r.length(), 1); return d / maxf(20.0, (vel - e.vel).dot(r) / d)
 
+func _past(p: Dictionary) -> float: # it flew past us to a neighbour, who may need help: seconds until it is there, INF when it missed its target
+	var to: Vector3 = g.alm.dest(p) - p.pos; return to.length() / maxf(60, p.vel.length()) + OTHERS if to.dot(p.vel) > 0 else INF
+
 # ---------------- close-in guns and machine guns ----------------
 func _guns(e: Ent, D: Dictionary, dt: float, scan: bool) -> void:
 	var G: Array = e.sh.guns; var L := []
@@ -64,7 +68,9 @@ func _guns(e: Ent, D: Dictionary, dt: float, scan: bool) -> void:
 		var far := 0.0; for q in G: far = maxf(far, gun(q.k).r)
 		for p in g.threats:
 			if p.team == e.team or p.dead or p.gone: continue
-			var d: float = p.pos.distance_to(e.pos); if d < far and (d < 500 or (e.pos - p.pos).dot(p.vel) > 0): L.append([_in(e, p.pos, p.vel), p, d])
+			var d: float = p.pos.distance_to(e.pos); if d >= far: continue
+			if d < 500 or (e.pos - p.pos).dot(p.vel) > 0: L.append([_in(e, p.pos, p.vel), p, d])
+			else: var s := _past(p); if s < INF: L.append([s, p, d])
 		for u in foes[e.team]:
 			if not u.alive: continue
 			var d: float = u.pos.distance_to(e.pos); if d < (g.drn.FLAK if g.drn.spy_(u) else far) and sees(e, u): L.append([_in(e, u.pos, u.vel) + (3.0 if u.dom == "sea" else 60.0 if g.drn.spy_(u) else 0.0), u, d])

@@ -201,6 +201,7 @@ const PAGES := {
 "# Missiles at your bases and flags",
 "Radars also find missiles. Cruise missiles fly low, so a base radar sees them at 15 km, the old radar at 20 km and the new one at 30 km, and hills hide them. Ballistic missiles are seen further away. The map shows a red triangle, the place it flies to and the seconds left. On maps a square is a unit, a hollow square a defence, blue is yours and red the enemy's.",
 "One C-RAM stops nearly every single cruise missile, but only about half of four that come together. Two of them stop most of those.",
+"Defences also help their neighbours: a C-RAM at a bridge shoots at missiles on their way to the flag, as long as they are in its range.",
 "Afterwards a message says what hit you, where, and what you lost. An orange cross stays on the map for 5 minutes.",
 "# New units (Commander)",
 "{I} opens the page to deploy units. Choose a unit, then the flag or base where it starts. Building takes 10 to 90 seconds.",

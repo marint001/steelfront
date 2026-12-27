@@ -1,6 +1,6 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-27 (0.32.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-27 (0.32.1). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
@@ -25,14 +25,14 @@ Both lists of 2026-12-27 are in 0.29.0, the temples in 0.30.0 and 0.31.0. **In w
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.32.0, `dist/SteelFront-Godot-0.32.0.exe`, from the branch `two-player` (0.28.0 to 0.31.0 stay beside it; tags `v0.27.0`, `v0.28.0`) | Playable. All new work goes here |
+| **Godot (main)** | 0.32.1, `dist/SteelFront-Godot-0.32.1.exe`, from the branch `two-player` (0.28.0 to 0.32.0 stay beside it; tags `v0.27.0`, `v0.28.0`) | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
 
 0.32.0 (two players on a home network): the whole self-test (193 parts and cases) was run on 2026-12-27 before the last small changes. Two parts then failed now and then because of the test itself, both corrected: `forts` clicked beside the place it meant when the window is drawn smaller, `guide` let an enemy S-400 shoot at its helicopter. After that `forts`, `guide`, `command2`, `keys`, `settings` and `place` pass from the source, `core` and `net` cases 0 to 3 on the .exe (two copies on one PC, not yet two PCs). Long matches (`--case=4`, up to an hour of battle, 244 units): places, health, supply, research and fog stay the same on both PCs, 25 to 56 kB a second. In one of them the guest missed one lost drone: what came and went between two packets was never sent. `net._late` does that now and case 2 tests it; two more hours of battle had no difference, but that rare moment did not come up in them either. The game alone is as fast as before: 5.79 ms a step on the old code, 5.82 on the new, six pairs of `stepperf --size=128`.
 
-Measured on 2026-12-27, nothing changed: air defences cover their neighbours, they never ask where a missile is going. One C-RAM stops 80% of single cruise missiles that pass 1.5 km beside it on the way to a flag 3 km further, 37% at 2.1 km; `pd` 60% at 2 km, `sam` 72% at 6 km. With the carrier's own defence off, one destroyer beside it stopped 16% of eight missiles at once, two 31%. Weak spot (`_guns` and `_launcher` in `shield.gd`): a gun does not start on a missile that is already past it and more than 500 m away (launchers: 2.5 km), so when it was busy with another one, the next gets through to the neighbour.
+Measured on 2026-12-27: air defences cover their neighbours, they never ask where a missile is going. One C-RAM stops 80% of single cruise missiles that pass 1.5 km beside it on the way to a flag 3 km further, 37% at 2.1 km; `pd` 60% at 2 km, `sam` 72% at 6 km. With the carrier's own defence off, one destroyer beside it stopped 16% of eight missiles at once, two 31%. **0.32.1 (asked by the owner):** close-in guns (C-RAM, also those of ships and of the vehicles that have them) now also start on a missile that already flew past to a neighbour, as long as it is in range (`_past` in `shield.gd`; what comes to their own place goes first by `OTHERS` = 2 s). Before, they only did within 500 m. One C-RAM, before and after: first seen 700 m behind it 0% → 45 to 62%; four at once for a flag 1.5 to 3 km behind it 50 to 54% → 63 to 69%; two for the flag and two for its own place 43% and 70% → 72% and 67%, four and four 18% and 43% → 36% and 38%. The missile batteries keep their old rule (2.5 km). Test: `alarm --case=0`.
 
 0.31.0 (six more temples, marks on the maps): 38 parts and cases were run on 2026-12-27 from the source, `temples --case=5`, `perf`, `grass` and `trees` alone: map, bridges, roads, driving, saves, collisions, modes, settings and all cases of `temples`. All pass. `core` and `temples` cases 0, 16 and 17 pass on the .exe. A temple in full view costs 0.2 to 0.7 ms per picture.
 
