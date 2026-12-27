@@ -135,6 +135,7 @@ func run(game) -> void:
 	if part == "cramsim": await cramsim()
 	if part in ["all", "spy"]: await spysim()
 	if part == "crzsim": await crzsim()
+	if part == "rocketsim": await rocketsim()
 	if part == "modelperf": await modelperf()
 	if part == "planeperf": await planeperf()
 	print("RESULT ", "FAIL %d" % fails if fails else "PASS"); get_tree().quit(1 if fails else 0)
@@ -3748,6 +3749,28 @@ func crzsim() -> void: # cruise missiles over the real ground, nothing else move
 		var n := 0; while n < 40000 and g._step_proj(o, .05): n += 1
 		var at := Vector2(o.pos.x + Map.ox, o.pos.z + Map.oz); var m := at.distance_to(b); L.append(m); if m > 5: bad.append("%.0f km, hill %.2f: %.0f m short of the target, %.0f m off, height %.0f, speed %.0f, life %.0f" % [d / 1000, hill, (b - at).dot(v), m, o.pos.y - Map.gh(o.pos), o.spd, o.life])
 	L.sort(); print("%d shots, %d tries, median %.1f m, %d more than 5 m off" % [L.size(), tries, L[L.size() / 2], bad.size()]); for q in bad: print("  ", q)
+func rocketsim() -> void: # guided rockets over the real ground, nothing else moves: how far off do they come down, and what stopped those that missed? --case=0 steps of 0.05 s, 1 steps of 1/60 s
+	var C := _case(); g.S.size = 1; g.start(); g.hud.spawn_box.hide(); await frames(2); quiet(); g.set_process(false); var R := RandomNumberGenerator.new(); R.seed = 11; var dt := 1 / 60.0 if C == 1 else .05; var sum := {}; var all := 0; var off := 0
+	for k in g.W:
+		var w: Dictionary = g.W[k]; if not (w.k == "missile" and w.ballistic and g.art.exact(w)): continue
+		var L := []; var tries := 0; var bad := []
+		while L.size() < 150 and tries < 20000:
+			tries += 1; var a := Vector2(R.randf_range(-200000, 200000), R.randf_range(-200000, 150000)); var v := Vector2.from_angle(R.randf() * TAU); var d: float = w.rng * R.randf_range(.1, .98); var b := a + v * d
+			if Map.cell(a.x, a.y) & 16 == 0 or Map.cell(b.x, b.y) & 16 == 0 or Map.height(a.x, a.y) < 1 or Map.height(b.x, b.y) < 1 or Map.river(b.x, b.y) != Map.NONE: continue
+			g._origin(a.x, a.y); for p in g.projs: p.dead = true; g._free_proj(p)
+			g.projs.clear(); for i in range(-1, 2): for j in range(-1, 2): g.col.tile(g.col.at(b.x + i * 150, b.y + j * 150))
+			var from := Map.local(a.x, a.y, Map.height(a.x, a.y) + 4); var to := Map.local(b.x, b.y, Map.height(b.x, b.y)); var o: Dictionary = g._proj(w, null, 0, from, Vector3.ZERO, "missile", 200); o.mx = w.spd; o.tpt = to
+			var el: float = g.art.guess(w, d); g.art.launch(o, Vector3(v.x * cos(el), sin(el), v.y * cos(el))); o.trail = true; var n := 0; g.col.hs = 0
+			while n < 60000 and g._step_proj(o, dt): n += 1; g.col.hs = 0
+			var at := Vector2(o.pos.x + Map.ox, o.pos.z + Map.oz); var m := at.distance_to(b); L.append(m); var why := "ground"
+			if g.col.hs == 1: why = "base"
+			elif g.col.hs == 2: var t = g.col.tiles.get(g.col.hk); why = "tree" if t != null and t.o[g.col.hi * 8 + 3] < 0 else "house"
+			elif o.life <= 0: why = "time"
+			var up: float = rad_to_deg(asin(clampf(-o.vel.normalized().y, -1, 1))); all += 1
+			if m > 5: off += 1; sum[why] = sum.get(why, 0) + 1; bad.append("%.0f of %.0f km: %.0f m off (%.0f short), %s, came down at %.0f deg, %.0f m/s, %.0f m above the ground there" % [d / 1000, w.rng / 1000, m, (b - at).dot(v), why, up, o.vel.length(), o.pos.y - Map.gh(o.pos)])
+		L.sort(); print("%s: %d shots, median %.1f m, worst %.1f m, %d more than 5 m off" % [w.n, L.size(), L[L.size() / 2], L[-1], bad.size()]); for q in bad.slice(0, 12): print("  ", q)
+		await frames(1)
+	print("ALL %d shots, %d more than 5 m off, stopped by %s" % [all, off, sum])
 func emcon() -> void: # scripts/emcon.gd. Cases can run at the same time: 0 low behind hills, 1 missiles without a radar, 2 radars that switch off
 	var C := _case(); g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.S.side = "th"; g.hud.menu.hide(); g.start(); g.hud.spawn_box.hide(); await frames(3); quiet(); g.cmd.set_auto(1); g.set_process(false); Engine.max_fps = 0
 	var L := [_em_low, _em_lost, _em_off]
