@@ -19,6 +19,7 @@ func fit(u: Ent) -> void:
 	if r == null: return
 	var n: Node3D = Models.build(u.fac, "rset", u.team).root; var par: Node3D = u.m.turret if r[0] == "turret" else u.m.root; par.add_child(n); n.position = Vector3(r[1], r[2], r[3]); u.m.rset = n
 func buy(L: Array) -> int: # the player fits it on units that are already there
+	if g.hq.ask("radar"): return L.filter(can).size()
 	var k := 0; for u in L: if can(u) and g.sup[u.team] >= COST: g.sup[u.team] -= COST; fit(u); k += 1
 	return k
 func fresh(u: Ent, share := 1.0) -> void: # a new vehicle of a side that pays with supply

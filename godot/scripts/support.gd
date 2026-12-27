@@ -13,12 +13,12 @@ func armed(u: Ent, t: Ent) -> bool: # something left that hurts what is on the g
 		if t == null or g.can_hit(w, t) and not g.sqd.waste(u, w, t): return true
 	return false
 func idle(u: Ent, t: Ent) -> bool:
-	if not u.unit or not u.alive or u.team != 0 or u.is_player or u.extra or not (g.fgt(u) or g.bmr(u) or u.type == "heli") or not u.ord.is_empty() or u.hp < u.d.hp * .5: return false
+	if not u.unit or not u.alive or u.team != g.me or u.is_player or u.extra or not (g.fgt(u) or g.bmr(u) or u.type == "heli") or not u.ord.is_empty() or u.hp < u.d.hp * .5: return false
 	return armed(u, t) and not (u.dom == "jet" and u.op.get("st", "") in ["inb", "final", "in", "serve"])
 func target(p: Vector3) -> Ent: # only what Blue has spotted
 	var b: Ent = null; var bd := NEAR
 	for e in g.live:
-		if e.team != 1 or not e.alive or e.cls == "air" or e.dom == "drone" or not g.fog.known(e): continue
+		if e.team == g.me or not e.alive or e.cls == "air" or e.dom == "drone" or not g.fog.known(e, g.me): continue
 		var d: float = e.pos.distance_to(p); if d < bd: bd = d; b = e
 	return b
 func secs(u: Ent, p: Vector3) -> float: return u.pos.distance_to(p) / maxf(u.d.spd, 30.0) + (60.0 if u.gnd else 0.0)
@@ -38,6 +38,6 @@ func update(dt: float) -> void:
 	for q in out:
 		q[1] -= dt; var u: Ent = q[0]; var t: Ent = q[2]
 		if t != null and not t.alive:
-			q[1] = 0.0; if not told: g.hud.msg("Air support: %s destroyed" % t.d.n); told = true
+			q[1] = 0.0; if not told: g.hq.msg(u.team, "Air support: %s destroyed" % t.d.n); told = true
 		if q[1] <= 0 and u.alive and not u.ord.is_empty() and u.ord.tgt == t: u.ord = {}; g.tr.rethink(u)
 	out = out.filter(func(q): return q[1] > 0 and q[0].alive and not q[0].ord.is_empty())

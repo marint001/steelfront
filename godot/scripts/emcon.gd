@@ -53,13 +53,13 @@ func update(dt: float) -> void:
 		if not p.w.arm or p.dead or p.tgt == null or not p.tgt.alive: continue
 		var e: Ent = p.tgt; var d: float = p.pos.distance_to(e.pos)
 		if off(e): _blind(p, e); continue
-		if e.unit or not ODDS.has(e.type) or tried.get(e, -99.0) > g.match_t or d > NOTICE[1] or d / maxf(100, p.spd) > NOTICE[0] or (e.team == 0 and not g.opt.v.mute): continue
+		if e.unit or not ODDS.has(e.type) or tried.get(e, -99.0) > g.match_t or d > NOTICE[1] or d / maxf(100, p.spd) > NOTICE[0] or ((e.team == 0 or g.hq.two) and not g.hq.set_(e.team, "mute")): continue
 		tried[e] = g.match_t + AGAIN; if randf() < ODDS[e.type]: silent(e, p)
 	for e in tried.keys(): if not e.alive or tried[e] < g.match_t - 60: tried.erase(e)
 func silent(e: Ent, p := {}) -> void:
 	e.mute = g.match_t + randf_range(OFF[0], OFF[1]); e.tgt = null
 	if g.demo: return
-	if e.team == 0: g.hud.msg("%s: %s switched off for %d s, an anti-radar missile is coming" % [e.site.get("n", ""), e.d.n, roundi(e.mute - g.match_t)], Color(1, .85, .35))
+	if e.team == 0 or g.hq.two: g.hq.msg(e.team, "%s: %s switched off for %d s, an anti-radar missile is coming" % [e.site.get("n", ""), e.d.n, roundi(e.mute - g.match_t)], Color(1, .85, .35))
 	elif not p.is_empty() and p.owner is Ent and p.owner.is_player: g.hud.msg("The enemy switched the %s off. It is blind now" % e.d.n, Color(1, .85, .35))
 func _blind(p: Dictionary, e: Ent) -> void: # it remembers the place, but not exactly
 	p.tgt = null; p.mark = null; p.tpt = e.pos + Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * randf_range(MISS[0], MISS[1]); p.tpt.y = Map.ghw(p.tpt)

@@ -14,7 +14,7 @@ func clear() -> void: fitted = []; t = 0.0; said = 0.0
 # ---------------- anti-tank missile on carriers ----------------
 func bare(d: Dictionary) -> bool: # a carrier without an anti-tank missile of its own
 	return d.get("dom", "") == "ground" and int(d.get("seats", 0)) > 0 and not d.w.any(func(k): return g.W[k].lock == "ground")
-func fits(ty: String) -> bool: return ty != "" and g.kind(ty) != "inf" and g.tech.gen(0, ty) >= 0 and bare(g.udef(0, ty)) # what Blue builds now
+func fits(ty: String) -> bool: return ty != "" and g.kind(ty) != "inf" and g.tech.gen(g.me, ty) >= 0 and bare(g.udef(g.me, ty)) # what Blue builds now
 func known(tm: int, f := "") -> bool: return not g.tech.on() or g.tech.has(tm, "atg1", f)
 func can(u: Ent) -> bool: return u.unit and u.alive and not u.atm and u.kin != "inf" and u.dom == "ground" and bare(u.d) and known(u.team, u.fac)
 func weapon(f: String, gen: int) -> Dictionary: return g.W[Map.meta.ADDON[f][gen]]
@@ -29,12 +29,13 @@ func _add(u: Ent, w: Dictionary) -> int: u.w = u.w + [w]; u.cool.append(0.0); u.
 func pose(u: Ent) -> void: # the launcher turns to the target, wherever the gun points
 	u.m.tset.rotation.y = angle_difference(u.yaw + (u.m.turret.rotation.y if u.m.has("turret") and u.m.tset.get_parent() == u.m.turret else 0.0), u.aim_yaw)
 func buy(L: Array) -> int: # for units that are already there
+	if g.hq.ask("atm"): return L.filter(can).size()
 	var k := 0; for u in L: if can(u) and g.sup[u.team] >= COST: g.sup[u.team] -= COST; fit(u); k += 1
 	return k
 
 # ---------------- guided shells ----------------
 func takes(u: Ent) -> bool: return u.unit and u.alive and u.type == "spg" and u.gen == 1
-func guns(ty: String) -> bool: return ty == "spg" and g.tech.gen(0, ty) == 1 # does Blue build a howitzer for them now?
+func guns(ty: String) -> bool: return ty == "spg" and g.tech.gen(g.me, ty) == 1 # does Blue build a howitzer for them now?
 func ready(tm: int, f := "") -> bool: return not g.tech.on() or g.tech.has(tm, "gsh2", f)
 func slot(u: Ent) -> int: # the number of the weapon, -1 without
 	for i in u.w.size(): if u.w[i].smart: return i
@@ -45,6 +46,7 @@ func arm(u: Ent) -> void: # a full set on board
 	var w: Dictionary = g.W[Map.meta.SMART[u.fac]]; var i := slot(u); if i < 0: i = _add(u, w)
 	u.ammo[i] = int(w.mag)
 func load_(L: Array) -> int:
+	if g.hq.ask("gsh"): return L.filter(room).size()
 	var k := 0; for u in L: if room(u) and g.sup[u.team] >= SET: g.sup[u.team] -= SET; arm(u); k += 1
 	return k
 func seen(tm: int, e: Ent) -> bool: return e != null and e.alive and e.in_v == null and e.cls != "air" and e.dom != "drone" and (not (e.unit or e.aux) or g.spotted[tm].get(e, 0.0) >= g.match_t)
@@ -72,7 +74,8 @@ func fresh(u: Ent, share := 1.0) -> void: # a new unit of a side that pays with 
 	if can(u) and g.sup[u.team] >= COST and randf() < share: g.sup[u.team] -= COST; fit(u)
 func fresh_s(u: Ent, share := 1.0) -> void: if room(u) and g.sup[u.team] >= SET and randf() < share: g.sup[u.team] -= SET; arm(u)
 func mark(t_: int, by_hand: bool) -> Dictionary: # what a unit that is ordered now will get, kept with the order (yard.gd)
-	var own: bool = by_hand or t_ == 0 and g.tr.commanding(); return {} if g.demo else {atm = want if own else randf() < SHARE, gsh = want_s if own else randf() < SHARE}
+	var own: bool = by_hand or g.hq.led(t_); if own and t_ != g.me: return g.hq.as_(t_, mark.bind(t_, true))
+	return {} if g.demo else {atm = want if own else randf() < SHARE, gsh = want_s if own else randf() < SHARE}
 func give(u: Ent, q: Dictionary) -> void:
 	if q.get("atm", false): fresh(u)
 	if q.get("gsh", false): fresh_s(u)
@@ -87,4 +90,4 @@ func update(dt: float) -> void:
 	fitted = fitted.filter(func(u): return u.alive)
 	if g.demo: return
 	for u in g.live: # an AI fills up its howitzers when it can afford it
-		if u.type == "spg" and not u.is_player and (u.team == 1 or not g.tr.commanding()) and slot(u) >= 0 and left(u) == 0 and room(u) and g.sup[u.team] >= KEEP * g.tech.k() and not g.tech.saving(u.team) and randf() < .1: g.sup[u.team] -= SET; arm(u)
+		if u.type == "spg" and not u.is_player and not g.hq.led(u.team) and slot(u) >= 0 and left(u) == 0 and room(u) and g.sup[u.team] >= KEEP * g.tech.k() and not g.tech.saving(u.team) and randf() < .1: g.sup[u.team] -= SET; arm(u)

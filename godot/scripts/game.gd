@@ -21,6 +21,7 @@ func group(ty: String) -> String:
 func sorted_types() -> Array:
 	var L := []; for G in GROUPS: L.append_array(GROUPS[G].filter(func(k): return Map.meta.ORDER.has(k)))
 	return L + Map.meta.ORDER.filter(func(k): return not L.has(k))
+var me := 0; var hq # the side whose commander is at work, always 0 for the person at this PC; who commands a side, see hq.gd
 var world; var fx; var hud; var cmd; var tr; var fog; var hunt; var tech; var save; var drn; var lit; var opt; var ld; var ext; var crz; var spt; var vol; var eye_; var sup := [20.0, 20.0]; var focus := [[], []]; var defend := [[], []]; var strat_t := [0.0, 7.0]; var fix_t := 0.0; var ally := {x = 0.0, z = 0.0, t = 0.0}
 var cam: Camera3D; var env: Environment; var sun: DirectionalLight3D
 var ents: Array[Ent] = []; var live: Array[Ent] = []; var projs: Array = []; var grid := {}; var pool := {}; var art; var rep; var fort; var wr; var col; var ops; var haul; var yard; var guide; var sup_; var war; var scp
@@ -49,7 +50,7 @@ func _ready() -> void:
 	fx = Node3D.new(); fx.set_script(load("res://scripts/fx.gd")); add_child(fx); fx.setup(world.grain, cam)
 	for f in Map.meta.FLAGS: points.append(_flag(f))
 	var cl := CanvasLayer.new(); add_child(cl); hud = Control.new(); hud.set_script(load("res://scripts/hud.gd"))
-	mis = load("res://scripts/missions.gd").new(); mis.g = self; shd = load("res://scripts/shield.gd").new(); shd.g = self; alm = load("res://scripts/alarm.gd").new(); alm.g = self; emc = load("res://scripts/emcon.gd").new(); emc.g = self; lan = load("res://scripts/lanes.gd").new(); lan.g = self; sto = load("res://scripts/standoff.gd").new(); sto.g = self; cnd = load("res://scripts/cond.gd").new(); cnd.g = self; evt = load("res://scripts/log.gd").new(); evt.g = self; pln = load("res://scripts/plan.gd").new(); pln.g = self; raid = load("res://scripts/raid.gd").new(); raid.g = self; awy = load("res://scripts/airway.gd").new(); awy.g = self; sqd = load("res://scripts/squad.gd").new(); sqd.g = self; cvy = load("res://scripts/convoy.gd").new(); cvy.g = self
+	hq = load("res://scripts/hq.gd").new(); hq.g = self; mis = load("res://scripts/missions.gd").new(); mis.g = self; shd = load("res://scripts/shield.gd").new(); shd.g = self; alm = load("res://scripts/alarm.gd").new(); alm.g = self; emc = load("res://scripts/emcon.gd").new(); emc.g = self; lan = load("res://scripts/lanes.gd").new(); lan.g = self; sto = load("res://scripts/standoff.gd").new(); sto.g = self; cnd = load("res://scripts/cond.gd").new(); cnd.g = self; evt = load("res://scripts/log.gd").new(); evt.g = self; pln = load("res://scripts/plan.gd").new(); pln.g = self; raid = load("res://scripts/raid.gd").new(); raid.g = self; awy = load("res://scripts/airway.gd").new(); awy.g = self; sqd = load("res://scripts/squad.gd").new(); sqd.g = self; cvy = load("res://scripts/convoy.gd").new(); cvy.g = self
 	ext = load("res://scripts/extras.gd").new(); ext.g = self; crz = load("res://scripts/cruise.gd").new(); crz.g = self; spt = load("res://scripts/spotter.gd").new(); spt.g = self; vol = load("res://scripts/volley.gd").new(); vol.g = self
 	tr = load("res://scripts/transport.gd").new(); tr.setup(self); fog = load("res://scripts/fog.gd").new(); fog.setup(self); wr = load("res://scripts/wrecks.gd").new(); wr.g = self; art = load("res://scripts/arty.gd").new(); art.setup(self); rep = load("res://scripts/repairs.gd").new(); rep.g = self; ops = load("res://scripts/airops.gd").new(); ops.g = self; haul = load("res://scripts/cargo.gd").new(); haul.g = self; nav = load("res://scripts/navy.gd").new(); nav.setup(self); yard = load("res://scripts/yard.gd").new(); yard.g = self; ros = load("res://scripts/roster.gd").new(); ros.g = self; sup_ = load("res://scripts/support.gd").new(); sup_.g = self; war = load("res://scripts/airwar.gd").new(); war.g = self; guide = load("res://scripts/guide.gd").new(); guide.g = self; pil = load("res://scripts/pilot.gd").new(); pil.g = self; grd = load("res://scripts/guard.gd").new(); grd.g = self; lit = load("res://scripts/lite.gd").new(); lit.setup(self); sat = load("res://scripts/sat.gd").new(); sat.g = self; bri = load("res://scripts/bridges.gd").new(); bri.g = self; fort = load("res://scripts/forts.gd").new(); fort.setup(self); ld = load("res://scripts/loads.gd").new(); ld.g = self; eye_ = load("res://scripts/watch.gd").new(); eye_.g = self; hunt = load("res://scripts/hunt.gd").new(); hunt.g = self; tech = load("res://scripts/tech.gd").new(); tech.setup(self); drn = load("res://scripts/drones.gd").new(); drn.g = self; save = load("res://scripts/save.gd").new(); save.setup(self); cmd = Control.new(); cmd.set_script(load("res://scripts/command.gd")); cl.add_child(cmd); cl.add_child(hud); opt = load("res://scripts/settings.gd").new(); opt.std_keys(); hud.setup(self); cmd.setup(self, hud, tr); add_child(opt); opt.setup(self, not testing())
 	col = load("res://scripts/collide.gd").new(); col.g = self; world.col = col; world.grass = load("res://scripts/grass.gd").new(); world.add_child(world.grass); world.grass.setup(self, world); opt.apply()
@@ -80,7 +81,9 @@ func new_match(is_demo: bool, fill := true) -> void: # fill = false: a saved gam
 	wr.clear(); rep.clear(); col.clear(); world.temple.clear(); ext.clear(); crz.clear(); spt.clear(); city.clear(); fort.clear(); ops.clear(); yard.clear(); ros.clear(); guide.clear(); pil.clear(); grd.clear(); sup_.clear(); war.clear(); bri.clear(); mis.clear(); shd.clear(); sqd.outs.clear(); cnd.clear(); evt.clear(); alm.clear(); pln.clear(); raid.clear(); tr.fleet = {}
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null; p.mark = null
-	threats = []; awy.clear(); grid.clear(); projs.clear(); ents.clear(); live.clear(); player = null; shot = null; match_t = 0; bleed = 0; save.mine = false; save.t = save.EVERY; tech.reset(); tickets = [int(S.pts), int(S.pts)]; for q in recon: q.t = 0.0
+	if is_demo: hq.two = false
+	hq.begin(); threats = []; awy.clear(); grid.clear(); projs.clear(); ents.clear(); live.clear(); player = null; shot = null; match_t = 0; bleed = 0; save.mine = false; save.t = save.EVERY; tech.reset(); if hq.two: tech.auto[1] = false
+	tickets = [int(S.pts), int(S.pts)]; for q in recon: q.t = 0.0
 	fog.contacts.clear(); fog.inview = [{}, {}]; fog.t = 0; hunt.clear(); drn.clear(); lit.clear(); emc.clear(); lan.clear(); sto.clear(); spotted = [{}, {}]; view[1] = FACS[randi() % 3]; DF = DIFFS[S.diff]; abil = {x = 0.0, v = 30.0}; stats = no_stats(); spawn_sel = {}; intc = [0, 0]
 	cmd_t = [[randf_range(60, 100), randf_range(40, 80)], [randf_range(60, 100), randf_range(40, 80)]]
 	var F: Array = points.filter(func(p): return p.n == "Preah Vihear"); _origin(F[0].x, F[0].z)
@@ -97,9 +100,9 @@ func new_match(is_demo: bool, fill := true) -> void: # fill = false: a saved gam
 	for t in 2:
 		if fill:
 			tr.strategy(t)
-			if t == 1 or not ros.empty(): for k in cap(t): ai_spawn(t)
+			if not hq.led(t) or not ros.empty(): for k in cap(t): ai_spawn(t)
 		sup[t] = 20.0
-		if t == 0 and fill and ros.empty(): ros.grant()
+		if hq.led(t) and fill and ros.empty(): hq.as_(t, ros.grant)
 	if S.mode == "hunt" and not is_demo and fill: hunt.begin()
 	live = ents.filter(func(e): return e.in_v == null)
 func _notification(what: int) -> void: # closing the window or Alt+F4 keeps the match
@@ -107,7 +110,7 @@ func _notification(what: int) -> void: # closing the window or Alt+F4 keeps the 
 func _exit_tree() -> void: # drop every reference that forms a loop, so nothing outlives the engine
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null; p.mark = null
-	sqd.outs.clear(); mis.clear(); mis.g = null; vol.g = null; shd.clear(); shd.g = null; alm.clear(); alm.g = null; emc.clear(); emc.g = null; lan.clear(); lan.g = null; sto.clear(); sto.g = null; cnd.clear(); cnd.g = null; evt.clear(); evt.g = null; tr.fleet = {}; pln.clear(); pln.g = null; raid.clear(); raid.g = null; awy.clear(); awy.g = null; sqd.g = null; cvy.clear(); cvy.g = null; ext.clear(); ext.g = null; crz.clear(); crz.g = null; spt.clear(); spt.g = null; threats = []; projs = []; ents = []; live = []; wr.clear(); wr.g = null; rep.clear(); rep.g = null; ops.clear(); ops.g = null; haul.g = null; nav.clear(); nav.g = null; yard.clear(); yard.g = null; ros.clear(); ros.g = null; sup_.clear(); sup_.g = null; war.clear(); war.g = null; guide.clear(); guide.g = null; pil.clear(); pil.g = null; grd.clear(); grd.g = null; lit.clear(); lit.g = null; bri.g = null; sat.clear(); sat.g = null; world.grass.g = null; city.g = null; sand.g = null; fort.clear(); fort.g = null; eye_.clear(); eye_.g = null; col.clear(); col.g = null; world.col = null; opt.g = null; art.g = null; art.tgt = null; grid = {}; pool = {}; sites = [[], []]; spotted = [{}, {}]; points = []; focus = [[], []]; defend = [[], []]; spawn_sel = {}; player = null; shot = null; lock_c = null; cmd.sel = []; cmd.groups = {}; tr.g = null; hunt.clear(); hunt.g = null; fog.contacts = {}; fog.g = null; tech.g = null; save.g = null; drn.clear(); drn.g = null
+	hq.drop(); hq.g = null; sqd.outs.clear(); mis.clear(); mis.g = null; vol.g = null; shd.clear(); shd.g = null; alm.clear(); alm.g = null; emc.clear(); emc.g = null; lan.clear(); lan.g = null; sto.clear(); sto.g = null; cnd.clear(); cnd.g = null; evt.clear(); evt.g = null; tr.fleet = {}; pln.clear(); pln.g = null; raid.clear(); raid.g = null; awy.clear(); awy.g = null; sqd.g = null; cvy.clear(); cvy.g = null; ext.clear(); ext.g = null; crz.clear(); crz.g = null; spt.clear(); spt.g = null; threats = []; projs = []; ents = []; live = []; wr.clear(); wr.g = null; rep.clear(); rep.g = null; ops.clear(); ops.g = null; haul.g = null; nav.clear(); nav.g = null; yard.clear(); yard.g = null; ros.clear(); ros.g = null; sup_.clear(); sup_.g = null; war.clear(); war.g = null; guide.clear(); guide.g = null; pil.clear(); pil.g = null; grd.clear(); grd.g = null; lit.clear(); lit.g = null; bri.g = null; sat.clear(); sat.g = null; world.grass.g = null; city.g = null; sand.g = null; fort.clear(); fort.g = null; eye_.clear(); eye_.g = null; col.clear(); col.g = null; world.col = null; opt.g = null; art.g = null; art.tgt = null; grid = {}; pool = {}; sites = [[], []]; spotted = [{}, {}]; points = []; focus = [[], []]; defend = [[], []]; spawn_sel = {}; player = null; shot = null; lock_c = null; cmd.sel = []; cmd.groups = {}; tr.g = null; hunt.clear(); hunt.g = null; fog.contacts = {}; fog.g = null; tech.g = null; save.g = null; drn.clear(); drn.g = null
 func cap(t: int) -> int: return sand.MOST if sand.on() else maxi(0, tech.limit(t) - (0 if t == 1 or demo or S.role == "command" else 1))
 var city # City defence, see city.gd
 var sand # Sandbox, see sandbox.gd
@@ -130,7 +133,7 @@ var bri # bridges and supplies, see bridges.gd
 var mis # artillery and air strikes of the commander, see missions.gd
 var ros # new units, retiring, a start without units, see roster.gd
 var still := false # the battle stands still, but you can look around and give orders
-func autonomy(t: int) -> int: return sand.act if t == 1 and sand.on() else cmd.auto if t == 0 and S.role == "command" and not demo else 2
+func autonomy(t: int) -> int: return sand.act if t == 1 and sand.on() else hq.auto(t) if hq.led(t) else 2
 func _origin(x: float, z: float) -> void: # move the local origin, keeping everything where it is in the world
 	var d := Vector3(x - Map.ox, 0, z - Map.oz); Map.ox = x; Map.oz = z
 	for e in ents: e.pos -= d; e.last -= d; e.ex -= Vector3.ZERO; if e.goal != Vector3.INF: e.goal -= d
@@ -1086,10 +1089,10 @@ func compute_aim() -> void:
 		var d2 := c.length_squared() - a * a; if d2 < e.r * e.r: var h := a - sqrt(e.r * e.r - d2); if h > 0 and h < t: t = h
 	aim = o + cam_dir * t
 func use_ability(k: String) -> void:
-	if not tech.strike_ok(0, k): hud.msg("%s has to be researched first (U)" % tech.STRIKES[k], Color(1, .69, .66)); return
-	if abil[k] > 0 or not (state == "cmd" or (state == "play" and player != null)): return
-	if k == "x": scan(0, aim.x + Map.ox, aim.z + Map.oz, 20.0); hud.msg("Satellite recon: enemies within %s revealed" % hud.km(recon[0].r))
-	elif k == "v": if not salvo(0, aim, player): hud.msg("No warship or naval port left to launch from"); return
+	if not tech.strike_ok(me, k): hud.msg("%s has to be researched first (U)" % tech.STRIKES[k], Color(1, .69, .66)); return
+	if abil[k] > 0 or not (me == 1 or state == "cmd" or (state == "play" and player != null)): return
+	if k == "x": scan(me, aim.x + Map.ox, aim.z + Map.oz, 20.0); hud.msg("Satellite recon: enemies within %s revealed" % hud.km(recon[me].r))
+	elif k == "v": if not salvo(me, aim, player if me == 0 else null): hud.msg("No warship or naval port left to launch from"); return
 	else: hud.msg("Cruise missile salvo launched")
 	abil[k] = {x = 60.0, v = 90.0}[k]
 func scan_r() -> float: return 12000.0 if S.mode == "hunt" else 25000.0
@@ -1301,18 +1304,18 @@ func step(dt: float) -> void:
 	for e in live: var g := Vector2i(floori(e.pos.x / 800), floori(e.pos.z / 800)); if grid.has(g): grid[g].append(e)
 	else: grid[g] = [e]
 	for t in 2:
-		spawn_t[t] -= dt; if spawn_t[t] <= 0: spawn_t[t] = minf(2.5, 40.0 / S.size); if not sand.on() and (t == 1 or demo or S.role != "command" or cmd.reinf): ai_spawn(t)
-		sup[t] = maxf(sup[t], minf(tech.storage() if tech.on() else 150.0, sup[t] + dt * (tech.income(t) if tech.on() else S.size / 64.0 * (.5 + .04 * bri.flow(t))) * ([.8, 1.0, 1.25][S.diff] if t == 1 else 1.0)))
+		spawn_t[t] -= dt; if spawn_t[t] <= 0: spawn_t[t] = minf(2.5, 40.0 / S.size); if not sand.on() and (not hq.led(t) or hq.reinf(t)): ai_spawn(t)
+		sup[t] = maxf(sup[t], minf(tech.storage() if tech.on() else 150.0, sup[t] + dt * (tech.income(t) if tech.on() else S.size / 64.0 * (.5 + .04 * bri.flow(t))) * ([.8, 1.0, 1.25][S.diff] if t == 1 and not hq.two else 1.0)))
 		strat_t[t] -= dt; if strat_t[t] <= 0: strat_t[t] = randf_range(14, 20); tr.strategy(t)
 		recon[t].t = maxf(0, recon[t].t - dt); if sand.on(): continue
-		if t == 1 or demo or (state == "cmd" and cmd.auto == 2): _commander(t, dt)
+		if demo or (t == 1 and not hq.led(1)) or (state == "cmd" and hq.auto(t) == 2): _commander(t, dt)
 	fix_t -= dt; ally.t -= dt; if fix_t <= 0: fix_t = .5; tr.repair(.5)
 	if hunt.on(): hunt.update(dt)
 	if sand.on(): sand.step()
 	if city.on(): city.update(dt)
 	tech.update(dt); bri.update(dt); yard.update(dt); guide.update(dt); pil.update(dt); grd.update(dt); sup_.update(dt); war.update(dt); fort.update(dt); drn.update(dt); lit.update(dt); ext.update(dt); crz.update(dt); spt.update(dt); vol.update(); eye_.update(dt); cnd.update(dt); evt.update(dt)
 	if not demo: fog.update(dt)
-	_spot(dt); for k in abil: abil[k] = maxf(0, abil[k] - dt)
+	_spot(dt); hq.update(dt); for k in abil: abil[k] = maxf(0, abil[k] - dt)
 	miss_w = maxf(0, miss_w - dt); hit_t -= dt; dmg_t = maxf(0, dmg_t - dt * .8)
 	var dt1 := dt; var turn := 0
 	for u in live:
@@ -1367,7 +1370,7 @@ func step(dt: float) -> void:
 		for i in g.size():
 			var a: Ent = g[i]; if a.dom != "ground": continue
 			for j in range(i + 1, g.size()): var b: Ent = g[j]; if b.dom != "ground": continue; var dx := b.pos.x - a.pos.x; var dz := b.pos.z - a.pos.z; var r := a.r + b.r; var d2 := dx * dx + dz * dz; if d2 < r * r and d2 > .001: var d := sqrt(d2); var q := (r - d) / 2 / d; a.pos.x -= dx * q; a.pos.z -= dz * q; b.pos.x += dx * q; b.pos.z += dz * q
-	tr.carry(); upd_defence(dt); alm.update(dt); emc.update(dt); pln.step(dt); raid.step(dt); cvy.step(dt); upd_projs(dt); _capture(dt)
+	tr.carry(); upd_defence(dt); alm.update(dt); emc.update(dt); hq.each(func(): pln.step(dt); raid.step(dt)); cvy.step(dt); upd_projs(dt); _capture(dt)
 	wr.update(dt); rep.update(dt); col.update(dt)
 	for t in 2: for e in spotted[t].keys(): if not e.alive: spotted[t].erase(e)
 	for e in ents: if not e.alive and e.unit and not e.is_player: e.release()

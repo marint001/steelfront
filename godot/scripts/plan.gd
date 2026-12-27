@@ -9,7 +9,8 @@ const GIVE_UP := 45.0     # a missile that could not be fired for so long stays 
 const PATIENT := 300.0    # the same for a plane, which may have to fly around air defence
 const MOST := 24          # missiles for one target
 const BAD := Color(1, .69, .66)
-var g; var targets: Array = []; var jobs: Array = []; var held := {}; var together := true; var keep := true # targets: {e, x, z, n, w (weapon name, "" = any)}; jobs: {u, i, T, at}; held: rocket launchers that stand still for it, [its order, the order before]
+var g; var tm := 0; var twin = null # the side it belongs to; the plans of the other commander when there are two, see hq.gd
+var targets: Array = []; var jobs: Array = []; var held := {}; var together := true; var keep := true # targets: {e, x, z, n, w (weapon name, "" = any)}; jobs: {u, i, T, at}; held: rocket launchers that stand still for it, [its order, the order before]
 func clear() -> void: targets = []; jobs = []; held = {}
 
 # ---------------- who and what ----------------
@@ -20,8 +21,8 @@ func carries(u: Ent) -> bool:
 	for i in u.w.size(): if fits(u, i): return true
 	return false
 func shooters() -> Array:
-	if g.state == "play" and g.player != null: return ([g.player] if g.player.alive and g.player.in_v == null and carries(g.player) else []) + g.crz.silos(0)
-	var S: Array = g.cmd.sel.filter(func(u): return g.cmd.selectable(u) and carries(u)); return S if not S.is_empty() else g.live.filter(func(u): return g.cmd.selectable(u) and not g.fgt(u) and carries(u)) + g.crz.silos(0)
+	if tm == 0 and g.state == "play" and g.player != null: return ([g.player] if g.player.alive and g.player.in_v == null and carries(g.player) else []) + g.crz.silos(tm)
+	var S: Array = g.cmd.sel.filter(func(u): return g.cmd.selectable(u) and carries(u)); return S if not S.is_empty() else g.live.filter(func(u): return g.cmd.selectable(u) and not g.fgt(u) and carries(u)) + g.crz.silos(tm)
 func ours() -> Array: return shooters()
 func stock() -> Dictionary: # weapon name: [ready now, loading, units, range]
 	var S := {}
@@ -33,15 +34,17 @@ func stock() -> Dictionary: # weapon name: [ready now, loading, units, range]
 	return S
 func taken(u: Ent, i: int) -> int: return jobs.filter(func(j): return j.u == u and j.i == i).size()
 func keeps(u: Ent, w: Dictionary) -> bool: # the unit does not use this weapon on its own: the plan needs it
+	if u.team != tm: return twin != null and twin.keeps(u, w)
 	if targets.is_empty() and jobs.is_empty(): return false
-	if u.team != 0 or w.k != "missile" or w.lock == "air" or u.dom in ["jet", "heli"]: return false
+	if w.k != "missile" or w.lock == "air" or u.dom in ["jet", "heli"]: return false
 	return jobs.any(func(j): return j.u == u and u.w[j.i].n == w.n) or (keep and not targets.is_empty() and w.rng > 9000 and (w.guide == "point" or w.anti))
-func busy(u: Ent) -> bool: return held.has(u) # a launcher or a plane that waits for its moment; it looks for no other target
-func flies(u: Ent) -> bool: return held.has(u) and not job(u).is_empty()
+func sees(e: Ent) -> bool: return e.team != tm and e.alive and g.fog.known(e, tm) # does our side?
+func busy(u: Ent) -> bool: return held.has(u) if u.team == tm else twin != null and twin.busy(u) # a launcher or a plane that waits for its moment; it looks for no other target
+func flies(u: Ent) -> bool: return busy(u) and not job(u).is_empty()
 
 # ---------------- the list of targets ----------------
 func at(T: Dictionary) -> Vector3: # where it is, as far as Blue knows
-	if T.e != null and T.e.alive and g.cmd.seen(T.e): T.x = T.e.pos.x + Map.ox; T.z = T.e.pos.z + Map.oz; return T.e.center()
+	if T.e != null and T.e.alive and sees(T.e): T.x = T.e.pos.x + Map.ox; T.z = T.e.pos.z + Map.oz; return T.e.center()
 	var p: Vector3 = Map.local(T.x, T.z); p.y = maxf(0, Map.ghw(p)); return p
 func name_(T: Dictionary) -> String: return T.e.d.n if T.e != null else "Place near " + g.cmd.place(T.x, T.z).get_slice(",", 0)
 func hits(T: Dictionary) -> int: # so many of the missile it gets destroy it, 0 for a place
@@ -95,10 +98,13 @@ func _lead(u: Ent, i: int, p: Vector3) -> float: # seconds it needs before it ca
 	if u.dom != "jet": return RAISE if u.kin in ["mlrs", "crz"] else 0.0
 	return maxf(0, Vector2(p.x - u.pos.x, p.z - u.pos.z).length() - u.w[i].rng * NEARER) * 1.12 / maxf(60, u.d.spd) + 60.0 + (75.0 if u.gnd else 0.0)
 func wing(u: Ent) -> Vector3: # where a plane steers that waits for its moment: to the edge of the range, along it, and at the end with the nose to the target
+	if u.team != tm: return twin.wing(u)
 	var j := job(u); var w: Dictionary = u.w[j.i]; var p := at(j.T); var to := Vector3(p.x - u.pos.x, 0, p.z - u.pos.z); var R: float = w.rng * NEARER; var left: float = j.at - g.match_t
 	if to.length() > R * 1.04: u.throttle = 1.0; return g.awy.hold(u, g.awy.next(u, p) - u.pos)
 	u.throttle = .6; return g.sto.away(u, p, R) if left > 15.0 else g.awy.hold(u, g.sto.aside(u, w, to))
+func wish() -> Array: return targets.map(func(T): return [g.hq.num(T.e), T.x, T.z, T.n, T.w]) # the list as data
 func launch() -> int:
+	if not targets.is_empty() and g.hq.ask("plan", [wish(), together]): targets = []; return 0
 	var S := share(); var L: Array = S.L; if L.is_empty(): g.hud.msg("Nothing to launch: no target is in reach, or the missiles are still loading" if not targets.is_empty() else "Choose targets first", BAD); return 0
 	var by := {}; for q in L: if not by.has(q.u): by[q.u] = []
 	for q in L: by[q.u].append(q)
@@ -115,6 +121,7 @@ func launch() -> int:
 	targets = targets.filter(func(T): return T.n > 0); g.hud.msg("%d missiles at %d target%s, %s in about %s" % [L.size(), names.size(), "" if names.size() == 1 else "s", "all arrive" if together else "the last one arrives", _time(end - g.match_t)]); return L.size()
 func _time(s: float) -> String: return "%d s" % ceili(s) if s < 100 else "%d min %02d s" % [int(s) / 60, int(s) % 60]
 func cancel() -> int: # what is not in the air yet stays on board
+	if g.hq.ask("plan_stop"): return 0
 	var n := jobs.size(); jobs = []; for u in held.keys(): _free(u)
 	return n
 func _hold(u: Ent) -> void: # vehicles and soldiers stand still until they have fired
@@ -125,13 +132,15 @@ func _free(u: Ent) -> void:
 	var h: Array = held[u]; held.erase(u); if not u.alive or not is_same(u.ord, h[0]): return
 	u.ord = h[1]; if u.ord.is_empty(): g.tr.rethink(u)
 	else: g.pick_goal(u)
-func order(u: Ent) -> Dictionary: return held[u][1] if held.has(u) and is_same(u.ord, held[u][0]) else u.ord # what it goes back to, for saved games
+func order(u: Ent) -> Dictionary: return twin.order(u) if u.team != tm and twin != null else held[u][1] if held.has(u) and is_same(u.ord, held[u][0]) else u.ord # what it goes back to, for saved games
 func job(u: Ent) -> Dictionary:
+	if u.team != tm: return twin.job(u) if twin != null else {}
 	for j in jobs: if j.u == u: return j
 	return {}
 
 # ---------------- firing ----------------
 func lay(u: Ent) -> void: # a launcher points at its next target
+	if u.team != tm: twin.lay(u); return
 	var j := job(u); if j.is_empty() or j.at - g.match_t > RAISE: return
 	var p := at(j.T); g.aim_at(u, p); if u.kin == "crz": g.crz.raise(u)
 	if u.kin == "mlrs": u.up_t = 5.0; u.up_el = g.art.elev(u, u.w[j.i], p)
@@ -148,7 +157,7 @@ func step(_dt: float) -> void: # every step of the battle
 	jobs = rest; for u in held.keys(): if not jobs.any(func(j): return j.u == u): _free(u)
 func _shoot(j: Dictionary) -> bool:
 	var u: Ent = j.u; var e: Ent = j.T.e; var w: Dictionary = u.w[j.i]; var p := at(j.T); if u.out or not g.ready_w(u, j.i): return false
-	var see: bool = e != null and g.cmd.seen(e); if u.kin == "mlrs": lay(u); if absf(u.speed) > 1.5: return false
+	var see: bool = e != null and sees(e); if u.kin == "mlrs": lay(u); if absf(u.speed) > 1.5: return false
 	if w.lock != "" and u.dom == "ground" and not see: return false
 	if u.dom == "jet":
 		var to := Vector3(p.x - u.pos.x, 0, p.z - u.pos.z); if not u.op.is_empty() or to.length() > w.rng * .97 or Vector3(u.fwd.x, 0, u.fwd.z).angle_to(to) > g.sto.cone(w): return false

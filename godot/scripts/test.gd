@@ -140,6 +140,7 @@ func run(game) -> void:
 	if part == "crzsim": await crzsim()
 	if part == "rocketsim": await rocketsim()
 	if part in ["all", "volley"]: await volley()
+	if part in ["all", "two"]: await two()
 	if part == "modelperf": await modelperf()
 	if part == "planeperf": await planeperf()
 	print("RESULT ", "FAIL %d" % fails if fails else "PASS"); get_tree().quit(1 if fails else 0)
@@ -4483,12 +4484,13 @@ func fast() -> void: # the remembered places and heights (setting "fast") give t
 	ok("the same units are seen", diff == 0 and seen > 20, "%d of %d seen, %d different" % [seen, all, diff])
 	var off := 0; var n := 0; for u in g.live: if u.dom == "ground" and u.kin != "inf" and u.fall.is_empty() and u.ride == null: n += 1; off += int(absf(u.pos.y - Map.stand(u.pos, .9)) > .6)
 	ok("vehicles stand on the ground", off == 0 and n > 30, "%d of %d not" % [off, n])
-func stepperf() -> void: # milliseconds of the rules alone in a large battle, 5 minutes in: --size=, --every, --slow. --steps= steps measured, --warm= steps of 0.1 s before that
+func stepperf() -> void: # milliseconds of the rules alone in a large battle, 5 minutes in: --size=, --every, --slow. --two with a second commander, --steps= steps measured, --warm= steps of 0.1 s before that
 	var n := 400; var warm := 3000
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--steps="): n = int(a.substr(8))
 		elif a.begins_with("--warm="): warm = int(a.substr(7))
-	g.hud.menu.hide(); g.S.prog = false; g.S.size = big; g.S.start = 10; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; seed(5); g.start(); await frames(5); g.cmd.set_auto(2); g.set_process(false)
+	g.hud.menu.hide(); g.S.prog = false; g.S.size = big; g.S.start = 10; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.hq.two = "--two" in OS.get_cmdline_user_args(); seed(5); g.start(); await frames(5); g.cmd.set_auto(2); if g.hq.two: g.hq.as_(1, g.cmd.set_auto.bind(2))
+	g.set_process(false)
 	for i in warm: g.step(.1); if i % 100 == 0: await frames(1)
 	var f := []; if g.has_method("m_"): g.set("T_", {})
 	var both := "--both" in OS.get_cmdline_user_args(); var two := [[], []] # --both: the two ways in turn, in the same battle
@@ -4500,3 +4502,73 @@ func stepperf() -> void: # milliseconds of the rules alone in a large battle, 5 
 	var sum: int = f.reduce(func(a, b): return a + b, 0); f.sort(); print("SIM step %d per side: %.2f ms on average, middle %.2f, 1 of 100 over %.1f, %d alive, %d projectiles" % [big, sum / 1000.0 / n, f[n / 2] / 1000.0, f[n * 99 / 100] / 1000.0, g.live.size(), g.projs.size()])
 	if g.has_method("m_"): var K: Array = g.get("T_").keys(); K.sort_custom(func(a, b): return g.get("T_")[a] > g.get("T_")[b]); for k in K: print("SIM   %-14s %.3f" % [k, g.get("T_")[k] / 1000.0 / n])
 	ok("measured", true)
+
+# ---------------- a second commander, scripts/hq.gd ----------------
+func two() -> void: # a person commands Red, with orders as data. Cases can run at the same time: 0 orders, 1 supply, research, defences, 2 strikes and plans, 3 a battle of two commanders, 4 the buttons on the other PC
+	var k := _case(); for c in 4: if k in [-1, c]: await _two(c)
+	if k in [-1, 4]: await _asked()
+func _give(n: String, a := [], L := []) -> Variant: # Red gives an order, which goes through bytes as over a network
+	var O: Dictionary = bytes_to_var(var_to_bytes({n = n, a = a, sel = L.map(func(u): return u.id)})); return g.hq.run(1, O)
+func _said(s: String) -> bool: return g.hq.said.any(func(q): return str(q[1]).contains(s) or q.size() > 2 and str(q[2]).contains(s))
+func _side(ty: String, t: int, p: Vector2) -> Ent: # a unit of the army of side t, with nothing to do
+	var u: Ent = g.make_unit(ty, t, Map.local(p.x, p.y, Map.height(p.x, p.y)), 0.0, false, 1, ["us", "ru"][t]); g.live.append(u); g.big_t = 0.0; return u
+func _two(k: int) -> void:
+	g.hq.two = true; var w := await _range_(); var H = g.hq; var C = g.cmd; for id in g.tech.WORKS: for f in g.FACS: g.tech.done[1][f + ":" + id] = true
+	for q in ["x", "tank2", "hmv2"]: g.tech.give(1, q)
+	H.box.cmd.auto = 0; H.box.cmd.reinf = false; C.reinf = false; g.sup = [500.0, 500.0]; H.fetch()
+	match k:
+		0:
+			var b := _side("tank", 0, w); var r := _side("tank", 1, w + Vector2(0, 3500)); var r2 := _side("hmv", 1, w + Vector2(40, 3500)); b.w = []; r.w = []; C.sel = [b]; await sim(1); H.fetch(); g.hud.msg_s = "nothing"
+			var n = _give("order", [w + Vector2(300, 3500), 0, false], [r, r2, b]); ok("Red orders its own units, not Blue's", n == 2 and not r.ord.is_empty() and b.ord.is_empty(), str(n)); ok("Blue keeps its selection", C.sel == [b] and g.me == 0 and g.pln.tm == 0)
+			var d0 := world(r).distance_to(w + Vector2(300, 3500)); await sim(20); ok("they drive there", world(r).distance_to(w + Vector2(300, 3500)) < d0 - 60, "%.0f m, before %.0f" % [world(r).distance_to(w + Vector2(300, 3500)), d0])
+			_give("hold", [], [r]); ok("hold", r.ord.get("keep", false)); ok("what Red is told does not show at Blue", _said("Holding position") and g.hud.msg_s == "nothing", g.hud.msg_s)
+			g.spotted[1].erase(b); ok("an enemy Red does not know is refused", _give("order", [world(b), b.id, false], [r]) == 0 and r.ord.tgt == null); g.spotted[1][b] = g.match_t + 99; ok("one it sees is attacked", _give("order", [world(b), b.id, false], [r]) == 1 and r.ord.tgt == b)
+			_give("release", [], [r, r2]); g.spotted[1].erase(b); C.set_auto(2); _give("auto", [1]); ok("each side has its own setting", g.autonomy(0) == 2 and g.autonomy(1) == 1 and C.auto == 2); await sim(3)
+			_give("shape", [2]); ok("and its own formation", g.cvy.shape == 0 and H.box.cvy.shape == 2); C.set_auto(0); _give("auto", [0])
+			_give("order", [w + Vector2(0, 3600), 0, true], [r2]); ok("patrol", r2.ord.pat > 0); ok("nonsense is refused", _give("no such order") == null and _give("cover", [b.id], [r]) == 0 and _give("aboard", [-5], [r]) == 0); ok("a two-player match is not saved yet", not g.save.can())
+			var i := _side("inf", 1, w + Vector2(60, 3500)); r2.ord = {}; ok("soldiers board", _give("aboard", [r2.id], [i]) == 1); await sim(30); ok("and sit in the truck", i.in_v == r2, _tell_said())
+		1:
+			var s0: Array = g.sup.duplicate(); var P: Dictionary = H.as_(1, C.starts.bind("tank"))[0]; ok("Red's places are Red's", g.points.all(func(p): return p.n != P.n or p.owner == 1)); g.yard.quick = false
+			_give("buy", ["tank", [P.n, P.kind], {}]); ok("Red buys for its own supply", g.yard.jobs[1].size() == 1 and g.yard.jobs[0].is_empty() and g.sup[1] < s0[1] and g.sup[0] == s0[0], str(g.sup)); g.yard.jobs[1][0].left = .1; await sim(1)
+			ok("the tank is there", g.live.any(func(u): return u.team == 1 and u.type == "tank") and _said("ready at")); ok("it is new for Red, not for Blue", H.box.ros.news.size() == 1 and g.ros.news.is_empty())
+			_give("reserve", ["hmv", {}]); ok("reserve", g.yard.making(1) == 1 and g.yard.making(0) == 0); ok("cancel", _give("cancel", ["hmv", "ru"]) and g.yard.making(1) == 0)
+			var id: String = g.tech.all(1).filter(func(p): return not g.tech.done[1].has(p) and g.tech.open(1, p))[0]; _give("tech", [id]); ok("research", g.tech.queue[1].has(id) and g.tech.queue[0].is_empty()); g.sup[1] = 900.0; await sim(1); if g.tech.run[1].has(id): g.tech.run[1][id] = .1
+			await sim(1); ok("finished, and only Red hears of it", g.tech.done[1].has(id) and _said("Research finished") and not g.evt.list.any(func(E): return str(E.get("s", "")).contains("Research"))); await sim(2); ok("Red researches nothing by itself", g.tech.queue[1].is_empty() and g.fort.jobs.is_empty())
+			var S: Dictionary = g.sites[1][0]; var q: Vector2 = g.fort.spot(1, "aaa", S); g.sup[1] = 500.0; ok("a defence", _give("fort", ["aaa", q.x, q.y, 0, "ru"]) == true and g.fort.jobs.size() == 1 and g.fort.jobs[0].t == 1); ok("not at a base of Blue", _give("fort", ["aaa", g.sites[0][0].x + 150.0, g.sites[0][0].z + 150.0, 0, "ru"]) == false); g.fort.jobs[0].left = .1; await sim(1)
+			var A: Array = g.fort.built(S); ok("it stands", A.size() == 1 and A[0].type == "aaa"); g.sup[1] = 20.0; var h: float = g.sup[1]; _give("fort_sell", [A[0].id]); ok("and is sold", g.fort.built(S).is_empty() and g.sup[1] > h)
+			var u: Ent = g.live.filter(func(e): return e.team == 1 and e.type == "tank")[0]; h = g.sup[1]; _give("retire", [], [u]); ok("retire", not u.alive and g.sup[1] > h)
+		2:
+			var gun := _side("spg", 1, w + Vector2(0, 9000)); var b := _side("tank", 0, w); b.w = []; b.hp = 1e6; await sim(1); H.fetch(); var my = g.pln
+			ok("artillery at a place", _give("art", [w, 0], [gun]) == 1 and g.mis.jobs.has(gun)); var n := 0; for i in 40: await sim(1); n = maxi(n, g.projs.filter(func(p): return p.team == 1).size())
+			ok("it fires", n > 0, str(n)); g.mis.clear(); gun.ord = {}
+			_give("strike", ["x", w]); ok("satellite of Red", g.recon[1].t > 0 and g.recon[0].t <= 0 and H.box.game.abil.x > 0 and g.abil.x <= 0); var a0: float = H.box.game.abil.x; await sim(2); ok("which loads again", H.box.game.abil.x < a0 - 1.5)
+			var tr := _side("crz", 1, w + Vector2(0, 60000)); await sim(1); var got = _give("plan", [[[0, w.x, w.y, 2, ""]], true], [tr]); ok("a planned attack of Red", got is int and got > 0 and g.pln == my and g.pln.jobs.is_empty() and g.pln.busy(tr) and H.box.game.pln.jobs.size() == got, "%s %s" % [got, _tell_said()])
+			var fired := false; for i in 50: await sim(1); fired = fired or g.projs.any(func(p): return p.team == 1 and p.w.k == "missile")
+			ok("it flies", fired)
+			var kam := _side("kam", 1, w + Vector2(0, 12000)); await sim(1); ok("a raid", _give("raid", [[[0, w.x, w.y, 1, ""]], 0], [kam]) == true and g.raid.busy(kam) and not g.raid.on, _tell_said()); var dr := false; for i in 40: await sim(1); dr = dr or g.drn.list.any(func(e): return e.team == 1)
+			ok("its drones start", dr); _give("raid_stop"); ok("stopped", not g.raid.busy(kam)); g.new_match(true); ok("the menu ends it", not H.two and H.box.is_empty() and g.pln.twin == null and g.autonomy(1) == 2)
+		3:
+			g.S.size = 40; g.S.prog = false; H.two = true; g.start(); await frames(4); g.set_process(false); ok("both armies are there", absi(g.tr.team_count(0) - g.tr.team_count(1)) < 6 and g.tr.team_count(1) > 25, "%d and %d" % [g.tr.team_count(0), g.tr.team_count(1)]); C.set_auto(1); _give("auto", [1]); _give("reinf", [true]); var own := 0
+			var F: Dictionary = g.points.filter(func(p): return p.owner == 1 and not p.isl)[0]; var R: Array = g.live.filter(func(u): return u.team == 1 and u.type == "tank" and u.in_v == null); _give("order", [Vector2(F.x, F.z), 0, false], R)
+			for i in 12: await sim(10); own = maxi(own, g.live.filter(func(u): return u.team == 1 and not u.post.is_empty()).size())
+			ok("Balanced works for Red too", own > 0, "%d guard a flag" % own); ok("its orders stay", R.filter(func(u): return u.alive).all(func(u): return not u.ord.is_empty())); ok("nobody mixed up the sides", g.me == 0 and H.box.cmd.sel.all(func(u): return u.team == 1) and C.sel.all(func(u): return u.team == 0) and g.ros.news.all(func(q): return q.u.team == 0) and H.box.ros.news.all(func(q): return q.u.team == 1))
+	H.two = false; g.set_process(true)
+func _asked() -> void: # the PC of the second commander sends the orders of its buttons instead of carrying them out
+	var w := await _range_(); var C = g.cmd; var sent := []; var u := _side("tank", 0, w); var i := _side("inf", 0, w + Vector2(30, 0)); var v := _side("hmv", 0, w + Vector2(60, 0)); var gun := _side("spg", 0, w + Vector2(90, 0)); var s0: float = g.sup[0]
+	g.hq.send = func(O): sent.append(bytes_to_var(var_to_bytes(O)))
+	var P: Dictionary = C.starts("hmv")[0]; var S: Dictionary = g.sites[0][0]; var q: Vector2 = g.fort.spot(0, "aaa", S); var far := w + Vector2(0, 9000)
+	var id: String = g.tech.all(0).filter(func(p): return not g.tech.done[0].has(p) and g.tech.open(0, p))[0]; g.tech.give(0, "x"); g.abil.x = 0.0
+	var truck := _side("kam", 0, w + Vector2(120, 0)); var boat := _side("lcu", 0, w + Vector2(150, 0)); var post: Ent = g.fort.put("aaa", 0, q.x, q.y, 0.0, "us", S); g.sup[0] = s0
+	var press := {order = func(): C.order(far), hold = C.hold, release = C.release, home = C.go_home, unload = C.unload, embark = C.embark, aboard = func(): C.aboard([i], [v]), cover = func(): C._escort(v), shell = C.shell, offroad = C.offroad, auto = func(): C.set_auto(1), shape = C.formation,
+		art = func(): C.armed = "art"; C._strike(far), air = func(): C.armed = "air"; C._strike(far), spy = func(): C.armed = "spy"; C._strike(far), lift = func(): C.armed = "lift"; C._lift(far), strike = func(): C.armed = "x"; C._strike(far), buy = func(): C.buy("hmv", P), reserve = func(): C.reserve("hmv"), cancel = func(): g.yard.cancel(0, "hmv", "us"),
+		retire = func(): g.ros.retire(C.sel), upgrade = func(): g.ros.upgrade(C.sel), radar = func(): g.eye_.buy(C.sel), atm = func(): g.ext.buy(C.sel), gsh = func(): g.ext.load_(C.sel), tech = func(): g.tech.toggle(id), fort = func(): g.fort.start(0, "aaa", q.x, q.y), plan = func(): g.pln.add(far.x, far.y); g.pln.launch(), plan_stop = g.pln.cancel,
+		sail = func(): C.sail(boat), escort = func(): C.sel = [u, i, boat]; C.escort(), raid = func(): g.raid.add(far.x, far.y); g.raid.begin(), raid_stop = g.raid.halt, fort_stop = func(): g.fort.cancel({x = q.x, z = q.y, t = 0}), fort_sell = func(): g.fort.sell(post),
+		reinf = func(): C.bt.reinf.pressed.emit(), tech_auto = func(): g.hud.tech_a.pressed.emit(), fort_auto = func(): g.hud.fort.auto_b.pressed.emit()}
+	var bad := []
+	for n in press: C.sel = [u, i, gun]; sent.clear(); press[n].call(); if sent.size() != 1 or sent[0].n != n or not sent[0].sel.has(u.id): bad.append("%s: %s" % [n, sent])
+	ok("%d buttons send their order" % press.size(), bad.is_empty(), str(bad)); ok("and nothing happens here", u.ord.is_empty() and u.alive and g.sup[0] == s0 and g.yard.jobs[0].is_empty() and g.fort.jobs.is_empty() and g.tech.queue[0].is_empty() and g.mis.jobs.is_empty() and g.recon[0].t <= 0 and g.pln.jobs.is_empty() and post.alive and truck.ord.is_empty() and boat.cargo.is_empty())
+	var two_: bool = g.hq.two; g.hq.two = false; g.hud.feeds.clear(); g.hq.said = []; g.hq.msg(0, "one"); g.hq.feed(0, "two"); var heard: bool = g.hud.msg_s == "one" and g.hud.feeds.size() == 1 and g.hud.feeds[0][0] == "two"
+	g.hq.msg(1, "red"); g.hq.feed(1, "red"); ok("alone: the messages of Blue are shown, those of Red nowhere", heard and g.hud.msg_s == "one" and g.hud.feeds.size() == 1 and g.hq.said.is_empty(), str(g.hud.feeds))
+	g.hq.two = true; g.hq.msg(1, "red"); g.hq.feed(1, "red"); ok("with two they wait for Red", g.hud.msg_s == "one" and g.hud.feeds.size() == 1 and g.hq.said.size() == 2, str(g.hq.said)); g.hq.two = two_; g.hq.said = []
+	g.hq.send = Callable(); C.sel = [u]; C.hold(); ok("without it they are carried out here", u.ord.get("keep", false)); g.set_process(true)
+func _tell_said() -> String: return ", ".join(g.hq.said.slice(-3).map(func(q): return str(q[1])))

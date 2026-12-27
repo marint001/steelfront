@@ -16,6 +16,7 @@ func _put(E: Dictionary) -> Dictionary:
 	return E
 func note(k: String, s: String, c := Vector2.INF, tm := 0) -> void: # flags, bridges, bases, research. tm: which side is happy about it, -1 nobody
 	if off(): return
+	if g.me == 1: g.hq.note("evt", [k, s, c, tm]); return # Red's commander has his own log
 	var E := {k = k, tm = tm, s = s}; if c != Vector2.INF: E.x = roundf(c.x); E.z = roundf(c.y)
 	_put(E)
 func at(p: Vector3) -> Vector2: return Vector2(p.x + Map.ox, p.z + Map.oz)

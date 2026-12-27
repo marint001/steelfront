@@ -32,6 +32,7 @@ func take(t: int, ty: String, f := "") -> Dictionary: # out of the reserve, the 
 func send(t: int, q: Dictionary, at := {}) -> void: # a finished unit joins the army
 	var j := q.duplicate(); j.merge({left = 0.0, hold = false, n = at.get("n", ""), kind = at.get("kind", ""), x = at.get("x", 0.0), z = at.get("z", 0.0), why = at.get("why", "auto-reinforce, from the reserve")}, true); jobs[t].append(j)
 func cancel(t: int, ty: String, f: String) -> bool: # one less in the reserve: what is not finished first. The supply comes back
+	if t == g.me and g.hq.ask("cancel", [ty, f]): return true
 	var b := {}
 	for j in jobs[t]: if j.hold and j.ty == ty and j.f == f and (b.is_empty() or j.left > b.left): b = j
 	if not b.is_empty(): for i in jobs[t].size(): if is_same(jobs[t][i], b): jobs[t].remove_at(i); break
@@ -42,9 +43,9 @@ func lost(e: Ent) -> void: # one of the army is gone: the reserve sends the same
 	if e.extra or g.demo or not TIME.has(e.type) or (e.is_player and g.S.role == "fight"): return
 	var q := take(e.team, e.type); if q.is_empty(): return
 	send(e.team, q, {x = e.pos.x + Map.ox, z = e.pos.z + Map.oz, why = "replaces a loss, from the reserve"})
-	if e.team == 0: g.hud.feed("%s from the reserve replaces a lost one" % g.udef(0, q.ty, q.gen, q.f).n, 0, "", 0, "")
+	if e.team == 0 or g.hq.two: g.hq.feed(e.team, "%s from the reserve replaces a lost one" % g.udef(e.team, q.ty, q.gen, q.f).n)
 func keep(t: int) -> void: # the AI builds a reserve while its army is complete and supply is left over
-	if not g.tr.use_supply() or g.tech.saving(t) or full(t) or (t == 0 and g.tr.commanding() and g.cmd.auto < 2): return
+	if not g.tr.use_supply() or g.tech.saving(t) or full(t) or (g.hq.led(t) and g.hq.auto(t) < 2): return
 	var best := ""; var bd := 0.0
 	for ty in g.ALL:
 		if g.ops.most(t, ty) < 999 or not g.avail(t, ty, g.tech.maker(t, ty)): continue
@@ -64,16 +65,16 @@ func update(dt: float) -> void:
 			elif j.hold: stock[t].append({ty = j.ty, f = j.f, gen = j.gen, kit = j.kit, eye = j.eye, atm = j.get("atm", false), gsh = j.get("gsh", false), men = j.get("men", -1), paid = j.paid}); _say(t, "%s is ready in the reserve" % g.udef(t, j.ty, j.gen, j.f).n)
 			elif out(t, j) == null: j.left = 2.0; j.late = true; left.append(j) # no place for it now, asks again soon
 		jobs[t] = left + jobs[t]
-func _say(t: int, s: String) -> void: if t == 0 and g.state == "cmd": g.hud.feed(s, 0, "", 0, "")
+func _say(t: int, s: String) -> void: if g.hq.here(t): g.hq.feed(t, s)
 func start_at(t: int, j: Dictionary) -> Dictionary: # where it joins: the place the commander chose, else the nearest one to that; the AI decides when it is ready
-	if t == 1 or g.demo or not g.tr.commanding() or (j.x == 0.0 and j.z == 0.0): return g.ai_place(t, j.ty)
+	if not g.hq.led(t) or (j.x == 0.0 and j.z == 0.0): return g.ai_place(t, j.ty)
 	var b := {}; var bd := 1e18
-	for s in g.cmd.starts(j.ty): var d: float = 0.0 if s.n == j.n and s.kind == j.kind else 1.0 + Vector2(s.x - j.x, s.z - j.z).length(); if d < bd: bd = d; b = s
+	for s in g.hq.as_(t, g.cmd.starts.bind(j.ty)): var d: float = 0.0 if s.n == j.n and s.kind == j.kind else 1.0 + Vector2(s.x - j.x, s.z - j.z).length(); if d < bd: bd = d; b = s
 	return b
 func out(t: int, j: Dictionary) -> Ent: # it leaves the works; null when it cannot start anywhere now
 	if not g.rep.supplies(t, j.ty, {}): return null
 	var sp := start_at(t, j); if sp.is_empty(): return null
-	var ai: bool = t == 1 or g.demo or not g.tr.commanding() or j.n == ""; var r: Array = g.spawn_pos(j.ty, t, sp, ai)
+	var ai: bool = not g.hq.led(t) or j.n == ""; var r: Array = g.spawn_pos(j.ty, t, sp, ai)
 	if r.is_empty(): return null
 	var u: Ent = g.make_unit(j.ty, t, r[0], r[1], false, j.gen, j.f, j.kit); if u.dom == "jet": g.ops.start(u, r)
 	if g.still: g.live.append(u) # otherwise it only counts from the next step on
@@ -81,11 +82,11 @@ func out(t: int, j: Dictionary) -> Ent: # it leaves the works; null when it cann
 	if g.tr.seats(u) > 0: u.men = j.get("men", -1); g.tr.load_squad(u, g.tr.squad(u)); few = g.tr.lack if u.men >= 0 else ""
 	if not g.demo and j.eye: g.eye_.fresh(u)
 	if not g.demo: g.ext.give(u, j)
-	if t == 0 and g.tr.commanding(): g.ros.note(u, j.get("why", "your order"))
+	if g.hq.led(t): g.hq.as_(t, g.ros.note.bind(u, j.get("why", "your order")))
 	var o: Dictionary = j.get("ord", {})
 	if not o.is_empty():
 		u.ord = g.tr.order_at(o.x, o.z); u.ord.keep = o.keep; u.ord.stay = o.stay; u.ord.pat = o.pat; if u.op.is_empty(): g.pick_goal(u)
-	elif t == 0 and not g.demo and g.tr.commanding() and g.autonomy(0) > 0 and g.opt.v.rest > 0: u.rest = g.match_t + g.opt.v.rest; g.tr.rethink(u) # it waits here first, the commander may have plans for it
+	elif g.hq.led(t) and g.autonomy(t) > 0 and g.hq.set_(t, "rest") > 0: u.rest = g.match_t + g.hq.set_(t, "rest"); g.tr.rethink(u) # it waits here first, the commander may have plans for it
 	if j.n != "": _say(t, "%s ready at %s" % [u.d.n, sp.get("n", "the front")])
 	if few != "": _say(t, "%s: %s" % [u.d.n, few])
 	return u

@@ -110,6 +110,7 @@ func why(tm: int, ty: String, x: float, z: float, sure := false, f := "") -> Str
 func start(tm: int, ty: String, x: float, z: float, old: Ent = null, f := "") -> bool: # pays and begins; old: the defence it takes the place of
 	var c := price(ty, old)
 	if g.sup[tm] < c: return false
+	if tm == g.me and g.hq.ask("fort", [ty, x, z, g.hq.num(old), f if f != "" else g.fac(tm)]): return true
 	if old != null:
 		if not old.alive or job_of(old) != null or not ty in ups(tm, old) or not known(tm, ty, f): return false
 		x = old.pos.x + Map.ox; z = old.pos.z + Map.oz
@@ -128,9 +129,12 @@ func _unmark(j: Dictionary) -> void:
 func _forget(j: Dictionary) -> void:
 	_unmark(j)
 	for i in jobs.size(): if is_same(jobs[i], j): jobs.remove_at(i); return
-func cancel(j: Dictionary) -> void: g.sup[j.t] = maxf(g.sup[j.t], minf(g.tech.storage(), g.sup[j.t] + j.cost * j.left / items()[j.ty].t)); _forget(j)
+func cancel(j: Dictionary) -> void:
+	if g.hq.ask("fort_stop", [j.x, j.z]): return
+	g.sup[j.t] = maxf(g.sup[j.t], minf(g.tech.storage(), g.sup[j.t] + j.cost * j.left / items()[j.ty].t)); _forget(j)
 func sell(e: Ent) -> void:
 	if not e.alive or not e.site.has("structs"): return # shot in the meantime
+	if g.hq.ask("fort_sell", [e.id]): return
 	var j = job_of(e); if j != null: cancel(j)
 	g.sup[e.team] = maxf(g.sup[e.team], minf(g.tech.storage(), g.sup[e.team] + worth(e))); _gone(e)
 func put(ty: String, tm: int, x: float, z: float, yaw: float, f: String, S: Dictionary) -> Ent:
@@ -150,7 +154,8 @@ func update(dt: float) -> void:
 		var seen: bool = j.old != null and g.spotted[1 - j.t].get(j.old, 0.0) == INF
 		if j.old != null: _gone(j.old)
 		_forget(j); var e := put(j.ty, j.t, j.x, j.z, j.yaw, j.f, j.S); if seen: g.spotted[1 - j.t][e] = INF
-		if j.t == 0: g.hud.feed("%s: %s ready" % [j.S.n, e.d.n], 0, "", 0, ""); g.evt.note("work", "%s: %s ready" % [j.S.n, e.d.n], Vector2(j.x, j.z))
+		if j.t == 0 or g.hq.two: g.hq.feed(j.t, "%s: %s ready" % [j.S.n, e.d.n])
+		if j.t == 0 or g.hq.two: g.hq.as_(j.t, func(): g.evt.note("work", "%s: %s ready" % [j.S.n, e.d.n], Vector2(j.x, j.z)))
 	for tm in 2:
 		for n in posts[tm].keys(): # a flag that falls takes its defences with it
 			var S: Dictionary = posts[tm][n]

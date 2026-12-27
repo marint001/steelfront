@@ -11,7 +11,7 @@ func fits(u: Ent, i: int) -> bool: return u.w[i].base and u.kin == "kam"
 func carries(u: Ent) -> bool: return u.kin == "kam"
 func ours() -> Array: return crew if on else shooters()
 func keeps(_u: Ent, _w: Dictionary) -> bool: return false
-func busy(u: Ent) -> bool: return on and crew.has(u) # it picks no targets of its own
+func busy(u: Ent) -> bool: return on and crew.has(u) if u.team == tm else twin != null and twin.busy(u) # it picks no targets of its own
 func can(u: Ent, i: int, T: Dictionary) -> bool:
 	if not fits(u, i): return false
 	var p := at(T); return Vector2(p.x - u.pos.x, p.z - u.pos.z).length() < u.w[i].rng * .98
@@ -28,9 +28,11 @@ func ready() -> int: return ours().reduce(func(s, u): return s + u.ammo[0], 0)
 func begin() -> bool:
 	if targets.is_empty(): g.hud.msg("Choose targets first", BAD); return false
 	crew = shooters(); if crew.is_empty(): g.hud.msg("You have no drone trucks", BAD); return false
+	if g.hq.ask("raid", [wish(), pace]): on = true; return true
 	on = true; turn = 0; next = 0.0; for T in targets: T.r = T.n
 	g.hud.msg("Drone raid: %d truck%s, %d target%s" % [crew.size(), "" if crew.size() == 1 else "s", targets.size(), "" if targets.size() == 1 else "s"]); return true
 func halt(s := "") -> void: # drones in the air fly on
+	if on and g.hq.ask("raid_stop"): on = false; crew = []; return
 	on = false; for u in posts: if u.alive and is_same(u.ord, posts[u]): u.ord = {}; g.tr.rethink(u)
 	posts = {}; crew = []; if s != "": g.hud.msg(s)
 func pick(u: Ent) -> int: # the next target in turn that this truck reaches, -1 for none
@@ -55,7 +57,7 @@ func step(_dt: float) -> void: # every step of the battle
 				if posts.get(u, null) == null and u.ord.get("keep", false) == false and not u.ord.is_empty() and u.ord.done < 0: continue # you sent it somewhere: first that
 				var h: Dictionary = g.tr.order_at(u.pos.x + Map.ox, u.pos.z + Map.oz); h.done = g.match_t; posts[u] = h; u.ord = h; u.rtb = false; u.tgt = null; g.pick_goal(u)
 			if absf(u.speed) > 2: continue
-		var T: Dictionary = targets[i]; var e: Ent = T.e if T.e != null and g.cmd.seen(T.e) else null; var k: int = g.drn.list.size()
+		var T: Dictionary = targets[i]; var e: Ent = T.e if T.e != null and sees(T.e) else null; var k: int = g.drn.list.size()
 		if not g.fire(u, 0, at(T), e) and g.drn.list.size() == k: continue
 		if g.drn.list.size() > k: g.drn.list[-1].px.raid = T
 		T.r -= 1; T.sent += 1; turn = (i + 1) % targets.size(); next = g.match_t + PACE[pace] / (crew.size() if pace == 0 else 1); return
@@ -67,6 +69,7 @@ func _closer(u: Ent) -> void: # towards the nearest target until it is in range
 		var p: Vector2 = to + Vector2.from_angle(randf() * TAU) * i * 300; if Map.height(p.x, p.y) < 1.5 or not Map.cell(p.x, p.y) & 16 or g.city.shut(u, Map.local(p.x, p.y)): continue
 		var o: Dictionary = g.tr.order_at(p.x, p.y); posts[u] = o; u.ord = o; u.rtb = false; g.pick_goal(u); return
 func say(u: Ent) -> Array: # for the list of units, [] when it does nothing for the raid
+	if u.team != tm: return twin.say(u) if twin != null else []
 	if not busy(u): return []
 	return ["Drone raid, loading in %d s" % ceili(g.drn.RELOAD - u.wt) if u.wt > 0 else "Drone raid, going to load" if u.ammo[0] <= 0 else "Drone raid, driving closer" if posts.has(u) and is_same(u.ord, posts[u]) and u.ord.done < 0 else "Drone raid, %d drones left" % u.ammo[0], "fight"]
 func struck(px: Dictionary) -> void: if px.has("raid"): px.raid.hit += 1 # called by drones.gd

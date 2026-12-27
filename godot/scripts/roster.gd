@@ -16,7 +16,7 @@ func clear() -> void: news = []; draft = 0.0; ask = ""; ask_n = []; turn = -1; s
 
 # ---------------- new units ----------------
 func note(u: Ent, why: String) -> void: # a unit of ours joined the army
-	if u.team != 0 or not g.tr.commanding() or g.sand.on(): return
+	if u.team != g.me or not g.tr.commanding() or g.sand.on(): return
 	news.push_front({u = u, why = why, at = g.cmd.place(u.pos.x + Map.ox, u.pos.z + Map.oz).get_slice(",", 0), t = g.match_t}); turn = -1
 	if news.size() > 30: news.resize(30)
 func fresh(u: Ent) -> bool: return news.any(func(q): return q.u == u and g.match_t - q.t < NEW)
@@ -76,7 +76,7 @@ func arrows(C) -> void: # at the edge of the screen, towards the selected units 
 func near(u: Ent) -> bool: # next to a base or flag of ours, or standing on an airbase or carrier
 	if u.gnd: return true
 	var b: Dictionary = g.tr.home_base(u); if not b.is_empty() and Map.local(b.x, b.z).distance_to(Vector3(u.pos.x, 0, u.pos.z)) < 3000: return true
-	return g.points.any(func(p): return p.owner == 0 and Vector2(p.x - u.pos.x - Map.ox, p.z - u.pos.z - Map.oz).length() < 1500)
+	return g.points.any(func(p): return p.owner == g.me and Vector2(p.x - u.pos.x - Map.ox, p.z - u.pos.z - Map.oz).length() < 1500)
 func worth(u: Ent) -> int:
 	if g.sand.on(): return 0
 	var c: float = (Map.meta.COST_OLD if u.gen == 0 else Map.meta.COST).get(u.type, 0); return int(floorf(c * (NEAR if near(u) else FAR) * clampf(u.hp / u.d.hp, 0, 1) + .5))
@@ -88,7 +88,7 @@ func bar(u: Ent) -> String: # why it cannot go now, "" when it can
 	if u.type == "cv" and g.live.any(func(e): return e.op.get("b") == u): return "Aircraft are on or near %s" % u.d.n
 	if not near(u) and g.cmd.doing(u)[1] == "fight": return "%s is in a fight" % u.d.n
 	return ""
-func modern(u: Ent) -> bool: return u.gen == 0 and g.tech.gen(0, u.type, u.fac) == 1
+func modern(u: Ent) -> bool: return u.gen == 0 and g.tech.gen(g.me, u.type, u.fac) == 1
 func fee(u: Ent) -> int: return maxi(0, int(Map.meta.COST[u.type]) - worth(u))
 func go_away(u: Ent) -> void: # no wreck, no tickets, nothing from the reserve
 	if not u.cargo.is_empty(): g.tr.unload_all(u)
@@ -105,32 +105,34 @@ func press(what: String) -> String: # "retire" or "up": the first press asks, th
 func total(L: Array) -> int: return L.reduce(func(a, u): return a + worth(u), 0)
 func cost(L: Array) -> int: return L.reduce(func(a, u): return a + fee(u), 0)
 func retire(L: Array) -> String:
+	if g.hq.ask("retire"): return "They go home"
 	var n := 0; var s := 0; var no := ""; var nm := ""
 	for u in L:
 		var b := bar(u); if b != "": no = b; continue
-		var w := worth(u); s += w; g.sup[0] += w; n += 1; nm = u.d.n; go_away(u)
+		var w := worth(u); s += w; g.sup[g.me] += w; n += 1; nm = u.d.n; go_away(u)
 	g.cmd.ui_t = 0; g.cmd.map_t = 0; if n == 0: return no
 	return "%s retired, +%d supply" % [nm if n == 1 else "%d units" % n, s] + ("" if no == "" else ". " + no) + (". Auto-reinforce fills the place" if g.cmd.reinf and not g.sand.on() else "")
 func upgrade(L: Array) -> String: # hands the old one in; the new one is built and takes over its order
+	if g.hq.ask("upgrade"): return "The modern ones are on order"
 	var n := 0; var no := ""; var nm := ""; var free: bool = not g.tr.use_supply()
 	for u in L:
-		var b := bar(u); if b == "" and not free and g.sup[0] + worth(u) < g.tech.price(0, u.type, u.fac): b = "Needs %d supply for the next one" % fee(u)
-		if b == "" and not g.avail(0, u.type, u.fac): b = g.rep.why(0, u.type)
+		var b := bar(u); if b == "" and not free and g.sup[g.me] + worth(u) < g.tech.price(g.me, u.type, u.fac): b = "Needs %d supply for the next one" % fee(u)
+		if b == "" and not g.avail(g.me, u.type, u.fac): b = g.rep.why(g.me, u.type)
 		if b != "": no = b; continue
 		var o: Dictionary = u.ord; var k := {} if o.is_empty() or o.tgt != null or o.ret or o.esc != null else {x = o.x, z = o.z, keep = o.keep, stay = o.stay, pat = o.pat}
-		var at := {x = u.pos.x + Map.ox, z = u.pos.z + Map.oz, why = "upgrade", ord = k, n = "·", atm = u.atm and g.ext.known(0, u.fac), men = u.men}; var eye: bool = u.radar and g.eye_.known(0); if not free: g.sup[0] += worth(u)
-		go_away(u); g.yard.begin(0, u.type, u.fac, g.ld.valid(u.type, u.fac, 1, u.kit), eye, at); n += 1; nm = g.udef(0, u.type, 1, u.fac).n
+		var at := {x = u.pos.x + Map.ox, z = u.pos.z + Map.oz, why = "upgrade", ord = k, n = "·", atm = u.atm and g.ext.known(g.me, u.fac), men = u.men}; var eye: bool = u.radar and g.eye_.known(g.me); if not free: g.sup[g.me] += worth(u)
+		go_away(u); g.yard.begin(g.me, u.type, u.fac, g.ld.valid(u.type, u.fac, 1, u.kit), eye, at); n += 1; nm = g.udef(g.me, u.type, 1, u.fac).n
 	g.cmd.ui_t = 0; g.cmd.map_t = 0; if n == 0: return no
 	return "%s on order, the old %s handed in" % [nm if n == 1 else "%d modern units" % n, "one is" if n == 1 else "ones are"] + ("" if no == "" else ". " + no)
 
 # ---------------- a start without units ----------------
 func empty() -> bool: return g.S.get("empty", false) and g.S.role == "command" and g.S.mode != "sandbox" and not g.demo
-func instant(ty: String) -> bool: return draft > 0 and draft >= g.tech.price(0, ty)
+func instant(ty: String) -> bool: return draft > 0 and draft >= g.tech.price(g.me, ty)
 func spent(n: float) -> void: draft = maxf(0, draft - n); if draft < 2: draft = 0.0
 func grant() -> void: # the supply the army would have cost
-	var L: Array = g.ALL.filter(func(ty): return g.avail(0, ty, g.tech.maker(0, ty))); var m := 0.0; var c := 0.0
-	for ty in L: var k: float = Map.meta.MIX[ty]; m += k; c += k * g.tech.price(0, ty, g.tech.maker(0, ty))
-	draft = maxf(10, roundf(c / maxf(.01, m) * g.cap(0))); g.sup[0] = draft + 20.0
+	var L: Array = g.ALL.filter(func(ty): return g.avail(g.me, ty, g.tech.maker(g.me, ty))); var m := 0.0; var c := 0.0
+	for ty in L: var k: float = Map.meta.MIX[ty]; m += k; c += k * g.tech.price(g.me, ty, g.tech.maker(g.me, ty))
+	draft = maxf(10, roundf(c / maxf(.01, m) * g.cap(g.me))); g.sup[g.me] = draft + 20.0
 func welcome() -> void: # the battle waits while the player chooses
 	g.still = true; g.hud.army.toggle("new"); g.hud.army._say("Choose a unit, then click a green place: it is there at once. Space starts the battle.")
 func pack() -> Dictionary: return {draft = draft}

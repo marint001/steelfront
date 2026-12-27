@@ -103,4 +103,4 @@ func contact(v: Ent) -> bool: # should this carrier let its soldiers out now?
 func dismount(v: Ent) -> void:
 	var L: Array = v.cargo.filter(func(u): return not u.is_player and u.kin == "inf"); var t := v.tgt; v.ord.erase("full"); g.tr.unload_all(v, true)
 	for u in L: if u.in_v == null and u.alive and can(u, t): u.ord = {}; hunt(u, t)
-	if v.team == 0 and g.tr.commanding() and not L.is_empty(): g.hud.feed("%s: %d soldiers get out and fight" % [v.d.n, L.size()], 0, "", 0, "")
+	if g.hq.led(v.team) and not L.is_empty(): g.hq.feed(v.team, "%s: %d soldiers get out and fight" % [v.d.n, L.size()])

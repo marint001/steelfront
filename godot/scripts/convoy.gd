@@ -117,7 +117,7 @@ func step(dt: float) -> void: # fighters go with bombers, transport planes and A
 	wait = 12.0
 	for t in 2:
 		for u in g.live: if u.team == t and u.ord.has("auto") and u.ord.esc != null and (g.match_t > u.ord.auto or u.ord.esc.gnd and not u.gnd): u.ord = {}; g.tr.rethink(u)
-		if t == 0 and g.tr.commanding() and g.autonomy(0) < 2: continue
+		if g.hq.led(t) and g.autonomy(t) < 2: continue
 		var F: Array = g.live.filter(func(u): return u.team == t and u.dom == "jet" and g.fgt(u)); var busy := F.filter(func(u): return u.ord.get("esc") != null).size()
 		for v in g.live:
 			if v.team != t or v.dom != "jet" or not (g.bmr(v) or v.type == "cargo" or v.d.has("orbit")) or v.gnd or v.is_player or not all(v).is_empty() or busy * 3 >= F.size(): continue

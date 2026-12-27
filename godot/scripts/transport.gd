@@ -34,7 +34,7 @@ func unload_all(v: Ent, keep_player := false) -> int:
 func squad_size(ty: String) -> int: return {uh60 = 7, apc = 8, cargo = 8}.get(ty, 3) # the usual number: the AI and everything that comes by itself
 var men := {}  # how many soldiers the player wants in a new transport, by unit type: "Soldiers on board" on the deploy page and in the respawn window
 var lack := "" # what to tell the player when the last squad was not complete, "" when it was
-func most(ty: String) -> int: return int(g.udef(0, ty).get("seats", 0)) # seats of what Blue builds now
+func most(ty: String) -> int: return int(g.udef(g.me, ty).get("seats", 0)) # seats of what the side builds now
 func wanted(ty: String) -> int: return mini(men.get(ty, squad_size(ty)), most(ty))
 func choose(ty: String, n: int) -> void: men[ty] = clampi(n, 0, most(ty))
 func squad(v: Ent) -> int: return squad_size(v.type) if v.men < 0 else mini(v.men, seats(v)) # what this one starts with, and what a helicopter fetches
@@ -180,7 +180,7 @@ func _loaded(v: Ent) -> void:
 		if n > 0: v.ord.full = true; v.ord.done = g.match_t; v.ord.keep = v.dom == "heli" # a helicopter waits in the air
 		g.pick_goal(v)
 	if v.is_player: say(g.opt.t("%d soldiers on board, {G} to unload") % n)
-	elif v.team == 0 and g.state == "cmd": say("%s: %d of %d seats taken · right-click where they should get out" % [v.d.n, n, seats(v)] if n > 0 else "%s: nobody came on board" % v.d.n)
+	elif g.hq.here(v.team): g.hq.msg(v.team, "%s: %d of %d seats taken · right-click where they should get out" % [v.d.n, n, seats(v)] if n > 0 else "%s: nobody came on board" % v.d.n, Color(.7, .85, 1))
 
 # G: get in, get out, load or unload, depending on what the player is
 func player_board() -> void:
@@ -221,7 +221,7 @@ func player_board() -> void:
 # an order: world x, z, optional target, done = match time of arrival or -1, ret = going home for repairs
 # keep: hold this place whatever happens. stay: given by the player, the unit stays there after it arrived. pat: patrol within this many metres
 func order_at(x: float, z: float, tgt: Ent = null, ret := false, prev := {}) -> Dictionary: return {x = x, z = z, tgt = tgt, done = -1.0, ret = ret, prev = prev, esc = null, keep = false, stay = false, pat = 0.0}
-func lasts(o: Dictionary) -> bool: return o.keep or o.pat > 0 or (o.stay and (not commanding() or g.autonomy(0) < 2)) # it does not run out
+func lasts(o: Dictionary, t: int) -> bool: return o.keep or o.pat > 0 or (o.stay and (not commanding() or g.autonomy(t if g.hq.led(t) else 0) < 2)) # it does not run out
 # ---------------- holding a place and patrols ----------------
 const BEAT := {ground = 600.0, inf = 250.0, heli = 2500.0, jet = 9000.0, sea = 3000.0, boat = 700.0} # metres around the place the player clicked
 const HOVER := 600.0; const PATCH := 25000.0 # how far a helicopter and a jet leave the place they hold to fight
@@ -249,22 +249,22 @@ func leash(u: Ent) -> Array: # [middle, metres]: a helicopter does not go furthe
 	var o := u.ord
 	if o.get("esc") != null: return [o.esc.pos, 1500.0]
 	if not o.is_empty(): return [] if o.tgt != null or u.goal == Vector3.INF else [Map.local(o.x, o.z), o.pat * 1.4] if o.pat > 0 else [u.goal, HOVER]
-	if u.team != 0 or not commanding() or u.goal == Vector3.INF: return []
-	return [u.goal, HOVER] if g.autonomy(0) == 0 else [u.goal, 3000.0] if g.autonomy(0) == 1 and not u.post.is_empty() else []
+	if not g.hq.led(u.team) or u.goal == Vector3.INF: return []
+	return [u.goal, HOVER] if g.autonomy(u.team) == 0 else [u.goal, 3000.0] if g.autonomy(u.team) == 1 and not u.post.is_empty() else []
 func rests(u: Ent) -> bool: # a ship that lies where it should be
 	if u.goal == Vector3.INF or Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z).length() > 260: return false
-	return u.ord.tgt == null and u.ord.pat == 0 if not u.ord.is_empty() else u.team == 0 and commanding() and g.autonomy(0) < 2
+	return u.ord.tgt == null and u.ord.pat == 0 if not u.ord.is_empty() else g.hq.led(u.team) and g.autonomy(u.team) < 2
 # ---------------- Balanced, without an order: guard a flag, or go to the next one and get there ----------------
 const GUARDS := 3 # so many stay at a flag, the others go on
 const SHARE := [.33, .6] # but no more than this part of the army stands guard: at the start of a match, and with the flags it took
 func spare(P: Dictionary, u: Ent, taken: bool) -> bool: # the flag needs this one as a guard
 	var here := 0; var all := 0; var n := 0
 	for e in g.live:
-		if not e.unit or e.team != 0 or not e.alive or not (e.dom == "ground" or e.type == "heli") or e.extra: continue
+		if not e.unit or e.team != u.team or not e.alive or not (e.dom == "ground" or e.type == "heli") or e.extra: continue
 		n += 1; if e != u and not e.post.is_empty() and e.ord.is_empty(): all += 1; here += 1 if is_same(e.post, P) else 0
 	return here < GUARDS and (all < n * SHARE[int(taken)] or (taken and here == 0))
-func guards(P: Dictionary, u: Ent) -> int:
-	var n := 0; for e in g.live: if e != u and e.unit and e.team == 0 and e.alive and is_same(e.post, P) and e.ord.is_empty(): n += 1
+func guards(P: Dictionary, u: Ent) -> int: # how many others of its side guard this flag, of Blue without a unit
+	var t: int = u.team if u != null else 0; var n := 0; for e in g.live: if e != u and e.unit and e.team == t and e.alive and is_same(e.post, P) and e.ord.is_empty(): n += 1
 	return n
 func post(u: Ent, P: Dictionary) -> void: # stand near the flag, inside the circle that counts for it
 	var c: Vector3 = g.ppos(P); u.post = P; u.goal_p = P; u.until = g.match_t + randf_range(60, 120); u.goal = c
@@ -272,20 +272,20 @@ func post(u: Ent, P: Dictionary) -> void: # stand near the flag, inside the circ
 	else: for i in 8: var a := randf() * TAU; var q := c + Vector3(cos(a), 0, sin(a)) * randf_range(12, 34); if Map.gh(q) > 1 and not Map.wet(q) and g.col.room(q, 4.0): u.goal = q; break
 	u.routed = false; u.path = PackedFloat64Array()
 func calm(u: Ent) -> bool: # true: it has something to do and does not change its mind
-	if u.team != 0 or u.extra or u.rtb or not commanding() or g.autonomy(0) != 1: return false
+	if u.extra or u.rtb or not g.hq.led(u.team) or g.autonomy(u.team) != 1: return false
 	if u.dom == "sea":
 		if g.nav.lander(u) or u.d.has("ram") or u.type == "cv" and u.hp < u.d.hp * .6: return false
 		if u.goal == Vector3.INF: u.goal = u.pos; u.routed = false; u.path = PackedFloat64Array() # keeps station
 		return true
 	if g.hunt.on() or u.type in ["fpv", "jam", "dradar"] or u.kin in ["kam", "crz"] or not (u.dom == "ground" or u.type == "heli"): return false
 	if g.S.mode == "destroy": # the building it was going for still stands
-		return u.goal != Vector3.INF and g.sites[1].any(func(s): return s.structs.any(func(e): return e.alive and not e.aux and Vector2(e.pos.x - u.goal.x, e.pos.z - u.goal.z).length() < 130))
+		return u.goal != Vector3.INF and g.sites[1 - u.team].any(func(s): return s.structs.any(func(e): return e.alive and not e.aux and Vector2(e.pos.x - u.goal.x, e.pos.z - u.goal.z).length() < 130))
 	var P := u.goal_p; var none := u.goal == Vector3.INF or P.is_empty(); var can: Array = g.nav.reach(u).filter(g.city.ok); var skip := {}
 	if none:
 		u.post = {}; var F := {}; var bd := 2500.0
-		for p in can: if p.owner == 0: var d: float = g.ppos(p).distance_to(u.pos); if d < bd: bd = d; F = p
+		for p in can: if p.owner == u.team: var d: float = g.ppos(p).distance_to(u.pos); if d < bd: bd = d; F = p
 		if not F.is_empty() and spare(F, u, false): post(u, F); return true
-	elif P.owner != 0:
+	elif P.owner != u.team:
 		u.post = {}; if g.match_t < u.until and g.city.ok(P): return true # it gets there first
 		skip = P
 	else:
@@ -295,13 +295,13 @@ func calm(u: Ent) -> bool: # true: it has something to do and does not change it
 		skip = P
 	var b := {}; var bs := 1e18
 	for p in can:
-		if is_same(p, skip) or (p.owner == 0 and not g.defend[0].has(p)): continue
-		var s: float = (g.ppos(p).distance_to(u.pos) + 1500) * (.6 if g.focus[0].has(p) or p.owner == 0 else 1.0); for e in g.live: if e != u and e.team == 0 and e.unit and is_same(e.goal_p, p): s *= 1.06
+		if is_same(p, skip) or (p.owner == u.team and not g.defend[u.team].has(p)): continue
+		var s: float = (g.ppos(p).distance_to(u.pos) + 1500) * (.6 if g.focus[u.team].has(p) or p.owner == u.team else 1.0); for e in g.live: if e != u and e.team == u.team and e.unit and is_same(e.goal_p, p): s *= 1.06
 		if s < bs: bs = s; b = p
 	if b.is_empty(): # nothing to take: the nearest flag of its own
-		for p in can: if p.owner == 0: var s: float = g.ppos(p).distance_to(u.pos); if s < bs: bs = s; b = p
+		for p in can: if p.owner == u.team: var s: float = g.ppos(p).distance_to(u.pos); if s < bs: bs = s; b = p
 	if b.is_empty(): return false
-	if b.owner == 0: post(u, b); return true
+	if b.owner == u.team: post(u, b); return true
 	u.post = {}; u.goal_p = b; u.goal = g.ppos(b) + Vector3(randf_range(-25, 25), 0, randf_range(-25, 25)); u.until = g.match_t + 600 + g.ppos(b).distance_to(u.pos) / maxf(2, u.d.spd) * 3; u.routed = false; u.path = PackedFloat64Array(); hitch(u); return true
 func hitch(u: Ent) -> void: # soldiers hop on a truck that is next to them
 	if u.kin != "inf" or u.goal.distance_to(u.pos) <= 1600: return
@@ -381,13 +381,13 @@ func think(u: Ent) -> void:
 				if o.done < 0 and Map.local(o.x, o.z).distance_to(Vector3(u.pos.x, 0, u.pos.z)) < o.pat + near: o.done = g.match_t
 			if o.done < 0 and Vector2(q.x, q.z).length() < near: o.done = g.match_t
 			if o.ret and o.done >= 0 and u.hp >= u.d.hp * .95: u.ord = o.prev; rethink(u)
-			elif o.done >= 0 and not o.ret and not lasts(o) and au > 0 and not u.job.has("wait") and not o.has("board") and not (g.nav.lander(u) and not u.cargo.is_empty()) and g.match_t - o.done > (25 if au == 2 and commanding() else 120) and not u.cargo.any(func(c): return c.is_player): u.ord = {}; rethink(u)
+			elif o.done >= 0 and not o.ret and not lasts(o, u.team) and au > 0 and not u.job.has("wait") and not o.has("board") and not (g.nav.lander(u) and not u.cargo.is_empty()) and g.match_t - o.done > (25 if au == 2 and commanding() else 120) and not u.cargo.any(func(c): return c.is_player): u.ord = {}; rethink(u)
 	if not commanding() or au == 0 or u.kin == "inf" or u.dom == "jet" or u.no_ret or u.hp >= u.d.hp * .35 or (not u.ord.is_empty() and (u.ord.ret or u.ord.keep)): return
 	var b := home_base(u)
 	if b.is_empty(): return
 	if u.dom == "ground" and Map.local(b.x, b.z).distance_to(u.pos) > 45000: u.no_ret = true; return
 	var p := repair_point(u, b); u.ord = order_at(p.x + Map.ox, p.z + Map.oz, null, true, u.ord); g.pick_goal(u)
-	if u.team == 0 and g.state == "cmd": g.hud.feed("%s badly damaged, pulling back to %s" % [u.d.n, b.n], 0, "", 0, "")
+	if g.hq.here(u.team): g.hq.feed(u.team, "%s badly damaged, pulling back to %s" % [u.d.n, b.n])
 func strategy(t: int) -> void: # which flags each side concentrates on
 	var P: Array = []
 	for e in g.live: if e.unit and e.dom != "sea" and (e.team == t or g.spotted[t].get(e, 0.0) >= g.match_t): P.append([e.team, Vector2(e.pos.x + Map.ox, e.pos.z + Map.oz), float((Map.meta.COST_OLD if e.gen == 0 else Map.meta.COST)[e.type])])
@@ -403,5 +403,5 @@ func strategy(t: int) -> void: # which flags each side concentrates on
 		for q in own + g.sites[t]: dm = minf(dm, c.distance_to(Vector2(q.x, q.z)))
 		L.append([dm / 9000 + pw.call(p, 1 - t, 7000.0) * .16 - pw.call(p, t, 14000.0) * .1 - (1.2 if p.owner < 0 else 0.0) + randf() * 1.2, p])
 	L.sort_custom(func(a, b): return a[0] < b[0]); var old: Array = g.focus[t]; g.focus[t] = L.slice(0, clampi(roundi(g.cap(t) / 22.0), 2, 6)).map(func(q): return q[1])
-	if t == 0 and g.state == "cmd" and g.cmd.auto == 2:
-		for p in g.focus[0]: if not old.has(p): g.hud.feed("Your AI commander is moving on " + p.n, 0, "", 0, ""); break
+	if g.hq.here(t) and g.hq.auto(t) == 2:
+		for p in g.focus[t]: if not old.has(p): g.hq.feed(t, "Your AI commander is moving on " + p.n); break

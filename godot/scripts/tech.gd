@@ -151,8 +151,9 @@ func drop(t: int, id: String) -> void: # and whatever depended on it; a running 
 	queue[t].erase(id)
 	for q in queue[t].duplicate(): if needs(t, q).any(func(r): return not done[t].has(r) and not queue[t].has(r)): drop(t, q)
 func toggle(id: String) -> void:
-	if queue[0].has(key(0, id)): drop(0, id)
-	else: add(0, id)
+	if g.hq.ask("tech", [key(g.me, id)]): return
+	if queue[g.me].has(key(g.me, id)): drop(g.me, id)
+	else: add(g.me, id)
 func _chain(t: int, p: String, L := []) -> Array: # everything that is still missing for a project, first things first
 	for r in needs(t, p): if not done[t].has(r) and not queue[t].has(r) and not L.has(r): _chain(t, r, L)
 	L.append(p); return L
@@ -179,8 +180,11 @@ func update(dt: float) -> void:
 			run[t][id] -= dt
 			if run[t][id] > 0: continue
 			run[t].erase(id); queue[t].erase(id); done[t][id] = true
-			if id == "x" and t == 0: g.hud.msg(g.opt.t("The satellite is in orbit · {X} shows the enemy at one place"), Color(.62, .96, .62)); g.evt.note("work", "The satellite is in orbit"); g.fx.beep(950); continue
-			if t == 0: g.evt.note("work", "Research finished: " + title(0, id)); g.fx.beep(950); g.hud.msg("Research finished: %s%s" % [title(0, id), "" if auto[0] or not queue[0].is_empty() else g.opt.t(" · {U} to choose the next")], Color(.62, .96, .62))
+			if t == 0 or g.hq.two: g.hq.as_(t, _finished.bind(t, id))
+func _ding() -> void: if g.me == 0: g.fx.beep(950)
+func _finished(t: int, id: String) -> void: # tells the commander of the side
+	if id == "x": g.hud.msg(g.opt.t("The satellite is in orbit · {X} shows the enemy at one place"), Color(.62, .96, .62)); g.evt.note("work", "The satellite is in orbit"); _ding(); return
+	g.evt.note("work", "Research finished: " + title(t, id)); _ding(); g.hud.msg("Research finished: %s%s" % [title(t, id), "" if auto[t] or not queue[t].is_empty() else g.opt.t(" · {U} to choose the next")], Color(.62, .96, .62))
 func status() -> String: # one line for the HUD
 	var r: String = g.opt.t("no research, press {U}")
 	var A := active(0); var n := next(0)

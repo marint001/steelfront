@@ -43,7 +43,7 @@ func _panel() -> void:
 	v.add_child(h._lab("Select all of one kind, in the area the map shows", 14)); var ty := _grid(v, 4); _b(ty, "t*", "All", func(): pick_type("*")); bt["t*"].tooltip_text = "Selects every unit of yours inside the area of the map at the lower right. Zoom that map out with the wheel to get more of them"
 	for k in g.ALL: _b(ty, "t" + k, SHORT[k], func(): pick_type(k)); bt["t" + k].add_theme_font_size_override("font_size", 12); bt["t" + k].custom_minimum_size.y = 24
 	l_sup = h._lab("", 16, h.INK); v.add_child(l_sup); var by := _grid(v, 2); _b(by, "buy", g.opt.t("{I}  Deploy units"), func(): deploy()); bt.buy.tooltip_text = "Choose a unit, then click the flag or base where it should start. Building takes 10 to 90 seconds. Units in the reserve start at once and replace losses"
-	_b(by, "reinf", "Auto-reinforce", func(): reinf = not reinf, true); bt.reinf.tooltip_text = "While this is on, new units are built by themselves with your supply until the army is complete. Turn it off to choose every unit yourself"; var tw := _grid(v, 3); _b(tw, "army", g.opt.t("{O}  Units"), func(): h.army.toggle()); _b(tw, "tech", g.opt.t("{U}  Research"), func(): h.toggle_tech()); _b(tw, "fort", g.opt.t("{L}  Defences"), func(): h.fort.toggle())
+	_b(by, "reinf", "Auto-reinforce", func(): reinf = not reinf; g.hq.ask("reinf", [reinf]), true); bt.reinf.tooltip_text = "While this is on, new units are built by themselves with your supply until the army is complete. Turn it off to choose every unit yourself"; var tw := _grid(v, 3); _b(tw, "army", g.opt.t("{O}  Units"), func(): h.army.toggle()); _b(tw, "tech", g.opt.t("{U}  Research"), func(): h.toggle_tech()); _b(tw, "fort", g.opt.t("{L}  Defences"), func(): h.fort.toggle())
 	v.add_child(h._lab("Strikes: press one, then click the target", 14)); var fi := _grid(v, 3)
 	fi.columns = 4
 	for k in ["art", "air"]: _b(fi, "s" + k, FIRE[k], func(): call_fire(k), true)
@@ -111,6 +111,7 @@ func look(wx: float, wz: float, dist := 0.0) -> void:
 	if absf(x - vc.x) > vspan * .45 or absf(z - vc.y) > vh() * .45: vc = Vector2(x, z); _clamp_view()
 func possess(u: Ent) -> void:
 	if not selectable(u): return
+	if g.hq.two: h.msg("With two commanders nobody steers a unit himself yet"); return
 	unfollow(); g.still = false; g._origin(u.pos.x + Map.ox, u.pos.z + Map.oz); g.shot = null; g.player = u; u.is_player = true; g.stats.me = true; u.ord = {}; g.state = "play"; g.cam_yaw = u.yaw; g.cam_pitch = -.05 if u.dom == "jet" else -.12; g.zoom = 1; g.lock_c = null; g.lock_t = 0; g.out_t = 0
 	h.big = false; h.span = 40000.0 if u.cls == "air" or u.dom == "sea" or u.dom == "jet" else 10000.0; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; h.msg(u.d.n + " · J returns to command")
 func unpossess() -> void:
@@ -157,7 +158,7 @@ func dest(u: Ent) -> Vector2: # where it is going in world metres, INF when it s
 			var c = g.fog.contacts.get(o.tgt); return Vector2(c[0], c[1]) if c != null else Vector2.INF
 		if o.pat > 0: return T.spot(o)
 		return Vector2(o.x, o.z) if o.done < 0 else Vector2.INF
-	if u.goal == Vector3.INF or (g.autonomy(0) == 0 and not u.rtb) or Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z).length() < 150: return Vector2.INF
+	if u.goal == Vector3.INF or (g.autonomy(g.me) == 0 and not u.rtb) or Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z).length() < 150: return Vector2.INF
 	return Vector2(u.goal.x + Map.ox, u.goal.z + Map.oz)
 func way(u: Ent, D: Vector2) -> PackedVector2Array: # from the unit to D, along the road it takes
 	var a := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); var L := PackedVector2Array([a]); var R := PackedFloat64Array(); var from := 0
@@ -205,14 +206,14 @@ func doing(u: Ent) -> Array: # [text, wait | move | fight]
 	if u.job.has("seat"): return ["Picking up soldiers, %d of %d seats taken" % [u.cargo.size(), T.seats(u)], "move"]
 	if u.ord.get("board") is Ent: return ["Going aboard " + u.ord.board.d.n, "move"]
 	if u.ord.get("full", false): return ["Loaded, waiting for an order", "wait"]
-	var o := u.ord; var au: int = g.autonomy(0); var foe: bool = u.tgt != null and u.tgt.alive and u.tgt.team == 1 and seen(u.tgt) and u.los and u.pos.distance_to(u.tgt.pos) < u.max_r
+	var o := u.ord; var au: int = g.autonomy(g.me); var foe: bool = u.tgt != null and u.tgt.alive and seen(u.tgt) and u.los and u.pos.distance_to(u.tgt.pos) < u.max_r
 	if not o.is_empty():
 		if o.esc != null: return ["Escorting " + o.esc.d.n, "move"]
 		if o.ret: return ["Repairs at base" if o.done >= 0 else "Returning to base", "move"]
 		if o.tgt != null: return ["Outside the reach of %s, missiles loading or on their way" % o.tgt.d.n if g.sto.waits(u, o.tgt) else "Attacking " + o.tgt.d.n, "fight"]
 		if o.pat > 0: return ["Patrol, fighting " + u.tgt.d.n if foe else "On patrol near " + place(o.x, o.z).get_slice(",", 0), "fight" if foe else "move"]
 		if o.done < 0: return ["To %s, %s left" % [place(o.x, o.z).get_slice(",", 0), h.km(Vector2(u.pos.x + Map.ox - o.x, u.pos.z + Map.oz - o.z).length())], "move"]
-		var s := "Holding" if o.keep else "Guarding " + place(o.x, o.z).get_slice(",", 0) if T.lasts(o) else "Waiting there"; return [s + ", fighting" if foe else s, "fight" if foe else "wait"]
+		var s := "Holding" if o.keep else "Guarding " + place(o.x, o.z).get_slice(",", 0) if T.lasts(o, u.team) else "Waiting there"; return [s + ", fighting" if foe else s, "fight" if foe else "wait"]
 	if foe: return ["Fighting " + u.tgt.d.n, "fight"]
 	if u.rtb and u.kin == "kam": # empty
 		var to := ", then back to " + place(u.back.x, u.back.z).get_slice(",", 0) if not u.back.is_empty() else ""; return ["Loading drones, %d s%s" % [ceili(g.drn.RELOAD - u.wt), to], "wait"] if u.wt > 0 else ["Empty, to %s for new drones%s" % [T.home_base(u).get("n", "the base"), to], "move"]
@@ -223,8 +224,8 @@ func doing(u: Ent) -> Array: # [text, wait | move | fight]
 	if au == 1 and not u.post.is_empty(): return ["Guarding " + u.post.n, "wait"]
 	if au == 1 and u.dom == "sea" and T.rests(u): return ["Keeping station", "wait"]
 	return ["On its own, to " + u.goal_p.n if not u.goal_p.is_empty() else "Acting on its own", "move"]
-func selectable(e: Ent) -> bool: return e.unit and e.dom != "drone" and e.team == 0 and e.alive and e.in_v == null and not e.is_player
-func seen(e: Ent) -> bool: return e.team == 1 and e.alive and g.fog.known(e)
+func selectable(e: Ent) -> bool: return e.unit and e.dom != "drone" and e.team == g.me and e.alive and e.in_v == null and not e.is_player
+func seen(e: Ent) -> bool: return e.team != g.me and e.alive and g.fog.known(e, g.me)
 func add_sel(L: Array, keep: bool) -> void:
 	if not keep: sel = []
 	for e in L: if not sel.has(e): sel.append(e)
@@ -247,6 +248,7 @@ func _near_world(w: Vector2, f: Callable, r: float) -> Ent: # on the map
 func _ground(at: Vector2) -> Vector2: # world x, z under the pointer
 	var n: Vector3 = g.cam.project_ray_normal(at); var o: Vector3 = g.cam.position; var t: float = g.ground_ray(o, n, 90000); return Vector2.INF if t < 0 else Vector2(o.x + n.x * t + Map.ox, o.z + n.z * t + Map.oz)
 func order(w: Vector2, tgt: Ent = null, beat := false) -> int: # beat: patrol around it
+	if not sel.is_empty() and g.hq.ask("order", [w, g.hq.num(tgt), beat]): pings.append([w, .6, Color(1, .33, .27) if tgt != null else Color(.62, .96, .62)]); return sel.size()
 	var L := sel.filter(selectable); var F: Dictionary = g.cvy.plan(L, w) if not beat else {}; var side := ceili(sqrt(L.size())); var n := 0; var dry := false; var empty := false; var isle := false; var shut := false
 	if L.is_empty(): return 0
 	for i in L.size():
@@ -266,11 +268,12 @@ func order(w: Vector2, tgt: Ent = null, beat := false) -> int: # beat: patrol ar
 	if n == 0: h.msg(g.opt.t("The plane is empty: select what it should carry, press {P}, then click where to") if empty else g.city.NO if shut else "Water in between: use a landing craft, a helicopter or a transport plane" if isle else "Ground units cannot go there" if dry else "No unit can take that order", Color(1, .69, .66))
 	else: pings.append([w, .6, Color(1, .33, .27) if tgt != null else Color(.62, .96, .62)])
 	ui_t = 0; map_t = 0; return n
-func formation() -> void: g.cvy.shape = (g.cvy.shape + 1) % 4; h.msg("Ground units drive together: " + g.cvy.SHAPES[g.cvy.shape].to_lower() if g.cvy.shape < 3 else "Every ground unit drives by itself, at its own speed"); ui_t = 0
+func formation() -> void: g.cvy.shape = (g.cvy.shape + 1) % 4; g.hq.ask("shape", [g.cvy.shape]); h.msg("Ground units drive together: " + g.cvy.SHAPES[g.cvy.shape].to_lower() if g.cvy.shape < 3 else "Every ground unit drives by itself, at its own speed"); ui_t = 0
 func escort() -> void: # the button: calls escorts for a carrier, bomber, transport ..., or the next click says whom the selected ones protect
 	if armed == "escort": armed = ""; ui_t = 0; return
 	var L := sel.filter(selectable); var A: Array = L.filter(g.cvy.able); var V: Array = L.filter(func(u): return not g.cvy.able(u) and u.kin != "inf")
 	if L.is_empty(): h.msg("Select the escorts, or the unit they should protect", Color(1, .69, .66)); return
+	if (A.is_empty() or not V.is_empty() or A.all(func(u): return u.type == "ship")) and g.hq.ask("escort"): return
 	if not A.is_empty() and not V.is_empty(): # both are selected: shared out among them
 		var n := 0; var k := 0
 		for u in A: for i in V.size(): var v: Ent = V[(k + i) % V.size()]; if T.escort(u, v): n += 1; k += 1; break
@@ -280,12 +283,13 @@ func escort() -> void: # the button: calls escorts for a carrier, bomber, transp
 		if V.is_empty(): h.msg("Soldiers do not escort: let them get into a carrier", Color(1, .69, .66))
 		ui_t = 0; map_t = 0; return
 	if A.all(func(u): return u.type == "ship"): # straight to the nearest carrier
-		var C: Array = g.live.filter(func(e): return e.type == "cv" and e.team == 0 and e.alive); var n := 0
+		var C: Array = g.live.filter(func(e): return e.type == "cv" and e.team == g.me and e.alive); var n := 0
 		for u in A: C.sort_custom(func(a, b): return a.pos.distance_squared_to(u.pos) < b.pos.distance_squared_to(u.pos)); if not C.is_empty() and T.escort(u, C[0]): n += 1
 		if n > 0: h.msg("%d destroyer%s escorting" % [n, "" if n == 1 else "s"]); ui_t = 0; map_t = 0; return
 	armed = "escort"; ui_t = 0; h.msg("Click the unit they should protect")
 func _escort(v: Ent) -> void:
-	armed = ""; ui_t = 0; map_t = 0; var n := 0; if v != null: for u in sel: if selectable(u) and T.escort(u, v): n += 1
+	armed = ""; ui_t = 0; map_t = 0; if v != null and g.hq.ask("cover", [v.id]): return
+	var n := 0; if v != null: for u in sel: if selectable(u) and T.escort(u, v): n += 1
 	h.msg("%d escort%s for %s" % [n, "" if n == 1 else "s", v.d.n] if n > 0 else "No unit of yours there" if v == null else "They cannot escort %s" % v.d.n, Color.WHITE if n > 0 else Color(1, .69, .66))
 func wants_load() -> bool: # what G does: soldiers in the selection get in, a transport with soldiers lets them out, an empty one picks some up
 	return sel.any(T.soldier) or (sel.any(T.lifts) and sel.all(func(u): return u.cargo.is_empty()))
@@ -294,17 +298,19 @@ func load_or_unload() -> void:
 	else: unload()
 const NEAR_T := 5000.0; const NEAR_S := 2000.0 # how far away transports and soldiers that are not selected may be
 func embark() -> void:
+	if g.hq.ask("embark"): return
 	var S := sel.filter(T.soldier); var V := sel.filter(T.lifts); var near := func(a: Ent, L: Array) -> float: return L.reduce(func(m, q): return minf(m, T.far(a, q)), INF)
 	if V.is_empty(): # the nearest transports, as many as it takes
-		var A: Array = g.ents.filter(func(v): return v.team == 0 and not v.is_player and T.lifts(v) and T.room(v) > 0 and T.reachable(S[0], v) and near.call(v, S) < NEAR_T); A.sort_custom(func(a, b): return near.call(a, S) < near.call(b, S)); var k := S.size()
+		var A: Array = g.ents.filter(func(v): return v.team == g.me and not v.is_player and T.lifts(v) and T.room(v) > 0 and T.reachable(S[0], v) and near.call(v, S) < NEAR_T); A.sort_custom(func(a, b): return near.call(a, S) < near.call(b, S)); var k := S.size()
 		for v in A: if k > 0: V.append(v); k -= T.room(v)
 		if V.is_empty(): h.msg("No truck, APC or transport helicopter with a free seat within %s" % h.km(NEAR_T), Color(1, .69, .66)); return
 	elif S.is_empty():
-		S = g.ents.filter(func(u): return u.team == 0 and u.type == "inf" and T.soldier(u) and not u.ord.get("keep", false) and not u.ord.has("board") and near.call(u, V) < NEAR_S); S.sort_custom(func(a, b): return near.call(a, V) < near.call(b, V))
+		S = g.ents.filter(func(u): return u.team == g.me and u.type == "inf" and T.soldier(u) and not u.ord.get("keep", false) and not u.ord.has("board") and near.call(u, V) < NEAR_S); S.sort_custom(func(a, b): return near.call(a, V) < near.call(b, V))
 		if S.is_empty(): h.msg("No free soldiers within %s" % h.km(NEAR_S), Color(1, .69, .66)); return
 		S = S.slice(0, V.reduce(func(m, v): return m + T.room(v), 0))
 	aboard(S, V)
 func aboard(S: Array, V: Array) -> int: # and says what happens
+	if g.hq.ask("aboard", [V[0].id]): return S.size()
 	var all: int = V.reduce(func(m, v): return m + maxi(0, T.room(v)), 0); var n: int = T.call_up(S, V); var nm: String = V[0].d.n if V.size() == 1 else "%d transports" % V.size()
 	h.msg("%d soldier%s going aboard %s%s" % [n, "" if n == 1 else "s", nm, ", no seat for %d" % (S.size() - n) if n < S.size() else ""] if n > 0 else g.opt.t("%s: no free seat, {G} lets the soldiers out") % nm if all == 0 else "Water in between: use a helicopter or a landing craft", Color.WHITE if n > 0 else Color(1, .69, .66)); ui_t = 0; map_t = 0; return n
 func _guard(f: Callable) -> bool: # right click on an own transport: soldiers get in; on an own ship: destroyers escort it, vehicles and soldiers board a landing craft. f finds the ship under the pointer
@@ -313,13 +319,20 @@ func _guard(f: Callable) -> bool: # right click on an own transport: soldiers ge
 	if sel.any(func(u): return selectable(u) and u.dom == "ground"):
 		var b: Ent = f.call(func(e): return e.team == 0 and e.alive and g.nav.lander(e))
 		if b != null:
-			var k: int = g.nav.call_up(sel.filter(selectable), b); h.msg("%d unit%s going aboard %s" % [k, "" if k == 1 else "s", b.d.n] if k > 0 else "No room left on %s" % b.d.n if k == 0 else "No beach near them", Color.WHITE if k > 0 else Color(1, .69, .66)); ui_t = 0; map_t = 0; return true
+			sail(b); return true
 	var A := sel.filter(func(u): return selectable(u) and u.dom != "ground"); if A.is_empty(): return false
 	var v: Ent = f.call(func(e): return e.team == 0 and e.alive and e.unit and e.dom != "ground" and not sel.has(e) and A.any(func(u): return g.cvy.pair(u, e))); if v == null: return false
+	return cover(v) > 0
+func sail(b: Ent) -> int: # the selected ones get on a landing craft
+	if g.hq.ask("sail", [b.id]): return 1
+	var k: int = g.nav.call_up(sel.filter(selectable), b); h.msg("%d unit%s going aboard %s" % [k, "" if k == 1 else "s", b.d.n] if k > 0 else "No room left on %s" % b.d.n if k == 0 else "No beach near them", Color.WHITE if k > 0 else Color(1, .69, .66)); ui_t = 0; map_t = 0; return k
+func cover(v: Ent) -> int: # the selected ones protect it
+	if g.hq.ask("cover", [v.id]): return 1
 	var n := 0; for u in sel: if selectable(u) and T.escort(u, v): n += 1
 	if n > 0: h.msg("%d escort%s for %s" % [n, "" if n == 1 else "s", v.d.n]); ui_t = 0; map_t = 0
-	return n > 0
+	return n
 func hold() -> void:
+	if g.hq.ask("hold"): return
 	for u in sel: T.hold(u)
 	h.msg("Holding position until you give another order")
 func patrol() -> void: # the button and Y: the next click says where
@@ -329,12 +342,15 @@ func _patrol(w: Vector2) -> void:
 	armed = ""; var n := order(w, null, true); if n > 0: h.msg("%d unit%s on patrol near %s" % [n, "" if n == 1 else "s", place(w.x, w.y).get_slice(",", 0)])
 func shell() -> void: # tanks that stop as soon as an ordered target is in artillery reach and shell it from there
 	var L := sel.filter(func(u): return u.type == "tank"); if L.is_empty(): h.msg("Select tanks first"); return
+	if g.hq.ask("shell"): return
 	var v: bool = not L.all(func(u): return u.shell); for u in L: u.shell = v
 	h.msg("%d tanks: attack orders are carried out as artillery" % L.size() if v else "%d tanks: attack orders are carried out directly" % L.size())
 func release() -> void:
+	if g.hq.ask("release"): return
 	for u in sel: u.ord = {}; u.post = {}; T.rethink(u)
 	h.msg("Units decide for themselves" if auto > 0 else "Orders cleared. In Strict they wait for new ones")
 func go_home() -> void:
+	if g.hq.ask("home"): return
 	for u in sel:
 		if u.dom == "jet":
 			if u.op.is_empty(): u.ord = {}; g.ops.home(u)
@@ -343,6 +359,7 @@ func go_home() -> void:
 		if not b.is_empty(): var p: Vector3 = T.repair_point(u, b); u.ord = T.order_at(p.x + Map.ox, p.z + Map.oz, null, true); g.pick_goal(u)
 	h.msg("Returning to base")
 func unload() -> void:
+	if g.hq.ask("unload"): return
 	var n := 0; var high := false
 	for u in sel:
 		T.call_off(u); if u.cargo.is_empty(): continue
@@ -351,6 +368,7 @@ func unload() -> void:
 		else: high = true
 	h.msg("%d units leave the transport" % n if n > 0 else "Helicopters unload where you send them" if high else "No passengers in the selection")
 func offroad() -> void:
+	if g.hq.ask("offroad"): return
 	var A := sel.filter(func(u): return u.dom in ["jet", "heli"]); if not A.is_empty(): g.awy.turn_direct(A); map_t = 0
 	var L := sel.filter(func(u): return u.dom == "ground"); if L.is_empty() and A.is_empty(): h.msg("Select aircraft or ground units first")
 	if L.is_empty(): return
@@ -359,7 +377,7 @@ func offroad() -> void:
 	h.msg("%d unit%s: %s" % [L.size(), "" if L.size() == 1 else "s", "straight across country" if on else "by road"]); map_t = 0
 func find() -> void: if not sel.is_empty(): look(sel[0].pos.x + Map.ox, sel[0].pos.z + Map.oz)
 func set_auto(i: int) -> void:
-	auto = i
+	auto = i; if g.hq.ask("auto", [i]): return
 	for u in g.live: if selectable(u) and u.ord.is_empty(): T.rethink(u)
 func pick_type(k: String) -> void:
 	var r := Rect2(vc - Vector2(vspan, vh()) / 2, Vector2(vspan, vh()))
@@ -370,7 +388,7 @@ func call_fire(k: String) -> void: # artillery or air strike: the next click say
 	armed = ""; if k == "art": var no: String = g.mis.none(sel); if no != "": h.msg(no, Color(1, .69, .66)); return
 	armed = k; h.msg("Click the target on the map or the ground")
 func arm(k: String) -> void:
-	if not g.tech.strike_ok(0, k): h.msg("%s has to be researched first (U)" % STR[k], Color(1, .69, .66)); return
+	if not g.tech.strike_ok(g.me, k): h.msg("%s has to be researched first (U)" % STR[k], Color(1, .69, .66)); return
 	if g.abil[k] > 0: h.msg("%s ready in %d s" % [STR[k], ceili(g.abil[k])], Color(1, .69, .66)); return
 	armed = "" if armed == k else k
 	if armed != "": h.msg("Click the target on the map or the ground")
@@ -384,66 +402,70 @@ func airlift() -> void: # the next click says where to
 func _lift(w: Vector2, more := false) -> void: # more: Shift is held, another place follows
 	drops.append(w); ui_t = 0; map_t = 0; pings.append([w, .6, Color(.62, .85, 1)])
 	if more: h.msg("Place %d. Shift + click for another one, a normal click for the last one" % drops.size()); return
-	armed = ""; h.msg(g.haul.call_up(sel, drops)); drops = []
+	armed = ""; if not g.hq.ask("lift", [drops]): h.msg(g.haul.call_up(sel, drops))
+	drops = []
 func _strike(w: Vector2, t: Ent = null) -> void: # t: the enemy under the mouse
 	if FIRE.has(armed):
 		var q := armed; armed = ""; ui_t = 0; map_t = 0; if t != null: w = Vector2(t.pos.x + Map.ox, t.pos.z + Map.oz)
 		if q == "spy":
-			if g.lit.send(w): pings.append([w, .8, Color(.62, .85, 1)])
-		elif (g.mis.artillery(w, t, sel) if q == "art" else g.mis.air(w, t, sel)) > 0: pings.append([w, .8, Color(1, .33, .27)])
+			if g.hq.ask("spy", [w]) or g.lit.send(w): pings.append([w, .8, Color(.62, .85, 1)])
+		elif g.hq.ask(q, [w, g.hq.num(t)]) or (g.mis.artillery(w, t, sel) if q == "art" else g.mis.air(w, t, sel)) > 0: pings.append([w, .8, Color(1, .33, .27)])
 		return
 	if armed == "lift": _lift(w, Input.is_key_pressed(KEY_SHIFT)); return
 	if armed == "patrol": _patrol(w); return
 	if armed == "escort": _escort(_near_world(w, func(e): return e.team == 0 and e.unit and e.alive and e.in_v == null and not sel.has(e), maxf(9 * vspan / tmap.size.x if tmap.get_rect().has_point(_mouse()) else 60.0, 60.0))); return
 	if armed in g.sand.TOOLS: g.sand.click(w, 9 * vspan / tmap.size.x if tmap.get_rect().has_point(_mouse()) else maxf(15, d * .03)); return
-	var k := armed; armed = ""; g.aim = Map.local(w.x, w.y, maxf(0, Map.height(w.x, w.y))); g.use_ability(k); ui_t = 0
+	var k := armed; armed = ""; if g.hq.ask("strike", [k, w]): return
+	g.aim = Map.local(w.x, w.y, maxf(0, Map.height(w.x, w.y))); g.use_ability(k); ui_t = 0
 func starts(ty: String) -> Array: # the flags and bases where this unit can start now
-	var need: String = {sea = "port", jet = "air"}.get(g.udef(0, ty).dom, "")
-	return g.spawn_points(0).filter(func(s): return g.rep.supplies(0, ty, s) if need == "" else ty in g.ops.DECKED if s.kind == "cv" else s.kind == "site" and s.site.structs.any(func(e): return e.type == need and e.alive and g.rep.works(e, true)))
+	var need: String = {sea = "port", jet = "air"}.get(g.udef(g.me, ty).dom, "")
+	return g.spawn_points(g.me).filter(func(s): return g.rep.supplies(g.me, ty, s) if need == "" else ty in g.ops.DECKED if s.kind == "cv" else s.kind == "site" and s.site.structs.any(func(e): return e.type == need and e.alive and g.rep.works(e, true)))
 func no_buy(ty: String) -> String: # why it cannot be deployed now, "" when it can
-	if g.tech.gen(0, ty) < 0: return g.opt.t("Research it first, {U}")
-	if not g.avail(0, ty): return g.rep.why(0, ty)
-	if T.team_count(0) + g.yard.coming(0) >= g.cap(0) * 1.25: return "Unit limit reached"
-	if g.yard.held(0, ty, g.fac(0)) > 0: return "" # one stands ready in the reserve
-	if g.sup[0] < g.tech.price(0, ty): return "Needs %d supply" % g.tech.price(0, ty)
-	if g.ops.full(0, ty) != "": return g.ops.full(0, ty)
+	if g.tech.gen(g.me, ty) < 0: return g.opt.t("Research it first, {U}")
+	if not g.avail(g.me, ty): return g.rep.why(g.me, ty)
+	if T.team_count(g.me) + g.yard.coming(g.me) >= g.cap(g.me) * 1.25: return "Unit limit reached"
+	if g.yard.held(g.me, ty, g.fac(g.me)) > 0: return "" # one stands ready in the reserve
+	if g.sup[g.me] < g.tech.price(g.me, ty): return "Needs %d supply" % g.tech.price(g.me, ty)
+	if g.ops.full(g.me, ty) != "": return g.ops.full(g.me, ty)
 	return _air(ty)
 func _air(ty: String) -> String: # the small air forces of the Cold War
 	var cnt := {}
-	for e in g.ents: if e.unit and e.alive and e.team == 0 and not e.extra: cnt[e.type] = cnt.get(e.type, 0) + 1
-	for k in g.tech.AIR: cnt[k] = cnt.get(k, 0) + g.yard.all(0, k)
-	return "" if g.tech.air_ok(0, ty, cnt) else "Only %d combat aircraft until modern ones are researched" % g.tech.air_max(0)
+	for e in g.ents: if e.unit and e.alive and e.team == g.me and not e.extra: cnt[e.type] = cnt.get(e.type, 0) + 1
+	for k in g.tech.AIR: cnt[k] = cnt.get(k, 0) + g.yard.all(g.me, k)
+	return "" if g.tech.air_ok(g.me, ty, cnt) else "Only %d combat aircraft until modern ones are researched" % g.tech.air_max(g.me)
 func no_stock(ty: String) -> String: # why no more of it can be built for the reserve, "" when it can
-	if g.tech.gen(0, ty) < 0: return g.opt.t("Research it first, {U}")
-	if not g.avail(0, ty): return g.rep.why(0, ty)
-	if g.yard.full(0): return "The reserve is full, it holds %d units" % g.yard.room(0)
-	if g.sup[0] < g.tech.price(0, ty): return "Needs %d supply" % g.tech.price(0, ty)
-	return g.ops.full(0, ty) if g.ops.full(0, ty) != "" else _air(ty)
+	if g.tech.gen(g.me, ty) < 0: return g.opt.t("Research it first, {U}")
+	if not g.avail(g.me, ty): return g.rep.why(g.me, ty)
+	if g.yard.full(g.me): return "The reserve is full, it holds %d units" % g.yard.room(g.me)
+	if g.sup[g.me] < g.tech.price(g.me, ty): return "Needs %d supply" % g.tech.price(g.me, ty)
+	return g.ops.full(g.me, ty) if g.ops.full(g.me, ty) != "" else _air(ty)
 func reserve(ty: String) -> bool: # one more for the reserve
 	var no := no_stock(ty); if no != "": h.msg(no, Color(1, .69, .66)); return false
-	return g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, _more(ty), true)
-func _more(ty: String) -> Dictionary: return g.ext.mark(0, true).merged({men = T.wanted(ty)}) # what the player chose for it on the deploy page
+	if g.hq.ask("reserve", [ty, g.hq.gets(ty)]): return true
+	return g.yard.begin(g.me, ty, g.fac(g.me), g.ld.chosen(ty), g.eye_.want, _more(ty), true)
+func _more(ty: String) -> Dictionary: return g.ext.mark(g.me, true).merged({men = T.wanted(ty)}) # what the player chose for it on the deploy page
 var queued := false # the last buy() started building instead of deploying at once
 func buy(ty: String, b := {}) -> Ent: # b: one of starts(ty); without it the one nearest to the camera. Returns the unit when one was ready in the reserve, else it has to be built first
 	queued = false; T.lack = ""; var bad := Color(1, .69, .66); var no := no_buy(ty); if no != "": h.msg(no, bad); return null
 	var L := starts(ty); var bd := 1e18
 	if b.is_empty(): for s in L: var q := Vector2(s.x - x, s.z - z).length(); if q < bd: bd = q; b = s
-	if b.is_empty() or not L.any(func(s): return s.n == b.n and s.kind == b.kind): h.msg("%s cannot start there" % g.udef(0, ty).n, bad); return null
-	var now: bool = g.ros.instant(ty); var had: float = g.sup[0]
-	if not g.yard.quick and not now and g.yard.held(0, ty, g.fac(0)) == 0:
-		queued = g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, b.merged(_more(ty))); h.msg("%s for %s, ready in %d s" % [g.udef(0, ty).n, b.n, g.yard.TIME[ty]]); return null
-	var r: Array = g.spawn_pos(ty, 0, b)
+	if b.is_empty() or not L.any(func(s): return s.n == b.n and s.kind == b.kind): h.msg("%s cannot start there" % g.udef(g.me, ty).n, bad); return null
+	if g.hq.ask("buy", [ty, [b.n, b.kind], g.hq.gets(ty)]): queued = true; return null
+	var now: bool = g.ros.instant(ty); var had: float = g.sup[g.me]
+	if not g.yard.quick and not now and g.yard.held(g.me, ty, g.fac(g.me)) == 0:
+		queued = g.yard.begin(g.me, ty, g.fac(g.me), g.ld.chosen(ty), g.eye_.want, b.merged(_more(ty))); h.msg("%s for %s, ready in %d s" % [g.udef(g.me, ty).n, b.n, g.yard.TIME[ty]]); return null
+	var r: Array = g.spawn_pos(ty, g.me, b)
 	if r.is_empty() and now: # it is there as soon as there is room
-		queued = g.yard.begin(0, ty, g.fac(0), g.ld.chosen(ty), g.eye_.want, b.merged(_more(ty))); if queued: g.yard.jobs[0][-1].left = 0.0; g.yard.jobs[0][-1].late = true; g.ros.spent(had - g.sup[0]); h.msg("%s for %s, waits for a free place" % [g.udef(0, ty).n, b.n])
+		queued = g.yard.begin(g.me, ty, g.fac(g.me), g.ld.chosen(ty), g.eye_.want, b.merged(_more(ty))); if queued: g.yard.jobs[g.me][-1].left = 0.0; g.yard.jobs[g.me][-1].late = true; g.ros.spent(had - g.sup[g.me]); h.msg("%s for %s, waits for a free place" % [g.udef(g.me, ty).n, b.n])
 		return null
-	if r.is_empty(): h.msg("No place to deploy it" if g.udef(0, ty).dom != "jet" else "Every place at the hangars is taken, wait for a takeoff", bad); return null
-	var q: Dictionary = g.yard.take(0, ty, g.fac(0)); var kept := not q.is_empty(); if q.is_empty(): T.pay(0, ty); q = {gen = -1, kit = g.ld.chosen(ty), eye = g.eye_.want}.merged(g.ext.mark(0, true))
-	var u: Ent = g.make_unit(ty, 0, r[0], r[1], false, q.gen, g.fac(0), q.kit); if u.dom == "jet": g.ops.start(u, r)
+	if r.is_empty(): h.msg("No place to deploy it" if g.udef(g.me, ty).dom != "jet" else "Every place at the hangars is taken, wait for a takeoff", bad); return null
+	var q: Dictionary = g.yard.take(g.me, ty, g.fac(g.me)); var kept := not q.is_empty(); if q.is_empty(): T.pay(g.me, ty); q = {gen = -1, kit = g.ld.chosen(ty), eye = g.eye_.want}.merged(g.ext.mark(g.me, true))
+	var u: Ent = g.make_unit(ty, g.me, r[0], r[1], false, q.gen, g.fac(g.me), q.kit); if u.dom == "jet": g.ops.start(u, r)
 	if g.still: g.live.append(u) # otherwise it only counts from the next step on
 	if T.seats(u) > 0: u.men = T.wanted(ty); T.load_squad(u, u.men) # they get in and are paid now, also with one from the reserve
 	if q.eye: g.eye_.fresh(u)
 	g.ext.give(u, q)
-	g.ros.spent(had - g.sup[0]); g.ros.note(u, "your order, from the reserve" if kept else "your order"); var keep := fol; add_sel([u], g.key(KEY_SHIFT)); fol = keep; h.msg("%s deployed at %s" % [u.d.n, b.n] + ("" if T.lack == "" else ", " + T.lack)); return u
+	g.ros.spent(had - g.sup[g.me]); g.ros.note(u, "your order, from the reserve" if kept else "your order"); var keep := fol; add_sel([u], g.key(KEY_SHIFT) and g.me == 0); fol = keep; h.msg("%s deployed at %s" % [u.d.n, b.n] + ("" if T.lack == "" else ", " + T.lack)); return u
 
 # ---------------- input ----------------
 func _gui_input(e: InputEvent) -> void: # the 3D view

@@ -142,7 +142,9 @@ func losses(v: VBoxContainer, all: bool) -> void: # table of what both sides los
 	if st.me or g.S.role == "fight" or g.player != null or st.kills + st.deaths > 0: v.add_child(_lab("You yourself: %d kill%s, %d death%s" % [st.kills, "" if st.kills == 1 else "s", st.deaths, "" if st.deaths == 1 else "s"], 17, INK))
 func fit(b: Control) -> void: # in the middle of the screen, a little smaller when it would not fit
 	b.reset_size(); b.scale = Vector2.ONE * minf(1, minf((size.x - 16) / b.size.x, (size.y - 16) / b.size.y)); b.position = (size - b.size * b.scale) / 2
-func msg(t: String, c := INK) -> void: msg_s = t; msg_c = c; msg_t = 2.6
+func msg(t: String, c := INK) -> void:
+	if g != null and g.me == 1: g.hq.note("msg", [t, c]); return # said while something runs for Red, see hq.gd
+	msg_s = t; msg_c = c; msg_t = 2.6
 func feed(a: String, ta: int, b: String, tb: int, verb := "▸") -> void: feeds.push_front([a, ta, b, tb, verb, 9.0]); feeds.resize(mini(feeds.size(), 6))
 func _process(dt: float) -> void:
 	msg_t -= dt; for f in feeds: f[5] -= dt
@@ -415,7 +417,7 @@ func _drone_panel(mid: Vector2) -> void: # picture and instruments of the drone 
 # ---------------- research and saved games ----------------
 func _tech() -> void:
 	tech_box = _box("Research"); var v: VBoxContainer = tech_box.get_child(0); v.custom_minimum_size.x = 960; v.add_theme_constant_override("separation", 5); v.get_child(0).add_theme_font_size_override("font_size", 30)
-	var h := HBoxContainer.new(); v.add_child(h); tech_l = _lab("", 16, INK); tech_l.size_flags_horizontal = SIZE_EXPAND_FILL; h.add_child(tech_l); tech_a = _btn("Choose for me", func(): g.tech.auto[0] = not g.tech.auto[0]; tech_t = 0); tech_a.toggle_mode = true; h.add_child(tech_a); tech_c = _btn(g.opt.t("Close  {U}"), toggle_tech, true); h.add_child(tech_c); country(v, func(): tech_t = 0)
+	var h := HBoxContainer.new(); v.add_child(h); tech_l = _lab("", 16, INK); tech_l.size_flags_horizontal = SIZE_EXPAND_FILL; h.add_child(tech_l); tech_a = _btn("Choose for me", func(): g.tech.auto[0] = not g.tech.auto[0]; g.hq.ask("tech_auto", [g.tech.auto[0]]); tech_t = 0); tech_a.toggle_mode = true; h.add_child(tech_a); tech_c = _btn(g.opt.t("Close  {U}"), toggle_tech, true); h.add_child(tech_c); country(v, func(): tech_t = 0)
 	var cols := HBoxContainer.new(); cols.add_theme_constant_override("separation", 18); v.add_child(cols); var gr := GridContainer.new(); gr.columns = 3; gr.add_theme_constant_override("v_separation", 2); cols.add_child(gr); var dc := VBoxContainer.new(); cols.add_child(dc); dc.add_child(_lab("Drones", 14)); var fc := VBoxContainer.new(); cols.add_child(fc); fc.add_child(_lab("Base defences", 14))
 	for id in g.tech.WORKS: if not id in ["rds2", "sil1"]: _tech_btn(fc, id, 316)
 	for id in ["quad", "lite", "fpv2", "fiber", "hunter", "jam2", "dradar2", "kam2", "kamj2", "uav2", "uavl2", "usv2", "rds2"]: _tech_btn(dc, id, 316)

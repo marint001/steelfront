@@ -17,10 +17,10 @@ func _many(k: String, n: int) -> Dictionary: # the same weapon with another numb
 	if not made.has(id): var w: Dictionary = g.W[k].duplicate(); w.rel = w.rel * clampf(float(n) / maxf(1, w.mag), .5, 2.0); w.mag = n; made[id] = w
 	return made[id]
 func text(ty: String, k: String) -> String: # what the player gets, "4 × AIM-9X · 8 × AIM-120"
-	var f: String = g.fac(0); var gen: int = maxi(0, g.tech.gen(0, ty)); var out := []
-	for w in weapons(ty, f, gen, valid(ty, f, gen, k), g.udef(0, ty).w): out.append(w.n if w.k in ["bullet", "shell"] else "%d × %s" % [w.mag, w.n])
+	var f: String = g.fac(g.me); var gen: int = maxi(0, g.tech.gen(g.me, ty)); var out := []
+	for w in weapons(ty, f, gen, valid(ty, f, gen, k), g.udef(g.me, ty).w): out.append(w.n if w.k in ["bullet", "shell"] else "%d × %s" % [w.mag, w.n])
 	return " · ".join(out)
-func mine(ty: String) -> Array: return ready(0, ty, g.fac(0), maxi(0, g.tech.gen(0, ty))) # loadouts the player can choose for what the side builds now
+func mine(ty: String) -> Array: return ready(g.me, ty, g.fac(g.me), maxi(0, g.tech.gen(g.me, ty))) # loadouts the player can choose for what the side builds now
 func chosen(ty: String) -> String: var k: String = sel.get(ty, "mix"); return k if mine(ty).has(k) else "mix"
 func for_ai(t: int, ty: String, f: String, gen: int) -> String:
 	var O := ready(t, ty, f, gen); var sum := 0.0; if O.is_empty(): return "mix"

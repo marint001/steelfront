@@ -62,6 +62,7 @@ func _begin(u: Ent, i: int, at: Vector2, t: Ent) -> void:
 	j.hold = g.tr.order_at(u.pos.x + Map.ox, u.pos.z + Map.oz); j.hold.done = g.match_t; u.ord = j.hold; u.rtb = false; u.tgt = null; u.far = null; g.pick_goal(u)
 func order(u: Ent) -> Dictionary: # what it goes back to; this is what a saved game keeps
 	return jobs[u].prev if jobs.has(u) and is_same(u.ord, jobs[u].hold) else u.ord
+func sees(u: Ent, t: Ent) -> bool: return t.team != u.team and t.alive and g.fog.known(t, u.team) # does its side know where it is?
 func quiet(u: Ent) -> bool: return jobs.has(u) and u.dom == "ground" and u.type != "tank" # it looks for no other target meanwhile
 func over(u: Ent) -> void:
 	var j: Dictionary = jobs[u]; jobs.erase(u); if u.dom != "ground": return
@@ -78,7 +79,7 @@ func step(u: Ent, dt: float) -> void: # every step, after the unit has moved
 	j.hold.done = g.match_t; var p := place(Vector2(j.x, j.z)); var t: Ent = j.tgt
 	if t != null:
 		if not t.alive and g.match_t - j.seen < 3: over(u); return # Blue saw it burn
-		if g.cmd.seen(t): j.seen = g.match_t; j.x = t.pos.x + Map.ox; j.z = t.pos.z + Map.oz; p = t.center() + (t.vel * _flight(u, w, t.center()) if t.unit else Vector3.ZERO)
+		if sees(u, t): j.seen = g.match_t; j.x = t.pos.x + Map.ox; j.z = t.pos.z + Map.oz; p = t.center() + (t.vel * _flight(u, w, t.center()) if t.unit else Vector3.ZERO)
 	if u.type == "tank":
 		u.far = null; if u.tgt != null and u.tgt.alive and u.los: return # it has an enemy in front of it
 	if u.dom == "ground": g.aim_at(u, p)
@@ -90,7 +91,7 @@ func step(u: Ent, dt: float) -> void: # every step, after the unit has moved
 	if sm >= 0:
 		if g.fire(u, sm, t.center(), t): j.n -= 1; j.shots += 1
 		return
-	var ac: float = g.spt.aid(u, p, t if t != null and g.cmd.seen(t) else null) if w.k == "shell" or w.scatter > 0 else 1.0
+	var ac: float = g.spt.aid(u, p, t if t != null and sees(u, t) else null) if w.k == "shell" or w.scatter > 0 else 1.0
 	var e := 0.0 # the first shells are the least exact ones, then the crew corrects
 	if w.k == "shell": e = minf(dist(u, p), 6000) * g.DF.spread * .8 * maxf(.25, 1.0 / (1 + .4 * j.shots)) * ac
 	elif g.art.exact(w): e = g.art.SURE # guided: right on the place

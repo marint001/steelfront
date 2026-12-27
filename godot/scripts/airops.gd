@@ -523,7 +523,7 @@ func sail(u: Ent, dt: float) -> bool:
 	if u.goal == Vector3.INF: g.pick_goal(u)
 	var to := Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z); var d := to.length()
 	if d < 400:
-		if u.ord.is_empty() and u.hp >= u.d.hp * .6 and (u.team == 1 or g.autonomy(u.team) == 2) or not u.ord.is_empty() and u.ord.pat > 0: g.pick_goal(u) # in Balanced a carrier keeps station
+		if u.ord.is_empty() and u.hp >= u.d.hp * .6 and (not g.hq.led(u.team) and u.team == 1 or g.autonomy(u.team) == 2) or not u.ord.is_empty() and u.ord.pat > 0: g.pick_goal(u) # in Balanced a carrier keeps station
 		u.speed = move_toward(u.speed, 0, .4 * dt); g.ship_move(u, dt); return true
 	var des := atan2(to.x, to.y); var free := false
 	for k in 13:

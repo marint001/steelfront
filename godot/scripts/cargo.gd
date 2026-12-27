@@ -42,7 +42,7 @@ func stow(u: Ent, v: Ent) -> bool:
 	v.cargo.append(u); u.in_v = v; u.ride = null; u.ord = {}; u.pos = v.pos; u.vel = Vector3.ZERO; u.speed = 0; u.node.visible = false; u.tgt = null; u.goal = Vector3.INF; return true
 func drop(u: Ent) -> void: # out of the ramp, on a parachute
 	var v: Ent = u.in_v; v.cargo.erase(u); u.in_v = null; u.pos = v.pos - v.fwd * (v.r + 5) - Vector3(0, 3, 0); u.vel = v.vel * .55; u.yaw = v.yaw; u.speed = 0; u.vy = 0; u.goal = Vector3.INF; u.gt = 0; u.fall = {t = 0.0, n = null}; u.spot = Vector2.INF
-	u.ord = g.tr.order_at(v.ord.x, v.ord.z) if not v.ord.is_empty() and v.ord.tgt == null and v.team == 0 and g.tr.commanding() else {}; u.node.position = u.pos; u.node.rotation = Vector3(0, u.yaw, 0)
+	u.ord = g.tr.order_at(v.ord.x, v.ord.z) if not v.ord.is_empty() and v.ord.tgt == null and g.hq.led(v.team) else {}; u.node.position = u.pos; u.node.rotation = Vector3(0, u.yaw, 0)
 func falling(u: Ent, dt: float) -> void: # every step instead of what it does on the ground
 	var f := u.fall; f.t += dt; var gr := Map.ghw(u.pos)
 	if f.t > .9 and f.n == null: _open(u)
@@ -73,13 +73,13 @@ func planes(team: int) -> Array: return g.live.filter(func(v): return is_plane(v
 func idle(v: Ent) -> bool: return v.job.is_empty() and v.cargo.is_empty()
 func open(v: Ent) -> bool: return idle(v) or v.job.has("wait") # more may be added as long as it loads
 func call_up(L: Array, where) -> String: # these units want to be at `where`, a place or a list of places; tells the player what happens
-	var W: Array = where if where is Array else [where]; var team := 0
+	var W: Array = where if where is Array else [where]; var team: int = g.me
 	for w in W:
 		if g.city.on() and g.city.deep(w.x, w.y): return g.city.NO
 		if strip(team, w) == null and not dry(w): return "They cannot come down there" if W.size() == 1 else "They cannot come down at place %d" % (W.find(w) + 1)
 	var U: Array = L.filter(can_ride); if U.is_empty(): return "Select vehicles or soldiers first, then where they should go"
 	var P: Array = L.filter(is_plane); if P.is_empty(): P = planes(team)
-	if P.is_empty(): return "You have no transport plane yet" + (g.opt.t(", research it with {U}") if g.tech.gen(0, "cargo") < 0 else g.opt.t(", deploy one with {I}"))
+	if P.is_empty(): return "You have no transport plane yet" + (g.opt.t(", research it with {U}") if g.tech.gen(g.me, "cargo") < 0 else g.opt.t(", deploy one with {I}"))
 	var went: Array = U.filter(func(u): return u.ride != null and u.ride.alive and u.ride.job.has("wait")); var old: int = went.size(); U = U.filter(func(u): return not went.has(u)) # those only get another place
 	P = P.filter(open); if P.is_empty(): return "All transport planes are busy"
 	var b := strip(team, W[0]) if W.size() == 1 else null
@@ -157,7 +157,7 @@ func _roll_out(v: Ent) -> void: # at the airbase it was sent to; whoever finds n
 	var L := here(v); var rest: Array = v.cargo.filter(func(u): return not L.has(u)); v.cargo = L; var s := what(L); var n: int = g.tr.unload_all(v); for u in L: if u.in_v == null: u.spot = Vector2.INF
 	var out: bool = v.cargo.is_empty(); v.cargo.append_array(rest); if out and not _on(v): v.ord = {}
 	if n > 0: say(v, "%s unloaded at %s" % [s, g.ops.name(v.op.b)])
-func say(v: Ent, s: String) -> void: if v.team == 0 and not g.demo and (g.state == "cmd" or (g.player != null and g.player.in_v == v)): g.hud.feed(s.left(1).to_upper() + s.substr(1), 0, "", 0, "")
+func say(v: Ent, s: String) -> void: if not g.demo and (g.hq.here(v.team) or (g.player != null and g.player.in_v == v)): g.hq.feed(v.team, s.left(1).to_upper() + s.substr(1))
 func _boarding(v: Ent) -> void:
 	var j := v.job; j.t += .5; j.wait = j.wait.filter(func(u): return u.alive and u.ride == v)
 	if parked(v):
@@ -175,14 +175,14 @@ func _boarding(v: Ent) -> void:
 func holds(v: Ent) -> bool: # stays at its stand: nothing to carry, or nowhere to take it
 	if v.job.has("wait"): return true
 	if not v.cargo.is_empty() and not v.ord.is_empty(): return false
-	if v.team == 0 and g.tr.commanding() and g.autonomy(0) < 2: return true # the commander says what it carries
+	if g.hq.led(v.team) and g.autonomy(v.team) < 2: return true # the commander says what it carries
 	v.wt -= .02; if v.wt > 0: return true
 	if v.cargo.is_empty(): _fill(v); v.wt = 12.0 if v.cargo.is_empty() else 40.0; return true # doors open for a while: the player may want to come along
 	if v.goal == Vector3.INF or v.goal_p.is_empty(): g.pick_goal(v)
 	return v.goal == Vector3.INF
 func _fill(v: Ent) -> void: # by itself: units standing around at the base first, then new ones for supply
 	for u in g.live: if u.team == v.team and u.dom == "ground" and not u.is_player and u.ord.is_empty() and u.ride == null and u.pos.distance_to(v.pos) < 700 and fits(u, v): stow(u, v)
-	if v.team == 0 and g.tr.commanding() and not g.cmd.reinf: return
+	if g.hq.led(v.team) and not g.hq.reinf(v.team): return
 	var K := ["tank", "apc", "hmv", "aa", "spg"].filter(func(ty): return WT[ty] <= hold(v) - used(v) and g.avail(v.team, ty, v.fac)); K.shuffle()
 	for ty in K.slice(0, 1):
 		if g.tr.team_count(v.team) >= g.cap(v.team) or not g.tr.pay(v.team, ty, v.fac): break

@@ -34,7 +34,7 @@ func update(dt: float) -> void:
 	for p in g.points: if p.owner == tm: land[tm].append(Vector2(p.x, p.z))
 	for s in g.sites[tm]: if g.fort.stands(s): land[tm].append(Vector2(s.x, s.z))
 	for u in L: if not homes.has(u): homes[u] = {rdy = [0.0, 0.0, 0.0], wait = 0.0, goal = {}, mark = null}
-	if tm == 0: _share(L)
+	if tm == 0 or g.hq.two: g.hq.as_(tm, _share.bind(L))
 	for u in L: _think(u)
 func _look(tm: int) -> void: # cand: [place, how much it matters]
 	var S: Dictionary = seen[tm]; var now: float = g.match_t; var C := []
@@ -153,11 +153,11 @@ func gone(e: Ent) -> void: # shot down, jammed or out of fuel: the crew needs tw
 	if e.bat > 0 and e.own != null and e.own.alive: var p := at(e); burnt[e.team].append([p.x, p.y, 4500.0 if sams[e.team].any(func(b): return b.distance_to(p) < g.drn.SHOT) else Map.meta.JAM.r + 500.0, g.match_t + BURNT, null]) # whatever it was, not there again; missiles reach further
 
 # ---------------- the player ----------------
-func ready() -> bool: return homes.keys().any(func(u): return u.team == 0 and keeps(u))
+func ready() -> bool: return homes.keys().any(func(u): return u.team == g.me and keeps(u))
 func send(p: Vector2) -> bool: # watch this place; again at the same place: no longer
 	for m in marks: if m.distance_to(p) < 1500: marks.erase(m); g.hud.msg("The light spy drones choose for themselves again" if marks.is_empty() else "They no longer watch that place"); return false
-	if not g.tech.any(0, "lite") and g.tech.on(): g.hud.msg(g.opt.t("Light spy drone has to be researched first ({U})"), Color(1, .69, .66)); return false
-	var L := homes.keys().filter(func(u): return u.team == 0 and keeps(u))
+	if not g.tech.any(g.me, "lite") and g.tech.on(): g.hud.msg(g.opt.t("Light spy drone has to be researched first ({U})"), Color(1, .69, .66)); return false
+	var L := homes.keys().filter(func(u): return u.team == g.me and keeps(u))
 	if L.is_empty(): g.hud.msg("You need a drone team or a drone launch post", Color(1, .69, .66)); return false
 	if g.city.closed(p): return false
 	L.sort_custom(func(a, b): return at(a).distance_to(p) < at(b).distance_to(p)); var d := at(L[0]).distance_to(p)

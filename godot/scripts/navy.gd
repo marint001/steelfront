@@ -144,7 +144,7 @@ func sail(u: Ent, dt: float) -> void: # the AI at the helm
 		elif u.wt <= 0: u.wt = 15; u.routed = false
 	var end := Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z).length(); var q := next(u); var last := u.pi >= u.path.size()
 	var stay: bool = last and end < (25.0 if lander(u) else 60.0) and not (u.d.has("ram") and ram != null)
-	if stay and u.ord.is_empty() and not lander(u) and (u.team == 1 or g.autonomy(u.team) == 2 or not g.tr.commanding()): u.wt += dt; if u.wt > 20: u.wt = 0; g.pick_goal(u)
+	if stay and u.ord.is_empty() and not lander(u) and (not g.hq.led(u.team) or g.autonomy(u.team) == 2): u.wt += dt; if u.wt > 20: u.wt = 0; g.pick_goal(u)
 	var des := atan2(q.x - u.pos.x, q.z - u.pos.z); var look := maxf(30, u.r * 3)
 	if not (last and lander(u) and end < 150): for k in 9: # around shallows, first on one side, then on the other
 		var a := des + ((k + 1) / 2) * .35 * (u.side if k % 2 else -u.side); var p := u.pos + Vector3(sin(a), 0, cos(a)) * look; if floats(u, p) and Map.in_bounds(p): des = a; break
@@ -246,7 +246,7 @@ func _craft(v: Ent, dt: float) -> void: # every quarter of a second
 		v.job.t += dt; v.job.wait = v.job.wait.filter(func(u): return u.alive and u.in_v == null and u.ord.get("board") == v)
 		for u in v.job.wait: if u.pos.distance_to(v.pos) < NEAR + v.r: g.haul.stow(u, v)
 		if v.job.wait.is_empty() or v.job.t > 900 or (not v.ord.is_empty() and v.ord.tgt != null):
-			v.job = {}; if v.team == 0 and g.state == "cmd": g.hud.msg("%s loaded: %s · right-click a beach to land there" % [v.d.n, g.haul.what(v.cargo)] if not v.cargo.is_empty() else "%s: nobody came on board" % v.d.n)
+			v.job = {}; if g.hq.here(v.team): g.hq.msg(v.team, "%s loaded: %s · right-click a beach to land there" % [v.d.n, g.haul.what(v.cargo)] if not v.cargo.is_empty() else "%s: nobody came on board" % v.d.n)
 		return
 	if v.is_player: return
 	var there := v.goal != Vector3.INF and Vector2(v.goal.x - v.pos.x, v.goal.z - v.pos.z).length() < 70 and absf(v.speed) < 3
@@ -267,7 +267,7 @@ func blow(u: Ent, hit: Ent = null) -> void: # the drone goes off
 	if hit != null: g.damage(hit, W.dmg * Map.meta.DMUL[W.dt][hit.cls], by, u.pos, W); tx = ("HIT " if hit.alive else "DESTROYED ") + hit.d.n
 	var r: Array = g.splash(u.pos, W, by, u.team, hit); g.bri.blast(u.pos, W, by)
 	if hit == null and r[0] > 0: tx = "SPLASH HIT · %d target%s" % [r[0], "s" if r[0] > 1 else ""]
-	g.fx.boom(u.pos + Vector3(0, 1, 0), 22); if me or (u.team == 0 and g.state == "cmd"): g.hud.msg(("Sea drone: " if not me else "") + tx, Color(.62, .96, .62) if tx != "Nothing hit" else Color(1, .69, .66))
+	g.fx.boom(u.pos + Vector3(0, 1, 0), 22); if me or g.hq.here(u.team): g.hq.msg(u.team, ("Sea drone: " if not me else "") + tx, Color(.62, .96, .62) if tx != "Nothing hit" else Color(1, .69, .66))
 	count[u.team] += 1; if hit != null: hits[u.team] += 1
 	g.kill(u, null, true)
 var count := [0, 0]; var hits := [0, 0]

@@ -39,7 +39,7 @@ func update(dt: float) -> void:
 # They cannot move: once a side has seen one, all of its units know it for the rest of the match. spotted[side][e] is INF then, so every question
 # "is it spotted?" has the right answer. Undiscovered ones are never shown (`known`). The buildings of a base are always known.
 const FLASH := 15000.0 # a defence that fires at a target this close gives itself away
-func known(e: Ent) -> bool: return e.team == 0 or g.demo or not (e.unit or e.aux) or g.spotted[0].get(e, 0.0) >= g.match_t
+func known(e: Ent, t := 0) -> bool: return e.team == t or g.demo or not (e.unit or e.aux) or g.spotted[t].get(e, 0.0) >= g.match_t # to side t
 func find(e: Ent) -> void: # for the side that does not own it
 	var t := 1 - e.team; if g.spotted[t].get(e, 0.0) == INF: return
 	g.spotted[t][e] = INF

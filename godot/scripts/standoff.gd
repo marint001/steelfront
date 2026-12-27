@@ -47,7 +47,7 @@ func steer(u: Ent, e: Ent, c: Vector3, dt: float) -> Vector3: # where an AI pilo
 	var i := pick(u, e)
 	if i < 0:
 		if not barred(u, e): return Vector3.ZERO
-		if u.team == 0 and u.ord.get("tgt") == e and told.get(u, 0.0) < g.match_t: told[u] = g.match_t + 120; g.tr.say("%s has no missiles left for %s and flies home to rearm" % [u.d.n, e.d.n])
+		if (u.team == 0 or g.hq.two) and u.ord.get("tgt") == e and told.get(u, 0.0) < g.match_t: told[u] = g.match_t + 120; g.hq.msg(u.team, "%s has no missiles left for %s and flies home to rearm" % [u.d.n, e.d.n], Color(.7, .85, 1))
 		g.ops.home(u); return away(u, c, 45000.0)
 	var w: Dictionary = u.w[i]; var R: float = w.rng * AT; var to := Vector3(c.x - u.pos.x, 0, c.z - u.pos.z); var d := to.length()
 	if u.rel[i] > 0 or u.ammo[i] <= 0 or not g.can_hit(w, e) or enough(u, e, w): u.lk = 0; return away(u, c, R)

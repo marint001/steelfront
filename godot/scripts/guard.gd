@@ -7,8 +7,8 @@ const FAR := {ground = 30000.0, heli = 60000.0, jet = 90000.0, inf = 4000.0} # h
 const PART := .4        # of the units that can fight on the ground, no more go
 const LOST := 40.0      # seconds without seeing it before they give up
 const SAY := 60.0
-var g; var t := 0.0; var turn := 0; var seen := {}; var said := -1e9; var last := "" # seen: enemy -> match time; last: the latest report, for tests
-func clear() -> void: t = 0.0; turn = 0; seen = {}; said = -1e9; last = ""
+var g; var t := 0.0; var turn := 0; var seen := {}; var said := [-1e9, -1e9]; var last := "" # seen: enemy -> match time; last: the latest report, for tests
+func clear() -> void: t = 0.0; turn = 0; seen = {}; said = [-1e9, -1e9]; last = ""
 func home(tm: int, p: Vector3) -> bool: return Map.cell(p.x + Map.ox, p.z + Map.oz) & 7 == (1 if g.side(tm) == "th" else 2)
 func dist(tm: int, p: Vector3) -> float: # metres to the nearest place the side holds
 	var x := p.x + Map.ox; var z := p.z + Map.oz; var b := 1e18
@@ -50,5 +50,5 @@ func look(tm: int) -> void:
 		for c in C.slice(0, want):
 			if out >= most: break
 			var u: Ent = c[1]; u.ord = g.tr.order_at(e.pos.x + Map.ox, e.pos.z + Map.oz, e); u.ord.guard = true; u.post = {}; u.lk = 0; g.pick_goal(u); seen[e] = g.match_t; out += 1; went.append(u); where[g.cmd.place(e.pos.x + Map.ox, e.pos.z + Map.oz)] = true
-	if tm != 0 or g.demo or went.is_empty() or g.match_t - said < SAY: return
-	said = g.match_t; last = "Enemy inside our lines near %s: %s" % [where.keys()[0], went[0].d.n + " goes there" if went.size() == 1 else "%d units go there" % went.size()]; g.hud.feed(last, 0, "", 0, "")
+	if tm != 0 and not g.hq.two or g.demo or went.is_empty() or g.match_t - said[tm] < SAY: return
+	said[tm] = g.match_t; var s := "Enemy inside our lines near %s: %s" % [where.keys()[0], went[0].d.n + " goes there" if went.size() == 1 else "%d units go there" % went.size()]; g.hq.feed(tm, s); if tm == 0: last = s
