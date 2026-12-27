@@ -1,17 +1,19 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-27 (0.29.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-27 (0.31.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
-> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.29.0 is finished; read "Next to build" and ask me what comes next.
+> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.31.0 is finished; read "Next to build" and ask me what comes next.
 
 ## Next to build
 
 - **Howitzers fall short near their longest range** (found on 2026-12-27, older than 0.27.0, not corrected): `spd` and `g` do not reach `rng`. At 97% of the range the 2S35 lands 1,300 m short, the 2S3 320 m, the PLZ-05A 290 m, the others less than 30 m (`SIM` lines of `volley --case=2`).
 - **Guided howitzer shells at a tank that drives** often land 5 to 9 m off, the rule is 5 m (`weapons --case=7`, "it follows one that drives"): 12 of 36 checks failed on 0.27.0, 7 of 36 on 0.28.0, so it is older. Standing tanks are hit within 5 m. Not examined yet.
 
-Nothing is waiting: both lists of 2026-12-27 are in 0.29.0. Ask the owner what comes next. Open ideas:
+Nothing is waiting: both lists of 2026-12-27 are in 0.29.0, the temples in 0.30.0 and 0.31.0. Ask the owner what comes next. Open ideas:
+
+- **Reservoirs beside the temples:** the barays of Muang Tam (1.1 km, north of it), Sdok Kok Thom (370 m, at the end of the avenue) and Banteay Chhmar (1.6 km, east) are not on the map. A basin is one more line in `pads` and in `water` of `temples.js`, but this water is only drawn: it can be waded through and boats do not know it.
 
 - **Planes that shoot down missiles:** the owner asked whether air-to-air missiles can stop incoming missiles. They cannot; only guns and missiles of ships and bases do. Possible: AIM-120, PL-15 and the like against cruise missiles and glide bombs.
 - **Houses in front of other weapons:** only the missile posts shoot over houses. Anti-tank guns, tanks and carriers with TOW or Kornet still hit houses in between; `Map.los` knows only the ground.
@@ -23,10 +25,14 @@ Nothing is waiting: both lists of 2026-12-27 are in 0.29.0. Ask the owner what c
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.29.0, `dist/SteelFront-Godot-0.29.0.exe` (0.28.0 stays beside it; tags `v0.27.0`, `v0.28.0`) | Playable. All new work goes here |
+| **Godot (main)** | 0.31.0, `dist/SteelFront-Godot-0.31.0.exe` (0.28.0 to 0.30.0 stay beside it; tags `v0.27.0`, `v0.28.0`) | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
+
+0.31.0 (six more temples, marks on the maps): 38 parts and cases were run on 2026-12-27 from the source, `temples --case=5`, `perf`, `grass` and `trees` alone: map, bridges, roads, driving, saves, collisions, modes, settings and all cases of `temples`. All pass. `core` and `temples` cases 0, 16 and 17 pass on the .exe. A temple in full view costs 0.2 to 0.7 ms per picture.
+
+0.30.0 (temples): 48 parts and cases were run on 2026-12-27 from the source, six at a time, `temples --case=5`, `grass`, `trees` and `perf` alone: everything about the map, bases, collisions, maps, driving, saves and modes. All pass; `weapons --case=1` when repeated (the rare miss, see "Next to build"). `fast` found no difference, but its limit for how many enemies are seen at all was too high (33 to 87 by chance, in 0.29.0 too), now 20. After the damage setting was added, 20 of these parts were run again and passed (`temples` with case 6). `core` and `temples` cases 0 and 6 pass on the .exe. Not run: weapons, drones, ships and aircraft, which did not change.
 
 0.29.0: 170 parts and cases were run on 2026-12-27 from the source, at most six at once, `perf`, `stepperf`, `grass` and `trees` alone, and `core`, `tech` and `news` (cases 0, 3, 8) on the .exe. All pass except `weapons --case=7` (guided shells at a tank that drives, see "Next to build", older). `lite --case=0` (launch posts of the AI, chance) passed when repeated. `command2` and `loads` found an outdated number or a text that was too long, corrected. Not run: `lateperf`, `calmsim` and the long simulations (`techsim`, `citysim`): the satellite chain and faster columns may change the pace of a match a little. `stepperf`: 4.6 ms a step with 64 units per side.
 
@@ -180,6 +186,29 @@ All rules count for both sides. The page "Radars, airlift" of How to play (F1) e
 **Transport planes** (`cargo.gd`; test `cargo3`): see "Transport planes" below for room, loading and several drop places.
 
 **The complete list of defences** (`tools/def_list.mjs`): made from the tables in `src/js` and the constants in `repairs.gd`, `tech.gd`, `forts.gd` and `alarm.gd`; the export stops when it cannot find one of them. It goes into `Map.meta.DEFS` (page "All defences" of How to play, button <Complete list> in the defences window; prices follow the size of the army in a match) and into the README. Never write these numbers by hand.
+
+## Six more temples and golden marks on the maps (0.31.0)
+
+Asked on 2026-12-27: "add Ta Krabey and the other temples too", and a mark on the map to find them, "it doesn't have to be a base or a flag".
+
+- **Ta Krabey (Ta Kwai)** on its ridge, a single unfinished tower that can be entered. **Ta Muen Tot** (chapel of a hospital, pond) and **Ta Muen** (rest house) beside Ta Muen Thom. **Muang Tam** (four ponds in the shape of an L inside serpents, five brick towers, the middle one fallen). **Sdok Kok Thom** (outer wall, moat in two halves, court with tower and libraries, avenue). **Banteay Chhmar** (870 m of moat, four causeways with gods and demons, 245 x 187 m of galleries with reliefs, towers with faces, Hall of the Dancers, four small temples around it).
+- Places, sizes and directions are the outlines of OpenStreetMap; only Banteay Chhmar is straightened by 2 degrees. Models in `src/js/detail_temples_b.js`: `turn` (a part turned by quarters), `pool` (water inside a rim, material kind 3 in `stone.gdshader`), `faces` (tower with four faces), `relief` (gallery).
+- Ponds inside walls stop everybody. The moat of Banteay Chhmar lies in lower ground (pads with `dy`) under a sheet of water (`water`, drawn with the river shader, `temple._water`): 0.9 m deep, soldiers and vehicles wade through, boats do not know it. The hill in the height data under this temple is made of tree tops, so its level ground is 8.7 m lower.
+- **Golden marks:** `hud._temples` on every map, with names below 250 km; beside a flag that would cover it, and neighbours become one mark until the map is closer. A click takes the temple as the marker (`guide._click`), `guide.put` names places after it, so {K} goes there. The place of the mark is `temple.spot(A)`, the first part in the table.
+- New temples go to the end of `TEMPLES`: saves keep the damage by the number of the part.
+- Tests: `temples` cases 11 to 16 take pictures of them, 17 checks the marks, 0 walks through them.
+
+## Khmer temples (0.30.0)
+
+Asked on 2026-12-27: model the temples at places like Preah Vihear and Ta Muen Thom, and move a flag that stands on a temple a little away from it. Phanom Rung was added because its flag stood exactly on it.
+
+- **Preah Vihear** on its ridge, 700 m from the long stair in the north to the sanctuary at the cliff: gateway V (the open pavilion of the banknotes), IV, III with its two palaces, II with the hall of pillars and two libraries, galleries, standing hall, fallen tower. The height map has the real ridge (120 m climb), so the temple follows it. **Ta Muen Thom:** main tower, two laterite towers, enclosure, stair towards Cambodia. **Phanom Rung:** 27 m tower, gallery with four gateways, avenue, serpent bridges and stairs to the east.
+- Flags: Preah Vihear 170 m west and 400 m north of the old place (153 m from the avenue), Phanom Rung 130 m east and 200 m north. Ta Muen Thom stays, it was 164 m beside the temple already. Saves keep flags by name, so an old save has them at the new place; defences bought at the old place of these two flags stay where they were built.
+- Table `src/js/temples.js` (parts, level pads, avenues, places without trees), models `src/js/detail_temples.js` (group `temple` in `detail.json`, walls and floors in `meta.TSOL`), game `scripts/temple.gd` (`world.temple`), stone `scripts/stone.gdshader`. Look at a model without Godot: `node tools/preview_model.mjs temple.pr_main --out=dir`.
+- **Damage** (asked on the same day): Settings, page Screen, "Temples: Cannot be damaged / Can be damaged" (`opt.v.temple`, off as standard, may change during a match). `temple.hit` is called by `col.blast` and `col._hurt`. Every part has a plan of 2 m squares; a square that took 900 damage (three tank rounds, two 500 lb bombs) gets a height in `cut`. The shader lowers walls to it and drops what hangs over a passage (`up()` in `detail_temples.js`, UV.y + 8), `_boxes` cuts the walls for collisions the same way and `col.renew` works the tile out again on another thread. Rubble below 1 m stops nobody. Saved with the match, whole again in a new one.
+- They are scenery: nobody owns them. Walls stop shells, vehicles and soldiers; doorways are really open, so soldiers walk in and shells fly through. Helicopters of the AI climb over them.
+- The ground under a temple is drawn in 4 m pieces instead of 16 m (`world.fine`), or the hill would show through floors and stairs. `_mesh_h` and the grass know that.
+- Cost: 0.1 to 0.4 ms per picture with a temple in full view (`temples --case=5`, alone). `temples --case=6` takes pictures of the damage.
 
 ## What the owner asked for after playing 0.28.0 (0.29.0)
 

@@ -211,6 +211,7 @@ func draw_map(o: CanvasItem, r: Rect2, cx: float, cz: float, sp: float, names: b
 	if sp < 60000 and not g.demo: for S in g.fort.places(0): for e in g.fort.built(S): var c: Vector2 = P.call(e.pos.x + Map.ox, e.pos.z + Map.oz); if r.has_point(c): spot(o, c, 4.0, g.TEAMCSS[0].lightened(.3) if not e.out else Color(1, .8, .2), true); if k > .2: g.cnd.bars(o, c + Vector2(0, 8), 22, g.cnd.of(e))
 	if sp < 60000 and not g.demo: for S in g.fort.places(0): for e in g.fort.built(S): var q: Dictionary = g.fort.aim(e); if not q.is_empty(): var L := cut_line(r, P.call(e.pos.x + Map.ox, e.pos.z + Map.oz), P.call(q.p.x + Map.ox, q.p.z + Map.oz)); if L.size() > 1: o.draw_line(L[0], L[1], Color(1, .35, .25, .85), 1.5, true)
 	if not g.demo: for S in g.fort.places(1): for e in S.structs: if e.alive and e.aux and g.fog.known(e): _found(o, r, P.call(e.pos.x + Map.ox, e.pos.z + Map.oz), e, k, names)
+	_temples(o, r, P, sp, names)
 	for p in g.points:
 		var c: Vector2 = P.call(p.x, p.z); if not r.has_point(c): continue
 		if 42 * k > 12: o.draw_arc(c, 42 * k, 0, TAU, 48, g.TEAMCSS[p.owner] if p.owner >= 0 else Color(.85, .85, .85), 2.5, true)
@@ -231,6 +232,15 @@ func draw_map(o: CanvasItem, r: Rect2, cx: float, cz: float, sp: float, names: b
 	if g.player and g.player.alive: var c: Vector2 = P.call(g.player.pos.x + Map.ox, g.player.pos.z + Map.oz); var f := Vector2(sin(g.cam_yaw), cos(g.cam_yaw)); var s := Vector2(-f.y, f.x); if r.grow(12).has_point(c): o.draw_colored_polygon(PackedVector2Array([c + f * 11, c - f * 7 + s * 7, c - f * 3, c - f * 7 - s * 7]), Color.WHITE)
 	if intel.e != null and intel.seen(intel.e): var c: Vector2 = P.call(intel.e.pos.x + Map.ox, intel.e.pos.z + Map.oz); if r.has_point(c): intel.mark(o, c, 9)
 	o.draw_rect(r, Color(1, 1, 1, .25), false, 1)
+func _temples(o: CanvasItem, r: Rect2, P: Callable, sp: float, names: bool) -> void: # a golden dot with a small tower: places to visit, nobody owns them
+	var L: Array = []; var F: Array = g.points.map(func(p): return P.call(p.x, p.z)); var T: Array = []; for A in Map.meta.TEMPLES:
+		var q: Vector2 = g.world.temple.spot(A); var c: Vector2 = P.call(q.x, q.y); if not r.has_point(c): continue
+		if F.any(func(p): return p.distance_to(c) < 14): c += Vector2(0, 15) # not under a flag
+		if L.any(func(p): return p.distance_to(c) < 13): continue # neighbours: one mark until the map is closer
+		L.append(c); o.draw_circle(c, 7.5, Color(.13, .09, .02, .9)); o.draw_circle(c, 6.3, GOLDEN)
+		o.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -5), c + Vector2(1.8, -1.6), c + Vector2(2.6, 1.4), c + Vector2(4, 1.4), c + Vector2(4, 3.4), c + Vector2(-4, 3.4), c + Vector2(-4, 1.4), c + Vector2(-2.6, 1.4), c + Vector2(-1.8, -1.6)]), Color(.2, .12, .02))
+		if names and sp < 250000 and not T.any(func(p): return absf(p.y - c.y) < 14 and absf(p.x - c.x) < 125): T.append(c); tx(c + Vector2(0, 21), A.n, 12, GOLDEN, HORIZONTAL_ALIGNMENT_CENTER, 220, o)
+const GOLDEN := Color(1, .78, .28)
 func _found(o: CanvasItem, r: Rect2, c: Vector2, e: Ent, k: float, names: bool) -> void: # a defence of the enemy that one of ours has seen: it stays on every map
 	if not r.has_point(c): return
 	spot(o, c, 4.0 if k > .004 else 2.8, g.TEAMCSS[1].lightened(.3) if not e.out else Color(1, .8, .2), true)

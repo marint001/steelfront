@@ -52,8 +52,9 @@ const PAGES := {
 "{G} gets you into a transport or out of it. As the driver, {G} lets your soldiers out. With an empty vehicle it loads soldiers near you and calls those within 250 m: wait until they are in. How many soldiers are in a truck, APC or helicopter you take is up to you: choose it below the units when you deploy.",
 "When a guided missile comes at a truck or carrier, its soldiers jump out 7 seconds before it hits. When nothing more comes they get in again, and without a vehicle they walk on. From a helicopter that has no flares left they jump with parachutes, if it is higher than 25 m and over land.",
 "{Q} sends your allies to the place under your crosshair.",
-"# Roads and rivers",
-"Vehicles drive a quarter faster on roads, that is the second speed in the units table. A river without a bridge can be crossed, but only very slowly."],
+"# Roads, rivers and temples",
+"Vehicles drive a quarter faster on roads, that is the second speed in the units table. A river without a bridge can be crossed, but only very slowly.",
+"Nine old Khmer temples stand where they are in reality, from Preah Vihear to Banteay Chhmar. Golden dots with a small tower show them on every map: <Left click> one and press {K} to go there. Nobody owns them. Their walls stop shells, and soldiers can walk in through the doorways. In the settings, page Screen, you choose whether the temples can be damaged."],
 "Aircraft": [
 "# Planes",
 "The plane flies where you look and rolls into the turn by itself. {A} and {D} roll it. {W} and {S} change the engine power, {Shift} is the afterburner. Attack planes and most bombers have none.",

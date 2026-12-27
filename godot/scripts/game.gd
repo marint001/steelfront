@@ -45,7 +45,7 @@ func udef(t: int, ty: String, gen := -1, f := "") -> Dictionary: # f: country, o
 
 func _ready() -> void:
 	W = Map.meta.W; FAC = Map.meta.FAC; ALL = sorted_types(); ORDER = ALL.duplicate(); scp = load("res://scripts/scope.gd").new(); scp.g = self; city = load("res://scripts/city.gd").new(); city.g = self; sand = load("res://scripts/sandbox.gd").new(); sand.g = self; rfx = load("res://scripts/roads.gd").new(); rfx.g = self; _environment()
-	world = Node3D.new(); world.set_script(load("res://scripts/world.gd")); add_child(world); world.setup()
+	world = Node3D.new(); world.set_script(load("res://scripts/world.gd")); add_child(world); world.setup(); world.temple.g = self
 	fx = Node3D.new(); fx.set_script(load("res://scripts/fx.gd")); add_child(fx); fx.setup(world.grain, cam)
 	for f in Map.meta.FLAGS: points.append(_flag(f))
 	var cl := CanvasLayer.new(); add_child(cl); hud = Control.new(); hud.set_script(load("res://scripts/hud.gd"))
@@ -77,7 +77,7 @@ func ppos(P: Dictionary) -> Vector3: return Map.local(P.x, P.z, P.h)
 func new_match(is_demo: bool, fill := true) -> void: # fill = false: a saved game puts the units in
 	ORDER = ALL.filter(func(k): return FAC.us.def[k].get("side", side(0)) == side(0)); demo = is_demo; still = false; for e in ents: if is_instance_valid(e.node): e.node.queue_free()
 	for p in projs: _free_proj(p)
-	wr.clear(); rep.clear(); col.clear(); ext.clear(); crz.clear(); spt.clear(); city.clear(); fort.clear(); ops.clear(); yard.clear(); ros.clear(); guide.clear(); pil.clear(); grd.clear(); sup_.clear(); war.clear(); bri.clear(); mis.clear(); shd.clear(); sqd.outs.clear(); cnd.clear(); evt.clear(); alm.clear(); pln.clear(); raid.clear(); tr.fleet = {}
+	wr.clear(); rep.clear(); col.clear(); world.temple.clear(); ext.clear(); crz.clear(); spt.clear(); city.clear(); fort.clear(); ops.clear(); yard.clear(); ros.clear(); guide.clear(); pil.clear(); grd.clear(); sup_.clear(); war.clear(); bri.clear(); mis.clear(); shd.clear(); sqd.outs.clear(); cnd.clear(); evt.clear(); alm.clear(); pln.clear(); raid.clear(); tr.fleet = {}
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null; p.mark = null
 	threats = []; awy.clear(); grid.clear(); projs.clear(); ents.clear(); live.clear(); player = null; shot = null; match_t = 0; bleed = 0; save.mine = false; save.t = save.EVERY; tech.reset(); tickets = [int(S.pts), int(S.pts)]; for q in recon: q.t = 0.0
@@ -1235,6 +1235,7 @@ func update_camera(dt: float) -> void:
 	elif state == "dead" and player: cine += dt * .3; var p := player.pos + Vector3(sin(cine), 0, cos(cine)) * 60; p.y = maxf(player.pos.y, Map.ghw(p)) + 40; cam.position = p; cam_dir = (player.pos - p).normalized()
 	else:
 		cine += dt * .04; var F: Dictionary = spawn_sel if state == "spawn" and not spawn_sel.is_empty() else points.filter(func(p): return p.n == "Preah Vihear")[0]; var c := Map.local(F.x, F.z, Map.height(F.x, F.z)); var r := 420.0 if state == "spawn" else 1500.0
+		if state != "spawn" and not Map.meta.TEMPLES.is_empty(): var M: Dictionary = Map.meta.TEMPLES[0]; c = Map.local(M.x - 20, M.z - 150, Map.height(M.x - 20, M.z - 150)); r = 520.0 # around the temple of Preah Vihear
 		if Vector2(c.x, c.z).length() > 9000: _origin(F.x, F.z); c = Map.local(F.x, F.z, c.y)
 		var p := c + Vector3(sin(cine) * r, r * .35, cos(cine) * r); p.y = maxf(p.y, Map.ghw(p) + 80); cam.position = p; cam_dir = (c - p).normalized()
 	if fx.shake > 0: cam.position += fx.rv(fx.shake * .5)

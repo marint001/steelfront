@@ -3,19 +3,20 @@ extends RefCounted
 # building (meta.json BOX, cut out of the detailed models by tools/export_godot.mjs) and burnt vehicles (wrecks.gd).
 # Scenery is seeded per tile of 500 m and has nothing to do with the camera, so a tank on the other side of the map runs into the same house. Its
 # places are worked out on another thread when somebody comes near and kept for the last MOST tiles. Everything here is in world metres.
+# The walls of the temples (temple.gd) come last in a tile, from number nw on: temple.gd decides what breaks (renew() then works the tile out again), and what is over a doorway does not stop who walks through.
 # An obstacle is 8 numbers: x, z, half width, half depth, cos, sin, bottom, top. A tree has its trunk radius as half width, -1 as half depth and its size as cos.
 const T := 500.0; const C := 25.0; const N := 20 # tile, cell, cells along a tile
 const M := 6.0        # an obstacle is listed in every cell it is this close to, so one look at one cell is enough
 const MOST := 1600    # tiles kept
-const TALL := 24.0    # no tree or house is higher than this
+const TALL := 29.0    # no tree, house or temple is higher than this
 const HOUSE := 650.0  # what a house takes before it falls down: two tank rounds
 const FELL := 1.0     # smaller trees do not stop a shell
 const RUIN := 4.0     # height of the walls of a destroyed building
 const LET := 14.0     # seconds an AI unit pushes against something before it is let through
 const WC := 32.0      # cell of the wreck list
 class Tile: # start[c]..start[c + 1] are the obstacles of cell c in ids
-	var o := PackedFloat32Array(); var start := PackedInt32Array(); var ids := PackedInt32Array(); var nt := 0; var np := 0; var used := 0.0; var bad := false # bad: something in it fell
-var g; var tiles := {}; var wait := {}; var gone := {}; var hurt := {} # gone: tile: {obstacle: direction a tree fell in}, kept for the whole match
+	var o := PackedFloat32Array(); var start := PackedInt32Array(); var ids := PackedInt32Array(); var nt := 0; var np := 0; var nw := 0; var used := 0.0; var bad := false # bad: something in it fell
+var g; var tiles := {}; var wait := {}; var old := {}; var redo := {}; var gone := {}; var hurt := {} # gone: tile: {obstacle: direction a tree fell in}, kept for the whole match
 var bc := {}; var bt := {}; var bo := PackedFloat64Array(); var be: Array[Ent] = [] # base buildings: 25 m cell: numbers, tile: highest top, boxes, owners
 var wk := {}; var wt := 0.0; var falls: Array = []; var clock := 0.0; var dims := {}; var stats := {crash = 0, touch = 0, let = 0, tree = 0, house = 0} # crashed aircraft, damaged helicopters, units let through
 var hd := 0.0; var hs := 0; var hb := PackedFloat64Array(); var hk := Vector2i.ZERO; var hi := -1 # the last hit: distance, what (1 base, 2 scenery, 3 wreck), box, tile, number
@@ -24,7 +25,8 @@ var hd := 0.0; var hs := 0; var hb := PackedFloat64Array(); var hk := Vector2i.Z
 func clear() -> void:
 	for k in wait: WorkerThreadPool.wait_for_task_completion(wait[k][0])
 	for k in gone: if g.world.deco.get(k) != null: g.world.deco[k].queue_free(); g.world.deco.erase(k) # drawn again, as it was
-	wait = {}; gone = {}; hurt = {}; bc = {}; bt = {}; bo = PackedFloat64Array(); be = []; wk = {}; falls = []; for k in stats: stats[k] = 0
+	for k in redo: WorkerThreadPool.wait_for_task_completion(redo[k][0])
+	wait = {}; old = {}; redo = {}; gone = {}; hurt = {}; bc = {}; bt = {}; bo = PackedFloat64Array(); be = []; wk = {}; falls = []; for k in stats: stats[k] = 0
 	for k in tiles.keys(): if tiles[k].bad: tiles.erase(k) # something fell there in the last match
 func begin() -> void: # a new match: everybody appears at once, so the ground around the flags is worked out first, on all processors
 	for P in g.points: for i in 4: ask(Vector2i(floori((P.x + (i & 1) * 360 - 180) / T), floori((P.z + (i >> 1) * 360 - 180) / T)))
@@ -47,9 +49,10 @@ func fell(x: float, z: float, r: float) -> void: # clear a building site of tree
 		for q in t.o.size() / 8: if t.o[q * 8 + 6] < 1e8 and t.o[q * 8 + 3] < 0 and Vector2(t.o[q * 8] + i * T - x, t.o[q * 8 + 1] + j * T - z).length() < r + 1: fall(k, q, randf() * TAU)
 func _touch(o, q: int, x: float, z: float, r: float) -> bool: # does a box reach into a square cell? a little generous
 	var dx: float = x - o[q]; var dz: float = z - o[q + 1]; var k: float = r * (absf(o[q + 4]) + absf(o[q + 5])); return absf(dx * o[q + 4] - dz * o[q + 5]) < o[q + 2] + k and absf(dx * o[q + 5] + dz * o[q + 4]) < o[q + 3] + k
-func _build(k: Vector2i) -> Tile: # runs on any thread: only reads the map
+func _walls(k: Vector2i) -> PackedFloat32Array: return g.world.temple.by.get(k, PackedFloat32Array()) # asked before a tile goes to another thread, because walls can change
+func _build(k: Vector2i, W: PackedFloat32Array) -> Tile: # runs on any thread: only reads the map
 	var S: Dictionary = g.world.scenery(k); var t := Tile.new(); t.nt = S.tr.size(); t.np = S.pa.size() + S.co.size(); var x0 := k.x * T; var z0 := k.y * T; var cells := []; cells.resize(N * N)
-	t.o.resize((t.nt + t.np + S.ho.size()) * 8); var q := 0
+	t.nw = t.nt + t.np + S.ho.size(); t.o.resize(t.nw * 8); t.o.append_array(W); var q := 0
 	for L in [S.tr, S.pa, S.co, S.ho]:
 		for X: Transform3D in L:
 			var p := X.origin; var h := X.basis.y.length(); var o := [p.x, p.z, 0.0, -1.0, 0.0, 0.0, p.y, p.y]; var ex := M; var ez := M
@@ -62,6 +65,12 @@ func _build(k: Vector2i) -> Tile: # runs on any thread: only reads the map
 				if cells[j * N + i] == null: cells[j * N + i] = []
 				cells[j * N + i].append(q)
 			q += 1
+	for w in W.size() / 8:
+		var i := w * 8; var ex := M + absf(W[i + 2] * W[i + 4]) + absf(W[i + 3] * W[i + 5]); var ez := M + absf(W[i + 2] * W[i + 5]) + absf(W[i + 3] * W[i + 4])
+		for a in range(maxi(0, floori((W[i] - ex) / C)), mini(N - 1, floori((W[i] + ex) / C)) + 1): for b in range(maxi(0, floori((W[i + 1] - ez) / C)), mini(N - 1, floori((W[i + 1] + ez) / C)) + 1):
+			if cells[b * N + a] == null: cells[b * N + a] = []
+			cells[b * N + a].append(q)
+		q += 1
 	t.start.resize(N * N + 1)
 	for i in N * N:
 		t.start[i] = t.ids.size()
@@ -75,17 +84,25 @@ func _off(t: Tile, i: int) -> void: t.o[i * 8 + 6] = 1e9; t.o[i * 8 + 7] = -1e9;
 func ask(k: Vector2i) -> Tile: # the tile if it is there, otherwise it comes in a moment
 	var t: Tile = tiles.get(k)
 	if t != null or wait.has(k): return t
-	var out := [null]; wait[k] = [WorkerThreadPool.add_task(func() -> void: out[0] = _build(k)), out]; return null
+	var out := [null]; var W := _walls(k); wait[k] = [WorkerThreadPool.add_task(func() -> void: out[0] = _build(k, W)), out]; return null
+func renew(k: Vector2i) -> void: old[k] = 1 # walls of a temple broke; until the tile is ready the old one counts
+func _renew() -> void:
+	for k in redo.keys(): if WorkerThreadPool.is_task_completed(redo[k][0]): WorkerThreadPool.wait_for_task_completion(redo[k][0]); _keep(k, redo[k][1][0]); redo.erase(k)
+	for k in old.keys():
+		if wait.has(k) or redo.has(k): continue
+		old.erase(k); if not tiles.has(k): continue
+		var out := [null]; var W := _walls(k); redo[k] = [WorkerThreadPool.add_task(func() -> void: out[0] = _build(k, W)), out]
 func tile(k: Vector2i) -> Tile: # the tile right now
 	var t: Tile = tiles.get(k)
 	if t != null: return t
-	if not wait.has(k): return _keep(k, _build(k))
+	if not wait.has(k): return _keep(k, _build(k, _walls(k)))
 	WorkerThreadPool.wait_for_task_completion(wait[k][0]); t = wait[k][1][0]; wait.erase(k); return _keep(k, t)
 func at(x: float, z: float) -> Vector2i: return Vector2i(floori(x / T), floori(z / T))
 func update(dt: float) -> void:
 	clock += dt; wt -= dt
 	if not wait.is_empty(): for k in wait.keys(): if WorkerThreadPool.is_task_completed(wait[k][0]): tile(k)
 	if not falls.is_empty(): _falling(dt)
+	if not old.is_empty() or not redo.is_empty(): _renew()
 	if wt > 0: return
 	wt = .5; _wrecks()
 	if tiles.size() > MOST: # the ones nobody used for the longest time go; what fell there is in `gone`
@@ -127,20 +144,21 @@ func fall(k: Vector2i, i: int, a: float) -> void:
 func _falling(dt: float) -> void:
 	for f in falls: f[2] = minf(1.0, f[2] + dt * (.6 + 2.6 * f[2])); change(f[0], f[1], f[2])
 	falls = falls.filter(func(f): return f[2] < 1)
-func _hurt(k: Vector2i, i: int, d: float) -> void: # a house
+func _hurt(k: Vector2i, i: int, d: float, p: Vector3) -> void: # a house, or the wall of a temple hit at p
+	if tiles.has(k) and i >= tiles[k].nw: g.world.temple.hit(p, d, 1.0, false); return
 	var id := Vector3i(k.x, k.y, i); hurt[id] = hurt.get(id, 0.0) + d
 	if hurt[id] > HOUSE: hurt.erase(id); fall(k, i, 0.0)
 func blast(p: Dictionary) -> void: # a big explosion brings down houses and trees next to it
 	var w: Dictionary = p.w; var r: float = w.splash; if r < 9 or p.pos.y > Map.gh(p.pos) + 30: return
-	var x: float = p.pos.x + Map.ox; var z: float = p.pos.z + Map.oz
+	var x: float = p.pos.x + Map.ox; var z: float = p.pos.z + Map.oz; g.world.temple.hit(p.pos, w.dmg * Map.meta.DMUL[w.dt].struct, r, true)
 	for i in range(floori((x - r) / T), floori((x + r) / T) + 1): for j in range(floori((z - r) / T), floori((z + r) / T) + 1):
 		var k := Vector2i(i, j); var t := ask(k); if t == null: continue
-		for q in t.o.size() / 8:
+		for q in t.nw:
 			if t.o[q * 8 + 6] > 1e8: continue
 			var dx := t.o[q * 8] + i * T - x; var dz := t.o[q * 8 + 1] + j * T - z; var d := sqrt(dx * dx + dz * dz)
 			if t.o[q * 8 + 3] < 0:
 				if d < r * .45: fall(k, q, atan2(dx, dz))
-			elif d - t.o[q * 8 + 2] < r: _hurt(k, q, w.dmg * Map.meta.DMUL[w.dt].struct * clampf(1 - (d - t.o[q * 8 + 2]) / r, 0, 1))
+			elif d - t.o[q * 8 + 2] < r: _hurt(k, q, w.dmg * Map.meta.DMUL[w.dt].struct * clampf(1 - (d - t.o[q * 8 + 2]) / r, 0, 1), p.pos)
 
 # ---------------- wrecks ----------------
 func _wrecks() -> void:
@@ -176,7 +194,7 @@ func ground(u: Ent, dt: float) -> void: # called after a move, when u.ct has run
 				if n == 1 or t.o[i + 6] > 1e8 or dx * dx + dz * dz > (reach + 1) * (reach + 1) or absf(dx * fz - dz * fx) > u.hw + t.o[i + 2] or absf(dx * fx + dz * fz) > reach + t.o[i + 2]: continue
 				if u.heavy: fall(k, t.ids[q], u.yaw + (0.0 if u.speed >= 0 else PI) + randf_range(-.4, .4)); u.speed *= .7 if t.o[i + 4] >= FELL else .85
 				else: u.speed = clampf(u.speed, -u.d.spd * .3, u.d.spd * .3)
-			elif t.o[i + 6] < 1e8:
+			elif t.o[i + 6] < (1e8 if t.ids[q] < t.nw else u.pos.y + 2.5):
 				var p := _out(t.o, i, lx, lz, fx, fz, u.hw, u.hl, n); if p != Vector3.ZERO: lx += p.x; lz += p.z; push += p
 	if bt.has(k):
 		for b in bc.get(Vector2i(floori(x / C), floori(z / C)), []):
@@ -245,7 +263,7 @@ func _ray(x: float, z: float, dx: float, dz: float, D: float, r: float, u: Ent, 
 			last = c
 			if not road:
 				var t := ask(k)
-				if t != null: var i := (c.y - k.y * N) * N + c.x - k.x * N; for q in range(t.start[i], t.start[i + 1]): var o := t.ids[q] * 8; if t.o[o + 3] > 0 and t.o[o + 6] < 1e8 and _slab(t.o, o, x - k.x * T, z - k.y * T, dx, dz, r): hs = 2; hb[0] += k.x * T; hb[1] += k.y * T
+				if t != null: var i := (c.y - k.y * N) * N + c.x - k.x * N; for q in range(t.start[i], t.start[i + 1]): var o := t.ids[q] * 8; if t.o[o + 3] > 0 and t.o[o + 6] < (1e8 if t.ids[q] < t.nw else y + 2.5) and _slab(t.o, o, x - k.x * T, z - k.y * T, dx, dz, r): hs = 2; hb[0] += k.x * T; hb[1] += k.y * T
 			if bt.has(k): for b in bc.get(c, []): if bo[b * 8 + 6] < y + 2.5 and bo[b * 8 + 7] > y + .6 and _slab(bo, b * 8, x, z, dx, dz, r): hs = 1
 		if u.hl > 0 and not u.heavy and not wk.is_empty():
 			var q := Vector2i(floori(px / WC), floori(pz / WC))
@@ -272,7 +290,7 @@ func room(p: Vector3, r: float, air := false) -> bool: # room for a unit; aircra
 		var lx := x - i * T; var lz := z - j * T; var seen := {}
 		for a in range(maxi(0, floori((lx - r) / C)), mini(N - 1, floori((lx + r) / C)) + 1): for b in range(maxi(0, floori((lz - r) / C)), mini(N - 1, floori((lz + r) / C)) + 1):
 			for q in range(t.start[b * N + a], t.start[b * N + a + 1]):
-				var o := t.ids[q] * 8; if t.o[o + 6] > 1e8: continue
+				var o := t.ids[q] * 8; if t.o[o + 6] > (1e8 if air or t.ids[q] < t.nw else y + 2.5): continue
 				if t.o[o + 3] < 0:
 					if air and Vector2(lx - t.o[o], lz - t.o[o + 1]).length() < r + t.o[o + 4] * 2: return false
 				elif _out(t.o, o, lx, lz, 0, 0, r, 0, 1) != Vector3.ZERO: return false
@@ -325,7 +343,7 @@ func strike(p: Dictionary) -> void: # the projectile has arrived at what shot() 
 	var k := hk; var i := hi; var w: Dictionary = p.w; var t: Tile = tiles.get(k); g.impact(p, null, "ground"); if t == null or gone.get(k, {}).has(i): return
 	if t.o[i * 8 + 3] < 0:
 		if w.splash >= 4: fall(k, i, atan2(p.vel.x, p.vel.z))
-	elif w.splash < 9: _hurt(k, i, w.dmg * Map.meta.DMUL[w.dt].struct) # bigger ones are done in blast()
+	elif w.splash < 9: _hurt(k, i, w.dmg * Map.meta.DMUL[w.dt].struct, p.pos) # bigger ones are done in blast()
 func ray(o: Vector3, d: Vector3, t: float, from: float) -> float: # the crosshair rests on a wall instead of the ground behind it
 	var s := from
 	while s < minf(t, 1500):
@@ -348,17 +366,19 @@ func _air(p: Vector3, r: float) -> bool: # is an aircraft of this size in someth
 		if t.o[i + 3] < 0:
 			var dx := lx - t.o[i]; var dz := lz - t.o[i + 1]; var s := t.o[i + 4] * 2.0 + r; if dx * dx + dz * dz > s * s or p.y - r > t.o[i + 7] + t.o[i + 4] * 2.5: continue
 			hs = 3; hk = k; hi = t.ids[q]; hb = PackedFloat64Array([t.o[i] + k.x * T, t.o[i + 1] + k.y * T, .5, .5, 1, 0, t.o[i + 6], t.o[i + 7]]); return true
-		elif p.y - r < t.o[i + 7] and _out(t.o, i, lx, lz, 0, 0, r, 0, 1) != Vector3.ZERO: hs = 2; hk = k; hi = t.ids[q]; hb = PackedFloat64Array([t.o[i] + k.x * T, t.o[i + 1] + k.y * T, t.o[i + 2], t.o[i + 3], t.o[i + 4], t.o[i + 5], t.o[i + 6], t.o[i + 7]]); return true
+		elif p.y - r < t.o[i + 7] and (t.ids[q] < t.nw or p.y + r > t.o[i + 6]) and _out(t.o, i, lx, lz, 0, 0, r, 0, 1) != Vector3.ZERO: hs = 2; hk = k; hi = t.ids[q]; hb = PackedFloat64Array([t.o[i] + k.x * T, t.o[i + 1] + k.y * T, t.o[i + 2], t.o[i + 3], t.o[i + 4], t.o[i + 5], t.o[i + 6], t.o[i + 7]]); return true
 	return false
-func roof(p: Vector3) -> float: # the highest base building over or under a point, -INF without one
-	var x := p.x + Map.ox; var z := p.z + Map.oz; var h := -INF; if not bt.has(at(x, z)): return h
+func roof(p: Vector3) -> float: # the highest base building or temple over or under a point, -INF without one
+	var x := p.x + Map.ox; var z := p.z + Map.oz; var h := -INF; var W = g.world.temple.by.get(at(x, z))
+	if W != null: for i in range(0, W.size(), 8): if W[i + 7] > h and _out(W, i, x - floorf(x / T) * T, z - floorf(z / T) * T, 0, 0, 5.0, 0, 1) != Vector3.ZERO: h = W[i + 7]
+	if not bt.has(at(x, z)): return h
 	for b in bc.get(Vector2i(floori(x / C), floori(z / C)), []): if bo[b * 8 + 7] > h and _out(bo, b * 8, x, z, 0, 0, 5.0, 0, 1) != Vector3.ZERO: h = bo[b * 8 + 7]
 	return h
 func jet(u: Ent, dt: float) -> void: # only called close to the ground
 	if _air(u.pos, 2.0) or _air(u.pos - u.vel * dt * .5, 2.0): _crash(u)
 func _crash(u: Ent) -> void:
 	if hs == 1 and be[hi].alive: g.damage(be[hi], 250, null, u.pos)
-	elif hs == 2: _hurt(hk, hi, 900)
+	elif hs == 2: _hurt(hk, hi, 900, u.pos)
 	elif hs == 3: fall(hk, hi, atan2(u.vel.x, u.vel.z))
 	stats.crash += 1; u.vel *= .25; g.kill(u, null)
 func heli(u: Ent, dt: float) -> void: # only called close to the ground
@@ -378,7 +398,7 @@ func drone(e: Ent, dt: float) -> bool: # flew into something: the warhead goes o
 	if e.pos.y > Map.ghw(e.pos) + TALL and not bt.has(at(e.pos.x + Map.ox, e.pos.z + Map.oz)): return false
 	var q := shot({owner = null, team = e.team, w = {k = "bullet"}}, e.pos - e.vel * dt, e.pos, Map.gh(e.pos)); if q == Vector3.INF: return false
 	var hit: Ent = be[hi] if hs == 1 and be[hi].alive and be[hi].team != e.team else null; if hs == 1 and be[hi].team == e.team: return false # its own base
-	e.pos = q; if hs == 2 and tiles[hk].o[hi * 8 + 3] > 0: _hurt(hk, hi, e.wp.dmg * Map.meta.DMUL[e.wp.dt].struct)
+	e.pos = q; if hs == 2 and tiles[hk].o[hi * 8 + 3] > 0: _hurt(hk, hi, e.wp.dmg * Map.meta.DMUL[e.wp.dt].struct, q)
 	if e.wp.dmg > 0: g.drn.detonate(e, hit)
 	else: g.drn.lose(e, "flew into a wall")
 	return true

@@ -8,7 +8,7 @@ uniform vec4 mask_at; // world x, z of its corner, size
 uniform vec2 eye; // the camera in world metres
 uniform float reach = 60.0;
 uniform float map_r; // width of the terrain and of its smallest triangles: grass stands on what is drawn, not on the exact height
-uniform float map_st;
+uniform float map_w; // patch_at.z: how much finer the ground is there (temples)
 uniform float cell = .5;
 varying vec3 tone;
 uint mixed(uint n) { n = (n ^ 61u) ^ (n >> 16u); n *= 9u; n ^= n >> 4u; n *= 0x27d4eb2du; return n ^ (n >> 15u); }
@@ -17,7 +17,7 @@ void vertex() {
 	vec4 rnd = vec4(uvec4(seed, seed >> 8u, seed >> 16u, seed >> 24u) & uvec4(255u)) / 255.0; vec2 off = (rnd.xy - .5) * cell * 1.7; vec2 p = at + off; float d = distance(p, eye);
 	float far = d / reach; bool none = far > 1.0 || rnd.w < far * far * .85; vec4 big = vec4(0.0); float h = 0.0; vec2 slope = vec2(0.0);
 	if (!none) {
-		vec2 f = (p + map_r * .5) / map_st, i = floor(f); f -= i; vec2 q = i * map_st - map_r * .5; float h1 = height(q + vec2(map_st, 0.0)), h2 = height(q + vec2(0.0, map_st));
+		float map_st = map_w / max(1.0, patch_at.z); vec2 f = (p + map_r * .5) / map_st, i = floor(f); f -= i; vec2 q = i * map_st - map_r * .5; float h1 = height(q + vec2(map_st, 0.0)), h2 = height(q + vec2(0.0, map_st));
 		if (f.x + f.y <= 1.0) { float h0 = height(q); slope = vec2(h1 - h0, h2 - h0); h = h0 + dot(slope, f); } else { float h3 = height(q + vec2(map_st)); slope = vec2(h3 - h2, h3 - h1); h = h3 - dot(slope, 1.0 - f); }
 		slope /= map_st; vec2 cv = textureLod(cover, (p + half_size) / 200.0 / vec2(textureSize(cover, 0)) + .5 / vec2(textureSize(cover, 0)), 0.0).rg; vec2 vb = mown(p);
 		none = h < 2.0 || length(slope) > .55 || max(vb.x, vb.y) > .05 || rnd.z < cv.r * .45 + cv.g * .9 - .1 || textureLod(mask, (p - mask_at.xy) / mask_at.z, 0.0).r > .3;

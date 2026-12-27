@@ -78,14 +78,15 @@ function colorAt(x,z,h,sl,step,out){
  return out;}
 
 // ================= real-world layout =================
+// The flags of Phanom Rung, Ta Muen Thom and Preah Vihear stand 160 to 430 m beside the temples (temples.js).
 // Flags along the border. side = who holds it at the start ('n' = neutral border temple / crossing).
 const FLAGS_DEF=[
  ['Hat Lek',11.6557,102.9070,'th'],['Koh Kong',11.6153,102.9838,'kh'],['Trat',12.2436,102.5151,'th'],['Bo Rai',12.5728,102.5371,'th'],
  ['Pailin',12.8490,102.6093,'kh'],['Pong Nam Ron',12.9046,102.2640,'th'],['Kamrieng',13.0881,102.4907,'kh'],['Khlong Hat',13.4513,102.2992,'th'],['Phnum Proek',13.2235,102.3955,'kh'],['Sampov Lun',13.4319,102.3757,'kh'],
  ['Aranyaprathet',13.6928,102.5013,'th'],['Poipet',13.6577,102.5634,'kh'],['Sisophon',13.5859,102.9737,'kh'],['Ta Phraya',14.0053,102.8051,'th'],
- ['Thma Puok',13.9399,103.0531,'kh'],['Phanom Rung',14.5320,102.9404,'th'],['Banteay Ampil',14.2366,103.1295,'kh'],['Ta Muen Thom',14.3506,103.2669,'n'],['Samraong',14.1817,103.5176,'kh'],
+ ['Thma Puok',13.9399,103.0531,'kh'],['Phanom Rung',14.5338,102.9416,'th'],['Banteay Ampil',14.2366,103.1295,'kh'],['Ta Muen Thom',14.3506,103.2669,'n'],['Samraong',14.1817,103.5176,'kh'],
  ['Kap Choeng',14.4749,103.5944,'th'],['Sangkha',14.6362,103.8528,'th'],['Chong Sa-ngam',14.3423,104.0648,'n'],['Anlong Veng',14.2322,104.0811,'kh'],
- ['Phu Sing',14.5474,104.1317,'th'],['Trapeang Prasat',14.1869,104.3553,'kh'],['Preah Vihear',14.3915,104.6802,'n'],['Kantharalak',14.6406,104.6499,'th'],
+ ['Phu Sing',14.5474,104.1317,'th'],['Trapeang Prasat',14.1869,104.3553,'kh'],['Preah Vihear',14.3951,104.6786,'n'],['Kantharalak',14.6406,104.6499,'th'],
  ['Choam Ksant',14.2154,104.9412,'kh'],['Nam Khun',14.5839,104.9248,'th'],
 ];
 // Military sites on each side. Structures are laid out around the site point.

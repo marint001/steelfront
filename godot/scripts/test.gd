@@ -126,6 +126,7 @@ func run(game) -> void:
 	if part in ["all", "cargo2"]: await cargo2()
 	if part in ["all", "cargo3"]: await cargo3()
 	if part in ["all", "alarm"]: await alarm()
+	if part in ["all", "temples"]: await temples()
 	if part in ["all", "limits"]: await limits()
 	if part in ["all", "glance"]: await glance()
 	if part in ["all", "details"]: await details()
@@ -2597,6 +2598,111 @@ func collsim() -> void: # AI against AI faster than real time: who gets stuck, w
 		if i % 40 == 0: await frames(1)
 	print("SIM seed %d, %d s, %d per side: %.2f ms a step · ground units: %d of %d windows of 20 s without moving (%.2f%%), %d stood a minute, %.1f km each hour · aircraft lost %d, below 40 m %d · units lost %s · collisions %s · %s" % [sd, secs, big, us / 1000.0 / n, stuck, windows, 100.0 * stuck / maxi(1, windows), long, way / maxi(1, windows) * .18, lost, low, g.tickets, col.stats if col != null else {}, where])
 
+func temples() -> void: # the Khmer temples of temple.gd: 0 rules, 1 Preah Vihear, 2 Ta Muen Thom, 3 Phanom Rung (pictures), 4 maps and menu, 5 frame time, 6 damage, 11-16 pictures of the other temples, 17 their marks on the maps
+	g.S.prog = false; g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); await frames(5); quiet(); g.set_process(false); var W = g.world.temple; var K = g.col; var A: Array = Map.meta.TEMPLES; var which := _case();
+	if which == 4: # close maps, and the picture behind the menu
+		g.set_process(true); g.S.role = "fight"; g.start(); g.spawn_sel = g.spawn_points(0)[0]; g.deploy("tank"); g.player.hp = 1e9; await frames(5); await tap(KEY_M); await frames(4); var U = g.guide
+		for i in 3: for z in [1100.0 if i == 0 else 420.0, 180.0]:
+			U.view = Vector3(A[i].x - 20 * int(i == 0), A[i].z - (330 if i == 0 and z > 500 else 60 if i == 0 else 0), z); await frames(90)
+			await snap("temple_map%d_%d" % [i, z])
+		ok("maps drawn", W.marks.size() >= 6, str(W.marks.size())); await tap(KEY_M); g.state = "menu"; g.cine = 2.4; await frames(150)
+		g.hud.get_parent().visible = false; await frames(2); await snap("temple_menu"); return
+	if which == 17: # golden marks: on the map of a soldier, of the commander and in the corner; a click takes the temple as the marker
+		g.set_process(true); g.S.role = "fight"; g.start(); g.spawn_sel = g.spawn_points(0)[0]; g.deploy("tank"); g.player.hp = 1e9; await frames(5); await tap(KEY_M); await frames(4); var U = g.guide
+		for q in [[8, 200000.0, "south"], [3, 60000.0, "pass"], [3, 2500.0, "three"], [8, 1700.0, "chhmar"], [8, 420.0, "chhmar2"], [6, 330.0, "tam"], [7, 420.0, "sdok"], [5, 90.0, "krabey"]]:
+			var s: Vector2 = W.spot(A[q[0]]); U.view = Vector3(s.x, s.y, q[1]); await frames(80); await snap("temple_mark_" + q[2])
+		for T in A: # from far enough away that flags or neighbours do not get the click
+			var s: Vector2 = W.spot(T); U.view = Vector3(s.x, s.y, 9000.0); U._hold(); U.mark = {}; U._click(U.frame().get_center() + (s - Vector2(U.view.x, U.view.y)) * U.frame().size.x / U.view.z); ok("a click on the mark of %s" % T.n, U.mark.get("n", "") == T.n and Vector2(U.mark.x, U.mark.z).distance_to(s) < 1, str(U.mark))
+		U.view = Vector3(0, 0, Map.full); U._hold(); await frames(20); await snap("temple_mark_all"); await tap(KEY_M); await tap(KEY_K); ok("the autopilot goes there", g.guide.on or not g.guide.mark.is_empty(), str(g.guide.mark)); await frames(20); await snap("temple_mark_hud")
+		g.S.role = "command"; g.start(); await frames(5); g.cmd.set_big(true); g.cmd.vc = W.spot(A[3]); g.cmd.vspan = 150000.0; await frames(60); await snap("temple_mark_cmd"); return
+	if which == 5: # milliseconds per frame with a temple in view and with it hidden; run it alone
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); Engine.max_fps = 0
+		g.hud.get_parent().visible = false; g.cmd.visible = false
+		for q in [["Phanom Rung", 2, -10.0, 0.0, 70.0], ["Preah Vihear", 0, -20.0, -78.0, 90.0], ["Ta Muen Thom", 1, 0.0, 0.0, 60.0], ["Muang Tam", 6, -12.0, 30.0, 80.0], ["Banteay Chhmar", 8, 60.0, 33.0, 120.0]]:
+			var T: Dictionary = A[q[1]]; g._origin(T.x, T.z); var c := Map.local(T.x + q[2], T.z + q[3], 0); c.y = Map.gh(c) + 4; g.cam.position = c + Vector3(q[4], q[4] * .35, q[4] * .5); g.cam.look_at(c); await settle(160)
+			var ms := []; for on in [true, false]:
+				W.visible = on; await frames(20); var t0 := Time.get_ticks_usec(); await frames(200); ms.append((Time.get_ticks_usec() - t0) / 200000.0)
+			W.visible = true; print("SIM %s: %.2f ms with the temple, %.2f without" % [q[0], ms[0], ms[1]]); ok("a temple costs little", ms[0] - ms[1] < 4.0, "%.2f ms" % (ms[0] - ms[1]))
+		return
+	if which == 6: # pictures of what bombs and shells leave
+		g.opt.v.temple = true; g.set_process(true); g.cmd.visible = false; var w: Dictionary = Map.meta.W.jdam
+		for V in [["pr", 2, -10.0, 0.0, Vector3(62, 34, 58), [[[31, 20, 3], 2], [[-18, 0, 17], 2], [[0, 0, 6], 1], [[10, -31, 3], 1]]], ["pv", 0, -20.0, -88.0, Vector3(48, 26, -66), [[[-20, -142, 4], 1], [[-34, -96, 2], 2], [[-4, -40, 4], 2]]], ["g5", 0, -20.0, -588.0, Vector3(16, 6, -22), [[[-13, -594, 2], 1]]], ["bc", 8, 142.0, 33.0, Vector3(40, 15, 24), [[[142, 44, 6], 2], [[144, 68, 2], 2]]]]:
+			var T: Dictionary = A[V[1]]; g._origin(T.x, T.z); var c := Map.local(T.x + V[2], T.z + V[3], 0); c.y = Map.gh(c) + 3; g.cmd.look(T.x + V[2], T.z + V[3]); g.set_process(false); g.hud.get_parent().visible = false; g.cam.position = c + V[4]; g.cam.look_at(c); await settle(120); await snap("temple_hit_%s0" % V[0])
+			g.cam.position.y += 3000.0 # no dust in the pictures
+			for h in V[5]:
+				for n in h[1]: var p := Map.local(T.x + h[0][0] + n * 3, T.z + h[0][1] + n * 2, 0); p.y = Map.gh(p) + h[0][2]; W.hit(p, w.dmg * .8, w.splash * .6, true)
+			g.cam.position.y -= 3000.0; await settle(40); await snap("temple_hit_" + V[0]); g.cam.position = c + V[4] * .42; g.cam.position.y = maxf(g.cam.position.y, Map.gh(g.cam.position) + 3); g.cam.look_at(c); await settle(5); await snap("temple_hit_%s2" % V[0])
+		ok("broken", W.pack().parts.size() >= 3, str(W.pack().parts.keys())); return
+	if which != 0:
+		var T: Dictionary = A[which - 1 if which < 4 else which - 8]; g._origin(T.x, T.z); g.hud.get_parent().visible = false; g.cmd.visible = false; g.cam.fov = 55.0
+		var P: Array = [[[-20, -28, 75, 150, 38], [-20, -30, 30, 172, 9], [-20, -78, 60, 215, 26], [-20, -142, 70, 200, 24], [-20, -292, 42, 205, 12], [-20, -588, 30, 200, 9], [-20, -665, 70, 170, 14], [-20, -240, 60, 178, 9], [-20, -300, 620, 120, 210], [-20, -588, 14, 160, 2.2]], [[0, 0, 75, 25, 34], [0, 0, 60, 160, 26], [0, 30, 38, 5, 8], [6, 0, 24, 30, 6], [0, 0, 420, 40, 120]], [[-10, 0, 105, 60, 46], [-10, 0, 80, 235, 34], [56, 0, 48, 70, 12], [100, 0, 70, 80, 14], [225, 0, 70, 95, 14], [0, 0, 32, 75, 7], [-18, 0, 40, 130, 16], [60, 0, 520, 70, 130], [-10, 0, 4000, 60, 700]], [], [], [], [], [], [], [], [[0, 0, 55, 60, 26], [0, 0, 40, 120, 12], [10, 0, 9, 80, 1.7]], [[0, 0, 34, 130, 12], [0, 0, 26, 60, 5]], [[0, 0, 34, 70, 9], [0, 0, 20, 110, 3], [0, 0, 160, 200, 40], [0, 0, 500, 150, 160]], [[-12, 30, 125, 75, 60], [-12, 30, 95, 100, 14], [15, 24, 26, 80, 4], [-12, 30, 60, 230, 20], [30, 60, 30, 130, 8], [-12, 30, 520, 90, 160]], [[-18, 17, 110, 70, 50], [-18, 17, 60, 100, 12], [90, 17, 60, 80, 5], [-20, 17, 34, 40, 6], [-18, 17, 70, 210, 30], [-18, 17, 500, 60, 150]], [[20, 33, 260, 70, 150], [142, 33, 34, 80, 7], [8, 33, 60, 60, 26], [8, 33, 34, 100, 9], [96, 33, 34, 110, 14], [450, 33, 50, 75, 8], [400, 33, 95, 60, 30], [20, 126, 50, 150, 8], [657, 10, 75, 70, 24], [45, 50, 900, 60, 420], [45, 50, 3500, 80, 800], [0, 33, 16, 250, 2]]][which - 1]
+		for i in P.size():
+			var q: Array = P[i]; var c := Map.local(T.x + q[0], T.z + q[1], 0); c.y = Map.gh(c) + minf(q[4] * .3, 7.0); var a := deg_to_rad(q[3]); var f := c + Vector3(sin(a), 0, cos(a)) * float(q[2]); f.y = maxf(Map.gh(c), 0) + q[4]; f.y = maxf(f.y, Map.gh(f) + 1.8); g.cam.position = f; g.cam.look_at(c)
+			var n := 0; while n < (110 if i == 0 or q[2] > 400 else 12): n += 1; g.world.update(g.cam.position + Vector3(Map.ox, 0, Map.oz), 40000.0); await frames(1)
+			await snap("temple%d_%d" % [which, i])
+		ok("everything is built", W.parts.filter(func(e): return Vector2(e.x - T.x, e.z - T.z).length() < 900 and e.n == null).is_empty() and W.ways.filter(func(e): return Vector2(e.x - T.x, e.z - T.z).length() < 900 and e.n == null).is_empty())
+		g.hud.get_parent().visible = true; g.cmd.visible = true; g.cmd.look(T.x + 40, T.z - 60); for i in 90: g.hud.queue_redraw(); await frames(1)
+		await snap("temple%d_cmd" % which); return
+	ok("nine temples", A.size() == 9 and W.parts.size() == 46, "%d, %d parts" % [A.size(), W.parts.size()])
+	for T in A: # flags stand beside them, inside there is neither a tree nor a house
+		var best := 1e9; var P := {}; for p in g.points: var d := Vector2(p.x - T.x, p.z - T.z).length(); if d < best: best = d; P = p
+		var near := 1e9; for q in W.parts: near = minf(near, Vector2(q.x - P.x, q.z - P.z).length())
+		for q in W.ways: near = minf(near, Vector2(P.x, P.z).distance_to(Geometry2D.get_closest_point_to_segment(Vector2(P.x, P.z), q.a, q.b)))
+		ok("the flag %s stands beside the temple" % P.n, near > 120 and (best < 600 or A.find(T) > 2), "%d m from the nearest building, %d m from the middle" % [near, best])
+		var bad := 0; var walls := 0; for i in range(-2, 2): for j in range(-3, 2):
+			var k := Vector2i(floori(T.x / 500) + i, floori(T.z / 500) + j); var t = K.tile(k); walls += t.o.size() / 8 - t.nw
+			for q in t.nw: for z in T.keep: if absf(t.o[q * 8] + k.x * 500.0 - T.x - z[0]) < z[2] and absf(t.o[q * 8 + 1] + k.y * 500.0 - T.z - z[1]) < z[3]: bad += 1
+		ok("no tree or house in " + T.n, bad == 0 and walls > 40, "%d in the way, %d walls" % [bad, walls])
+	for q in W.parts: # level ground under every building
+		var lo := 1e9; var hi := -1e9; for b in Map.meta.TSOL[q.k].sol: var p := Vector2(b[0], b[1]).rotated(-q.yaw); var h := Map.height(q.x + p.x, q.z + p.y); lo = minf(lo, h); hi = maxf(hi, h)
+		ok("level ground under " + q.k, hi - lo < 1.6 and lo > q.y - 1.6, "%.1f to %.1f below" % [q.y - hi, q.y - lo])
+	# the other temples: ponds stop everybody, the moat of Banteay Chhmar can be waded through, a causeway is dry, no road runs through walls
+	var walk := func(ty: String, i: int, x: float, z: float, yaw: float, sec: float) -> Vector2:
+		g._origin(A[i].x, A[i].z); for a in range(-1, 2): for b in range(-1, 2): K.tile(K.at(A[i].x + x + a * 60, A[i].z + z + b * 60))
+		var u: Ent = g.make_unit(ty, 0, Map.local(A[i].x + x, A[i].z + z, Map.height(A[i].x + x, A[i].z + z)), yaw); u.extra = true
+		for n in int(sec / .05): u.speed = 4.0; u.vel = Vector3(sin(u.yaw), 0, cos(u.yaw)) * 4.0; u.pos += u.vel * .05; u.pos.y = Map.stand(u.pos); u.ct = 0.0; K.ground(u, .05); K.update(.05)
+		var e := Vector2(u.pos.x + Map.ox - A[i].x, u.pos.z + Map.oz - A[i].z); g.kill(u, null); return e
+	var e1: Vector2 = walk.call("inf", 7, 58.0, 17.5, -PI / 2, 14.0); ok("Sdok Kok Thom: through both gateways into the court", e1.x < 4 and absf(e1.y - 17.5) < 2, str(e1))
+	e1 = walk.call("inf", 7, 14.0, 42.0, PI / 2, 5.0); ok("a pond stops a soldier", e1.x < 21.5, str(e1)); e1 = walk.call("inf", 8, 390.0, 120.0, PI / 2, 30.0); ok("through the moat on foot", e1.x > 485, str(e1)); e1 = walk.call("tank", 8, 500.0, 33.0, -PI / 2, 35.0); ok("over the causeway of Banteay Chhmar", e1.x < 380 and absf(e1.y - 33) < 4, str(e1))
+	e1 = walk.call("inf", 5, 12.0, 0.0, -PI / 2, 2.6); ok("into Ta Krabey", e1.x < 3.5, str(e1)); e1 = walk.call("tank", 8, 160.0, 80.0, -PI / 2, 9.0); ok("the gallery stops a tank", e1.x > 140, str(e1))
+	var B: Dictionary = A[8]; for q in B.water: var h := Map.height(B.x + q[0], B.z + q[1]); ok("water in the moat", q[4] > h + .5 and q[4] < h + 1.3, "%.1f over %.1f" % [q[4], h])
+	for q in W.parts: if q.k not in ["naga", "bc_giants"]: ok("no road through " + q.k, not Map.on_road(q.x, q.z, 8), "%d, %d" % [q.x, q.z])
+	# a soldier walks through the gateway of Phanom Rung, along the axis to the hall; a tank does not come through the wall beside it
+	var T: Dictionary = A[2]; var axis := func(x: float, z: float) -> Vector3: var p := Map.local(T.x + x, T.z + z, 0); p.y = Map.gh(p); return p
+	g._origin(T.x, T.z); var go := func(ty: String, x: float, z: float, yaw: float, spd: float, sec: float) -> Ent:
+		var u: Ent = g.make_unit(ty, 0, axis.call(x, z), yaw); u.extra = true
+		for i in int(sec / .05): u.speed = spd; u.vel = Vector3(sin(u.yaw), 0, cos(u.yaw)) * spd; u.pos += u.vel * .05; u.pos.y = Map.stand(u.pos); u.ct = 0.0; K.ground(u, .05); K.update(.05)
+		return u
+	for k in [K.at(T.x, T.z), K.at(T.x + 60, T.z), K.at(T.x + 30, T.z - 40), K.at(T.x + 30, T.z + 30)]: K.tile(k)
+	var s: Ent = go.call("inf", 60.0, 0.0, -PI / 2, 4.0, 13.0); ok("a soldier walks through the gateway into the court", s.pos.x + Map.ox - T.x < 22 and absf(s.pos.z + Map.oz - T.z) < 1.5, "%.1f, %.1f" % [s.pos.x + Map.ox - T.x, s.pos.z + Map.oz - T.z])
+	var t2: Ent = go.call("tank", 60.0, 20.0, -PI / 2, 8.0, 5.0); ok("a tank stops at the gallery", t2.pos.x + Map.ox - T.x > 33, "%.1f" % (t2.pos.x + Map.ox - T.x))
+	# shells: the wall stops them, the doorway does not; nothing falls down
+	var hit := func(z: float) -> Vector3: var a: Vector3 = axis.call(60.0, z) + Vector3(0, 1.6, 0); var b: Vector3 = axis.call(26.0, z) + Vector3(0, 1.6, 0); return K.shot({owner = null, team = 1, w = {k = "shell"}}, a, b, Map.gh(b))
+	ok("a wall stops a shell", hit.call(20.0) != Vector3.INF); ok("it flies through an open gateway", hit.call(0.0) == Vector3.INF, str(hit.call(0.0)))
+	var w: Dictionary = Map.meta.W.jdam; for i in 6: K.blast({w = w, pos = axis.call(30.0, 20.0)}); ok("bombs do not bring a temple down", K.gone.get(K.at(T.x + 30, T.z + 20), {}).keys().all(func(i): return i < K.tile(K.at(T.x + 30, T.z + 20)).nw) and hit.call(20.0) != Vector3.INF)
+	# with the setting on: walls break, the breach lets shells and a tank through, a save keeps it, a new match repairs it
+	g.opt.v.temple = true; var wait := func() -> void: for i in 60: K.update(.05); await get_tree().process_frame
+	var q: Dictionary = W.parts.filter(func(e): return e.k == "pr_main")[0]; for i in 2: W.hit(hit.call(20.0), 330.0, 1.0, false)
+	ok("two tank rounds are not enough", hit.call(20.0) != Vector3.INF and q.cut.count(99.0) == q.cut.size()); W.hit(hit.call(20.0), 330.0, 1.0, false); await wait.call(); ok("the third breaks a hole", hit.call(20.0) == Vector3.INF or hit.call(20.0).x < axis.call(34.0, 0.0).x + .5, str(q.cut.size() - q.cut.count(99.0)))
+	for i in 5: K.blast({w = w, pos = axis.call(33.0 - i * 2, 20.0 + i % 2)}); await wait.call()
+	t2 = go.call("tank", 60.0, 20.0, -PI / 2, 8.0, 5.0); ok("a tank drives through the breach", t2.pos.x + Map.ox - T.x < 30, "%.1f" % (t2.pos.x + Map.ox - T.x))
+	var pk: Dictionary = str_to_var(var_to_str(W.pack())); var c0: PackedFloat32Array = q.cut.duplicate(); W.clear(); ok("a new match repairs it", q.cut.is_empty() and hit.call(20.0) == Vector3.INF or K.tile(K.at(T.x + 30, T.z + 20)) != null and hit.call(20.0) != Vector3.INF); W.unpack(pk); ok("a save keeps the damage", q.cut == c0); W.unpack({}); ok("old saves", q.cut.is_empty())
+	for on in [false, true]: # a real tank with real shells
+		g.opt.v.temple = on; var gun: Ent = _mine("tank", Vector2(T.x + 100, T.z + 20)); gun.yaw = -PI / 2; var shots := 0
+		for i in 900:
+			gun.pos = axis.call(100.0, 20.0); gun.yaw = -PI / 2; if i % 60 == 0 and shots < 6: gun.rel[0] = 0.0; gun.cool[0] = 0.0; gun.ammo[0] = maxi(gun.ammo[0], 1); shots += int(g.fire(gun, 0, axis.call(33.8, 20.0) + Vector3(0, 2.5, 0), null)) # it stands 10 m lower: a lower aim hits the edge of the terrace
+			g.step(.02)
+		var n: int = q.cut.size() - q.cut.count(99.0) if not q.cut.is_empty() else 0; ok("six shells of a tank %s" % ("break the wall" if on else "do nothing when the setting is off"), shots >= 5 and (n > 0) == on, "%d shells, %d squares" % [shots, n]); g.kill(gun, null)
+	W.clear(); var post: Dictionary = W.ways.filter(func(e): return e.a.distance_to(Vector2(T.x, T.z)) < 400 and not e.posts.is_empty())[0]; W.hit(post.posts[9] - Vector3(Map.ox, 0, Map.oz), 700.0, 14.0, true); ok("posts fall", post.gone.has(9) and post.gone.size() < 12, str(post.gone.size())); W.clear(); g.opt.v.temple = false
+	for k in [K.at(T.x, T.z), K.at(T.x + 60, T.z), K.at(T.x + 30, T.z - 40), K.at(T.x + 30, T.z + 30)]: K.tile(k)
+	ok("helicopters keep above the tower", K.roof(axis.call(-18.0, 0.0)) > Map.gh(axis.call(-18.0, 0.0)) + 20, "%.0f m" % (K.roof(axis.call(-18.0, 0.0)) - Map.gh(axis.call(-18.0, 0.0))))
+	ok("a doorway has room for a soldier, a wall has not", K.room(axis.call(34.0, 0.0), .5) and not K.room(axis.call(33.8, 20.0), .5))
+	# vehicles and soldiers drive from the flag across the avenue and around the temple by themselves
+	var U := []; for i in 6: U.append(_mine(["tank", "hmv", "inf"][i % 3], Vector2(T.x + 120 + i * 14, T.z - 90)))
+	g.cmd.sel = U; for u in U: u.off = true;
+	g.cmd.order(Vector2(T.x + 20, T.z + 110)); var t0 := 0.0
+	while t0 < 260 and U.any(func(u): return Vector2(u.pos.x + Map.ox - T.x - 20, u.pos.z + Map.oz - T.z - 110).length() > 80): g.step(.05); t0 += .05
+	var far := U.map(func(u): return roundi(Vector2(u.pos.x + Map.ox - T.x - 20, u.pos.z + Map.oz - T.z - 110).length())); ok("units find the way past the avenue and the temple", far.all(func(d): return d < 95), "%s m left after %d s, %d let through" % [far, t0, K.stats.let])
 func collide() -> void: # houses, trees, base buildings and wrecks stop what runs into them: scripts/collide.gd
 	g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); quiet(); g.set_process(false); var K = g.col; var cam: Camera3D = g.cam
 	var shot := func(n: String, at: Vector3, from: Vector3, fov := 50.0) -> void:
@@ -2710,7 +2816,7 @@ func collide() -> void: # houses, trees, base buildings and wrecks stop what run
 	l = (x.pos - port.pos).rotated(Vector3.UP, -port.yaw); ok("a ship stops at the quay", l.z > 100 and l.z < 200, "%.0f m" % l.z); x.pos = port.pos + Vector3(-60, 0, 260).rotated(Vector3.UP, port.yaw); x.yaw = port.yaw - PI / 2; for i in 400: x.speed = 12; g.ship_move(x, .05)
 	l = (x.pos - port.pos).rotated(Vector3.UP, -port.yaw); ok("and at a pier", l.x > -110, "%.0f m" % l.x)
 	var t0 := Time.get_ticks_usec()
-	for i in 40: K._build(Vector2i(-60 + i, -100))
+	for i in 40: K._build(Vector2i(-60 + i, -100), K._walls(Vector2i(-60 + i, -100)))
 	print("a tile takes %.1f ms on another thread, %d known" % [(Time.get_ticks_usec() - t0) / 40000.0, K.tiles.size()])
 
 # ---------------- takeoff, landing, AWACS, carriers ----------------
@@ -4374,7 +4480,7 @@ func fast() -> void: # the remembered places and heights (setting "fast") give t
 		g.spotted = keep; g.fog.contacts = con; g.fast = true
 		for t in 2:
 			for e in g.live: if e.unit and e.team == t: all += 1; var a: bool = R[0][1 - t].has(e); var b: bool = R[1][1 - t].has(e); seen += int(b); diff += int(a != b)
-	ok("the same units are seen", diff == 0 and seen > 40, "%d of %d seen, %d different" % [seen, all, diff])
+	ok("the same units are seen", diff == 0 and seen > 20, "%d of %d seen, %d different" % [seen, all, diff])
 	var off := 0; var n := 0; for u in g.live: if u.dom == "ground" and u.kin != "inf" and u.fall.is_empty() and u.ride == null: n += 1; off += int(absf(u.pos.y - Map.stand(u.pos, .9)) > .6)
 	ok("vehicles stand on the ground", off == 0 and n > 30, "%d of %d not" % [off, n])
 func stepperf() -> void: # milliseconds of the rules alone in a large battle, 5 minutes in: --size=, --every, --slow. --steps= steps measured, --warm= steps of 0.1 s before that

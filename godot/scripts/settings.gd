@@ -2,7 +2,7 @@ extends Node
 # Settings: graphics, sound, mouse and keys, kept in user://settings.cfg. "High" is the look the game was made with.
 # Keys: the code everywhere asks for the standard key (KEY_T = missile camera). phys() and logic() translate to and from the key the player chose,
 # and t("{T} next") writes the chosen key into a text.
-const STD := {full = false, vsync = true, fps = 0, scale = 100, aa = 1, shadow = 3, trees = 3200, detail = 100, fx = true, fov = 65, view = 100, grass = 2, show = true, compass = true, signs = true, vol = 100, beep = 100, sens = 100, inv = false, mute = true, rest = 120, few = true, fast = true, tip = true} # tip: the commander has not seen the first hint yet
+const STD := {full = false, vsync = true, fps = 0, scale = 100, aa = 1, shadow = 3, trees = 3200, detail = 100, fx = true, fov = 65, view = 100, grass = 2, show = true, compass = true, signs = true, vol = 100, beep = 100, sens = 100, inv = false, mute = true, temple = false, rest = 120, few = true, fast = true, tip = true} # tip: the commander has not seen the first hint yet
 const PRESETS := {low = {scale = 70, aa = 0, shadow = 1, trees = 1200, detail = 40, fx = false, view = 60, grass = 0}, medium = {scale = 85, aa = 1, shadow = 2, trees = 2000, detail = 70, fx = true, view = 80, grass = 1}, high = {scale = 100, aa = 1, shadow = 3, trees = 3200, detail = 100, fx = true, view = 100, grass = 2}, ultra = {scale = 100, aa = 2, shadow = 4, trees = 3200, detail = 160, fx = true, view = 130, grass = 3}}
 const SHADOW := [[], [2048, 300, 0], [4096, 450, 1], [4096, 700, 2], [8192, 1200, 3]] # atlas size, distance in metres, softness
 const KEYS := [
@@ -133,6 +133,7 @@ func show_box() -> void:
 		_pick("Compass", "compass", [[false, "Off"], [true, "On"]]); _pick("Signs over capture points", "signs", [[false, "Off"], [true, "On"]], "Name, owner and distance. The nearest ones you can take also show at the edge of the screen.")
 		_pick("New units wait at their base or flag", "rest", [[0, "No"], [60, "1 min"], [120, "2 min"], [300, "5 min"]], "Commander mode: so long a new unit waits for your order before it decides for itself. It defends itself meanwhile.")
 		_pick("Your radars and missiles", "mute", [[true, "Switch off by themselves"], [false, "Always on"]], "When an anti-radar missile comes, a radar sometimes switches off for 30 to 60 seconds so that the missile misses. It is blind that long.")
+		_pick("Temples", "temple", [[false, "Cannot be damaged"], [true, "Can be damaged"]], "The nine Khmer temples on the map. When they can be damaged, shells and bombs break their walls piece by piece and roofs fall in. You may change it during a match; what is broken stays broken until the next one.")
 	elif tab == "Sound": _slide("Everything", "vol", 0, 100, 5, "%"); _slide("Warning beeps", "beep", 0, 100, 5, "%")
 	else:
 		_slide("Mouse speed", "sens", 10, 300, 5, "%"); _pick("Mouse up and down", "inv", [[false, "Normal"], [true, "Reversed"]]); body.add_child(g.hud._lab("Click a key, then press the new one. Esc cancels." if note == "" else note, 15, g.hud.KH)); var cols := HBoxContainer.new(); cols.add_theme_constant_override("separation", 26); body.add_child(cols)

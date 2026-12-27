@@ -66,6 +66,11 @@ func _tile(V: Dictionary, t: Vector2i, q: Dictionary) -> Array:
 				var X: Transform3D = xf[i]; var b := X.basis; var p := at + Vector2(X.origin.x, X.origin.z) + (Vector2(2.0, 2.0) if shade == 0 else Vector2.ZERO)
 				mm.set_instance_transform_2d(i, Transform2D(Vector2(b.x.x, b.x.z) * s[2], Vector2(b.z.x, b.z.z) * s[2], p)); mm.set_instance_color(i, Color(.04, .06, .03, .45) if shade == 0 else s[3] * q[s[1]][i] * (.85 + .3 * fposmod(X.origin.x * 7.3, 1.0)))
 			var o := MultiMeshInstance2D.new(); o.multimesh = mm; V.things.add_child(o); L.append(o)
+	var W: Array = g.world.temple.marks.get(t, []) # temples: floors, walls, roofs
+	if not W.is_empty():
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_2D; mm.use_colors = true; mm.mesh = square; mm.instance_count = W.size()
+		for i in W.size(): var w: Array = W[i]; mm.set_instance_transform_2d(i, Transform2D(Vector2(w[4], -w[5]) * w[2] * 2, Vector2(w[5], w[4]) * w[3] * 2, at + Vector2(w[0], w[1]))); mm.set_instance_color(i, w[6])
+		var o := MultiMeshInstance2D.new(); o.multimesh = mm; V.things.add_child(o); L.append(o)
 	return L
 func _disc(n: int) -> ArrayMesh:
 	var v := PackedVector2Array(); var r := .7071 if n == 4 else 1.0; for i in n: v.append(Vector2.from_angle(TAU * (i + .5) / n) * r)

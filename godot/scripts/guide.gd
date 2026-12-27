@@ -22,6 +22,7 @@ func put(x: float, z: float) -> void:
 	var n := "Marker"; var bd := 1500.0
 	for p in g.points: var d := Vector2(p.x - x, p.z - z).length(); if d < bd: bd = d; n = p.n
 	for s in g.sites[0] + g.sites[1]: var d := Vector2(s.x - x, s.z - z).length(); if d < bd: bd = d; n = s.n
+	for A in Map.meta.TEMPLES: var d: float = g.world.temple.spot(A).distance_to(Vector2(x, z)); if d < bd: bd = d; n = A.n
 	for B in Map.br: if g.bri.mid(B).distance_to(Vector2(x, z)) < maxf(120, B.L * .7): n = g.bri.name_of(B); bd = 0.0
 	if n != "Marker" and bd > 60: n = "near " + n
 	mark = {x = x, z = z, n = n}; route(); if on: _begin()
@@ -154,11 +155,12 @@ func foe_at(p: Vector2) -> Ent:
 	var kam: bool = g.player.kin in ["kam", "crz"] # a drone truck picks buildings as well
 	for e in g.live: if (e.unit or kam) and g.pil.can_pin(e) and not g.drn.small(e): var d := w.distance_to(Vector2(e.pos.x + Map.ox, e.pos.z + Map.oz)); if d < bd: bd = d; b = e
 	return b
-func _click(p: Vector2) -> void: # a click close to a flag or a base means that place
+func _click(p: Vector2) -> void: # a click close to a flag, a base or a temple means that place
 	if armed != "": _strike(ground_at(p)); return
 	var hit := foe_at(p); if hit != null: g.pil.take(hit); return # a spotted enemy: lock it, for missiles, rockets and kamikaze drones (these also take a building)
 	var w := ground_at(p); var bd := 14 * view.z / frame().size.x; var b := {x = clampf(w.x, -Map.hx, Map.hx), z = clampf(w.y, -Map.hz, Map.hs)}
 	for q in g.points + g.sites[0] + g.sites[1]: var d := w.distance_to(Vector2(q.x, q.z)); if d < bd: bd = d; b = q
+	for A in Map.meta.TEMPLES: var s: Vector2 = g.world.temple.spot(A); if w.distance_to(s) < bd: bd = w.distance_to(s); b = {x = s.x, z = s.y}
 	put(b.x, b.z)
 func draw_map(o: CanvasItem, r: Rect2, P: Callable) -> void: # route and marker, on every map
 	g.art.draw_map(o, r, P); var me: Ent = g.player; var px: float = (P.call(1000.0, 0.0) - P.call(0.0, 0.0)).x / 1000

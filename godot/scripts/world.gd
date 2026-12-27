@@ -19,7 +19,7 @@ var last := Vector3(1e9, 0, 0)
 var tree_m: Mesh; var palm_m: Mesh; var house_m: Mesh; var coco_m: Mesh; var tree_l: Mesh; var palm_l: Mesh # _l: light versions for far away
 var noise_tex: ImageTexture
 var grain: Texture2D
-var zones: Array = []; var col; var grass
+var zones: Array = []; var col; var grass; var temple; var fine := {} # fine: pieces of the finest level that are cut twice more, because a temple stands there
 var air: Array[Rect2] = [] # airbases and naval bases: finer ground from further away, or it covers runways and quays
 
 func setup() -> void:
@@ -48,7 +48,9 @@ func setup() -> void:
 			for it in site["items"]: zones.append([float(it.x), float(it.z), 75.0, 75.0])
 	for f in Map.meta.FLAGS: zones.append([float(f.x), float(f.z), 40.0, 40.0])
 	for r in air: zones.append([r.get_center().x, r.get_center().y, r.size.x / 2, r.size.y / 2])
-func _mown(q: PackedFloat64Array, i: int) -> float: # level area i belongs to: 1 = an airbase, 2 = a naval base, 0 = neither (or it is under water)
+	temple = load("res://scripts/temple.gd").new(); add_child(temple); temple.setup(self)
+func _mown(q: PackedFloat64Array, i: int) -> float: # level area i belongs to: 1 = an airbase or a temple, 2 = a naval base, 0 = neither (or it is under water)
+	for A in Map.meta.get("TEMPLES", []): for p in A.pads: if absf(q[i] - p[0]) < .1 and absf(q[i + 1] - p[1]) < .1: return 1.0
 	if q[i + 4] > 1: for b in Map.meta.BASES: if q[i + 2] > 100 and q[i] > b[0] and q[i] < b[2] and q[i + 1] > b[1] and q[i + 1] < b[3]: return b[4]
 	return 0.0
 func _make_grid() -> void:
@@ -76,7 +78,7 @@ func update(cam_w: Vector3, far: float, dt := .02) -> void: # camera in world co
 	position = Vector3(-Map.ox, 0, -Map.oz)
 	water.position = Vector3(snappedf(cam_w.x, 500), 0, snappedf(cam_w.z, 500)); wmat.set_shader_parameter("origin", Vector2(Map.ox, Map.oz))
 	if cam_w.distance_to(last) > 25: last = cam_w; _lod(cam_w, far)
-	_roads(cam_w); rmat.set_shader_parameter("origin", Vector2(Map.ox, Map.oz)); _stream(rivers, cam_w, RIVER_T, far * .8, _river_tile, 1); _deco(cam_w); if grass: grass.update(cam_w, dt)
+	_roads(cam_w); rmat.set_shader_parameter("origin", Vector2(Map.ox, Map.oz)); _stream(rivers, cam_w, RIVER_T, far * .8, _river_tile, 1); _deco(cam_w); temple.update(cam_w); if grass: grass.update(cam_w, dt)
 func _runway(x: float, z: float, s: float) -> bool: return air.any(func(r): return r.intersects(Rect2(x, z, s, s)))
 func _lod(c: Vector3, far: float) -> void:
 	var alt := maxf(0, c.y - maxf(0, Map.raw(c.x, c.z))) * .7; var n := 0; var st: Array = [[0, 0, 0]]
@@ -85,6 +87,9 @@ func _lod(c: Vector3, far: float) -> void:
 		if x0 > Map.hx or z0 > Map.hs: continue
 		var dx := maxf(maxf(x0 - c.x, 0), c.x - x0 - s); var dz := maxf(maxf(z0 - c.z, 0), c.z - z0 - s); var d := Vector3(dx, alt, dz).length()
 		if d > far: continue
+		if k >= max_k and k < max_k + 2 and d < s * 2.6 and fine.has(Vector2i(t[1] >> (k - max_k), t[2] >> (k - max_k))):
+			for q in 4: st.append([k + 1, t[1] * 2 + (q & 1), t[2] * 2 + (q >> 1)])
+			continue
 		if k < max_k and (d < s * 2.6 or (d < 16000 and s > 1500 and _runway(x0, z0, s)) or (d < s * 12 and _runway(x0, z0, s))):
 			for q in 4: st.append([k + 1, t[1] * 2 + (q & 1), t[2] * 2 + (q >> 1)])
 			continue
@@ -103,8 +108,10 @@ func _make_road_mat() -> void:
 		elif (x == 31 or x == 32) and y < 60: c = Color(.72, .67, .45)
 		im.set_pixel(x, y, c)
 	im.generate_mipmaps(); road_mat = StandardMaterial3D.new(); road_mat.albedo_texture = ImageTexture.create_from_image(im); road_mat.roughness = .9; road_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+func piece(x: float, z: float) -> Vector2i: var s := R / (1 << max_k); return Vector2i(floori((x - C0) / s), floori((z - C0) / s))
 func _mesh_h(x: float, z: float) -> float: # height of the finest terrain triangles
-	var st := R / (1 << max_k) / N; var fx := (x - C0) / st; var fz := (z - C0) / st; var ix := floorf(fx); var iz := floorf(fz); var tx := fx - ix; var tz := fz - iz
+	var st := R / (1 << max_k) / N; if fine.has(piece(x, z)): st /= 4
+	var fx := (x - C0) / st; var fz := (z - C0) / st; var ix := floorf(fx); var iz := floorf(fz); var tx := fx - ix; var tz := fz - iz
 	var X := C0 + ix * st; var Z := C0 + iz * st; var h1 := Map.height(X + st, Z); var h2 := Map.height(X, Z + st)
 	if tx + tz <= 1: var h0 := Map.height(X, Z); return h0 + (h1 - h0) * tx + (h2 - h0) * tz
 	var h3 := Map.height(X + st, Z + st); return h3 + (h2 - h3) * (1 - tx) + (h1 - h3) * (1 - tz)
