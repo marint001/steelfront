@@ -1,10 +1,10 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-27 (0.26.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-27 (0.27.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
-> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.26.0 is finished; read "Next to build" and ask me what comes next.
+> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.27.0 is finished; read "Next to build" and ask me what comes next.
 
 ## Next to build
 
@@ -18,10 +18,12 @@ Nothing is waiting: everything from the list of 2026-12-27 is in 0.26.0, except 
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.26.0, `dist/SteelFront-Godot-0.26.0.exe` | Playable. All new work goes here |
+| **Godot (main)** | 0.27.0, `dist/SteelFront-Godot-0.27.0.exe` | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
+
+0.27.0 (units sorted into groups): only the parts that touch the unit lists or the order of the units were run on 2026-12-27, from the source: `board --case=2`, `army`, `roster`, `riders`, `tech`, `core`, `yard`, `special`, `sandbox`, `command`, `old_ru`. All passed at once.
 
 0.26.0: every part of the self-test was run on 2026-12-27 from the source, 138 and 6 more cases, at most five at once, `perf`, `grass` and `trees` alone. 133 passed at once. `support` and `posts --case=2` asked who sees whom right after making a unit (new units now count from the next step, and the tests sort them in), `weapons --case=5` aimed at a base without buildings (test corrected), `loads2` depends on chance; all four passed when repeated. `board` and `alarm` pass case by case and fail as a whole, in 0.25.0 too. `convoy --case=0` failed in 0.25.0 too, for the same reason as `support`; corrected.
 
@@ -627,7 +629,7 @@ Built in 0.10.0 on the owner's requests.
 
 - **Pause:** `g.still` stops `step()`, but the camera, selecting, orders, buying and strikes go on. Space or the Pause button in Commander mode. Esc still opens the pause screen, which stops everything.
 - **List of units** (key O): every unit with its health, what it is doing (`cmd.doing`) and the nearest place (`cmd.place`), filters by type and state, and a map. Click rows, then click the map: a flag comes before the units around it, a seen enemy is attacked. It also works for the allies while playing as one unit; the battle then stands still while the window is open. Under Free such orders end two minutes after arrival.
-- **Deploy page** (key I, or the button on the panel): choose a unit on the left, then click one of the green flags or bases (`cmd.starts`). `cmd.buy(type, place)` without a place takes the nearest one to the camera.
+- **Deploy page** (key I, or the button on the panel): choose a unit on the left, then click one of the green flags or bases (`cmd.starts`). `cmd.buy(type, place)` without a place takes the nearest one to the camera. Units stand in groups (Soldiers, Tanks and transport, ...) here, on the respawn screen and in the list of units: `GROUPS` in `game.gd`, which also sorts `g.ORDER` and `g.ALL`.
 - **Lines:** the mouse on a unit shows the road it takes and what it is doing, in the 3D view and on every map; selected units show it all the time. Green is your order, red an attack, yellow a repair, pale blue its own decision. `cmd.dest(u)` never follows an enemy that nobody sees: it uses the last known place or shows nothing.
 - **Big map** (key M in Commander mode): everything right of the panel, opens on all your units, with a line and a label ("Tanks > Pailin") for each one that is moving. `hud.draw_map` takes a rectangle of any shape; the span is its width.
 - Units carry corner brackets with the name above and the distance below (`marks()` in `hud.gd`), as in the picture the owner put in `images/`: from the player, in Commander mode from the camera. Names never cover each other; the unit at the crosshair or mouse and selected units get theirs first. Only spotted enemies have one.

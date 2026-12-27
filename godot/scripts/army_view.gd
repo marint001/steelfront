@@ -5,12 +5,12 @@ extends RefCounted
 const GOLD := Color(1, .82, .3); const GOOD := Color(.62, .96, .62); const BAD := Color(1, .5, .42)
 const KIND := {all = "All", wait = "Waiting", move = "On the way", fight = "Fighting", hurt = "Damaged"}
 const COL := {n = 34.0, hp = 262.0, what = 346.0, place = 566.0}; const HEAD := {n = "Unit", hp = "Health", what = "Doing", place = "Near"}
-var NEWROW := 19.0; const NC := {k = 12.0, n = 100.0, v = 282.0, c = 356.0, b = 424.0, h = 466.0, r = 526.0, s = 606.0}; const NH := {k = "Type", n = "Unit", v = "Speed", c = "Costs", b = "Time", h = "You have", r = "Reserve", s = ""}; const PLUS := 44.0 # from the minus to the plus of the reserve
-const ROW := 26.0; const W := 760.0; const H := 546.0; const MAP := 640.0
+var NEWROW := 19.0; const NC := {g = 10.0, k = 124.0, n = 212.0, v = 394.0, c = 468.0, b = 536.0, h = 578.0, r = 638.0, s = 718.0}; const NH := {g = "Group", k = "Type", n = "Unit", v = "Speed", c = "Costs", b = "Time", h = "You have", r = "Reserve", s = ""}; const PLUS := 44.0 # from the minus to the plus of the reserve
+const ROW := 26.0; const W := 760.0; const WS := 872.0; const H := 546.0; const MAP := 640.0
 var h; var g; var C; var box: PanelContainer; var head: Label; var types: GridContainer; var kinds: HBoxContainer; var list: Control; var bar: VScrollBar; var map: Control; var hint: Label; var still_b: Button; var close_b: Button; var bt := {}; var tb := {}; var kb := {}
 var page := "units"; var units: VBoxContainer; var shop: VBoxContainer; var goods: Control; var acts: HBoxContainer; var works: Label; var kits: HBoxContainer; var kitl: Label; var crew: HBoxContainer; var men := {}; var tip: Label; var kit_of := ""; var tabs := {}; var pick := "tank"; var can: Array = []; var why := {}; var have := {}; var over: Ent = null # can: places where pick can start
 var acts2: HBoxContainer; var beat := false # the next click on the map says where to patrol
-var L: Array = []; var type := "*"; var kind := "all"; var sort := "n"; var last: Ent = null; var t := 0.0; var from := "" # L: rows [unit, doing, kind, place]; from: the game state it was opened in
+var L: Array = []; var V: Array = []; var type := "*"; var kind := "all"; var sort := "n"; var last: Ent = null; var t := 0.0; var from := "" # L: rows [unit, doing, kind, place]; V: the same rows with the names of the groups between them; from: the game state it was opened in
 var vc := Vector2.ZERO; var span := 0.0; var drag := {}; var mouse := Vector2.INF; var said := ""; var said_c := GOOD
 func setup(hud) -> void:
 	h = hud; g = h.g; box = h._box("Your units"); var v: VBoxContainer = box.get_child(0); v.get_child(0).queue_free(); v.add_theme_constant_override("separation", 7)
@@ -18,9 +18,9 @@ func setup(hud) -> void:
 	head = h._lab("", 16, h.INK); head.size_flags_horizontal = Control.SIZE_EXPAND_FILL; head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; top.add_child(head)
 	still_b = h._btn("", func(): g.still = not g.still; t = 0); still_b.toggle_mode = true; still_b.custom_minimum_size.x = 150; top.add_child(still_b); close_b = h._btn("", close, true); top.add_child(close_b)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 16); v.add_child(row)
-	shop = VBoxContainer.new(); shop.custom_minimum_size.x = W; shop.add_theme_constant_override("separation", 8); row.add_child(shop); h.country(shop, func(): t = 0); goods = Control.new(); goods.custom_minimum_size = Vector2(W, NEWROW * (g.ORDER.size() + 1)); goods.draw.connect(_draw_goods); goods.gui_input.connect(_goods_input); shop.add_child(goods)
-	kits = HBoxContainer.new(); kits.custom_minimum_size.y = 28; shop.add_child(kits); kitl = h._lab("", 14, h.INK); kitl.custom_minimum_size = Vector2(410, 40); kitl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; kitl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var low := HBoxContainer.new(); low.custom_minimum_size = Vector2(W, 40); low.add_theme_constant_override("separation", 16); shop.add_child(low); crew = HBoxContainer.new(); crew.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; low.add_child(crew); low.add_child(kitl) # soldiers on board, and next to it what the unit is for
+	shop = VBoxContainer.new(); shop.custom_minimum_size.x = WS; shop.add_theme_constant_override("separation", 8); row.add_child(shop); h.country(shop, func(): t = 0); goods = Control.new(); goods.custom_minimum_size = Vector2(WS, NEWROW * (g.ORDER.size() + 1)); goods.draw.connect(_draw_goods); goods.gui_input.connect(_goods_input); shop.add_child(goods)
+	kits = HBoxContainer.new(); kits.custom_minimum_size.y = 28; shop.add_child(kits); kitl = h._lab("", 14, h.INK); kitl.custom_minimum_size = Vector2(522, 40); kitl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; kitl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var low := HBoxContainer.new(); low.custom_minimum_size = Vector2(WS, 40); low.add_theme_constant_override("separation", 16); shop.add_child(low); crew = HBoxContainer.new(); crew.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; low.add_child(crew); low.add_child(kitl) # soldiers on board, and next to it what the unit is for
 	crew.add_child(h._lab("Soldiers on board", 15, h.KH)); men.less = _small(crew, "−", func(): _men(-1), 28); men.n = h._lab("", 15, h.INK); men.n.custom_minimum_size.x = 62; men.n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; crew.add_child(men.n); men.more = _small(crew, "+", func(): _men(1), 28); men.cost = h._lab("", 14, h.DIM); men.cost.custom_minimum_size.x = 76; crew.add_child(men.cost)
 	for c in [crew, men.less, men.more]: c.tooltip_text = "How many soldiers start in every new one you order. They are paid when it starts. A helicopter also fetches this many from its base each time, with 0 it waits there"
 	var l := VBoxContainer.new(); units = l; l.custom_minimum_size.x = W; l.add_theme_constant_override("separation", 5); row.add_child(l)
@@ -110,7 +110,11 @@ func _refresh() -> void:
 		if sort == "what" and a[1] != b[1]: return a[1] < b[1]
 		if sort == "place" and a[3] != b[3]: return a[3] < b[3]
 		var i: int = id.call(a[0]); var j: int = id.call(b[0]); return i < j if i != j else a[0].d.n < b[0].d.n if a[0].d.n != b[0].d.n else a[0].get_instance_id() < b[0].get_instance_id())
-	for k in ["*"] + g.ORDER:
+	V = []; var gr := ""
+	for q in L:
+		var G: String = g.group(q[0].type); if sort == "n" and G != gr: gr = G; V.append(G)
+		V.append(q)
+	for k in ["*"] + g.ALL:
 		if not tb.has(k): tb[k] = _small(types, "", func(): type = k; bar.value = 0, 122)
 		tb[k].visible = k == "*" or cnt.has(k); tb[k].text = "All types  %d" % A.size() if k == "*" else "%s  %d" % [C.SHORT[k], cnt.get(k, 0)]; tb[k].set_pressed_no_signal(type == k)
 	for k in kb: kb[k].text = "%s  %d" % [KIND[k], kn[k]]; kb[k].set_pressed_no_signal(kind == k)
@@ -122,7 +126,7 @@ func _refresh() -> void:
 	bt.eye.disabled = not C.sel.any(g.eye_.can); bt.atm.disabled = not C.sel.any(g.ext.can); bt.gsh.disabled = not C.sel.any(g.ext.room)
 	bt.all.disabled = L.is_empty(); bt.pos.disabled = n != 1
 	if page == "new": _refresh_new(cnt); return
-	bar.max_value = L.size() * ROW; bar.page = H - ROW; bar.step = 1; bar.visible = bar.max_value > bar.page
+	bar.max_value = V.size() * ROW; bar.page = H - ROW; bar.step = 1; bar.visible = bar.max_value > bar.page
 	hint.text = said if said != "" else "Click units in the list, then click the map to send them there." if n == 0 else "Click the middle of the area where they should patrol." if beat else "Click the map to send %s there, or click an enemy to attack it." % ("this unit" if n == 1 else "these %d units" % n); hint.add_theme_color_override("font_color", said_c if said != "" else h.INK)
 	list.queue_redraw()
 func _refresh_new(cnt: Dictionary) -> void:
@@ -149,11 +153,15 @@ func _kits() -> void: # the loadouts of the chosen unit
 func _draw_goods() -> void:
 	var f := func(x: float, y: float, s: String, w: float, c: Color) -> void: goods.draw_string(h.font, Vector2(x, y + 15), _cut(s, w), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
 	goods.draw_rect(Rect2(Vector2.ZERO, goods.size), Color(0, 0, 0, .3)); goods.draw_rect(Rect2(0, 0, goods.size.x, NEWROW), Color(.13, .16, .12)); for k in NC: f.call(NC[k], 0, NH[k], 120, h.DIM)
+	var gr := ""
 	for i in g.ORDER.size():
 		var k: String = g.ORDER[i]; var y: float = (i + 1) * NEWROW; var d: Dictionary = g.udef(0, k); var no: String = why.get(k, ""); var c: Color = h.INK if no == "" else h.DIM
 		if k == pick: goods.draw_rect(Rect2(0, y, goods.size.x, NEWROW - 1), Color(GOLD, .24))
 		elif i % 2 == 1: goods.draw_rect(Rect2(0, y, goods.size.x, NEWROW - 1), Color(1, 1, 1, .035))
 		f.call(NC.k, y, C.SHORT[k], 100, c); f.call(NC.n, y, d.n, NC.v - NC.n - 6, c); f.call(NC.v, y, speed(d)[0], NC.c - NC.v - 4, c); f.call(NC.c, y, "%d supply" % g.tech.price(0, k) if g.tech.gen(0, k) >= 0 else "locked", 80, c); f.call(NC.b, y, "now" if g.ros.instant(k) else "%d s" % g.yard.TIME[k], 44, c); f.call(NC.h, y, str(have.get(k, 0)), 50, c); _stock_cell(k, y); f.call(NC.s, y, no if no != "" else d.role, goods.size.x - NC.s - 6, BAD.lightened(.2) if no != "" else h.DIM)
+		var G: String = g.group(k); if G == gr: continue
+		gr = G; if i > 0: goods.draw_line(Vector2(0, y), Vector2(goods.size.x, y), Color(h.KH, .45))
+		var two := G.replace(" and ", " and\n").split("\n"); for j in two.size(): f.call(NC.g, y + j * NEWROW, two[j], NC.k - NC.g - 4, h.KH) # a group with "and" has at least two units
 func _stock_cell(k: String, y: float) -> void: # minus, how many stand ready (and are being built), plus
 	var n: int = g.yard.held(0, k, g.fac(0)); var m: int = g.yard.making(0, k, g.fac(0)); var more: bool = C.no_stock(k) == ""
 	for q in [[0.0, "−", n + m > 0], [PLUS, "+", more]]: goods.draw_rect(Rect2(NC.r + q[0], y + 1, 20, 18), Color(1, 1, 1, .16 if q[2] else .04)); goods.draw_string(h.font, Vector2(NC.r + q[0], y + 15), q[1], HORIZONTAL_ALIGNMENT_CENTER, 20, 15, h.INK if q[2] else h.DIM)
@@ -178,8 +186,9 @@ func _deploy(p: Vector2) -> void:
 	h.msg_t = 0
 func _draw_list() -> void:
 	list.draw_rect(Rect2(0, 0, list.size.x, list.size.y), Color(0, 0, 0, .3)); var y0: float = ROW - bar.value; var f := func(x: float, y: float, s: String, w: float, c: Color) -> void: list.draw_string(h.font, Vector2(x, y + 18), _cut(s, w), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
-	for i in range(maxi(0, int(bar.value / ROW)), mini(L.size(), int((bar.value + H) / ROW) + 1)):
-		var q: Array = L[i]; var u: Ent = q[0]; var y: float = y0 + i * ROW; var on: bool = C.sel.has(u); if on: list.draw_rect(Rect2(0, y, list.size.x, ROW - 1), Color(GOLD, .2))
+	for i in range(maxi(0, int(bar.value / ROW)), mini(V.size(), int((bar.value + H) / ROW) + 1)):
+		var y: float = y0 + i * ROW; if V[i] is String: list.draw_rect(Rect2(0, y, list.size.x, ROW - 1), Color(h.KH, .1)); f.call(9.0, y, V[i], 400, h.KH); continue
+		var q: Array = V[i]; var u: Ent = q[0]; var on: bool = C.sel.has(u); if on: list.draw_rect(Rect2(0, y, list.size.x, ROW - 1), Color(GOLD, .2))
 		elif i % 2 == 1: list.draw_rect(Rect2(0, y, list.size.x, ROW - 1), Color(1, 1, 1, .035))
 		list.draw_rect(Rect2(9, y + 6, 13, 13), GOLD if on else Color(1, 1, 1, .5), on, -1.0 if on else 1.5)
 		if on: list.draw_polyline(PackedVector2Array([Vector2(11.5, y + 12.5), Vector2(14.5, y + 15.5), Vector2(19.5, y + 9)]), Color(.1, .1, .06), 2, true)
@@ -193,7 +202,7 @@ func _cut(s: String, w: float) -> String: # to the width of its column
 	while s.length() > 1 and h.font.get_string_size(s + "…", HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > w: s = s.left(-1)
 	return s + "…"
 func _list_input(e: InputEvent) -> void: # click: on or off. Shift: everything from the last one to here
-	if e is InputEventMouseMotion: var j := int((e.position.y - ROW + bar.value) / ROW); over = L[j][0] if e.position.y >= ROW and j >= 0 and j < L.size() else null; return
+	if e is InputEventMouseMotion: var j := int((e.position.y - ROW + bar.value) / ROW); over = V[j][0] if e.position.y >= ROW and j >= 0 and j < V.size() and V[j] is Array else null; return
 	if not (e is InputEventMouseButton and e.pressed): return
 	match e.button_index:
 		MOUSE_BUTTON_WHEEL_UP: bar.value -= ROW * 3
@@ -203,8 +212,8 @@ func _list_input(e: InputEvent) -> void: # click: on or off. Shift: everything f
 			if e.position.y < ROW:
 				for k in COL: if e.position.x >= COL[k]: sort = k
 				return
-			var i := int((e.position.y - ROW + bar.value) / ROW); if i < 0 or i >= L.size(): return
-			var u: Ent = L[i][0]; var a := -1; for j in L.size(): if L[j][0] == last: a = j
+			var i := int((e.position.y - ROW + bar.value) / ROW); if i < 0 or i >= V.size() or V[i] is String: return
+			i = L.find(V[i]); var u: Ent = L[i][0]; var a := -1; for j in L.size(): if L[j][0] == last: a = j
 			if e.shift_pressed and a >= 0:
 				for j in range(mini(a, i), maxi(a, i) + 1): if not C.sel.has(L[j][0]): C.sel.append(L[j][0])
 			elif C.sel.has(u): C.sel.erase(u)

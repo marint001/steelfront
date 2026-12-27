@@ -115,7 +115,7 @@ legacy/                 the old single-file 4 km version, for reference
 - Weapon kinds (`W[x].k`): `bullet`, `shell` (auto-solved ballistic arc to the crosshair; `indirect:true` for howitzers, which ignore line of sight), `rocket`, `missile` (`lock:'air'|'ground'` homing, or `guide:'point'` to the aim point, `loft` for top-attack/arcing), `bomb` (`guide:'point'` = JDAM), `rod` (orbital).
 - Damage = `w.dmg * DMUL[w.dt][target.cls]`. Splash falls off linearly over `w.splash`.
 - Weapon buttons: LMB = weapon 0, RMB = weapon 1, E = weapon 2.
-- Adding a unit: add `DEF` entry + `BUILD` model (muzzles in `mz`) + `ORDER`/`MIX`/`NEED`; the spawn menu, HUD and AI pick it up automatically. Adding a weapon: add a `W` entry and reference it from a unit's `w` list.
+- Adding a unit: add `DEF` entry + `BUILD` model (muzzles in `mz`) + `ORDER`/`MIX`/`NEED`; the spawn menu, HUD and AI pick it up automatically. In Godot also add it to a group in `GROUPS` (`game.gd`), or it stands under "Others". Adding a weapon: add a `W` entry and reference it from a unit's `w` list.
 - Get definitions with `unitDef(team,type)` / `strDef(team,type)`, never `DEF[type]`, or the faction is ignored. Never hard-code a weapon key; use properties (`strat`, `vls`, `ballistic`, `lock`, `k`).
 - Passengers have `u.in` set and are left out of `live`. Structures with `def.aux` are point defences: skip them wherever objectives, spawn points or tickets are counted.
 - `state` is `menu|spawn|play|dead|end|cmd`. In `cmd` there is no `player`. `rethink(u)` makes a unit choose a new goal; setting `ai.gt=0` alone keeps a long drive going.

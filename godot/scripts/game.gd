@@ -4,7 +4,23 @@ const TEAMCSS := [Color(.36, .65, 1), Color(1, .36, .3)]
 const DIFFS := [{spread = .035, react = .6, rof = 1.8, dmg = .6}, {spread = .02, react = 1.0, rof = 1.3, dmg = 1.0}, {spread = .011, react = 1.5, rof = 1.05, dmg = 1.3}]
 var S := {side = "th", fb = "mix", fr = "mix", size = 64, diff = 1, mode = "capture", role = "fight", prog = true, start = 10, hold = 60, pts = 2000, empty = false}
 var DF: Dictionary = DIFFS[1]
-var W: Dictionary; var FAC: Dictionary; var ORDER: Array; var ALL: Array # ALL: every unit type; ORDER: those Blue can have, without the launchers of the other country
+var W: Dictionary; var FAC: Dictionary; var ORDER: Array; var ALL: Array # ALL: every unit type; ORDER: those Blue can have, without the launchers of the other country. Both are sorted like GROUPS
+const GROUPS := { # headings of the deploy page, the respawn screen and the list of units, in this order
+	"Soldiers": ["inf", "snip", "scout", "fpv"],
+	"Tanks and transport": ["tank", "apc", "hmv"],
+	"Artillery and missiles": ["spg", "mlrs", "crz", "dti", "d11a", "phl3", "rm70"],
+	"Air defence and support": ["aa", "jam", "dradar"],
+	"Drones": ["kam", "kamj", "uav", "uavl"],
+	"Helicopters": ["heli", "uh60"],
+	"Fighters and attack planes": ["jet", "lfgt", "hfgt", "cas"],
+	"Bombers and large planes": ["bomber", "sbomb", "awacs", "cargo"],
+	"Ships and boats": ["ship", "cv", "lcu", "rboat", "usv"]}
+func group(ty: String) -> String:
+	for G in GROUPS: if GROUPS[G].has(ty): return G
+	return "Others" # a new unit that is not in the table yet
+func sorted_types() -> Array:
+	var L := []; for G in GROUPS: L.append_array(GROUPS[G].filter(func(k): return Map.meta.ORDER.has(k)))
+	return L + Map.meta.ORDER.filter(func(k): return not L.has(k))
 var world; var fx; var hud; var cmd; var tr; var fog; var hunt; var tech; var save; var drn; var lit; var opt; var ld; var ext; var crz; var spt; var eye_; var sup := [20.0, 20.0]; var focus := [[], []]; var defend := [[], []]; var strat_t := [0.0, 7.0]; var fix_t := 0.0; var ally := {x = 0.0, z = 0.0, t = 0.0}
 var cam: Camera3D; var env: Environment; var sun: DirectionalLight3D
 var ents: Array[Ent] = []; var live: Array[Ent] = []; var projs: Array = []; var grid := {}; var pool := {}; var art; var rep; var fort; var wr; var col; var ops; var haul; var yard; var guide; var sup_; var war; var scp
@@ -28,7 +44,7 @@ func udef(t: int, ty: String, gen := -1, f := "") -> Dictionary: # f: country, o
 	var F: Dictionary = FAC[f if f != "" else fac(t)]; return F.odef[ty] if gen == 0 and F.odef.has(ty) else F.def[ty]
 
 func _ready() -> void:
-	W = Map.meta.W; FAC = Map.meta.FAC; ALL = Map.meta.ORDER.duplicate(); ORDER = ALL.duplicate(); scp = load("res://scripts/scope.gd").new(); scp.g = self; city = load("res://scripts/city.gd").new(); city.g = self; sand = load("res://scripts/sandbox.gd").new(); sand.g = self; rfx = load("res://scripts/roads.gd").new(); rfx.g = self; _environment()
+	W = Map.meta.W; FAC = Map.meta.FAC; ALL = sorted_types(); ORDER = ALL.duplicate(); scp = load("res://scripts/scope.gd").new(); scp.g = self; city = load("res://scripts/city.gd").new(); city.g = self; sand = load("res://scripts/sandbox.gd").new(); sand.g = self; rfx = load("res://scripts/roads.gd").new(); rfx.g = self; _environment()
 	world = Node3D.new(); world.set_script(load("res://scripts/world.gd")); add_child(world); world.setup()
 	fx = Node3D.new(); fx.set_script(load("res://scripts/fx.gd")); add_child(fx); fx.setup(world.grain, cam)
 	for f in Map.meta.FLAGS: points.append(_flag(f))
