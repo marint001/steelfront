@@ -142,9 +142,12 @@ func call_up(L: Array, V: Array) -> int: # everybody goes to the nearest of thes
 	return n
 func _here(u: Ent) -> Dictionary: var o := order_at(u.pos.x + Map.ox, u.pos.z + Map.oz); o.stay = true; return o
 func _send(u: Ent, p: Vector3) -> void: u.ord.x = p.x + Map.ox; u.ord.z = p.z + Map.oz; u.ord.done = -1.0; g.pick_goal(u)
-func call_off(v: Ent) -> void: # those who are not in yet stay where they are
+func call_off(v: Ent) -> void: # those who are not in yet stay where they are, those who had jumped out go on by foot
 	if not v.job.has("seat"): return
-	for u in v.job.wait: if u.alive and u.in_v == null and u.ord.get("board") == v: u.ord = {}; rethink(u)
+	for u in v.job.wait:
+		if not u.alive or u.in_v != null or u.ord.get("board") != v: continue
+		u.ord = u.ord.get("back", {}); if u.ord.is_empty(): rethink(u)
+		else: g.pick_goal(u)
 	v.job = {}
 func loading(dt: float) -> void:
 	lift_t -= dt; if lift_t > 0: return
@@ -168,6 +171,10 @@ func _load(v: Ent, dt: float) -> void:
 		if Vector2(u.ord.x - to.x - Map.ox, u.ord.z - to.z - Map.oz).length() > (8.0 if to == v.pos else 60.0): _send(u, to)
 func _loaded(v: Ent) -> void:
 	call_off(v); var n := v.cargo.size()
+	if v.ord.has("back"): # they had jumped out because of a missile (squad.gd): on with what it was doing
+		v.ord = v.ord.back; if v.ord.is_empty(): rethink(v)
+		else: g.pick_goal(v)
+		return
 	if not v.is_player:
 		v.ord = {} if n == 0 else _here(v)
 		if n > 0: v.ord.full = true; v.ord.done = g.match_t; v.ord.keep = v.dom == "heli" # a helicopter waits in the air
@@ -359,7 +366,7 @@ func rethink(u: Ent) -> void: u.goal = Vector3.INF; u.gt = 0
 func think(u: Ent) -> void:
 	if u.extra or not u.fall.is_empty() or u.ride != null and u.ord.is_empty() or (not commanding() and u.ord.is_empty()): return
 	var o := u.ord; var au: int = g.autonomy(u.team)
-	if o.get("board") is Ent and not o.board.alive: u.ord = {}; rethink(u); o = u.ord # the transport is lost
+	if o.get("board") is Ent and not o.board.alive: u.ord = o.get("back", {}); rethink(u); o = u.ord # the transport is lost
 	if not o.is_empty():
 		if o.esc != null: # x and z follow the escorted ship, see guard()
 			if not o.esc.alive: u.ord = {}; rethink(u)

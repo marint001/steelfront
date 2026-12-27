@@ -209,9 +209,9 @@ func _kam(e: Ent, dt: float) -> void: # flies to px.tpt, fixed at the launch. e.
 func detonate(e: Ent, hit: Ent) -> void:
 	if not e.alive: return
 	var w := e.wp; var o := e.own; var tx := "MISS"; var good := false; e.px.dead = true
-	g.alm.open(w, e.team, e.pos, e.d.n)
+	g.alm.open(w, e.team, e.pos, e.d.n); g.evt.begin(e.px); g.evt.with = e.d.n
 	if hit != null: g.damage(hit, w.dmg * Map.meta.DMUL[w.dt][hit.cls], o); _count(e.type, 1); good = true; tx = ("HIT " if hit.alive else "DESTROYED ") + hit.d.n
-	var r: Array = g.splash(e.pos, w, o, e.team, hit); g.alm.close()
+	var r: Array = g.splash(e.pos, w, o, e.team, hit); g.alm.close(); g.evt.end()
 	if hit == null and r[0] > 0: good = true; _count(e.type, 1); tx = "SPLASH HIT · %d target%s" % [r[0], "s" if r[0] > 1 else ""]
 	if good: g.raid.struck(e.px)
 	g.fx.boom(e.pos, maxf(4, w.splash * .6)); _end(e, tx, good)

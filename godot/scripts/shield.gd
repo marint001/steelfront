@@ -79,7 +79,7 @@ func _guns(e: Ent, D: Dictionary, dt: float, scan: bool) -> void:
 			for c in L: if _good(e, q, K, c[1]): var s: float = c[0] * (1.0 if c[1] is Dictionary or K.p > 0 else .8) + 6.0 * _taken(G, q, c[1]) - (1.5 if q.tgt != null and is_same(q.tgt, c[1]) else 0.0); if s < bs: bs = s; best = c[1]
 			if best != null and (q.tgt == null or not is_same(q.tgt, best)): q.sw = 0.0 if best is Dictionary and q.tgt == null and q.idle > 1 and g.alm.early(best) else SWING; _aims(q, best)
 		if q.tgt == null:
-			q.idle += dt; if q.idle > QUIET and q.left < K.secs: q.left = minf(K.secs, q.left + K.secs / K.rel * dt)
+			q.idle += dt; if q.idle > (QUIET if e.unit else g.cnd.CALM) and q.left < K.secs: q.left = minf(K.secs, q.left + K.secs / K.rel * dt)
 			continue
 		q.idle = 0.0; if q.sw > 0: q.sw -= dt; continue
 		_burst(e, q, K, dt); if q.left <= 0: q.left = 0.0; q.rel = K.rel

@@ -4,6 +4,26 @@ extends RefCounted
 # Ammunition is never limited: magazines fill up again for nothing (owner, 2026-12-26). Ent.sh has the guns and defence missiles of shield.gd, Ent.ammo everything else.
 const LOW := .34; const GREEN := Color(.5, .85, .42); const GOLD := Color(1, .82, .3); const RED := Color(1, .4, .33); const AMMO := Color(.5, .76, 1)
 var g
+const CALM := 5.0 # seconds without a target after which a base or flag defence fills up a magazine that is not empty yet (owner, 2026-12-27)
+var rest := {}; var t := 0.0 # rest: {defence that is not full: [seconds without a target, parts of a round per weapon ..., part of a defence missile]}
+func clear() -> void: rest.clear(); t = 0.0
+func full(e: Ent) -> bool:
+	if e.da > 0: return false
+	for i in e.w.size(): if e.w[i].rel > 0 and e.w[i].k != "drone" and e.ammo[i] < e.w[i].mag: return false
+	return true
+func update(dt: float) -> void: # one round or missile after the other, as fast as a whole magazine is loaded. It can shoot all the time, and stops loading as soon as it has a target
+	t += dt; if t < .5: return
+	var d := t; t = 0.0
+	for tm in 2: for S in g.fort.places(tm): for e in S.structs:
+		if not e.alive or e.out or e.w.is_empty() and e.sh.is_empty(): continue
+		if full(e) or not g.fort.aim(e).is_empty(): rest.erase(e); continue
+		if not rest.has(e): rest[e] = [0.0]; for i in e.w.size() + 1: rest[e].append(0.0)
+		var q: Array = rest[e]; q[0] += d; if q[0] < CALM: continue
+		for i in e.w.size():
+			var w: Dictionary = e.w[i]; if e.rel[i] > 0 or w.rel <= 0 or w.k == "drone" or e.ammo[i] >= w.mag: continue # rel: the empty magazine is being changed
+			q[i + 1] += d * w.mag / w.rel; var n := int(q[i + 1]); q[i + 1] -= n; e.ammo[i] = mini(int(w.mag), e.ammo[i] + n)
+		var T: Dictionary = g.shd.table(e)
+		if T.has("msl") and e.da > 0 and e.dr <= 0: var k: int = q.size() - 1; q[k] += d * T.msl.mag / maxf(1, T.msl.rel); var n := int(q[k]); q[k] -= n; e.da = maxi(0, e.da - n)
 func of(e: Ent) -> Dictionary: # {hp: 0 to 1, a: ammunition 0 to 1, -1 without weapons, load: seconds until it can shoot again, pr: how far the loading is, out, fix: seconds of repair, s: all of it in words}
 	var r := {hp = clampf(e.hp / e.d.hp, 0, 1), a = -1.0, load = 0.0, pr = 0.0, out = e.out, fix = g.rep.eta(e) if e.out else 0.0, s = "", n = ""}; var T: Dictionary = g.shd.table(e); var out := []
 	if not T.get("guns", []).is_empty():

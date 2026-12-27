@@ -54,6 +54,7 @@ const UNIT := [
 ["{O}", "list of your units", ""],
 ["{L}", "base defences", ""],
 ["{U}", "research", ""],
+["{F4}", "event log: missiles, losses, flags", ""],
 ["{H}", "this list of keys", ""],
 ["{F1}", "how to play, all keys", ""],
 ["{N}", "sound off and on", ""],
@@ -61,7 +62,7 @@ const UNIT := [
 ["{Esc}", "pause, save, settings", ""]]]]
 const ARMY := [
 ["Mouse", [
-["<Left click>", "select a unit, or drag a box around several", ""],
+["<Left click>", "select a unit, or drag a box around several. On your own defence or building: its details", ""],
 ["<Shift + left click>", "add units to those you selected", ""],
 ["<Right click>", "go there, attack it, or get in", ""],
 ["<Alt + right click>", "details of an enemy", ""],
@@ -100,6 +101,7 @@ const ARMY := [
 ["{O}", "list of your units", ""],
 ["{L}", "base defences", ""],
 ["{U}", "research", ""],
+["{F4}", "event log: missiles, losses, flags", ""],
 ["{F1}", "how to play, all keys", ""],
 ["{N}", "sound off and on", ""],
 ["{F11}", "full screen", ""],

@@ -2,7 +2,7 @@ extends RefCounted
 # Loadouts of jets, bombers and ships. The tables are in src/js/loads.js; "mix" is the unit's own weapon list.
 const KINDS := {jet = "Fighters", bomber = "Bombers", ship = "Ships", cas = "Attack planes", lfgt = "Light fighters", hfgt = "Heavy fighters", sbomb = "Supersonic bombers"}
 const EMIT := ["radar", "sam", "ciws", "pd", "abm", "msl", "rdo", "rdn", "jmst", "aa", "dradar", "jam", "ship", "rds", "wtow"] # they radiate, so anti-radar missiles find them
-const ODDS := {cas = {mix = .55, a2g = .45}, lfgt = {mix = .3, a2a = .3, a2g = .25, sead = .15}, hfgt = {mix = .25, a2a = .5, a2g = .25}, sbomb = {mix = .35, bomb = .25, guided = .15, ship = .1, land = .25}, jet = {mix = .3, a2a = .3, a2g = .25, sead = .15}, bomber = {mix = .35, bomb = .25, guided = .15, ship = .1, land = .25}, ship = {mix = .5, air = .2, land = .15, ship = .15}} # what the AI picks
+const ODDS := {cas = {mix = .55, glide = .3, a2g = .45}, lfgt = {mix = .3, glide = .15, a2a = .3, a2g = .25, sead = .15}, hfgt = {mix = .25, glide = .15, a2a = .5, a2g = .25}, sbomb = {mix = .35, glide = .2, bomb = .25, guided = .15, ship = .1, land = .25}, jet = {mix = .3, glide = .15, a2a = .3, a2g = .25, sead = .15}, bomber = {mix = .35, glide = .2, bomb = .25, guided = .15, ship = .1, land = .25}, ship = {mix = .5, air = .2, land = .15, ship = .15}} # what the AI picks
 var g; var sel := {}; var made := {} # sel: what the player chose, by unit type
 func table(ty: String, f: String, gen: int) -> Dictionary: return Map.meta.LOADS.sets.get(f, {}).get(ty + ("_old" if gen == 0 else ""), {})
 func options(ty: String, f: String, gen: int) -> Array: var S := table(ty, f, gen); return [] if S.is_empty() else ["mix"] + S.keys()

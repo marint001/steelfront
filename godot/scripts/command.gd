@@ -2,7 +2,7 @@ extends Control
 # Commander mode: you run Blue from above while an AI commander runs Red. g.state is "cmd" while commanding and "play"
 # while you control one unit yourself. auto: 0 strict, 1 balanced, 2 free (your AI commander fills the gaps).
 const AUTON := [["Strict", "Units only do what you order. Without orders they hold and defend themselves."], ["Balanced", "Units stay where you send them. Without orders some guard the flag they are at, the others go and take the next one."], ["Free", "Your AI commander runs the war and its strikes. Your orders still come first."]]
-const SHORT := {lcu = "Landing craft", rboat = "River boats", usv = "Sea drones", inf = "Infantry", tank = "Tanks", spg = "Artillery", aa = "Air def.", mlrs = "Rockets", hmv = "Trucks", apc = "APCs", uh60 = "Airlift", heli = "Attack h.", jet = "Fighters", bomber = "Bombers", ship = "Ships", fpv = "Drones", jam = "Jammers", dradar = "Radars", kam = "Kamikaze", uav = "Spy", uavl = "Large spy", awacs = "AWACS", cv = "Carriers", cargo = "Transports", cas = "Attack pl.", lfgt = "Light f.", hfgt = "Heavy f.", sbomb = "Fast bomb.", snip = "Snipers", scout = "Scouts", crz = "Cruise m.", kamj = "Jet drones", dti = "DTI-1G", d11a = "D11A", phl3 = "PHL-03", rm70 = "RM-70"}
+const SHORT := {lcu = "Landing craft", rboat = "River boats", usv = "Sea drones", inf = "Infantry", tank = "Tanks", spg = "Artillery", aa = "Air def.", mlrs = "Rockets", hmv = "Trucks", apc = "APCs", uh60 = "Airlift", heli = "Attack h.", jet = "Fighters", bomber = "Bombers", ship = "Ships", fpv = "Drones", jam = "Jammers", dradar = "Radars", kam = "Kamikaze", uav = "Spy", aew = "Small AWACS", uavl = "Large spy", awacs = "AWACS", cv = "Carriers", cargo = "Transports", cas = "Attack pl.", lfgt = "Light f.", hfgt = "Heavy f.", sbomb = "Fast bomb.", snip = "Snipers", scout = "Scouts", crz = "Cruise m.", kamj = "Jet drones", dti = "DTI-1G", d11a = "D11A", phl3 = "PHL-03", rm70 = "RM-70"}
 const STR := {x = "Recon", v = "Cruise"}
 const FIRE := {art = "Artillery", air = "Air strike", spy = "Spy drone"}
 const SEL := Color(1, .89, .48)
@@ -399,7 +399,7 @@ func _strike(w: Vector2, t: Ent = null) -> void: # t: the enemy under the mouse
 	var k := armed; armed = ""; g.aim = Map.local(w.x, w.y, maxf(0, Map.height(w.x, w.y))); g.use_ability(k); ui_t = 0
 func starts(ty: String) -> Array: # the flags and bases where this unit can start now
 	var need: String = {sea = "port", jet = "air"}.get(g.udef(0, ty).dom, "")
-	return g.spawn_points(0).filter(func(s): return g.rep.supplies(0, ty, s) if need == "" else ty == "jet" if s.kind == "cv" else s.kind == "site" and s.site.structs.any(func(e): return e.type == need and e.alive and g.rep.works(e, true)))
+	return g.spawn_points(0).filter(func(s): return g.rep.supplies(0, ty, s) if need == "" else ty in g.ops.DECKED if s.kind == "cv" else s.kind == "site" and s.site.structs.any(func(e): return e.type == need and e.alive and g.rep.works(e, true)))
 func no_buy(ty: String) -> String: # why it cannot be deployed now, "" when it can
 	if g.tech.gen(0, ty) < 0: return g.opt.t("Research it first, {U}")
 	if not g.avail(0, ty): return g.rep.why(0, ty)
@@ -481,7 +481,11 @@ func _gui_input(e: InputEvent) -> void: # the 3D view
 		var w := _ground(e.position)
 		if w != Vector2.INF: _strike(w, _nearest(e.position, seen, 26))
 		return
-	var u := _nearest(e.position, selectable, 26); add_sel([u] if u != null else [], e.shift_pressed)
+	var u := _nearest(e.position, selectable, 26); if u == null and _house(_nearest(e.position, h.intel.house, 30)): return
+	add_sel([u] if u != null else [], e.shift_pressed)
+func _house(e: Ent) -> bool: # left click on a building or defence of ours: its details, the selection stays
+	if e == null: if h.intel.e != null and h.intel.e.team == 0: h.intel.close()
+	return e != null and h.intel.open(e)
 func _study(e: Ent, alt: bool) -> bool: # right click: details of an enemy instead of an order
 	if not alt and not sel.is_empty(): return false
 	if not h.intel.open(e): h.intel.close()
@@ -530,7 +534,7 @@ func _map_input(e: InputEvent) -> void:
 	if armed != "": _strike(w, _near_world(w, seen, near)); return
 	var u := _near_world(w, selectable, near)
 	if u != null: add_sel([u], e.shift_pressed)
-	else: look(w.x, w.y)
+	elif near > CLOSE_UP or not _house(_near_world(w, h.intel.house, near)): look(w.x, w.y)
 func keydown(k: Key) -> void:
 	var ctrl := Input.is_key_pressed(KEY_CTRL)
 	if k >= KEY_1 and k <= KEY_9:
@@ -577,14 +581,18 @@ func _process(dt: float) -> void:
 	if map_t <= 0: map_t = .1 if armed == "" else 0.0; tmap.queue_redraw()
 	queue_redraw()
 func _mouse() -> Vector2: return get_local_mouse_position() if mouse_at == Vector2.INF else mouse_at
+const CLOSE_UP := 250.0 # a click on the map means one building only when this many metres are 9 pixels, else it means the place
+var bld: Ent = null # a building of ours under the mouse
 func _hover() -> void: # which of your units is under the mouse
-	hover = null; foe = null; var p := _mouse()
-	if g.shot != null or h.army.box.visible or h.plan.box.visible or h.raid.box.visible or h.tech_box.visible or h.fort.box.visible or not drag.is_empty() or panel.get_rect().has_point(p) or g.sand.over(p): return
+	hover = null; foe = null; bld = null; var p := _mouse()
+	if g.shot != null or h.army.box.visible or h.plan.box.visible or h.raid.box.visible or h.evts.box.visible or h.tech_box.visible or h.fort.box.visible or not drag.is_empty() or panel.get_rect().has_point(p) or g.sand.over(p): return
 	if tmap.get_rect().has_point(p):
 		hover = _near_world(_to_world(p - tmap.position), selectable, 10 * vspan / tmap.size.x)
 		if hover == null: foe = _near_world(_to_world(p - tmap.position), seen, 9 * vspan / tmap.size.x)
+		if hover == null and foe == null and 9 * vspan / tmap.size.x <= CLOSE_UP: bld = _near_world(_to_world(p - tmap.position), h.intel.house, 9 * vspan / tmap.size.x)
 	else:
 		hover = _nearest(p, selectable, 30); if hover == null: foe = _nearest(p, seen, 26)
+		if hover == null and foe == null: bld = _nearest(p, h.intel.house, 30)
 func hint() -> String: # what the mouse does right now
 	if armed in g.sand.TOOLS: return g.sand.hint()
 	if armed == "patrol": return "Patrol: left click the middle of the area · right click cancels"
@@ -593,6 +601,7 @@ func hint() -> String: # what the mouse does right now
 	if armed != "": return "%s: left click the target · right click cancels" % (FIRE[armed] if FIRE.has(armed) else "Airlift" if armed == "lift" else STR[armed])
 	if not drag.is_empty(): return ""
 	if fol != null: return g.opt.t("Following %s · middle button turns the view · wheel zooms · {C} stops" % fol.d.n)
+	if bld != null: return "Left click: details of %s" % bld.d.n + (" · right click: send %s there" % (sel[0].d.n if sel.size() == 1 else "%d units" % sel.size()) if not sel.is_empty() else "")
 	if sel.is_empty(): return "Right click: details of %s" % foe.d.n if foe != null and h.intel.seen(foe) else "Left click a unit, or drag a box: select"
 	if hover != null: return "Left click: select %s" % hover.d.n
 	return "Right click: attack %s" % foe.d.n + (" · Alt + right click: details" if h.intel.seen(foe) else "") if foe != null else "Right click: send %s there · left click empty ground: select nothing" % (sel[0].d.n if sel.size() == 1 else "%d units" % sel.size())

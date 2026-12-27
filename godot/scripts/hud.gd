@@ -4,7 +4,7 @@ const BLUE := Color(.36, .65, 1); const RED := Color(1, .36, .3); const KH := Co
 const Keys := preload("res://scripts/keys.gd")
 var g; var font: Font; var bold: FontVariation; var map_tex: Texture2D; var span := 10000.0; var big := false; var help := false; var killer := ""; var block_fire := false
 var msg_t := 0.0; var msg_s := ""; var msg_c := INK; var feeds: Array = []; var menu: Control; var spawn_box: Control; var pause_box: Control; var end_box: Control; var end_l: Label; var end_t: VBoxContainer; var pause_t: VBoxContainer; var spawn_n: Label; var sm_t := 0.0; var lic_box: PanelContainer; var spawn_l: Label; var unit_grid: GridContainer; var kit_row: GridContainer; var smap: Control; var sv := {x = 0.0, z = 0.0, span = 0.0}
-var howto; var fort; var army; var plan; var raid; var intel; var fort_b: Button; var tech_box: PanelContainer; var tb := {}; var tech_l: Label; var tech_n: Label; var tech_a: Button; var tech_t := 0.0; var saves_box: PanelContainer; var save_b: Button; var tech_b: Button; var tech_c: Button
+var howto; var fort; var army; var plan; var raid; var intel; var evts; var fort_b: Button; var tech_box: PanelContainer; var tb := {}; var tech_l: Label; var tech_n: Label; var tech_a: Button; var tech_t := 0.0; var saves_box: PanelContainer; var save_b: Button; var tech_b: Button; var tech_c: Button
 func keys_changed() -> void: # buttons that show a key
 	tech_b.text = g.opt.t("Research  {U}"); tech_c.text = g.opt.t("Close  {U}"); fort_b.text = g.opt.t("Defences  {L}"); fort.keys_changed(); g.cmd.keys_changed()
 func kmh(u: Ent) -> int: return roundi(absf(u.speed if u.dom == "sea" or (u.dom == "ground" and u.kin != "inf") else u.vel.length()) * 3.6)
@@ -12,7 +12,7 @@ func km(m: float) -> String: return "%d m" % roundi(m) if m < 1000 else "%.1f km
 func setup(game) -> void:
 	g = game; set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; font = load("res://data/font.woff2"); var im := Image.new(); im.load_png_from_buffer(FileAccess.get_file_as_bytes("res://data/map.bin")); _paint_rivers(im); map_tex = ImageTexture.create_from_image(im); sv.span = 2 * maxf(Map.hx, Map.hz)
 	bold = FontVariation.new(); bold.base_font = font; bold.variation_embolden = .8
-	var th := Theme.new(); th.default_font = font; th.default_font_size = 18; theme = th; mm = Control.new(); mm.clip_contents = true; mm.mouse_filter = MOUSE_FILTER_IGNORE; mm.hide(); mm.draw.connect(func(): draw_map(mm, Rect2(Vector2.ZERO, mm.size), mm_c.x, mm_c.y, mm_s, true)); add_child(mm); _menu(); _spawn(); _boxes(); _tech(); fort = load("res://scripts/fort_view.gd").new(); fort.setup(self); army = load("res://scripts/army_view.gd").new(); army.setup(self); plan = load("res://scripts/plan_view.gd").new(); plan.setup(self); raid = load("res://scripts/raid_view.gd").new(); raid.setup(self); intel = load("res://scripts/intel.gd").new(); intel.setup(self); howto = load("res://scripts/howto.gd").new(); add_child(howto); howto.setup(self); process_mode = PROCESS_MODE_ALWAYS
+	var th := Theme.new(); th.default_font = font; th.default_font_size = 18; theme = th; mm = Control.new(); mm.clip_contents = true; mm.mouse_filter = MOUSE_FILTER_IGNORE; mm.hide(); mm.draw.connect(func(): draw_map(mm, Rect2(Vector2.ZERO, mm.size), mm_c.x, mm_c.y, mm_s, true)); add_child(mm); _menu(); _spawn(); _boxes(); _tech(); fort = load("res://scripts/fort_view.gd").new(); fort.setup(self); army = load("res://scripts/army_view.gd").new(); army.setup(self); plan = load("res://scripts/plan_view.gd").new(); plan.setup(self); raid = load("res://scripts/raid_view.gd").new(); raid.setup(self); intel = load("res://scripts/intel.gd").new(); intel.setup(self); evts = load("res://scripts/log_view.gd").new(); evts.setup(self); howto = load("res://scripts/howto.gd").new(); add_child(howto); howto.setup(self); process_mode = PROCESS_MODE_ALWAYS
 func _sb(c: Color, r := 8, pad := 12) -> StyleBoxFlat: var s := StyleBoxFlat.new(); s.bg_color = c; s.set_corner_radius_all(r); s.set_content_margin_all(pad); s.border_color = Color(1, 1, 1, .14); s.set_border_width_all(1); return s
 func _btn(t: String, f: Callable, hot := false) -> Button:
 	var b := Button.new(); b.text = t; b.focus_mode = FOCUS_NONE; b.add_theme_stylebox_override("normal", _sb(KH if hot else Color(1, 1, 1, .08), 7, 9)); b.add_theme_stylebox_override("hover", _sb(KH.lightened(.2) if hot else Color(1, 1, 1, .2), 7, 9)); b.add_theme_stylebox_override("pressed", _sb(KH, 7, 9)); b.add_theme_stylebox_override("disabled", _sb(Color(1, 1, 1, .03), 7, 9))
@@ -43,9 +43,9 @@ func _mode_rows() -> void:
 	m_row.empty.visible = g.S.role == "command" and g.S.mode != "sandbox"; m_row.hold.visible = g.S.mode == "city"; m_row.pts.visible = g.S.mode == "capture"; m_row.prog.visible = g.S.mode in ["capture", "city"]; m_row.start.visible = m_row.prog.visible
 const PTS := [1000, 2000, 3000, 4000]
 func _points(par: Control) -> void: # tickets of both sides at the start: four sizes, or any number
-	par.add_child(_lab("Points per side at the start (more: longer match)", 14)); var r := HBoxContainer.new(); par.add_child(r); var grp := ButtonGroup.new(); var own := SpinBox.new(); own.min_value = 100; own.max_value = 20000; own.step = 100; own.value = int(g.S.pts); own.custom_minimum_size.x = 120
-	for n in PTS + [0]:
-		var b := _btn(comma(n) if n else "Custom", func(): own.visible = n == 0; g.S.pts = n if n else int(own.value)); b.toggle_mode = true; b.button_group = grp; b.button_pressed = n == int(g.S.pts) or n == 0 and not PTS.has(int(g.S.pts)); r.add_child(b); if n == 0: own.visible = b.button_pressed; b.set_meta("own", own)
+	par.add_child(_lab("Points per side at the start (more: longer match)", 14)); var r := HBoxContainer.new(); par.add_child(r); var grp := ButtonGroup.new(); var own := SpinBox.new(); own.min_value = 100; own.max_value = 20000; own.step = 100; own.value = int(g.S.pts) if int(g.S.pts) > 0 else 2000; own.custom_minimum_size.x = 120
+	for n in PTS + [-1, 0]: # -1: endless, 0: a number of your own
+		var b := _btn(comma(n) if n > 0 else "Endless" if n < 0 else "Custom", func(): own.visible = n == 0; g.S.pts = n if n > 0 else 0 if n < 0 else int(own.value)); b.toggle_mode = true; b.button_group = grp; b.button_pressed = n > 0 and n == int(g.S.pts) or n < 0 and int(g.S.pts) <= 0 or n == 0 and int(g.S.pts) > 0 and not PTS.has(int(g.S.pts)); b.tooltip_text = "No points. The match goes on until a side has no flag and no base left, or until you stop." if n < 0 else ""; r.add_child(b); if n == 0: own.visible = b.button_pressed; b.set_meta("own", own)
 	own.value_changed.connect(func(x): g.S.pts = int(x)); r.add_child(own)
 func comma(n: int) -> String: return "%d,%03d" % [n / 1000, n % 1000] if n >= 1000 else str(n)
 func _menu() -> void:
@@ -54,7 +54,7 @@ func _menu() -> void:
 	var two := func() -> Array: var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 26); v.add_child(r); var a := VBoxContainer.new(); var b := VBoxContainer.new(); r.add_child(a); r.add_child(b); return [a, b]
 	var ro: Array = two.call(); _seg(ro[0], "Your role", "role", [["fight", "Fight as one unit"], ["command", "Command the army"]], false, _mode_rows); _seg(ro[1], "Your army at the start", "empty", [[false, "Ready"], [true, "None, I choose it"]])
 	var ar: Array = two.call(); _seg(ar[0], "Your arsenal", "fb", fc); _seg(ar[1], "Enemy arsenal", "fr", fc); _seg(v, "Game mode", "mode", [["capture", "Capture points"], ["destroy", "Destroy infrastructure"], ["hunt", "Missile hunt"], ["city", "City defence"], ["sandbox", "Sandbox"]], true, _mode_rows); var sd: Array = two.call(); _seg(sd[0], "Your side of the border", "side", [["th", "Thai"], ["kh", "Cambodian"]]); _seg(sd[1], "Difficulty", "diff", [[0, "Recruit"], [1, "Regular"], [2, "Veteran"]]); m_row = {empty = ro[1]}; for k in ["hold", "prog", "pts"]: m_row[k] = VBoxContainer.new(); m_row[k].add_theme_constant_override("separation", 4); v.add_child(m_row[k])
-	_seg(m_row.hold, "Hold the cities for", "hold", [[30, "30 min"], [60, "1 hour"], [90, "1½ hours"], [120, "2 hours"]]); _seg(m_row.prog, "Both sides start with", "prog", [[true, "Small force, Cold War equipment"], [false, "Full modern army"]]); var sl: Array = two.call(); for q in sl: q.custom_minimum_size.x = 285
+	_seg(m_row.hold, "Hold the cities for", "hold", [[30, "30 min"], [60, "1 hour"], [90, "1½ hours"], [120, "2 hours"], [0, "Endless"]]); _seg(m_row.prog, "Both sides start with", "prog", [[true, "Small force, Cold War equipment"], [false, "Full modern army"]]); var sl: Array = two.call(); for q in sl: q.custom_minimum_size.x = 285
 	_points(m_row.pts); m_row.start = sl[1]; _slide(sl[1], "Units per side at the start", "start", [1, 2, 3, 5, 8, 10, 15, 20, 30, 40, 60, 80, 100]); _slide(sl[0], "Most units per side (above 128: fast PC)", "size", [1, 2, 4, 8, 16, 24, 32, 48, 64, 80, 96, 128, 160, 192, 256]); _mode_rows()
 	var h := HBoxContainer.new(); h.add_child(_btn("  Start  ", func(): menu.hide(); g.start(), true)); h.add_child(_btn("Load game", show_saves)); h.add_child(_btn("How to play", func(): howto.open("First steps"))); v.add_child(h); h.add_child(_btn("Settings", func(): g.opt.open())); h.add_child(_btn("Licences", func(): lic_box.show())); h.add_child(_btn("Quit", func(): get_tree().quit()))
 	var c := _lab("Elevation: Mapzen Terrain Tiles (SRTM, ETOPO1 and others). Borders and lakes: Natural Earth. Sea areas: Flanders Marine Institute, marineregions.org, CC BY 4.0. Towns: GeoNames, CC BY 4.0. Roads and rivers: © OpenStreetMap contributors, ODbL. The conflict shown is fictional.", 12); c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(c)
@@ -112,7 +112,7 @@ func _kit_row() -> void: # loadouts of the jets, bombers and ships the player ta
 	for q in [["want", g.ext.known(0), "Carriers", "anti-tank missile", g.ext.COST, "For trucks and carriers that have none. It is on the next free button"], ["want_s", g.ext.ready(0), "Howitzers", "guided shells", g.ext.SET, "Four shells that hit within 5 m, only an enemy your side sees now"]]:
 		if q[1]: var c := _btn("", func(): g.ext.set(q[0], not g.ext.get(q[0])); _kit_row()); c.clip_text = true; c.text = "%s: %s%s" % [q[2], "" if g.ext.get(q[0]) else "no ", q[3]] + (" (+%d)" % q[4] if g.ext.get(q[0]) and g.tech.personal() else ""); c.toggle_mode = true; c.set_pressed_no_signal(g.ext.get(q[0])); c.custom_minimum_size = Vector2(188, 38); c.add_theme_font_size_override("font_size", 14); c.tooltip_text = q[5]; kit_row.add_child(c)
 func _boxes() -> void:
-	pause_box = _box("Paused"); pause_box.get_child(0).add_child(_btn("Resume", toggle_pause, true)); save_b = _btn("Save game", func(): msg("Game saved" if g.save.write("save") else "Saving failed", INK); toggle_pause()); pause_box.get_child(0).add_child(save_b); pause_box.get_child(0).add_child(_btn("How to play  F1", func(): howto.open())); pause_box.get_child(0).add_child(_btn("Settings", func(): g.opt.open())); pause_box.get_child(0).add_child(_btn("Main menu", func(): g.save.autosave(); toggle_pause(); to_menu())); pause_box.get_child(0).add_child(_btn("Quit", func(): g.save.autosave(); get_tree().quit())); saves_box = _box("Saved games"); end_box = _box("Victory"); end_l = end_box.get_child(0).get_child(0); end_t = VBoxContainer.new(); end_box.get_child(0).add_child(end_t); end_box.get_child(0).add_child(_btn("Main menu", to_menu, true)); pause_t = VBoxContainer.new(); pause_box.get_child(0).add_child(pause_t)
+	pause_box = _box("Paused"); pause_box.get_child(0).add_child(_btn("Resume", toggle_pause, true)); save_b = _btn("Save game", func(): msg("Game saved" if g.save.write("save") else "Saving failed", INK); toggle_pause()); pause_box.get_child(0).add_child(save_b); pause_box.get_child(0).add_child(_btn("How to play  F1", func(): howto.open())); pause_box.get_child(0).add_child(_btn("Settings", func(): g.opt.open())); pause_box.get_child(0).add_child(_btn("Main menu", func(): g.save.autosave(); toggle_pause(); to_menu())); pause_box.get_child(0).add_child(_btn("Quit", func(): g.save.autosave(); get_tree().quit())); saves_box = _box("Saved games"); end_box = _box("Victory"); end_l = end_box.get_child(0).get_child(0); end_t = VBoxContainer.new(); end_box.get_child(0).add_child(end_t); end_box.get_child(0).add_child(_btn("Event log", func(): evts.open())); end_box.get_child(0).add_child(_btn("Main menu", to_menu, true)); pause_t = VBoxContainer.new(); pause_box.get_child(0).add_child(pause_t)
 	lic_box = _box("Licences"); var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(900, 560); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; var parts := PackedStringArray()
 	for c in Engine.get_copyright_info(): for q in c.parts: parts.append("%s: © %s (%s)" % [c.name, ", ".join(q.copyright), q.license])
 	var l := _lab("This game uses Godot Engine.\n\n%s\n\nLibraries inside Godot Engine\n%s\n\nFont\n%s" % [Engine.get_license_text(), "\n".join(parts), FileAccess.get_file_as_string("res://data/font-licence.txt")], 14); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 880; sc.add_child(l)
@@ -128,10 +128,11 @@ func escape() -> void:
 	elif army.box.visible: army.close()
 	elif plan.box.visible: plan.close()
 	elif raid.box.visible: raid.close()
+	elif evts.box.visible: evts.close()
 	elif intel.box.visible: intel.close()
 	else: toggle_pause()
 func to_menu() -> void: # the menu is made again because a loaded game may have changed the settings
-	g.sand.leave(); menu.free(); _menu(); move_child(menu, 0); tech_box.hide(); fort.box.hide(); army.close(); plan.close(); raid.close(); intel.close(); end_box.hide(); spawn_box.hide(); pause_box.hide(); g.new_match(true); g.state = "menu"; menu.show(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	g.sand.leave(); menu.free(); _menu(); move_child(menu, 0); tech_box.hide(); fort.box.hide(); army.close(); plan.close(); raid.close(); intel.close(); evts.close(); end_box.hide(); spawn_box.hide(); pause_box.hide(); g.new_match(true); g.state = "menu"; menu.show(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 func end_text(win: bool) -> void: end_l.text = "%s\n%d min" % ["Victory" if win else "Defeat", int(g.match_t / 60)] + ("\n%d of %d launchers destroyed · %d of %d cities standing\n%d missiles fired, %d stopped" % [g.hunt.total - g.hunt.left(), g.hunt.total, g.hunt.standing(), g.hunt.cities.size(), g.hunt.fired, g.hunt.stopped] if g.hunt.on() else "\n%d of %d cities held" % [g.city.held(), g.city.towns().size()] if g.city.on() else ""); end_l.add_theme_font_size_override("font_size", 26); losses(end_t, true); spawn_box.hide(); tech_box.hide(); end_box.show(); fit(end_box)
 func losses(v: VBoxContainer, all: bool) -> void: # table of what both sides lost, counted in g.lost. During the match (all = false) only the enemy losses Blue knows about
 	for c in v.get_children(): v.remove_child(c); c.queue_free()
@@ -149,7 +150,7 @@ func _process(dt: float) -> void:
 	if g and g.state != "spawn" and spawn_box.visible: spawn_box.hide()
 	sm_t -= dt; if spawn_box.visible and sm_t < 0: sm_t = .4; smap.queue_redraw()
 	tech_t -= dt; if tech_box.visible and tech_t < 0: tech_t = .25; _tech_refresh()
-	if g: fort.tick(dt); army.tick(dt); plan.tick(dt); raid.tick(dt); intel.tick(dt)
+	if g: fort.tick(dt); army.tick(dt); plan.tick(dt); raid.tick(dt); intel.tick(dt); evts.tick(dt)
 	if big and g and g.state != "play": big = false
 	if big and not get_tree().paused and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	block_fire = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
@@ -293,9 +294,9 @@ func _hunt_bar(mid: Vector2) -> void:
 		tx(Vector2(x + 10, 91), c.n.left(16), 13, INK if c.hp > 0 else DIM); draw_rect(Rect2(x + 10, 98, 72, 6), Color(1, 1, 1, .15)); draw_rect(Rect2(x + 10, 98, 72 * c.hp / 100, 6), Color(.5, .83, .42) if c.hp > 50 else RED)
 		tx(Vector2(x + 117, 105), "%d s" % s if s >= 0 else "%d%%" % c.hp if c.hp > 0 else "lost", 13, Color(1, .6, .5) if s >= 0 or c.hp <= 0 else DIM, HORIZONTAL_ALIGNMENT_RIGHT, 40)
 func _city_bar(mid: Vector2) -> void:
-	draw_style_box(_sb(PANEL), Rect2(mid.x - 230, 12, 460, 56)); var T: Array = g.city.towns(); var s: int = ceili(g.city.left()); var n := T.size()
+	draw_style_box(_sb(PANEL), Rect2(mid.x - 230, 12, 460, 56)); var T: Array = g.city.towns(); var no_end: bool = g.city.endless(); var s: int = int(g.match_t) if no_end else ceili(g.city.left()); var n := T.size()
 	tx(Vector2(mid.x - 170, 40), "%d/%d" % [g.city.held(), n], 26, BLUE, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x - 170, 59), "cities held", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120)
-	tx(Vector2(mid.x + 170, 40), "%d:%02d" % [s / 60, s % 60], 26, INK, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x + 170, 59), "left to hold", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120)
+	tx(Vector2(mid.x + 170, 40), "%d:%02d" % [s / 60, s % 60], 26, INK, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x + 170, 59), "played, endless" if no_end else "left to hold", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120)
 	for i in n: draw_circle(Vector2(mid.x - (ceili(n / 2.0) - 1) * 7.5 + (i / 2) * 15, 32 + (i % 2) * 17), 5.5, g.TEAMCSS[T[i].owner] if T[i].owner >= 0 else Color(.6, .6, .6))
 func _draw() -> void:
 	if mm != null: mm.hide()
@@ -303,6 +304,8 @@ func _draw() -> void:
 	var S := size; var mid := S / 2; var u: Ent = g.player; var nb: int = g.points.filter(func(p): return p.owner == 0).size(); var nr: int = g.points.filter(func(p): return p.owner == 1).size()
 	if g.hunt.on(): _hunt_bar(mid)
 	elif g.city.on(): _city_bar(mid)
+	elif g.endless():
+		draw_style_box(_sb(PANEL), Rect2(mid.x - 230, 12, 460, 56)); for t in 2: var x: float = mid.x + [-170, 170][t]; tx(Vector2(x, 40), str([nb, nr][t]), 26, [BLUE, RED][t], HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(x, 59), ["Blue flags", "Red flags"][t], 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120)
 	elif not g.sand.on(): draw_style_box(_sb(PANEL), Rect2(mid.x - 230, 12, 460, 56)); tx(Vector2(mid.x - 170, 40), str(maxi(0, g.tickets[0])), 26, BLUE, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x + 170, 40), str(maxi(0, g.tickets[1])), 26, RED, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x - 170, 59), "Blue · %d flags" % nb, 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120); tx(Vector2(mid.x + 170, 59), "Red · %d flags" % nr, 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 120)
 	if not g.city.on() and not g.sand.on(): for i in g.points.size(): var p: Dictionary = g.points[i]; draw_circle(Vector2(mid.x - 105 + (i / 2) * 15, 32 + (i % 2) * 17), 5.5, g.TEAMCSS[p.owner] if p.owner >= 0 else Color(.6, .6, .6))
 	if g.tech.on() and g.shot == null: tx(Vector2(mid.x, 88), g.tech.status(), 15, KH, HORIZONTAL_ALIGNMENT_CENTER, 900)
@@ -406,7 +409,7 @@ func _tech() -> void:
 	var cols := HBoxContainer.new(); cols.add_theme_constant_override("separation", 18); v.add_child(cols); var gr := GridContainer.new(); gr.columns = 3; gr.add_theme_constant_override("v_separation", 2); cols.add_child(gr); var dc := VBoxContainer.new(); cols.add_child(dc); dc.add_child(_lab("Drones", 14)); var fc := VBoxContainer.new(); cols.add_child(fc); fc.add_child(_lab("Base defences", 14))
 	for id in g.tech.WORKS: if not id in ["rds2", "sil1"]: _tech_btn(fc, id, 316)
 	for id in ["quad", "lite", "fpv2", "fiber", "hunter", "jam2", "dradar2", "kam2", "kamj2", "uav2", "uavl2", "usv2", "rds2"]: _tech_btn(dc, id, 316)
-	fc.add_child(_lab("More aircraft and carriers", 14)); for id in ["lfgt2", "hfgt2", "sbomb2", "awacs2", "cv2"]: _tech_btn(fc, id, 316)
+	fc.add_child(_lab("More aircraft and carriers", 14)); for id in ["lfgt2", "hfgt2", "sbomb2", "awacs2", "aew2", "cv2"]: _tech_btn(fc, id, 316)
 	for t in ["", "Cold War", "Modern"]: gr.add_child(_lab(t, 14))
 	for ty in Map.meta.ORDER.slice(0, 11) + ["cas", "apc", "cargo", "snip", "scout", "lcu", "rboat"]:
 		var l := _lab(g.cmd.SHORT[ty], 15); l.custom_minimum_size.x = 84; gr.add_child(l)
@@ -414,7 +417,7 @@ func _tech() -> void:
 			if g.tech.TREE.has(ty + e): _tech_btn(gr, ty + e, 316)
 			else: gr.add_child(_lab("", 14))
 	dc.add_child(_lab("Strikes, cruise missiles, guided shells", 14))
-	for id in ["x", "v"]: _tech_btn(dc, id, 316)
+	for id in ["rkt", "sat", "x", "v"]: _tech_btn(dc, id, 316)
 	for id in ["crz2", "sil1", "gsh2", "land2"]: _tech_btn(dc, id, 316)
 	tech_n = _lab("", 14); v.add_child(tech_n)
 func _tech_btn(par: Control, id: String, w: float) -> void:
@@ -440,7 +443,7 @@ func _tech_refresh() -> void:
 		for q in ["normal", "disabled"]: b.get_theme_stylebox(q).bg_color = bg
 func _mins(s: float) -> String: return "%d:%02d" % [int(s) / 60, int(s) % 60]
 func toggle_tech() -> void:
-	army.close(); plan.close(); raid.close()
+	army.close(); plan.close(); raid.close(); evts.close()
 	if fort.box.visible: fort.toggle()
 	tech_box.visible = not tech_box.visible
 	if tech_box.visible: _pickers(); _tech_refresh(); tech_box.move_to_front(); fit(tech_box)

@@ -19,7 +19,8 @@ func ok(P: Dictionary) -> bool: return not on() or mine(P) # is this flag fought
 func towns() -> Array: return g.points.filter(mine)
 func held() -> int: return towns().filter(func(p): return p.owner == 0).size()
 func owner(P: Dictionary) -> int: return 0 if mine(P) else 1 if P.side == g.side(1) else -1 # at the start
-func left() -> float: return maxf(0, g.S.hold * 60.0 - g.match_t)
+func endless() -> bool: return int(g.S.hold) <= 0
+func left() -> float: return INF if endless() else maxf(0, g.S.hold * 60.0 - g.match_t)
 func check() -> void: # the end of the match
 	if held() == 0: g.end_match(false)
 	elif left() <= 0: g.end_match(true)
@@ -44,7 +45,7 @@ func bars(u: Ent, n: Vector3) -> bool: # a step across the border on the ground
 	return true
 
 # ---------------- strength and supply ----------------
-func grown() -> float: return clampf(g.match_t / (g.S.hold * 60.0 * GROW), 0, 1)
+func grown() -> float: return clampf(g.match_t / ((120 if endless() else int(g.S.hold)) * 60.0 * GROW), 0, 1) # endless: as in a match of two hours, then it stays at the most
 func limit(t: int) -> int:
 	var b: float = maxf(.3, g.sites[t].filter(func(s): return s.structs.any(func(e): return e.alive and not e.aux)).size() / float(maxi(1, g.sites[t].size())))
 	var first: int = g.S.start if g.S.prog else g.S.size; var n: float = lerpf(first, g.S.size, grown()) * b

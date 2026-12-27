@@ -8,6 +8,10 @@ const HUNT := 1300.0      # metres a soldier goes for an enemy by himself
 const CONTACT := 1200.0   # metres to the enemy at which a carrier unloads, or where its soldiers can already shoot
 const RIFLE := 220.0      # metres at which he stops with a rifle
 const LONG := 150.0       # seconds until he gives up
+const OUT := 7.0          # seconds before a missile arrives at which soldiers jump out of a truck or carrier
+const JUMP := 3.5         # and out of a helicopter or transport plane that has no flares left
+const CALM := 4.0         # seconds without a missile after which they get in again
+var outs := []            # who jumped out of what: {v, L, t = when the last missile was seen, up = they are getting in again}
 var g
 func plain(u: Ent) -> bool: return u.kin == "inf" and not u.type in ["snip", "scout"] and not u.is_player
 func waste(u: Ent, w: Dictionary, e: Ent) -> bool: return w.k == "missile" and e.kin == "inf" and (u.kin == "inf" or u.unit and w.lock == "ground") # no guided missile for a soldier: guns and rockets for him, missiles for vehicles and buildings
@@ -35,6 +39,55 @@ func think(u: Ent) -> void: # every half second, after it has looked for a targe
 		if not e.unit or not e.alive or e.in_v != null or not e.dom == "ground" or e.type == "tel": continue
 		var d: float = e.pos.distance_to(u.pos); if d < bd and g.drn.known(e, u.team) and can(u, e) and not g.city.shut(u, e.pos): bd = d; b = e
 	if b != null: hunt(u, b)
+# ---- a guided missile is coming: everybody out ----
+func bail() -> void: # every step
+	if g.projs.is_empty() and outs.is_empty(): return
+	for p in g.projs:
+		var v = p.tgt; if v == null or p.gone or p.team == v.team or not v.unit or not v.alive or not (p.w.k == "missile" or p.w.smart): continue
+		for q in outs: if q.v == v: q.t = g.match_t
+		if v.cargo.is_empty(): continue
+		var s: float = v.pos.distance_to(p.pos) / maxf(60, p.vel.length()); var low: bool = v.dom == "ground" or v.gnd or v.dom == "heli" and g.tr.can_unload(v)
+		if low and s < OUT and (v.dom == "ground" or not v.is_player): _out(v)
+		elif not low and v.dom in ["heli", "jet"] and s < JUMP and (v.flares <= 0 or v.flare_cd > 0 and s < 1.5): _jump(v)
+	for q in outs.duplicate(): _again(q)
+func _tell(v: Ent, s: String, me: bool) -> void:
+	if v.team != 0: return
+	g.hud.feed(s, 0, "", 0, ""); g.evt.note("land", s, g.evt.at(v.pos))
+	if me: g.cam_yaw = g.player.yaw; g.cam_pitch = -.25; g.tr.say("Missile! You jumped out")
+func _count(n: int) -> String: return "1 soldier" if n == 1 else "%d soldiers" % n
+func _out(v: Ent) -> void: # to both sides, away from the vehicle; those who find no room stay inside
+	var L := []; var C: Array = v.cargo.filter(func(u): return u.kin == "inf"); var back: Dictionary = {} if v.is_player or v.ord.is_empty() or v.ord.get("lift", false) else v.ord; var me := false; if C.is_empty(): return
+	for k in C.size():
+		var u: Ent = C[k]; if not g.tr.leave(u, k, C.size()): continue
+		if u.is_player: me = true; continue
+		var a: float = v.yaw + (PI / 2 if k % 2 == 0 else -PI / 2) + randf_range(-.5, .5); var to: Vector3 = v.pos + Vector3(sin(a), 0, cos(a)) * randf_range(28, 40)
+		u.ord = g.tr.order_at(to.x + Map.ox, to.z + Map.oz); u.ord.stay = true; u.ord.back = _same(back); g.pick_goal(u); L.append(u)
+	if not L.is_empty() or me: outs.append({v = v, L = L, t = g.match_t, up = false}); _tell(v, "%s: missile coming, %s out" % [v.d.n, _count(L.size() + int(me))], me)
+func _same(o: Dictionary) -> Dictionary: # the way of the vehicle, for somebody on foot
+	if o.is_empty() or o.get("esc") != null: return {}
+	var n: Dictionary = g.tr.order_at(o.x, o.z, o.tgt); n.stay = o.stay; return n
+func _jump(v: Ent) -> void: # by parachute, or not at all when they would come down in the water
+	if Map.gh(v.pos) <= .3 or g.haul.agl(v) < 25: return
+	var n := 0; var me := false
+	for u in v.cargo.duplicate():
+		if u.kin != "inf": continue
+		g.haul.drop(u); u.pos += Vector3(randf_range(-6, 6), -n * 1.5, randf_range(-6, 6)); u.vel += Vector3(randf_range(-7, 7), 0, randf_range(-7, 7)); u.pos.y = maxf(u.pos.y, Map.ghw(u.pos) + 12); n += 1
+		if u.is_player: u.ord = {}; me = true
+	if n > 0: _tell(v, "%s cannot stop the missile: %s jumped" % [v.d.n, _count(n)], me)
+func _again(q: Dictionary) -> void: # the danger is over: in again, or on by foot
+	var v: Ent = q.v; q.L = q.L.filter(func(u): return u.alive and u.in_v == null and (u.ord.has("back")))
+	if q.L.is_empty(): outs.erase(q); return
+	if v.alive and not q.up and g.match_t - q.t < CALM: return
+	if v.alive and v.in_v == null and not q.up and v.tgt == null or v.alive and q.up and v.job.has("seat"):
+		if q.up: return
+		q.up = true; var was: Dictionary = v.ord; g.tr.call_up(q.L, [v])
+		if not v.is_player: v.ord.back = was
+		for u in q.L: if u.ord.has("board"): u.ord.back = _same({} if v.is_player else was)
+		return
+	for u in q.L:
+		u.ord = u.ord.back; if u.ord.is_empty(): g.tr.rethink(u)
+		else: g.pick_goal(u)
+	outs.erase(q)
 func _back(u: Ent) -> void: # what he did before
 	u.ord = u.ord.orig
 	if u.ord.is_empty(): g.tr.rethink(u)

@@ -9,6 +9,7 @@ const AT = { // [what its own weapon is used against, what its automatic defence
   msl: ['Aircraft, helicopters, large drones'], pd: ['Aircraft, helicopters, large drones', 'Missiles, cruise missiles, bombs, large drones'],
   sam: ['Aircraft, helicopters, large drones', 'Missiles, cruise missiles, ballistic missiles, bombs, large drones'], abm: [, 'Ballistic missiles only'],
   mgp: ['Soldiers, trucks, carriers, helicopters and drones in sight, slow against tanks'], atgm: ['Tanks, carriers, trucks and boats in sight, not soldiers'],
+  atgun: ['Tanks, carriers, trucks and boats in sight'],
   mort: ['Soldiers and vehicles your side sees, over hills'], rkp: ['Ground forces your side sees, over hills'], silo: ['Buildings and any place, aimed with {F2} or fired by the AI'] };
 const BASE = { // the buildings of a base: what they are for
   hq: 'With it the engineers of the base work at full speed, without it repairs take twice as long', depot: 'Tanks, trucks and artillery start, rearm and are repaired here', air: 'Aircraft and transport planes start, land and rearm here. Three craters close the runway',

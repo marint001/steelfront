@@ -1,18 +1,20 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-27 (0.28.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-27 (0.29.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
-> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.28.0 is finished; read "Next to build" and ask me what comes next.
+> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.29.0 is finished; read "Next to build" and ask me what comes next.
 
 ## Next to build
 
 - **Howitzers fall short near their longest range** (found on 2026-12-27, older than 0.27.0, not corrected): `spd` and `g` do not reach `rng`. At 97% of the range the 2S35 lands 1,300 m short, the 2S3 320 m, the PLZ-05A 290 m, the others less than 30 m (`SIM` lines of `volley --case=2`).
 - **Guided howitzer shells at a tank that drives** often land 5 to 9 m off, the rule is 5 m (`weapons --case=7`, "it follows one that drives"): 12 of 36 checks failed on 0.27.0, 7 of 36 on 0.28.0, so it is older. Standing tanks are hit within 5 m. Not examined yet.
 
-Nothing is waiting: everything from the list of 2026-12-27 is in 0.26.0, except number 6, which the owner decided to leave as it is. Ask the owner what comes next. Open ideas:
+Nothing is waiting: both lists of 2026-12-27 are in 0.29.0. Ask the owner what comes next. Open ideas:
 
+- **Planes that shoot down missiles:** the owner asked whether air-to-air missiles can stop incoming missiles. They cannot; only guns and missiles of ships and bases do. Possible: AIM-120, PL-15 and the like against cruise missiles and glide bombs.
+- **Houses in front of other weapons:** only the missile posts shoot over houses. Anti-tank guns, tanks and carriers with TOW or Kornet still hit houses in between; `Map.los` knows only the ground.
 - **Research:** one project at the start, one more for each of two research centres, so three at most. The owner first believed it was four and wants to keep it for now.
 - **Still faster large battles:** what way 1 did not win, and why, is in the section about 0.26.0. Drawing on its own processor (`rendering/driver/threads/thread_model=2`) made a large battle 27.1 → 20.1 ms per picture, but Godot 4.8 crashes with it (`--test=emcon --case=2`, every time) and calls it experimental itself. Try it again with a newer Godot; it needs one line in `project.godot`.
 - **Rare misses of guided rockets:** about one run in four of `weapons --case=1` has one ATACMS or GMLRS of 30 that lands 15 to 20 m off (median 1.3 m). 0.25.0 does the same. The owner's rule is 5 m. Perhaps a tree or a house in front of the random place stops it (`col.shot`); not examined yet.
@@ -21,10 +23,12 @@ Nothing is waiting: everything from the list of 2026-12-27 is in 0.26.0, except 
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.28.0, `dist/SteelFront-Godot-0.28.0.exe` (0.27.0 stays beside it, tag `v0.27.0`: the owner wants it in case something breaks) | Playable. All new work goes here |
+| **Godot (main)** | 0.29.0, `dist/SteelFront-Godot-0.29.0.exe` (0.28.0 stays beside it; tags `v0.27.0`, `v0.28.0`) | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
+
+0.29.0: 170 parts and cases were run on 2026-12-27 from the source, at most six at once, `perf`, `stepperf`, `grass` and `trees` alone, and `core`, `tech` and `news` (cases 0, 3, 8) on the .exe. All pass except `weapons --case=7` (guided shells at a tank that drives, see "Next to build", older). `lite --case=0` (launch posts of the AI, chance) passed when repeated. `command2` and `loads` found an outdated number or a text that was too long, corrected. Not run: `lateperf`, `calmsim` and the long simulations (`techsim`, `citysim`): the satellite chain and faster columns may change the pace of a match a little. `stepperf`: 4.6 ms a step with 64 units per side.
 
 0.28.0 (shells that land together): 30 parts and cases were run on 2026-12-27 from the source, six at a time: `volley`, `weapons` (all but case 3), `arty`, `arms`, `rockets`, `salvo`, `shield`, `keys`, `settings`, `save`, `battle`, `command`, `command2`, `losses`, `core`, `army`, `fast`, `far --case=0`, `tech`, `city`. All passed, `weapons --case=7` only when repeated, see "Next to build".
 
@@ -176,6 +180,25 @@ All rules count for both sides. The page "Radars, airlift" of How to play (F1) e
 **Transport planes** (`cargo.gd`; test `cargo3`): see "Transport planes" below for room, loading and several drop places.
 
 **The complete list of defences** (`tools/def_list.mjs`): made from the tables in `src/js` and the constants in `repairs.gd`, `tech.gd`, `forts.gd` and `alarm.gd`; the export stops when it cannot find one of them. It goes into `Map.meta.DEFS` (page "All defences" of How to play, button <Complete list> in the defences window; prices follow the size of the army in a match) and into the README. Never write these numbers by hand.
+
+## What the owner asked for after playing 0.28.0 (0.29.0)
+
+Two lists of 2026-12-27. Tests: `news --case=0..9`, `drive --case=0..3`.
+
+- **Endless mode** (`g.endless()`, `city.endless()`): "Endless" beside the points of Capture points (`S.pts = 0`) and the hours of City defence (`S.hold = 0`). No tickets; it ends when a side has no flag and no base left.
+- **Event log** (`log.gd` = `g.evt`, `log_view.gd` = `hud.evts`, key F4, also on the end screen): missiles with launcher, target and result, losses of both sides, flags, bridges, research. It respects the fog: no unseen launcher, no enemy loss that Blue does not know. At most 800 entries, saved with the match. Write to it with `g.evt.note`.
+- **Speed on roads:** vehicles in a group never drove faster than the slowest one drives off the road, because `convoy.gd` left out the quarter that roads give. Measured before: 100% of the time too slow in groups, 0% alone; now 0% in groups, alone, near the camera and with the player at the wheel.
+- **Data link on the ground** (`LOW` in `pilot.gd`): it drew far units only when looking from the air. Now 25 km for ground units and ships and 60 km for aircraft from the ground, 40 and 80 km from the air.
+- **Anti-tank missile posts shoot over houses** (`_above`, `lift`, `OVER` in `game.gd`): start 14 degrees up, up to 45 m above the line of sight, down on the target. Measured with posts at 9 flags and all three countries (`news --case=7`): flying straight 67 of 213 hit and 146 ended in houses and trees, now 200 hit.
+- **Everybody out** (`bail` in `squad.gd`): soldiers leave a truck or carrier 7 s before a guided missile hits, on both sides and also with the player in it. After 4 quiet seconds they get in again (`ord.back` keeps the way of the vehicle), without a vehicle they walk on. From a helicopter or transport plane without flares left (or whose last flares did not help) they jump by parachute, above 25 m and not over water.
+- **Satellite recon** needs three projects, shared by the side: `rkt` (space rocket), `sat` (spy satellite), `x` (launch). 390 supply and 13 minutes instead of 85 and 3. A save in which it was finished or running keeps it.
+- **Radar aircraft:** E-3 200 km against aircraft and 160 km against ships, KJ-500 190 and 150, A-50U 180 and 150 (before 90 and 70). They never see ground units.
+- **Small radar aircraft** (`aew`: E-2D, KJ-600, Yak-44E; `newer.js`): from a carrier or an airbase, about 105 to 130 km, project `aew2`.
+- **Glide bombs** (`gbu62`, `ls6w`, `umpk`, loadout "Glide bombs"): the wings open half a second after the drop (`fold`, meta `wings`).
+- **Anti-tank gun** (`atgun`, project `atn1`): T8 90 mm, Type 86 and MT-12 100 mm, 4 at a base and 2 at a flag, 2.2 to 2.5 km. A modern tank at 1,500 m takes a minute or more, old tanks and carriers less.
+- **Guns of aircraft:** some 30 mm guns were weaker for each round than their calibre (`NEWER.fix`), corrected with the same damage per second. Rounds of 20 mm and more burst, now visibly; 12.7 mm no longer do.
+- **Defences load again** after 5 quiet seconds (`CALM` in `cond.gd`). **A click on an own defence** opens its details (`intel.gd`).
+- **Bridges** belong to the holder of the nearest flag within 15 km (`HELD`, `_owner` in `bridges.gd`).
 
 ## Shells that land together (0.28.0)
 

@@ -14,6 +14,7 @@ const FLY={
   bomber:[.24,1,1.9,145,15200,'very hard to see, big load','slow to turn, climb and speed up'],
   sbomb:[.38,.55,2.1,190,15000,'fast at low height, big load','turns widely'],
   awacs:[.27,1,1.7,133,10600,'sees very far','cannot fight or turn away'],
+  aew:[.36,1,2.1,92,10600,'sees far, starts from carriers','propellers: slow, cannot fight'],
   cargo:[.37,1,2,137,13700,'carries most','slow, easy target'],
   jet_old:[.88,.66,5.6,205,17000,'strong engines, climbs well, keeps its speed','heavy, needs high speed to turn'],
   bomber_old:[.25,1,1.7,145,14500,'very big load','easy to see, turns very widely'],
@@ -27,6 +28,7 @@ const FLY={
   bomber:[.34,1,1.8,140,13000,'strong new engines, cruise missiles','easy to see, turns widely'],
   sbomb:[.88,.6,4.3,200,15600,'turns harder than other bombers, fast','smaller load, slow to climb when full'],
   awacs:[.28,1,1.7,105,9000,'sees very far','propellers: slow'],
+  aew:[.35,1,2.1,92,10400,'sees far, starts from carriers','propellers: slow, cannot fight'],
   cargo:[.35,1,2.05,130,13000,'carries a lot, climbs better than an Il-76','slow, easy target'],
   jet_old:[.88,.7,5.1,188,17500,'small, hard to see, sharp first turn','loses speed quickly, short radar, 7 G'],
   bomber_old:[.29,1,1.8,143,12800,'big load','easy to see, turns widely'],
@@ -40,13 +42,14 @@ const FLY={
   bomber:[.52,.58,2,165,13300,'very fast','turns widely, easy to see'],
   sbomb:[.5,.56,1.9,190,15000,'fastest bomber, biggest load','turns widest of the fast bombers'],
   awacs:[.27,1,1.7,126,12000,'sees very far','cannot fight or turn away'],
+  aew:[.38,1,2.1,100,12500,'sees far, faster than an E-2','propfans: loud, cannot fight'],
   cargo:[.32,1,2,137,12000,'carries a lot','slow, easy target'],
   jet_old:[.92,.68,5.4,186,17800,'fast climb, small, sharp first turn','loses speed quickly, short radar'],
   bomber_old:[.29,1,1.8,147,12800,'big load, tail guns','easy to see, turns widely'],
   cas_old:[.8,.7,4,178,14200,'very fast near the ground','wide turns, slow to regain speed'],
   cargo_old:[.28,1,2,101,10200,'lands anywhere','slow, easy target']}};
 // Cruising height in metres above the sea, for the way to the target when nobody fights (godot/scripts/airway.gd). Lower than in reality, where jets cruise at 9 to 13 km.
-const CRUISE={jet:6500,lfgt:6000,hfgt:7000,cas:2500,bomber:7000,sbomb:5500,awacs:6500,cargo:5000,jet_old:5500,bomber_old:6500,cas_old:3000,cargo_old:4000};
+const CRUISE={jet:6500,lfgt:6000,hfgt:7000,cas:2500,bomber:7000,sbomb:5500,awacs:6500,aew:5500,cargo:5000,jet_old:5500,bomber_old:6500,cas_old:3000,cargo_old:4000};
 const CRUISE_F={us:{cas_old:2000},cn:{cas:3000},ru:{}}; // the A-1 has a propeller
 // Helicopters: acc = how fast it speeds up and stops, turn = how fast it turns on the spot, climb = m/s, side = share of its speed sideways and backwards (1 = as fast as forwards).
 const HELI_K=['acc','turn','climb','side','pro','con'];

@@ -43,6 +43,7 @@ func list() -> Array: # [slot, title, details], newest first
 
 # ---------------- writing ----------------
 func _ord(o: Dictionary, idx: Dictionary) -> Dictionary:
+	if o.has("back"): return _ord(o.back, idx) # soldiers who jumped out of their carrier, and the carrier that waits for them
 	if o.has("hunt"): return _ord(o.orig, idx)
 	if o.is_empty() or o.get("guard", false): return {} # guard.gd gives it again
 	return {x = o.x, z = o.z, tgt = idx.get(o.tgt, -1), done = o.done, ret = o.ret, prev = _ord(o.prev, idx), esc = idx.get(o.esc, -1), keep = o.keep, stay = o.stay, pat = o.pat, parked = o.get("parked", false), full = o.get("full", false) or o.get("lift", false)}
@@ -63,7 +64,7 @@ func pack() -> Dictionary:
 	var C = g.cmd; var W := func(n: String) -> Array: return g.get(n).map(func(l): return l.map(func(p): return p.n))
 	return {ver = VER, when = Time.get_datetime_string_from_system(false, true).left(16), unix = Time.get_unix_time_from_system(), S = g.S.duplicate(), match_t = g.match_t, bleed = g.bleed, tickets = g.tickets.duplicate(), sup = g.sup.duplicate(), abil = g.abil.duplicate(), stats = g.stats.duplicate(true), cmd_t = g.cmd_t.duplicate(true), intc = g.intc.duplicate(),
 		points = g.points.map(func(p): return [p.n, p.owner, p.prog]), focus = W.call("focus"), defend = W.call("defend"), ents = L, tech = g.tech.pack().duplicate(true), forts = g.fort.pack() if g.fort.on() or g.sand.on() else {}, sand = g.sand.pack(), spawn = g.spawn_sel.get("n", ""),
-		cam = [g.cam_yaw, g.cam_pitch, g.zoom], cmd = {x = C.x, z = C.z, d = C.d, yaw = C.yaw, pitch = C.pitch, auto = C.auto, reinf = C.reinf, shape = g.cvy.shape}, play = g.state == "play", gone = g.ops.gone.duplicate(true), yard = g.yard.pack(), roster = g.ros.pack(), mark = g.guide.mark.duplicate(), bridges = g.bri.pack(), plan = g.pln.pack(idx), found = g.fog.pack(), raid = g.raid.pack(idx), lite = g.lit.marks.duplicate(), men = g.tr.men.duplicate(), alarm = g.alm.pack()}
+		cam = [g.cam_yaw, g.cam_pitch, g.zoom], cmd = {x = C.x, z = C.z, d = C.d, yaw = C.yaw, pitch = C.pitch, auto = C.auto, reinf = C.reinf, shape = g.cvy.shape}, play = g.state == "play", gone = g.ops.gone.duplicate(true), yard = g.yard.pack(), roster = g.ros.pack(), mark = g.guide.mark.duplicate(), bridges = g.bri.pack(), plan = g.pln.pack(idx), found = g.fog.pack(), raid = g.raid.pack(idx), lite = g.lit.marks.duplicate(), men = g.tr.men.duplicate(), alarm = g.alm.pack(), log = g.evt.pack()}
 
 # ---------------- reading ----------------
 func _unord(o: Dictionary, ents: Array) -> Dictionary:
@@ -104,7 +105,7 @@ func load_game(slot: String) -> bool:
 	for k in ["focus", "defend"]: g.set(k, d[k].map(func(l): return g.points.filter(func(p): return l.has(p.n))))
 	g.ops.gone = d.get("gone", [{}, {}]); g.tech.unpack(d.tech); g.yard.unpack(d.get("yard", {})); g.ros.unpack(d.get("roster", {})); g.guide.mark = d.get("mark", {}).duplicate(); g.bri.unpack(d.get("bridges", [])); if d.has("forts") and not d.forts.is_empty(): g.fort.unpack(d.forts)
 	g.fog.unpack(d.get("found", [])); g.pln.unpack(d.get("plan", []), all); g.raid.unpack(d.get("raid", []), all); g.lit.marks = d.get("lite", []); if d.has("men"): g.tr.men = d.men.duplicate()
-	g.alm.unpack(d.get("alarm", [])); g.live = g.ents.filter(func(e): return e.alive and e.in_v == null); var C = g.cmd; var u: Ent = g.player
+	g.alm.unpack(d.get("alarm", [])); g.evt.unpack(d.get("log", [])); g.live = g.ents.filter(func(e): return e.alive and e.in_v == null); var C = g.cmd; var u: Ent = g.player
 	if g.sand.on(): g.sand.begin(); g.sand.unpack(d.get("sand", {}))
 	if g.S.role == "command": C.enter(true); C.auto = d.cmd.auto; C.reinf = d.cmd.reinf; g.cvy.shape = d.cmd.get("shape", 0); C.yaw = d.cmd.yaw; C.pitch = d.cmd.pitch; C.look(d.cmd.x, d.cmd.z, d.cmd.d)
 	if u != null and d.play:

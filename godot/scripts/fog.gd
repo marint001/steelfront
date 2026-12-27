@@ -43,7 +43,7 @@ func known(e: Ent) -> bool: return e.team == 0 or g.demo or not (e.unit or e.aux
 func find(e: Ent) -> void: # for the side that does not own it
 	var t := 1 - e.team; if g.spotted[t].get(e, 0.0) == INF: return
 	g.spotted[t][e] = INF
-	if t == 0 and not g.demo and g.state != "menu": g.hud.feed("Found: %s, %s" % [e.d.n, e.site.get("n", "")], 0, "", 0, "")
+	if t == 0 and not g.demo and g.state != "menu": g.hud.feed("Found: %s, %s" % [e.d.n, e.site.get("n", "")], 0, "", 0, ""); g.evt.note("land", "Found an enemy defence: %s, %s" % [e.d.n, e.site.get("n", "")], g.evt.at(e.pos))
 # The buildings of a base are on every map, but weapons that shoot over the hills fire at them by themselves only while somebody of the side sees them: `inview`.
 const VIEW := 8.0 # seconds a building counts as seen after the last look; everybody has his turn every one or two seconds
 var inview := [{}, {}] # by side: {building of the other side: match time}

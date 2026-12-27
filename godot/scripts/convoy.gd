@@ -100,6 +100,7 @@ func _tick(G: Dictionary) -> void: # once a second: who has to wait for whom
 	if M.size() < 2: return
 	M.sort_custom(func(a, b): return a[0] < b[0]); M = M.filter(func(q): return q[0] < M[0][0] + LOST); if M.size() < 2: return
 	var slow := INF; for q in M: slow = minf(slow, q[1].d.spd); c += Vector2(q[1].pos.x, q[1].pos.z) / M.size()
+	if road and not G.foot: slow *= 1.25 # as in drive() in game.gd: on a road everybody is faster, also in a column
 	var last: float = M[-1][0]; var gap: float = 7.0 if G.foot else 28.0; var far := 0.0; if not road: for q in M: far = maxf(far, q[0] + G.at[q[1]].y)
 	for i in M.size():
 		var u: Ent = M[i][1]; var want: float = last - (M.size() - 1 - i) * gap if road else far - G.at[u].y # how far it should still have to go; less than that: it is ahead of its place

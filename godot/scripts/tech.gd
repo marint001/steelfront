@@ -9,10 +9,10 @@ const HOME := 5            # flags each side starts with, the ones closest to it
 const GROW := 10.0         # flags beyond that for the full unit limit
 const FREE := ["inf1", "hmv1", "aa1"]
 const DRONES := {quad = "Recon quadcopter", fiber = "Fiber FPV drone", hunter = "Hunter drone", lite = "Light spy drone"} # equipment for units that carry drones
-const WORKS := {gun1 = "aaa", gun2 = "ciws", msl1 = "msl", msl2 = "pd", bat2 = "sam", abm2 = "abm", rad2 = "rdn", jms2 = "jmst", rds2 = "rds", wat1 = "wtow", atg1 = "atgm", mor1 = "mort", rkp1 = "rkp", dep1 = "dep", sil1 = "silo"} # what the player may place at bases, see forts.gd
+const WORKS := {gun1 = "aaa", gun2 = "ciws", msl1 = "msl", msl2 = "pd", bat2 = "sam", abm2 = "abm", rad2 = "rdn", jms2 = "jmst", rds2 = "rds", wat1 = "wtow", atg1 = "atgm", atn1 = "atgun", mor1 = "mort", rkp1 = "rkp", dep1 = "dep", sil1 = "silo"} # what the player may place at bases, see forts.gd
 const SHELLS := "gsh2" # guided shells for modern howitzers, named after the shell of the country (extras.gd)
 const LANDS := {ru = "sbomb2"} # who carries the cruise missiles of "land2" where it is not the bomber
-const STRIKES := {x = "Satellite recon", v = "Cruise missile salvo"}
+const STRIKES := {x = "Satellite recon", v = "Cruise missile salvo", rkt = "Space rocket", sat = "Spy satellite"} # shared by the whole side. The satellite: build the rocket, build the satellite, launch it (x)
 # id = unit type + 1 (Cold War) or 2 (modern), or the key of a strike: [supply, seconds, needs]
 const TREE := {
 	inf1 = [0, 0, []], hmv1 = [0, 0, []], aa1 = [0, 0, []],
@@ -25,10 +25,10 @@ const TREE := {
 	quad = [40, 120, []], lite = [75, 180, ["quad"]], fpv2 = [85, 180, ["quad"]], fiber = [110, 210, ["fpv2"]], hunter = [80, 180, ["fpv2"]], jam2 = [80, 180, ["quad"]], dradar2 = [80, 180, ["jam2"]],
 	snip1 = [45, 120, []], scout1 = [35, 100, []], snip2 = [90, 210, ["snip1", "inf2"]], scout2 = [80, 210, ["scout1", "inf2"]],
 	lcu1 = [60, 150, []], lcu2 = [170, 330, ["lcu1", "tank1"]], rboat1 = [45, 120, []], rboat2 = [110, 240, ["rboat1"]], usv2 = [150, 300, ["rboat1", "quad"]],
-	kam2 = [160, 270, ["fpv2"]], kamj2 = [200, 330, ["kam2"]], uav2 = [100, 210, ["quad"]], uavl2 = [240, 360, ["uav2"]], awacs2 = [220, 360, ["jet1", "rad2"]], cv2 = [560, 1140, ["ship2", "jet1"]],
-	gun1 = [40, 120, []], msl1 = [90, 210, ["gun1"]], rad2 = [110, 240, ["msl1"]], gun2 = [150, 300, ["msl1"]], msl2 = [160, 300, ["msl1", "rad2"]], bat2 = [260, 420, ["msl2"]], abm2 = [300, 480, ["bat2"]], jms2 = [90, 180, ["jam2"]], rds2 = [45, 120, ["quad"]], wat1 = [50, 150, []], atg1 = [50, 150, []], mor1 = [45, 120, []], rkp1 = [110, 240, ["mor1", "mlrs1"]], dep1 = [80, 180, ["spg1"]], apc2 = [90, 240, ["hmv2"]], cargo1 = [110, 240, ["uh601"]], cargo2 = [230, 420, ["cargo1", "uh602"]],
+	kam2 = [160, 270, ["fpv2"]], kamj2 = [200, 330, ["kam2"]], uav2 = [100, 210, ["quad"]], uavl2 = [240, 360, ["uav2"]], awacs2 = [220, 360, ["jet1", "rad2"]], aew2 = [130, 270, ["jet1", "rad2"]], cv2 = [560, 1140, ["ship2", "jet1"]],
+	gun1 = [40, 120, []], msl1 = [90, 210, ["gun1"]], rad2 = [110, 240, ["msl1"]], gun2 = [150, 300, ["msl1"]], msl2 = [160, 300, ["msl1", "rad2"]], bat2 = [260, 420, ["msl2"]], abm2 = [300, 480, ["bat2"]], jms2 = [90, 180, ["jam2"]], rds2 = [45, 120, ["quad"]], wat1 = [50, 150, []], atg1 = [50, 150, []], atn1 = [40, 120, []], mor1 = [45, 120, []], rkp1 = [110, 240, ["mor1", "mlrs1"]], dep1 = [80, 180, ["spg1"]], apc2 = [90, 240, ["hmv2"]], cargo1 = [110, 240, ["uh601"]], cargo2 = [230, 420, ["cargo1", "uh602"]],
 	crz2 = [250, 420, ["mlrs2"]], land2 = [190, 330, ["bomber2"]], sil1 = [170, 330, ["crz2"]], gsh2 = [130, 270, ["spg2"]],
-	x = [85, 180, []], v = [225, 360, ["ship1"]]}
+	rkt = [130, 270, []], sat = [170, 330, ["rkt"]], x = [90, 180, ["sat"]], v = [225, 360, ["ship1"]]}
 const ORBIT := 560.0 # what the orbital strike of older saves cost
 const PRIZE := .5 # part of the price of what a side destroys that it gets as supply
 const BASE := .5; const FLAG := .06 # supply a second: always, and for every flag that is connected to a base
@@ -112,7 +112,7 @@ func compare(id: String) -> String: # for the player: how the three countries di
 	var s := ", ".join(P.keys().map(func(f): return "%s %d%%" % [g.FAC[f].n, roundi(P[f] * 100)])); return "Strength compared: %s. Stronger equipment costs more to research%s" % [s, ". Every country has to be researched by itself" if g.mixed(0) else ""]
 const TAG := {us = "US", cn = "China", ru = "Russia"}
 func title(t: int, id: String, tag := true) -> String: # tag: with the country, for a side that has all three
-	var p := key(t, id); id = ident(p); if STRIKES.has(id): return STRIKES[id]
+	var p := key(t, id); id = ident(p); if STRIKES.has(id): return "Launch: satellite recon" if id == "x" else STRIKES[id]
 	var F: Dictionary = g.FAC[land(p)]; var n: String = g.W[Map.meta.SMART[land(p)]].n + "s" if id == SHELLS else g.W[Map.meta.LAND[land(p)]].n if id == g.sto.PROJECT else DRONES[id] if DRONES.has(id) else F.sdef[WORKS[id]].n if WORKS.has(id) else F["def" if id.ends_with("2") else "odef"][id.left(-1)].n
 	return "%s (%s)" % [n, TAG[land(p)]] if tag and g.mixed(t) else n
 func unit_of(id: String) -> Dictionary: # the unit a project gives your side; {} for strikes, buildings and what soldiers carry
@@ -179,7 +179,8 @@ func update(dt: float) -> void:
 			run[t][id] -= dt
 			if run[t][id] > 0: continue
 			run[t].erase(id); queue[t].erase(id); done[t][id] = true
-			if t == 0: g.fx.beep(950); g.hud.msg("Research finished: %s%s" % [title(0, id), "" if auto[0] or not queue[0].is_empty() else g.opt.t(" · {U} to choose the next")], Color(.62, .96, .62))
+			if id == "x" and t == 0: g.hud.msg(g.opt.t("The satellite is in orbit · {X} shows the enemy at one place"), Color(.62, .96, .62)); g.evt.note("work", "The satellite is in orbit"); g.fx.beep(950); continue
+			if t == 0: g.evt.note("work", "Research finished: " + title(0, id)); g.fx.beep(950); g.hud.msg("Research finished: %s%s" % [title(0, id), "" if auto[0] or not queue[0].is_empty() else g.opt.t(" · {U} to choose the next")], Color(.62, .96, .62))
 func status() -> String: # one line for the HUD
 	var r: String = g.opt.t("no research, press {U}")
 	var A := active(0); var n := next(0)
@@ -204,6 +205,8 @@ func unpack(d: Dictionary) -> void:
 	auto = d.auto; pts = d.pts
 	if d.has("run"):
 		done = d.done; queue = d.queue; run = d.run
+		for t in 2: # before 0.29.0 satellite recon was one project: who had started it keeps it, who only had it in line needs the rocket first
+			if queue[t].has("x") and not run[t].has("x"): for r in needs(t, "x"): if not done[t].has(r) and not queue[t].has(r): queue[t].erase("x"); add(t, "x")
 		for t in 2: # the orbital strike no longer exists: whoever was paying for it gets the supply back
 			done[t].erase("z"); queue[t].erase("z"); if run[t].erase("z"): g.sup[t] = minf(storage(), g.sup[t] + ORBIT)
 		return

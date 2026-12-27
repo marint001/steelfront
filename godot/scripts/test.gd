@@ -129,10 +129,12 @@ func run(game) -> void:
 	if part in ["all", "limits"]: await limits()
 	if part in ["all", "glance"]: await glance()
 	if part in ["all", "details"]: await details()
+	if part in ["all", "news"]: await news()
 	if part in ["all", "shapes"]: await shapes()
 	if part in ["all", "losses"]: await losses()
 	if part in ["all", "salvo"]: await salvo()
 	if part == "cramsim": await cramsim()
+	if part in ["all", "drive"]: await drive_()
 	if part in ["all", "spy"]: await spysim()
 	if part == "crzsim": await crzsim()
 	if part == "rocketsim": await rocketsim()
@@ -440,7 +442,7 @@ func loads() -> void: # loadouts of jets, bombers and ships: scripts/loads.gd
 	for f in g.FACS: var J: Ent = g.make_unit("jet", 0, Vector3.ZERO, 0.0, false, 1, f, "a2a"); var S1: Ent = g.make_unit("jet", 0, Vector3.ZERO, 0.0, false, 1, f, "sead"); ok("%s loads differ" % f, J.w.filter(func(w): return w.lock == "air").reduce(func(a, w): return a + w.mag, 0) >= 12 and S1.w.any(func(w): return w.arm) and not J.w.any(func(w): return w.arm)); J.alive = false; S1.alive = false; J.node.queue_free(); S1.node.queue_free()
 	ok("Cold War MiG-21 has no SEAD", D.valid("jet", "ru", 0, "sead") == "mix"); var harm: Dictionary = g.W.harm; var tk := post("tank", 1, Vector3(0, 0, 900)); var aa := post("aa", 1, Vector3(60, 0, 900)); ok("anti-radar missiles only for radars", g.can_hit(harm, aa) and not g.can_hit(harm, tk)); aa.out = true; ok("not for one that is off", not g.can_hit(harm, aa))
 	# choosing one on the deploy page
-	var A = g.hud.army; g.view[0] = "us"; A.toggle("new"); await frames(3); A.pick = "jet"; A._refresh(); await frames(3); var B: Array = A.kits.get_children().filter(func(c): return c.has_meta("k")); ok("the page lists the loadouts", B.size() == 4, str(B.map(func(c): return c.text))); var sd: Array = B.filter(func(c): return c.get_meta("k") == "sead"); sd[0].pressed.emit(); A._refresh(); ok("a click chooses it", D.chosen("jet") == "sead" and A.kitl.text.contains("AARGM"), A.kitl.text); await snap("loads_deploy")
+	var A = g.hud.army; g.view[0] = "us"; A.toggle("new"); await frames(3); A.pick = "jet"; A._refresh(); await frames(3); var B: Array = A.kits.get_children().filter(func(c): return c.has_meta("k")); ok("the page lists the loadouts", B.size() == 5, str(B.map(func(c): return c.text))); var sd: Array = B.filter(func(c): return c.get_meta("k") == "sead"); sd[0].pressed.emit(); A._refresh(); ok("a click chooses it", D.chosen("jet") == "sead" and A.kitl.text.contains("AARGM"), A.kitl.text); await snap("loads_deploy")
 	g.sup[0] = 9999; var pl: Array = g.cmd.starts("jet"); var J2: Ent = g.cmd.buy("jet", pl[0]) if not pl.is_empty() else null; ok("the new jet carries it", J2 != null and J2.kit == "sead" and J2.w.any(func(w): return w.arm), g.hud.msg_s); A.show_page("units"); await frames(2); await snap("loads_units"); A.close()
 	var file: Dictionary = g.save.pack(); var saved: Array = file.ents.filter(func(q): return q is Dictionary and q.get("kit", "mix") == "sead") if file.has("ents") else []; ok("a save remembers it", saved.size() == 1, str(file.keys()))
 	g.S.role = "fight"; g.start(); await frames(6); g.hud.show_spawn(); await frames(6); ok("the spawn screen offers it", g.hud.kit_row.get_child_count() >= 2 and Rect2(Vector2.ZERO, g.hud.size).encloses(g.hud.spawn_box.get_rect()), "%s" % g.hud.spawn_box.size); await snap("loads_spawn")
@@ -1100,7 +1102,7 @@ func _pilot_map() -> void: # a building picked on the big map, close up and from
 	ok("it hits the building that was picked", hq.hp < h0, "%.0f of %.0f left" % [hq.hp, h0]); g.set_process(true); g.redeploy(); await frames(2)
 func flight() -> void: # every plane and helicopter flies differently: src/js/flight.js, `fly` in game.gd
 	g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.hud.menu.hide(); g.start(); await frames(4); quiet(); g.set_process(false); var A := {}
-	for f in ["us", "cn", "ru"]: for ty in ["jet", "lfgt", "hfgt", "cas", "sbomb", "bomber", "awacs", "cargo"]: for gen in [1, 0]:
+	for f in ["us", "cn", "ru"]: for ty in ["jet", "lfgt", "hfgt", "cas", "sbomb", "bomber", "awacs", "aew", "cargo"]: for gen in [1, 0]:
 		if gen == 0 and not Map.meta.FAC[f].odef.has(ty): continue
 		var R := _fly_one(f, ty, gen); A["%s %s%s" % [f, ty, "" if gen else "_old"]] = R; await get_tree().process_frame
 		print("FLY %-24s top %4.0f km/h, without burner %4.0f · speeds up %4.1f m/s2 · slows down in %4.1f s · climbs %3.0f m/s · turn %4.1f deg/s at %.1f G, held %4.1f at %.1f G · full circle %4.1f s, costs %3.0f km/h" % [R.n, R.top * 3.6, R.dry * 3.6, R.acc, R.stop, R.climb, rad_to_deg(R.inst), R.gi, rad_to_deg(R.sus), R.gs, R.circle, R.lost * 3.6])
@@ -1117,7 +1119,7 @@ func flight() -> void: # every plane and helicopter flies differently: src/js/fl
 	var u: Ent = g.make_unit("jet_old" if false else "bomber", 0, Vector3(0, 3000, 0), 0.0, false, 1, "us"); u.extra = true; u.op = {}; u.gnd = false; u.is_player = true; u.fwd = Vector3(0, 0, 1); u.speed = u.d.minSpd * 1.1; u.throttle = 1.0; for i in 400: g.fly(u, Vector3(0, .9, .43).normalized(), .05)
 	ok("a B-2 cannot climb steeply when slow", u.fwd.y < .35 and u.speed > u.d.minSpd * .79, "%.2f at %.0f m/s" % [u.fwd.y, u.speed]); ok("flaps are out when slow", g.flaps(u) > .5); u.speed = u.d.spd; ok("and in when fast", g.flaps(u) == 0.0)
 	var weak := [] # from the slowest speed every plane gains speed again in level flight
-	for f in ["us", "cn", "ru"]: for ty in ["jet", "lfgt", "hfgt", "cas", "sbomb", "bomber", "awacs", "cargo"]: for gen in [1, 0]:
+	for f in ["us", "cn", "ru"]: for ty in ["jet", "lfgt", "hfgt", "cas", "sbomb", "bomber", "awacs", "aew", "cargo"]: for gen in [1, 0]:
 		if gen == 0 and not Map.meta.FAC[f].odef.has(ty): continue
 		var q: Ent = g.make_unit(ty, 0, Vector3(0, 1500, 0), 0.0, false, gen, f); q.extra = true; q.op = {}; q.gnd = false; q.is_player = true; q.fwd = Vector3(0, 0, 1); q.speed = q.d.minSpd * .8; q.throttle = 1.0
 		for i in 1200: g.fly(q, Vector3(0, .02, 1).normalized(), .05)
@@ -1423,7 +1425,7 @@ func travel() -> void: # cruising height, the way around air defence, points at 
 	g.set_process(true)
 func _travel_level(k: int, a: Vector2) -> void: # every plane of one country over the hills
 	var f: String = ["us", "cn", "ru"][k]; g._origin(a.x, a.y); var L := []; var S := {}; var n := 0
-	for ty in ["jet", "lfgt", "hfgt", "cas", "sbomb", "bomber", "awacs", "cargo"]: for gen in [1, 0]:
+	for ty in ["jet", "lfgt", "hfgt", "cas", "sbomb", "bomber", "awacs", "aew", "cargo"]: for gen in [1, 0]:
 		if gen == 0 and not Map.meta.FAC[f].odef.has(ty): continue
 		var u: Ent = g.make_unit(ty, 0, Vector3(n * 700 - 4000, 0, 0), 0.0, false, gen, f); u.extra = true; g.ops.lift(u, maxf(500, g.awy.cruise(u) - 700)); u.fwd = Vector3(-1, 0, 0); u.speed = u.d.minSpd * 1.3; u.vel = u.fwd * u.speed; u.ord = g.tr.order_at(a.x - 150000, a.y + n * 500); if ty == "cargo": u.cargo = [g.make_unit("inf", 0, u.pos, 0.0, false, 1, f)]; u.cargo[0].in_v = u
 		u.goal = Map.local(u.ord.x, u.ord.z); n += 1; L.append(u); S[u] = {t = -1.0, lo = 1e9, hi = -1e9, y = 0.0, v = 1e9, g = 0.0}
@@ -1477,7 +1479,7 @@ func _travel_pilot() -> void: # the player's autopilot: climbs, stays level, I g
 	g.set_process(false)
 func _travel_points() -> void: # points at the start
 	g.hud.to_menu(); await frames(3); g.S.mode = "capture"; g.S.pts = 2000; g.hud._mode_rows(); await snap("travel_menu"); ok("the menu fits", Rect2(Vector2.ZERO, g.hud.size).encloses(g.hud.menu.get_child(0).get_rect()) and g.hud.menu.size.y <= g.hud.size.y + 1, "%v" % g.hud.menu.size)
-	var B: Array = g.hud.m_row.pts.get_child(1).get_children(); ok("four sizes and your own", B.size() == 6 and B[4].text == "Custom" and not B[5].visible, str(B.size())); B[2].pressed.emit(); ok("3,000", g.S.pts == 3000); B[4].pressed.emit(); await frames(2); ok("custom shows a number", B[5].visible); B[5].value = 7500; ok("7,500", g.S.pts == 7500); await snap("travel_menu2")
+	var B: Array = g.hud.m_row.pts.get_child(1).get_children(); ok("four sizes, endless and your own", B.size() == 7 and B[4].text == "Endless" and B[5].text == "Custom" and not B[6].visible, str(B.size())); B[4].pressed.emit(); ok("endless", g.S.pts == 0 and g.endless()); B[2].pressed.emit(); ok("3,000", g.S.pts == 3000); B[5].pressed.emit(); await frames(2); ok("custom shows a number", B[6].visible); B[6].value = 7500; ok("7,500", g.S.pts == 7500); await snap("travel_menu2")
 	g.hud.menu.hide(); g.start(); await frames(3); ok("the match starts with it", g.tickets == [7500, 7500], str(g.tickets)); g.tickets[1] = 6000; var fn := "test%d" % OS.get_process_id(); g.save.write(fn); g.S.pts = 2000; ok("saved games keep theirs", g.save.load_game(fn) and g.tickets == [7500, 6000] and g.S.pts == 7500, str(g.tickets)); DirAccess.remove_absolute(g.save.path(fn)); g.S.mode = "hunt"; g.hud._mode_rows(); ok("only where points count", not g.hud.m_row.pts.visible); g.S.mode = "capture"; g.S.pts = 2000
 func raid() -> void: # kamikaze drones that work through a list of targets: scripts/raid.gd
 	g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.side = "th"; g.S.fb = "us"; g.S.fr = "ru"; g.S.prog = false; g.hud.menu.hide(); g.start(); await frames(5); quiet(); g.cmd.set_auto(0); g.cmd.reinf = false; var R = g.raid; var V = g.hud.raid
@@ -2488,7 +2490,8 @@ func forts() -> void: # base defences: research, placing, limits, upgrades, flag
 	if shots != "":
 		await see.call("fort_radar", rd.pos, Vector3(12, 7, 13)); await see.call("fort_jammer", jm.pos, Vector3(11, 8, 14)); V.toggle(); V.show(base); V.pick = cw; V.t = 0; await frames(4); await snap("fort_pick"); V.toggle()
 	# research centres: more projects at once
-	T.auto[0] = false; T.run[0] = {}; T.queue[0] = []; T.give(0, "tank1"); for id in ["spg1", "ship1", "x", "uh601"]: T.add(0, id)
+	T.auto[0] = false; T.run[0] = {}; T.queue[0] = []; T.give(0, "tank1"); for id in ["rkt", "sat"]: T.give(0, id)
+	for id in ["spg1", "ship1", "x", "uh601"]: T.add(0, id)
 	g.sup[0] = 600.0; for i in 6: g.step(.05)
 	ok("one project at a time", T.slots(0) == 1 and T.run[0].keys() == ["ru:spg1"], str(T.run[0])); var use0: int = F.used(base); var lp: Vector2 = F.spot(0, "lab", base); var sl: float = g.sup[0]; ok("place for a research centre", lp != Vector2.INF and F.start(0, "lab", lp.x, lp.y) and absf(sl - g.sup[0] - F.price("lab")) < .1, "%d supply" % F.price("lab"))
 	ok("not at a flag, takes no place of a defence", F.used(base) == use0 and F.why(0, "lab", own.x + 60, own.z).contains("base"), F.why(0, "lab", own.x + 60, own.z)); await sim(182); var lab: Ent = F.built(base)[-1]; g.sup[0] = 600.0; for i in 6: g.step(.05)
@@ -3482,9 +3485,240 @@ func details() -> void: # item 8 of 2026-12-26: what we know about an enemy (int
 		elif I.box.size.y > 560: none.append("%s/%s is %d high" % [f, ty, I.box.size.y])
 		if ty == "ship" and f == "cn" and gen == 1: await frames(3); await snap("details_ship")
 		I.close(); u.alive = false; u.node.queue_free(); g.ents.erase(u)
-	ok("every type is described", none.is_empty(), str(none)); var F := _place("sam", "ru", w + Vector2(0, 90)); F.team = 1; ok("not an unseen defence", not I.open(F)); g.fog.find(F); ok("a found one", I.open(F) and "Patriot" not in I.name_l.text and "against aircraft" in I.rows.text, I.rows.text.replace("\n", " | ")); I.close(); ok("never your own", not I.open(mine))
+	ok("every type is described", none.is_empty(), str(none)); var F := _place("sam", "ru", w + Vector2(0, 90)); F.team = 1; ok("not an unseen defence", not I.open(F)); g.fog.find(F); ok("a found one", I.open(F) and "Patriot" not in I.name_l.text and "against aircraft" in I.rows.text, I.rows.text.replace("\n", " | ")); I.close(); ok("your own can be opened too", I.open(mine)); I.close()
 	g.still = false; g.S.prog = false; g.S.role = "fight"; g.start(); await frames(4); quiet(); g.spawn_sel = g.spawn_points(0)[0]; g.deploy("tank"); await frames(6); var b := post("aa", 1, g.player.pos + Vector3(1500, 0, 0)); b.w = []; g.spotted[0][b] = g.match_t + 900; g.guide.open_map(true); await frames(3); g.guide.view = Vector3(b.pos.x + Map.ox, b.pos.z + Map.oz, 6000); var r: Rect2 = g.guide.frame()
 	e = InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_RIGHT; e.pressed = true; e.alt_pressed = true; e.position = r.get_center(); g.guide.map_input(e); await frames(4); ok("as one unit on the big map", I.box.visible and I.e == b); await snap("details_play"); g.guide.open_map(false); await frames(3); ok("closes with the map", not I.box.visible)
+func drive_() -> void: # do vehicles on roads use their full speed? Case 0: alone, 1: in a group, 2: with the camera beside them, where trees and houses count, 3: the player at the wheel. Prints what slows them down
+	var C := _case(); g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.prog = false; g.S.fb = "us"; g.S.fr = "ru"; g.S.side = "th"; g.hud.menu.hide(); g.start(); await frames(5); quiet(); g.cmd.set_auto(0); g.cmd.reinf = false; g.set_process(false); seed(7)
+	if C == 3: await _drive_self(); return
+	if true:
+		var F: Array = g.points.filter(func(p): return not p.has("isl") or not p.isl); var U := []; var T := ["hmv", "tank", "apc", "aa", "spg", "mlrs"]
+		for i in 24:
+			var k: int = i if C != 1 else i / 4; var P: Dictionary = F[k * 5 % F.size()]; var Q: Dictionary = F[(k * 5 + 1 + k % 3) % F.size()]; g._origin(P.x, P.z)
+			var q: Dictionary = Map.nearest_road(P.x + i % 4 * 25, P.z, 3000.0); var a := Map.local(q.x if q.has("x") else P.x + i % 4 * 25, q.z if q.has("z") else P.z); a.y = Map.gh(a); var u: Ent = g.make_unit(T[i % 6], 0, a, 0.0); u.extra = false; U.append([u, Vector2(Q.x, Q.z), k, a]); u.pos = a; g.live.append(u); u.ord = g.tr.order_at(Q.x, Q.z); g.tr.rethink(u)
+		if C == 1:
+			for k in 6: var L := U.filter(func(q): return q[2] == k).map(func(q): return q[0]); g.cmd.sel = L; var w: Vector2 = U[k * 4][1]; g.cmd.order(w)
+		var why := {}; var n := 0; var slow := 0; var per := {}; var told := 0
+		for s in 4800:
+			if C == 2: g.cam.position = U[s / 200 % 24][0].pos + Vector3(0, 30, 0)
+			g.step(.05); if s % 60 == 0: await frames(1)
+			if s < 600 or s % 10: continue
+			for q in U:
+				var u: Ent = q[0]; if not u.alive or not u.paved(): continue
+				var full: float = (u.d.spd if C != 1 else U.filter(func(x): return x[2] == q[2]).map(func(x): return x[0].d.spd).min()) * 1.25; if C == 2 and not g.near_cam(u.pos, 1500): continue
+				n += 1; per[u] = per.get(u, [0, 0]); per[u][0] += 1; if u.speed > full * .9: continue
+				slow += 1; per[u][1] += 1; var dx: float = u.path[u.pi] - Map.ox - u.pos.x; var dz: float = u.path[u.pi + 1] - Map.oz - u.pos.z; var df := absf(angle_difference(u.yaw, atan2(dx, dz))); var h: int = u.hard[u.pi / 2] if u.pi / 2 < u.hard.size() else -1
+				var c: String = "at the goal" if u.pos.distance_to(u.goal) < 60 else "group" if g.cvy.grp(u).get("cap", {}).get(u, INF) < full * .95 else "target" if u.tgt != null else "lane" if h == 2 else "going round something" if u.av < 100 else "sharp bend" if df > .6 else "touching" if u.bump > 0 or u.thru > 0 else "steep or water" if u.speed < 2 else "still speeding up %.1f" % snappedf(u.speed / full, .1)
+				why[c] = why.get(c, 0) + 1
+				if c.begins_with("still") and told < 12 and randf() < .02: told += 1; print("NOTE %s %.0f of %.0f m/s, turn %.2f, side %.1f m, stuck %.1f, 20 m on: %.1f m higher, wade %.2f" % [u.d.n, u.speed, full, df, Map.nearest_road(u.pos.x + Map.ox, u.pos.z + Map.oz, 300.0).get("d", -1.0), u.stuck, Map.gh(u.pos + u.vel.normalized() * 20) - u.pos.y, g.bri.wade(u)])
+		print("SIM on the road %d looks, %d%% below 90%% of full speed: %s" % [n, 100 * slow / maxi(1, n), why]); for u in per: if per[u][1] > per[u][0] * .25: print("SIM   %s slow in %d of %d, near %s, now %.1f m/s, left %.0f m" % [u.d.n, per[u][1], per[u][0], g.cmd.place(u.pos.x + Map.ox, u.pos.z + Map.oz), u.speed, u.pos.distance_to(u.goal)])
+		ok("vehicles on roads use their full speed", n > 300 and slow < n * .15, "%d%% of the time slower" % (100 * slow / maxi(1, n)))
+func _drive_self() -> void: # W held down, the wheel follows the road
+	g.S.role = "fight"; g.start(); await frames(5); g.spawn_sel = at("Aranyaprathet"); var n := 0; var slow := 0; var seen_ := {}
+	for ty in ["hmv", "tank"]:
+		g.deploy(ty); quiet(); await frames(5); var u: Ent = g.player; g.set_process(false); hold_key(KEY_W, true); await frames(2)
+		for k in 5:
+			var P: Dictionary = g.points[k * 6 % g.points.size()]; g._origin(P.x, P.z); var r: Dictionary = Map.nearest_road(P.x, P.z, 4000.0); var Q: Dictionary = g.points[(k * 6 + 1) % g.points.size()]; if r.is_empty(): continue
+			u.pos = Map.local(r.x, r.z); u.pos.y = Map.stand(u.pos); u.goal = Map.local(Q.x, Q.z); u.routed = false; g.bri.lead(u); u.speed = 0.0
+			for s in 900:
+				while u.pi < u.path.size() and Vector2(u.path[u.pi] - Map.ox - u.pos.x, u.path[u.pi + 1] - Map.oz - u.pos.z).length() < 12: u.pi += 2
+				if u.pi >= u.path.size(): break
+				var to := Vector2(u.path[u.pi] - Map.ox - u.pos.x, u.path[u.pi + 1] - Map.oz - u.pos.z); u.yaw = atan2(to.x, to.y); g.cam.position = u.pos + Vector3(0, 4, -8); g.step(.05); if s % 30 == 0: await frames(1)
+				if s < 120 or not u.paved(): continue
+				n += 1; if u.speed > u.d.spd * 1.25 * .9: continue
+				slow += 1; var c := "%s near %s, %.0f of %.0f m/s, %.1f m from the road, bump %.1f, goal %.0f m" % [ty, P.n, u.speed, u.d.spd * 1.25, Map.nearest_road(u.pos.x + Map.ox, u.pos.z + Map.oz, 300.0).get("d", -1.0), u.bump, u.pos.distance_to(u.goal)]; if seen_.size() < 14: seen_[c] = 1
+		hold_key(KEY_W, false); g.set_process(true); g.kill(u, null); g.spawn_sel = at("Aranyaprathet"); await frames(3)
+	print("SIM at the wheel: %d looks, %d slow: %s" % [n, slow, "\n   ".join(seen_.keys())]); ok("the player's vehicle uses its full speed on roads", n > 1000 and slow < n * .06, "%d of %d" % [slow, n])
+func _news_over() -> void: # anti-tank missiles of posts over houses, compared with flying straight. Real places: posts at flags, targets all around them
+	var res := {}; var whys := {}
+	for old in [false, true]:
+		var hit := 0; var wall := 0; var other := 0; var top := 0.0
+		for i in 9:
+			var P: Dictionary = g.points.filter(func(p): return not p.isl)[i * 3]; g._origin(P.x, P.z); for f in ["us", "cn", "ru"]:
+				var e := _place("atgm", f, Vector2(P.x + 60 * g.FACS.find(f), P.z + 40)); var L := []
+				for a in 5:
+					for d in [500.0, 1200.0, 2400.0]:
+						var q: Vector2 = Vector2(P.x, P.z) + Vector2.from_angle(a * TAU / 5 + i) * d; if Map.height(q.x, q.y) < .5 or not Map.in_bounds(Map.local(q.x, q.y)): continue
+						var t := _foe("tank", q); if not g.eye(e, t): t.alive = false; t.node.queue_free(); g.ents.erase(t); g.live.erase(t); continue
+						t.hp = 1e6; L.append(t)
+						for s in range(0, int(d), 100): g.col.tile(Vector2i(floori(lerpf(P.x, q.x, s / d) / g.col.T), floori(lerpf(P.z, q.y, s / d) / g.col.T)))
+				var K := []
+				for t in L:
+					e.rel[0] = 0.0; e.ammo[0] = 1; e.cool[0] = 0.0; var n: int = g.projs.size(); if not g.fire(e, 0, t.center(), t): continue
+					var p: Dictionary = g.projs[n]; K.append([p, t]); if old: p.erase("rise"); p.vel = (t.center() - p.pos).normalized() * p.vel.length()
+				for s in 500:
+					for k in K: if not k[0].gone: k.resize(3); k[2] = k[0].pos; top = maxf(top, k[0].pos.y - Map.gh(k[0].pos))
+					for t in L: g.spotted[0][t] = g.match_t + 9
+					g.few = false; g.upd_projs(.05)
+					if K.all(func(k): return k[0].gone): break
+				for k in K:
+					if k[1].hp < 1e6: hit += 1
+					elif k[2] != null and k[2].distance_to(k[1].pos) > 25:
+						wall += 1; var fd: float = k[2].distance_to(e.pos); var td: float = k[2].distance_to(k[1].pos); var wh := "%s of %d m: %s" % ["old" if old else "new", int(k[1].pos.distance_to(e.pos) / 100) * 100, "at launch %d" % (int(fd / 20) * 20) if fd < 160 else "before target %d" % (int(td / 25) * 25) if td < 200 else "between"]; wh += " h%d" % (int((k[2].y - Map.gh(k[2])) / 3) * 3); whys[wh] = whys.get(wh, 0) + 1
+					else: other += 1
+				for t in L: t.alive = false; g.ents.erase(t); g.live.erase(t); t.node.queue_free()
+				g.fort._gone(e); g.projs.clear(); await frames(1)
+		res[old] = [hit, wall, other]; print("SIM %s: %d hit, %d stopped by a house or tree on the way, %d missed, highest %.0f m" % ["straight" if old else "over the houses", hit, wall, other, top])
+	var ks := whys.keys(); ks.sort(); for k in ks: print("WHY ", k, ": ", whys[k])
+	var A: Array = res[false]; var B: Array = res[true]; var all_: float = maxi(1, A[0] + A[1] + A[2]); ok("fewer missiles end in houses", A[1] < B[1] * .5 or B[1] < 3, str(res)); ok("nearly all of them hit", all_ > 60 and A[0] / all_ > .9, "%d of %d" % [A[0], all_])
+func _news_out(w: Vector2) -> void: # soldiers who jump out when a missile is coming
+	var jav: Dictionary = g.W.kornp; var X = g.sqd; g.cmd.reinf = false
+	var shot := func(t: Ent, from: Vector3, wp: Dictionary, sp: float) -> Dictionary: var p: Dictionary = g._proj(wp, null, 1, t.pos + from, -from.normalized() * sp, "missile", 60); p.tgt = t; p.mx = sp; p.spd = sp; p.trail = true; return p
+	for hits in [false, true]:
+		var v := _mine("apc", w); var far := w + Vector2(0, 6000); v.ord = g.tr.order_at(far.x, far.y); g.pick_goal(v); for i in 6: g.tr.board(_mine("inf", w), v)
+		for i in 60: g.step(.05)
+		var C: Array = v.cargo.duplicate(); ok("six soldiers ride", C.size() == 6 and v.speed > 3, "%d, %.0f m/s" % [C.size(), v.speed]); var p: Dictionary = shot.call(v, Vector3(3000, 60, 0), jav, 280.0)
+		for i in 40: g.step(.05)
+		ok("nobody jumps while it is far away", v.cargo.size() == 6); var s := await upto(8, func(): return v.cargo.is_empty()); ok("all out before it hits", s > 0 and v.alive and C.all(func(u): return u.alive and u.in_v == null), "%.1f s, hp %.0f" % [s, v.hp]); if s < 0: return
+		if not hits:
+			for i in 30: g.step(.05)
+			g.cmd.look(v.pos.x + Map.ox, v.pos.z + Map.oz); g.cam.position = v.pos + Vector3(-30, 14, -30); g.cam.look_at(v.pos); await frames(3); await snap("news_out"); p.gone = true; p.life = 0.0; g.projs.erase(p); s = await upto(90, func(): return v.cargo.size() == 6 and not v.ord.has("back"))
+			ok("in again when nothing comes any more", s > 0, "%.0f s, %d on board, %s" % [s, v.cargo.size(), v.ord.keys()]); ok("and on to where it was sent", not v.ord.is_empty() and Vector2(v.ord.x, v.ord.z).distance_to(far) < 5 and not v.ord.get("full", false)); for i in 200: g.step(.05)
+			ok("it drives", v.speed > 5, "%.0f" % v.speed)
+		else:
+			g.step(.05); s = await upto(12, func(): return not v.alive or p.gone); if v.alive: g.kill(v, null)
+			ok("the soldiers live", C.filter(func(u): return u.alive).size() >= 5, "%d of 6" % C.filter(func(u): return u.alive).size()); for i in 160: g.step(.05)
+			var go: Array = C.filter(func(u): return u.alive and Vector2(u.ord.get("x", 0.0), u.ord.get("z", 0.0)).distance_to(far) < 5); ok("they go on by foot", go.size() == C.filter(func(u): return u.alive).size(), str(go.size()))
+		for u in C + [v]: if u.alive: g.sand.drop(u)
+		ok("nothing is left over", X.outs.is_empty(), str(X.outs.size()))
+	# a helicopter: flares first, then parachutes
+	var h: Ent = _mine("uh60", w); h.pos.y += 160; h.vel = Vector3(0, 0, 40); var far2 := w + Vector2(0, 14000); h.ord = g.tr.order_at(far2.x, far2.y); g.pick_goal(h); for i in 7: g.tr.board(_mine("inf", w), h)
+	h.pos.y = Map.gh(h.pos) + 160; var D: Array = h.cargo.duplicate(); ok("seven on board", D.size() == 7); h.flares = 3; var q: Dictionary = shot.call(h, Vector3(2500, 0, 900), g.W.stinger, 600.0); for i in 24: g.step(.05); if q.gone: break
+	ok("with flares left nobody jumps early", h.cargo.size() == 7 or q.tgt == h, str(h.cargo.size())); g.projs.clear(); if h.cargo.size() < 7: print("NOTE they jumped at the last moment")
+	else:
+		h.pos.y = Map.gh(h.pos) + 160; h.flares = 0; q = shot.call(h, Vector3(2500, 0, 900), g.W.stinger, 600.0); var s2 := await upto(5, func(): return h.cargo.is_empty()); ok("without flares they jump", s2 >= 0 and D.all(func(u): return u.alive and not u.fall.is_empty()), "%.1f s" % s2)
+		for i in 50: g.step(.05)
+		g.cam.position = D[0].pos + Vector3(35, -4, 35); g.cam.look_at(D[0].pos); await frames(3); await snap("news_jump"); var s3 := await upto(60, func(): return D.all(func(u): return not u.alive or u.fall.is_empty())); ok("and come down alive", s3 > 0 and D.filter(func(u): return u.alive).size() >= 6, "%.0f s, %d of 7" % [s3, D.filter(func(u): return u.alive).size()])
+	ok("the log tells it", g.evt.pick("land").any(func(E): return "jumped" in str(E.get("s", "")) or "out" in str(E.get("s", ""))))
+func _news_link(w: Vector2) -> void: # the data link from the ground
+	var c: Ent = _mine("hmv", w); g.cmd.possess(c); await frames(3); var F: Ent = _mine("tank", w + Vector2(0, 12000)); var far: Ent = _mine("tank", w + Vector2(300, 29000)); var J: Ent = g.make_unit("jet", 0, Map.local(w.x, w.y, 4000) + Vector3(0, 0, 40000), 0.0); J.extra = true; g.ops.lift(J, 4000.0); g.live.append(J); var E := _foe("tank", w + Vector2(500, 11000)); g.spotted[0].erase(E)
+	g.cam.position = c.pos + Vector3(0, 6, -10); g.cam.look_at(c.pos + Vector3(0, 60, 9000)); await frames(2); ok("in a Humvee", g.state == "play" and g.player == c and not g.pil.high(c)); g.hud.queue_redraw(); await frames(3); var n0: int = g.pil.shown; g.spotted[0][E] = g.match_t + 99; g.hud.queue_redraw(); await frames(2)
+	ok("a tank 12 km away and a jet 40 km away have a sign", n0 == 2, str(n0)); ok("an enemy only when somebody sees him", g.pil.shown == 3, str(g.pil.shown)); await snap("news_link")
+func _mine(ty: String, w: Vector2) -> Ent: var u: Ent = g.make_unit(ty, 0, Map.local(w.x, w.y, Map.height(w.x, w.y)), 0.0, false, 1, "us"); u.extra = false; g.live.append(u); return u
+func news() -> void: # what the owner asked for on 2026-12-27 (version 0.29.0). Cases 0 to 9 can run at the same time
+	var C := _case(); var w := await _range_()
+	if C in [-1, 0]: await _news_log(w)
+	if C in [-1, 1]: await _news_load(w)
+	if C in [-1, 2]: await _news_click(w)
+	if C in [-1, 3]: await _news_endless()
+	if C in [-1, 4]: await _news_glide(w)
+	if C in [-1, 5]: await _news_gun(w)
+	if C in [-1, 6]: await _news_aew()
+	if C in [-1, 7]: await _news_over()
+	if C in [-1, 8]: await _news_out(w)
+	if C in [-1, 9]: await _news_link(w)
+func _news_log(w: Vector2) -> void: # log.gd and its window
+	var X = g.evt; var V = g.hud.evts; X.clear(); var sam := _place("mgp", "us", w); sam.hp = 200.0; var L := []; for k in 4: L.append(_cruise(.02 * k, 9500.0 + 150 * k, sam.pos))
+	for n in 30: g.step(.05)
+	var S: Array = X.pick("shot"); ok("nothing about missiles nobody sees" if not g.alm.seen(L[0]) else "a salvo is one entry", S.size() == (0 if not g.alm.seen(L[0]) else 1), str(S.size())); for p in L: p.seen = g.match_t + 1e6; p.since = g.match_t
+	for n in 12: g.step(.05)
+	S = X.pick("shot"); var E: Dictionary = S[0]; print(X.words(E)); ok("one line for the salvo", S.size() == 1 and E.c == 4 and E.tm == 1 and E.fly == 4, str(E)); ok("the launcher is not betrayed", "unseen launcher" in E.from and "flying north" in E.from, E.from); ok("what it is aimed at", sam.d.n in E.to, E.to)
+	g.shoot_down(L[3], sam); for n in 900:
+		g.step(.05); if X.open.is_empty(): break
+	print(X.words(E)); ok("shot down and hits are counted", E.stop.values() == [1] and E.hit + E.miss == 3 and E.hit > 0 and E.fly == 0, str(E)); ok("and what was lost", not sam.alive and E.lost.size() == 1, str(E.lost)); var O: Array = X.pick("own"); print(X.words(O[0])); ok("the loss has its own line with the weapon", O.size() == 1 and O[0].w == g.W.kalibr.n and O[0].by == "", str(O))
+	# losses of the enemy: only what Blue knows
+	var a := _foe("tank", w + Vector2(0, 900)); var b := _foe("tank", w + Vector2(60, 900)); var c := _foe("hmv", w + Vector2(90, 900)); var me := post("tank", 0, Vector3.ZERO); for u in [a, b]: g.spotted[0][u] = g.match_t + 100
+	g.kill(a, me); g.kill(b, me); g.kill(c, null); var F: Array = X.pick("foe"); print(X.words(F[0])); ok("two of a kind are one line, the unseen one is missing", F.size() == 1 and F[0].c == 2 and F[0].by == me.d.n, str(F))
+	var d := _foe("tank", w + Vector2(0, 2500)); g.kill(me, d); O = X.pick("own"); print(X.words(O[0])); ok("an enemy nobody saw keeps his name", O[0].by == "an unseen enemy" and not O[0].has("fx"), str(O[0]))
+	# our own missiles, flags
+	var t := _cruise(PI, 9000.0, Vector3(0, 0, 900), g.W.toma, 0); for n in 14: g.step(.05)
+	S = X.pick("shot"); print(X.words(S[0])); ok("our own are there too", S.size() == 2 and S[0].tm == 0 and S[0].n == g.W.toma.n and t.has("ev"))
+	var P: Dictionary = g.points.filter(func(p): return p.owner == 1)[0]; g.evt.note("land", "Blue captured " + P.n, Vector2(P.x, P.z)); ok("flags", X.pick("land")[0].s.ends_with(P.n))
+	g.set_process(true); g.still = true; await tap(KEY_F4); await frames(20); ok("F4 opens it", V.box.visible and V.L.size() == X.list.size()); ok("it fits", Rect2(Vector2.ZERO, g.hud.size).encloses(V.box.get_rect()), str(V.box.get_rect()))
+	V.show_(E); await frames(20); await snap("news_log"); V.tabs[2].pressed.emit(); await frames(30); ok("only our losses", V.L.size() == 2 and V.L.all(func(q): return q.k == "own"), str(V.L.size())); V.show_(V.L[0]); V.jump(); await frames(3); ok("go there", not V.box.visible and Vector2(g.cmd.x, g.cmd.z).distance_to(w) < 500, "%.0f m" % Vector2(g.cmd.x, g.cmd.z).distance_to(w))
+	await tap(KEY_F4); await tap(KEY_ESCAPE); ok("Esc closes it", not V.box.visible and not get_tree().paused); await tap(KEY_F2); await tap(KEY_F4); ok("one window at a time", V.box.visible and not g.hud.plan.box.visible); V.close(); g.still = false
+	var n0: int = X.list.size(); var fn := "test%d" % OS.get_process_id(); g.save.write(fn); X.clear(); ok("saved with the match", g.save.load_game(fn) and X.list.size() == n0 and X.words(X.list[0])[0] != "", "%d of %d" % [X.list.size(), n0]); DirAccess.remove_absolute(g.save.path(fn)); for i in 900: X.note("work", str(i))
+	ok("it does not grow for ever", X.list.size() == X.MOST)
+func _news_load(w: Vector2) -> void: # defences load as soon as it is quiet
+	var D := {}; var i := 0; for ty in ["ciws", "pd", "sam", "mgp", "atgun"]: D[ty] = _place(ty, "us", w + Vector2(-90 + i * 45, 0)); i += 1
+	for n in 10: g.step(.05); for e in D.values(): g.shd.state(e)
+	D.ciws.sh.guns[0].left = 1.0; D.pd.ammo[0] = 1 if not D.pd.w.is_empty() else 0; D.sam.ammo[0] = 1; D.mgp.ammo[0] = 40; for e in [D.pd, D.sam]: if g.shd.table(e).has("msl"): e.da = 1
+	var a: Array = [D.sam.ammo[0], D.mgp.ammo[0], D.ciws.sh.guns[0].left]; for n in 70: g.step(.05)
+	ok("not in the first seconds", D.sam.ammo[0] == a[0] and D.mgp.ammo[0] == a[1], str([D.sam.ammo[0], D.mgp.ammo[0]])); for n in 100: g.step(.05)
+	ok("then a gun post fills up", D.mgp.ammo[0] > a[1] and D.ciws.sh.guns[0].left > a[2], "%d rounds, %.1f s" % [D.mgp.ammo[0], D.ciws.sh.guns[0].left]); ok("nothing is blocked meanwhile", D.sam.rel[0] <= 0 and D.mgp.rel[0] <= 0)
+	var s := 0; while s < 200 and not (D.values().all(g.cnd.full) and D.ciws.sh.guns[0].left >= g.shd.gun(D.ciws.sh.guns[0].k).secs): s += 1; for n in 20: g.step(.05)
+	ok("everything is full again", D.values().all(g.cnd.full) and D.ciws.sh.guns[0].left >= g.shd.gun(D.ciws.sh.guns[0].k).secs, "%d s: %s" % [s, D.values().map(func(e): return g.cnd.of(e).s)])
+	var t := _foe("tank", w + Vector2(0, 700)); t.hp = 1e9; D.mgp.ammo[0] = 40; var low := 40; g.projs.clear(); for n in 240: g.spotted[0][t] = g.match_t + 9; g.step(.05); t.vel = Vector3.ZERO; if D.mgp.rel[0] <= 0: low = mini(low, D.mgp.ammo[0])
+	ok("while it has a target it shoots instead", low < 40 or D.mgp.rel[0] > 0, "%d rounds" % low)
+func _news_click(w: Vector2) -> void: # a click on our own defences
+	var I = g.hud.intel; var C = g.cmd; g.still = true; g.set_process(true); C.look(w.x, w.y); C.d = 260; C.pitch = -.7; var e := _place("sam", "us", w); var u := post("tank", 0, Vector3(70, 0, 0)); u.extra = false; g.live.append(u); await frames(6)
+	var left := func(p: Vector2) -> void:
+		for down in [true, false]: var m := InputEventMouseButton.new(); m.button_index = MOUSE_BUTTON_LEFT; m.pressed = down; m.position = p; C._gui_input(m)
+	C.mouse_at = g.hud.proj(e.center()); await frames(4); ok("the hint says it", C.bld == e and "Left click: details of " + e.d.n in C.hint(), C.hint()); C.sel = [u]; left.call(g.hud.proj(e.center())); await frames(8); print(I.rows.text)
+	ok("a click shows it", I.box.visible and I.e == e and I.name_l.text == e.d.n and "Weapons:" in I.rows.text and "4 of 4 missiles" in I.rows.text, I.rows.text.replace("\n", " | ")); ok("the selection stays", C.sel == [u]); await snap("news_click"); C.mouse_at = Vector2.INF
+	left.call(g.hud.proj(u.center())); await frames(2); ok("a unit is still selected first", C.sel == [u]); left.call(g.hud.proj(Map.local(w.x - 60, w.y + 40, Map.height(w.x - 60, w.y + 40)))); await frames(2); ok("a click on the ground closes it", not I.box.visible and C.sel.is_empty())
+	C.set_big(true); C.vc = w; C.vspan = 6000.0; for down in [true, false]: var m := InputEventMouseButton.new(); m.button_index = MOUSE_BUTTON_LEFT; m.pressed = down; m.position = C.tmap.size / 2; C._map_input(m)
+	ok("on the map too", I.box.visible and I.e == e); I.close(); C.vspan = 200000.0; for down in [true, false]: var m := InputEventMouseButton.new(); m.button_index = MOUSE_BUTTON_LEFT; m.pressed = down; m.position = C.tmap.size / 2; C._map_input(m)
+	ok("far out it means the place", not I.box.visible); C.set_big(false); var bad := []
+	for f in g.FACS: for ty in Map.meta.FORT: var q := _place(ty, f, w + Vector2(300, 300)); if not I.open(q) or I.rows.text == "" or I.role(q) == "": bad.append(f + "/" + ty)
+	ok("every defence", bad.is_empty(), str(bad)); for S in g.sites[0]: for q in S.structs: if q.alive and not I.open(q): bad.append(q.type)
+	ok("every building", bad.is_empty(), str(bad)); ok("Red's own are still hidden", not I.open(g.fort.put("sam", 1, w.x + 900, w.y, 0.0, "ru", g.sites[1][0]))); I.close(); g.still = false
+func _news_endless() -> void: # endless matches, and bridges that belong to the nearest flag
+	g.S.pts = 0; g.S.prog = true; g.start(); await frames(4); quiet(); g.cmd.set_auto(0); g.set_process(false); var X = g.bri; for i in 40: X.update(.05)
+	var a := _foe("tank", Vector2(g.points[0].x, g.points[0].z)); g.kill(a, null); g.bleed = 1e9; g.step(.05); ok("no points", g.tickets == [0, 0] and g.state != "end", str(g.tickets))
+	var P: Dictionary = {}; for q in X.posts: var f: Dictionary = X.flag(q); if not f.is_empty(): P = q; break
+	var F: Dictionary = X.flag(P); for o in [0, 1, 0]: F.owner = o; F.prog = 1.0 if o == 0 else -1.0; X.recount(); for i in 12: X.update(.05)
+	ok("the bridge follows its flag", P.owner == 0, "%s, %s" % [P.n, F.n]); F.owner = 1; X.recount(); for i in 12: X.update(.05)
+	ok("to the enemy too", P.owner == 1); F.owner = -1; X.recount(); for i in 12: X.update(.05)
+	ok("nothing changes while they fight over it", P.owner == 1); F.owner = 0; X.recount(); for i in 12: X.update(.05)
+	ok("ours again, and in the log", P.owner == 0 and g.evt.pick("land").any(func(E): return P.n in E.s and "Blue" in E.s)); var n := 0; var near := 0; for q in X.posts: var f: Dictionary = X.flag(q); if not f.is_empty(): near += 1; if f.owner >= 0 and q.owner != f.owner: n += 1
+	ok("no bridge near a flag belongs to somebody else", n == 0 and near > 5, "%d of %d bridges are near a flag" % [near, X.posts.size()])
+	g.set_process(true); g.still = true; await frames(6); await snap("news_endless"); g.still = false; g.set_process(false); for p in g.points: p.owner = 0; p.prog = 1.0
+	for i in 60: g.step(.05)
+	ok("a side with bases goes on", g.state != "end"); for s in g.sites[1]: for e in s.structs: if e.alive and not e.aux: g.kill(e, null)
+	for i in 60: g.step(.05)
+	ok("no flag and no base: over", g.state == "end"); await frames(6); g.set_process(true); await frames(6); await snap("news_end"); g.hud.evts.open(); await frames(3); ok("the log opens at the end too", g.hud.evts.box.visible); g.hud.evts.close()
+	g.hud.to_menu(); await frames(3); g.S.mode = "city"; g.S.hold = 0; g.hud._mode_rows(); await snap("news_menu"); g.hud.menu.hide(); g.start(); await frames(5); g.match_t = 9000.0; var c0: float = g.city.grown(); for i in 20: g.step(.05)
+	ok("City defence without an end", g.city.on() and g.state != "end" and g.city.left() == INF and c0 > .5 and c0 <= 1, str(c0)); await frames(5); await snap("news_city"); g.S.mode = "capture"; g.S.hold = 60; g.S.pts = 2000
+func _news_glide(w: Vector2) -> void: # glide bombs: wings, reach, hits; rounds that burst
+	for q in [["us", "gbu62"], ["cn", "ls6w"], ["ru", "umpk"]]:
+		var W: Dictionary = g.W[q[1]]; var node: Node3D = g._pnode(q[1]); var A: Array = node.get_meta("wings", []); ok(q[1] + " has two wings", A.size() == 2 and absf(A[0][0].rotation.y) > 1.3); node.queue_free()
+		for ty in ["jet", "bomber"]:
+			var e := _foe("tank", w); e.hp = 1e9; e.speed = 0.0; var far: float = W.rng * .85; var u: Ent = g.make_unit(ty, 0, Vector3(0, 0, -far), 0.0, false, 1, q[0], "glide"); u.extra = true; g.ops.lift(u, 9000.0); u.fwd = Vector3(0, 0, 1); u.vel = u.fwd * u.speed; g.live.append(u); g.sync(u, 0); g.live.assign(g.live.filter(func(v): return not v.unit or v == u or v == e))
+			var i := range(u.w.size()).filter(func(k): return u.w[k].key == q[1]); if i.is_empty(): ok("%s %s carries it" % q, false); continue
+			g.spotted[0][e] = 1e9; ok("%s %s drops it" % [q[0], ty], g.fire(u, i[0], e.center(), e), "%d on board" % u.w[i[0]].mag); var p: Dictionary = g.projs[-1]; var s := 0.0; var fold := []; var hit := Vector3.INF; var pic: bool = ty == "jet"
+			while s < 400 and not p.gone and not p.dead:
+				var last: Vector3 = p.pos; g.spotted[0][e] = 1e9; e.vel = Vector3.ZERO; e.pos = Map.local(w.x, w.y, Map.height(w.x, w.y)); g.step(.05); g._proj_fx(p, .05); s += .05; hit = last if not p.gone else hit
+				if p.node.has_meta("wings") and (absf(s - .3) < .03 or absf(s - 1.8) < .03): fold.append(absf(p.node.get_meta("wings")[0][0].rotation.y))
+				if pic and (absf(s - .3) < .03 or absf(s - 1.8) < .03): g.cam.position = p.pos + Vector3(4.5, 3.2, 3.5); g.cam.look_at(p.pos); g.hud.hide(); g.cmd.hide(); await frames(3); await snap("news_%s_%s" % [q[1], "closed" if s < 1 else "open"])
+			var off := Vector2(p.pos.x - e.pos.x, p.pos.z - e.pos.z).length(); ok("%s from a %s at %.0f km" % [q[1], ty, far / 1000], off < 5 + e.r, "%.1f m off after %.0f s" % [off, s]); ok("folded first, then open", fold.size() == 2 and fold[0] > 1.3 and fold[1] < .05, str(fold)); u.alive = false; e.alive = false; g.live.erase(u); g.live.erase(e); u.node.queue_free(); e.node.queue_free(); g.ents.erase(u); g.ents.erase(e); g.projs.clear()
+	# the AI uses them by itself
+	var t := _foe("spg", w); t.hp = 1e9; var j: Ent = g.make_unit("jet", 0, Vector3(0, 0, -60000), 0.0, false, 1, "us", "glide"); j.extra = true; g.ops.lift(j, 7000.0); j.fwd = Vector3(0, 0, 1); j.vel = j.fwd * j.speed; g.live.append(j); j.ord = g.tr.order_at(w.x, w.y, t); var at := 0.0
+	for n in 9000: g.spotted[0][t] = 1e9; g.step(.05); if n % 200 == 0: await frames(1)
+	else: if g.projs.any(func(p): return p.w.key == "gbu62"): at = j.pos.distance_to(t.pos); break
+	ok("an AI fighter drops them from far away", at > 25000, "%.0f km" % (at / 1000)); g.projs.clear(); g.hud.show(); g.cmd.show()
+	print("GUNS ", ["m2", "m61a", "gau22", "gau8", "gsh30", "m230"].map(func(k): return "%s: %d a round, bursts %s m" % [g.W[k].n, g.W[k].dmg, g.W[k].splash] if g.W.has(k) else k))
+	var b: Vector3 = Vector3(0, Map.gh(Vector3.ZERO), 0); g.cam.position = b + Vector3(14, 6, 14); g.cam.look_at(b); for i in 6: g.impact({w = g.W.gau8, pos = b + Vector3(i * 2 - 5, .3, 0), vel = Vector3.DOWN * 900, owner = null, team = 0, tgt = null, tpt = Vector3.INF, city = null, dead = false}, null, "ground")
+	g.hud.hide(); g.cmd.hide(); await frames(3); await snap("news_burst"); g.hud.show(); g.cmd.show()
+func _news_gun(w: Vector2) -> void: # anti-tank guns
+	ok("research and place", g.tech.WORKS.atn1 == "atgun" and g.fort.cap(g.sites[0][0], "atgun") == 4 and g.fort.cap(g.fort.post(0, g.points[0]), "atgun") == 2, "%d, %d" % [g.fort.cap(g.sites[0][0], "atgun"), g.fort.cap(g.fort.post(0, g.points[0]), "atgun")])
+	for f in g.FACS: for q in [["tank", 1500, 1], ["tank", 2100, 1], ["tank", 1500, 0], ["apc", 1800, 1], ["inf", 600, 1]]:
+		var e := _place("atgun", f, w); var to := Vector2(0, q[1]); for a in 72: # in a direction without a bump that hides the target
+			var free := true; var v := Vector2.from_angle(a * TAU / 72); var h0: float = Map.height(w.x, w.y) + 1.4; var h1: float = Map.height(w.x + v.x * q[1], w.y + v.y * q[1]) + 1.5
+			for s in range(50, int(q[1]), 25): if Map.height(w.x + v.x * s, w.y + v.y * s) > lerpf(h0, h1, s / float(q[1])) - .4: free = false; break
+			if free: to = v * q[1]; break
+		var t := _foe(q[0], w + to, q[2]); g.live.assign(g.live.filter(func(v): return not v.unit or v == t)); var s := 0.0; var n := 0; var last := Vector3.ZERO; while s < 90 and t.alive: g.spotted[0][t] = g.match_t + 9; g.step(.05); s += .05; t.pos = Map.local(w.x + to.x, w.y + to.y, t.pos.y); t.vel = Vector3.ZERO; if not g.projs.is_empty(): n += 1; last = g.projs[-1].pos - t.center()
+		var hurt: float = 100 * (1 - maxf(t.hp, 0) / t.d.hp); ok("%s gun against %s%s at %d m" % [f, "an old " if q[2] == 0 else "", q[0], q[1]], hurt > (60 if q[0] != "inf" and q[1] < 2000 else 20 if q[0] != "inf" else -1), "%d%% in %.0f s, shells in the air %d steps, the last ended %s from it, los %s, eye %s" % [hurt, s, n, last, e.los, g.eye(e, t)])
+		if q[1] == 1500 and q[2] == 1: g.cam.position = e.pos + Vector3(6, 3, 8); g.cam.look_at(e.pos + Vector3(0, 1, 0)); g.hud.hide(); g.cmd.hide(); await frames(3); await snap("news_atgun_" + f); g.hud.show(); g.cmd.show()
+		g._origin(w.x, w.y); g.fort._gone(e); t.alive = false; g.live.erase(t); g.ents.erase(t); t.node.queue_free(); g.projs.clear(); await frames(1)
+	var F = g.fort; var P: Dictionary = g.points.filter(func(p): return p.owner == 0)[0]; g.sup[0] = 1000.0; var s: Vector2 = F.spot(0, "atgun", F.post(0, P)); ok("at a flag", s != Vector2.INF and F.start(0, "atgun", s.x, s.y)); for i in 100: F.update(1.0)
+	ok("it is built", F.built(F.post(0, P)).any(func(e): return e.type == "atgun")); var got := 0; F.auto[1] = true; g.sup[1] = 1e5; for id in g.tech.WORKS: for f in g.FACS: g.tech.done[1][f + ":" + id] = true
+	for i in 1500: F.fund[1] = 200.0; F.update(1.0)
+	for S in F.places(1): for e in S.structs: if e.type == "atgun": got += 1
+	ok("Red builds some", got > 0, str(got))
+func _news_aew() -> void: # the small radar plane: from a carrier and back, what it finds; research
+	ok("in the research window", g.tech.TREE.has("aew2") and g.hud.tb.keys().any(func(k): return str(k).ends_with("aew2")), str(g.tech.title(0, "us:aew2"))); g.hud.toggle_tech(); await frames(8); ok("research fits", Rect2(Vector2.ZERO, g.hud.size).encloses(g.hud.tech_box.get_rect()), str(g.hud.tech_box.get_rect())); await snap("news_research"); g.hud.toggle_tech(); g.cmd.reinf = false
+	var c: Array = Map.meta.SEA.filter(func(q): return g.ops.deep(Map.local(q[0], q[1])))[0]; g._origin(c[0], c[1]); g.set_process(false)
+	for f in g.FACS:
+		var v: Ent = g.make_unit("cv", 0, Vector3.ZERO, 0.0, false, 1, f); v.extra = true; v.ord = g.tr.order_at(c[0], c[1]); g.live.append(v); g.step(.05); var u := hangar("aew", v, f); if u == null: ok("room on the deck " + f, false); continue
+		ok("%s starts from the carrier" % u.d.n, u.op.get("b") == v); g.sync(u, 0); g.sync(v, 0); g.hud.hide(); g.cmd.hide(); g.cam.position = u.pos + Vector3(26, 11, 30); g.cam.look_at(u.pos); g.world.update(g.cam.position + Vector3(Map.ox, 0, Map.oz), 40000); await frames(4); await snap("news_aew_" + f); var s := 0.0; var low := 1e9
+		while s < 260 and u.alive and u.gnd: g.step(.05); s += .05; if int(s * 20) % 40 == 0: await frames(1)
+		while s < 400 and u.alive: g.step(.05); s += .05; low = minf(low, u.pos.y); if int(s * 20) % 40 == 0: await frames(1)
+		ok("it takes off and climbs", u.alive and not u.gnd and u.pos.y > 1500 and low > 8, "%.0f m after %.0f s, lowest %.0f m" % [u.pos.y, s, low]); g.ops.home(u); while s < 1500 and u.alive and not u.gnd: g.step(.05); s += .05; if int(s * 20) % 60 == 0: await frames(1)
+		ok("and lands on it again", u.alive and u.gnd and u.op.get("b") == v, "%.0f s, %s" % [s, u.op.get("st", "")]); g.kill(u, null); g.kill(v, null); g.wr.clear(); g.step(.05)
+	var A: Ent = g.make_unit("awacs", 0, Vector3(0, 9000, 0), 0.0, false, 1, "us"); A.extra = true; g.ops.lift(A, 9000.0); g.live.append(A); var B: Ent = g.make_unit("aew", 0, Vector3(0, 6000, 0), 0.0, false, 1, "us"); print("RADAR ", [A.d.n, A.d.radar, B.d.n, B.d.radar]); B.alive = false; g.ents.erase(B); B.node.queue_free()
+	var j: Ent = g.make_unit("lfgt", 1, Vector3(0, 0, -170000), 0.0, false, 1, "ru"); j.extra = true; g.ops.lift(j, 8000.0); j.stealth = 1.0; g.live.append(j); var sh: Ent = g.make_unit("ship", 1, Vector3(20000, 0, 3000), 0.0, false, 1, "ru"); sh.extra = true; g.live.append(sh); spot_(200)
+	ok("an E-3 sees a fighter at 170 km", g.spotted[0].get(j, 0.0) >= g.match_t); ok("and ships", g.spotted[0].get(sh, 0.0) >= g.match_t)
 func shapes() -> void: # item 9 of 2026-12-26: units are squares, missiles triangles
 	var w: Vector2 = await _range_(); var C = g.cmd; var L := []; var i := 0; g.still = true
 	for ty in ["tank", "jet", "heli", "ship", "inf", "aa"]: for t in 2: var u: Ent = g.make_unit(ty, t, Map.local(w.x - 5000 + i * 2000, w.y - 1500 + t * 3000, Map.height(w.x, w.y) + (900 if ty in ["jet", "heli"] else 0)), 0.0); u.extra = true; u.w = []; g.live.append(u); g.spotted[0][u] = g.match_t + 1e6; L.append(u); i += t

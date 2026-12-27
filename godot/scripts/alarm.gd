@@ -24,6 +24,7 @@ func clear() -> void: t = 0.0; eyes = [[], []]; told = []; events = []; marks = 
 
 func kind(w: Dictionary) -> String:
 	if w.k == "drone" or w.k == "bomb" or w.k == "shell": return w.k
+	if w.get("wing", 0) > 0: return "bomb" # glide bombs
 	if w.k == "rocket" or w.scatter > 0: return "rocket"
 	if w.ballistic: return "ballistic" if w.strat else "rocket"
 	if w.anti: return "ship"

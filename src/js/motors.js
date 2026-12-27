@@ -18,7 +18,7 @@ const MOTORS={
  pac3:[45,9,'t act'],hq9:[30,10,'gr'],s400m:[28,11,'gr'],amraam:[35,8,'act'],hq16:[28,8,'gr'],tor:[30,4,'t gr'],p57:[26,2.4],hawk:[18,6,'gr'],hq2:[10,22,'gr'],s75:[10,22,'gr'],icpt:[40,6,'t'],
  // against the ground and ships
  jav:[10,5,'t'],hj12:[10,5,'t'],kornet:[7,4],jav_v:[10,5,'t'],hj73:[6,2],korn_v:[7,4],refl:[9,5],hellfire:[13,2.8],akd10:[13,2.8],vikhr:[14,4],tow:[6,1.6],tow2p:[6,1.6],hj8:[6,1.8],hj8p:[6,2],kornp:[7,4],tow_a:[6,1.6],tow2_a:[6,1.6],hj73_a:[5,8],mal_a:[5,8],hj8_a:[6,2],kor_a:[7,4],shturm:[9,3],
- agm65:[14,4],agm65d:[14,4],kh29:[12,4],kh38:[14,5],harm:[20,8],ld10:[20,8],kh58:[16,10],shrike:[12,3],sdb2:[6,0,'g'],tl20:[6,0,'g'],ls250:[5,0,'g'],
+ agm65:[14,4],agm65d:[14,4],kh29:[12,4],kh38:[14,5],harm:[20,8],ld10:[20,8],kh58:[16,10],shrike:[12,3],sdb2:[6,0,'g'],tl20:[6,0,'g'],ls250:[5,0,'g'],gbu62:[5,0,'g'],ls6w:[5,0,'g'],umpk:[4,0,'g'],
  harp:[8,0],hy2:[5,0],p15:[5,0],lrasm:[8,0],yj83:[8,0],mst:[8,0],yj18:[8,0],k54:[8,0],yj12:[13,0],kh32:[13,0],toma:[9,0],cj10:[9,0],kalibr:[9,0],toma_t:[9,0],toma_s:[9,0],cj10_t:[9,0],cj10_s:[9,0],kal_t:[9,0],kal_s:[9,0],jassm:[8,0],kd20:[8,0],kh101:[8,0],
  // rocket artillery flies a real arc
  grad:[0,2],gradp:[0,2],r122c:[0,2],r122p:[0,2],m26:[0,3],m26p:[0,3],gmlrs:[12,4],tornado:[12,5],phl:[12,5],atacms:[20,12],fd480:[20,12,'j10'],isk:[25,14,'j15'],
@@ -26,9 +26,9 @@ const MOTORS={
  // guided bombs
  jdam:[5,0],gbu32:[5,0],ls6:[5,0],kab500:[5,0],ls500:[4,0],kab1500:[4,0],gbu57:[3,0],fab3000:[3,0]};
 // planes: G at and above corner speed (about 70% of cruise); slower planes pull less
-const PLANE_G={us:{jet:9,jet_old:7.3,bomber:2.2,bomber_old:2,cas:7.3,cas_old:6,lfgt:9,hfgt:9,sbomb:2.5,awacs:2,cargo:2.4,cargo_old:2.6},
- cn:{jet:9,jet_old:7,bomber:2.2,bomber_old:2.2,cas:7,cas_old:7,lfgt:9,hfgt:8.5,sbomb:6.5,awacs:2,cargo:2.4,cargo_old:2.4},
- ru:{jet:9,jet_old:7.5,bomber:2.5,bomber_old:2.2,cas:6.5,cas_old:7,lfgt:9,hfgt:9,sbomb:2.2,awacs:2,cargo:2.4,cargo_old:2.4}};
+const PLANE_G={us:{jet:9,jet_old:7.3,bomber:2.2,bomber_old:2,cas:7.3,cas_old:6,lfgt:9,hfgt:9,sbomb:2.5,awacs:2,aew:2.5,cargo:2.4,cargo_old:2.6},
+ cn:{jet:9,jet_old:7,bomber:2.2,bomber_old:2.2,cas:7,cas_old:7,lfgt:9,hfgt:8.5,sbomb:6.5,awacs:2,aew:2.5,cargo:2.4,cargo_old:2.4},
+ ru:{jet:9,jet_old:7.5,bomber:2.5,bomber_old:2.2,cas:6.5,cas_old:7,lfgt:9,hfgt:9,sbomb:2.2,awacs:2,aew:2.5,cargo:2.4,cargo_old:2.4}};
 
 // turns a second around the long axis, clockwise seen from behind. The real ones spin 5 to 35 times a second; faster than about 6 looks like standing still or turning backwards on a screen
 // Unguided rockets spin to fly straight, small rolling-airframe missiles steer with one pair of fins while they roll. Everything not listed flies steady (GMLRS, ATACMS and all large missiles)

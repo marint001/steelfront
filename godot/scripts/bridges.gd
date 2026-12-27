@@ -21,7 +21,7 @@ func river_name(B: Dictionary) -> String: return Map.riv[B.r].n
 func name_of(B: Dictionary) -> String: return "Bridge over the " + river_name(B) if river_name(B) != "" else "River bridge"
 func mid(B: Dictionary) -> Vector2: return (B.a + B.b) / 2
 func where(B: Dictionary) -> Vector3: var m := mid(B); return Map.local(m.x, m.y, Map.deck_y(B, B.L / 2))
-var posts := [] # one per bridge, like a flag where defences can stand: {n, x, z, owner, id}. It belongs to the side whose supplies cross it
+var posts := [] # one per bridge, like a flag where defences can stand: {n, x, z, owner, id}. It belongs to the side that holds the flag next to it
 func held(tm: int) -> Array: return posts.filter(func(P): return P.owner == tm)
 func post(n: String):
 	for P in posts: if P.n == n: return P
@@ -32,11 +32,21 @@ func _posts() -> void:
 		var m := mid(B); var n := "River"; var bd := 1e18
 		for p in g.points: var d := Vector2(p.x - m.x, p.z - m.y).length(); if d < bd: bd = d; n = p.n
 		seen[n] = seen.get(n, 0) + 1; posts.append({n = "%s bridge%s" % [n, " %d" % seen[n] if seen[n] > 1 else ""], x = m.x, z = m.y, owner = -1, id = B.id})
-func _owners() -> void:
+const HELD := 15000.0 # a bridge this close to a flag belongs to the side that holds the flag (owner, 2026-12-27)
+func flag(P: Dictionary) -> Dictionary: # the flag whose bridge this is, {} when none is near
+	var b := {}; var bd := HELD
+	for p in g.points: if g.city.ok(p) or p.owner >= 0: var d := Vector2(p.x - P.x, p.z - P.z).length(); if d < bd: bd = d; b = p
+	return b
+func _owners() -> void: # the flag next to it decides; a bridge far from all flags belongs to the side whose supplies cross it
 	for P in posts:
-		var a: bool = feed[0].has(P.id); var b: bool = feed[1].has(P.id)
-		if a != b: P.owner = 0 if a else 1
-		elif a: var F = g._near_flag(P.x, P.z, func(f): return f.owner >= 0)[0]; P.owner = F.owner if F != null else -1
+		var o: int = P.owner; _owner(P); if o >= 0 and P.owner >= 0 and P.owner != o: g.evt.note("land", "%s now belongs to %s" % [P.n, ["Blue", "Red"][P.owner]], Vector2(P.x, P.z), P.owner)
+func _owner(P: Dictionary) -> void:
+	var f := flag(P)
+	if not f.is_empty() and f.owner >= 0: P.owner = f.owner; P.by = true; return
+	if P.get("by", false) and not f.is_empty(): return # the flag is being fought over: nothing changes until somebody holds it again
+	var a: bool = feed[0].has(P.id); var b: bool = feed[1].has(P.id)
+	if a != b: P.owner = 0 if a else 1
+	elif a: var F = g._near_flag(P.x, P.z, func(q): return q.owner >= 0)[0]; P.owner = F.owner if F != null else -1
 func place(B: Dictionary) -> String: # "near Surin"
 	var m := mid(B); var n := ""; var bd := 40000.0
 	for p in g.points: var d := Vector2(p.x - m.x, p.z - m.y).length(); if d < bd: bd = d; n = p.n
@@ -179,6 +189,7 @@ func fall(B: Dictionary, by = null) -> void:
 	for u in g.live: # whoever is on it goes down with it
 		if u.unit and u.dom == "ground" and u.pos.distance_to(where(B)) < B.L: var q := Map.bridge(u.pos.x + Map.ox, u.pos.z + Map.oz); if not q.is_empty() and q.id == B.id and Map.deck(u.pos) > Map.NONE: g.damage(u, u.d.hp * .6, by)
 	_down(B); var c := where(B); g.fx.boom(c, 26); for k in 3: g.fx.boom(c + Vector3(B.d.x, 0, B.d.y) * randf_range(-.3, .3) * B.L, 12, true)
+	if by and by.team == 0 or feed[0].has(B.id) or g.near_cam(c, 15000): g.evt.note("land", "%s%s destroyed%s" % [name_of(B), place(B), " by " + g.evt.who(by) if by is Ent else ""], mid(B), 1 if feed[0].has(B.id) else 0)
 	if by and by.is_player: g.rep.note = "bridge destroyed"; if g.tech.on() and feed[1].has(B.id): g.tech.reward(proxy(B, 1))
 	if not g.demo and (by and by.team == 0 or feed[0].has(B.id) or g.near_cam(c, 15000)): g.hud.msg("%s%s destroyed" % [name_of(B), place(B)], RED if feed[0].has(B.id) and not feed[1].has(B.id) else GREEN)
 	if proxies.has(B.id): proxies[B.id].alive = false
@@ -188,7 +199,7 @@ func _changed(B: Dictionary) -> void:
 	recount(); for u in g.live: if u.unit and u.dom == "ground" and u.path.size() > 0 and u.pi < u.path.size(): u.routed = false # everybody looks for a new way
 func mend(B: Dictionary) -> void:
 	B.up = true; B.hp = most(B); Map.re[B.e].gap -= 1; proxies.erase(B.id); _changed(B)
-	if not g.demo and (feed[0].has(B.id) or feed[1].has(B.id)): g.hud.msg("%s%s rebuilt" % [name_of(B), place(B)], GREEN)
+	if not g.demo and (feed[0].has(B.id) or feed[1].has(B.id)): g.hud.msg("%s%s rebuilt" % [name_of(B), place(B)], GREEN); g.evt.note("land", "%s%s rebuilt" % [name_of(B), place(B)], mid(B), -1)
 func proxy(B: Dictionary, team: int) -> Ent: # stands in for a bridge where a weapon or a pilot needs a target
 	if not proxies.has(B.id): var e := Ent.new(); e.unit = false; e.type = "bridge"; e.cls = "struct"; e.dom = "struct"; e.aux = true; e.d = {n = name_of(B), hp = most(B), cost = 8}; e.hp = B.hp; e.r = 8.0; e.cy = 0.0; e.site = {n = name_of(B)}; e.px = {}; proxies[B.id] = e
 	var e: Ent = proxies[B.id]; e.team = team; e.pos = where(B); return e
@@ -262,9 +273,9 @@ func _shares(now: Array) -> void:
 				n = E.b if E.a == n else E.a
 		if g.demo or p.owner != 0: continue
 		var s: float = share[p.n]; var o: float = was.get(p.n, 1.0)
-		if s < .05 and o >= .05: g.hud.msg("%s is cut off: no supplies arrive" % p.n, RED)
+		if s < .05 and o >= .05: g.hud.msg("%s is cut off: no supplies arrive" % p.n, RED); g.evt.note("land", "%s is cut off: no supplies arrive" % p.n, Vector2(p.x, p.z), 1)
 		elif s < o - .1: g.hud.msg("%s: supply trucks take a detour, %d%% arrives" % [p.n, 100 * s], RED)
-		elif s > .95 and o < .5: g.hud.msg("Supplies reach %s again" % p.n, GREEN)
+		elif s > .95 and o < .5: g.hud.msg("Supplies reach %s again" % p.n, GREEN); g.evt.note("land", "Supplies reach %s again" % p.n, Vector2(p.x, p.z))
 	_owners()
 var _now := [[], []]
 func cut(p: Dictionary) -> bool: return share.get(p.n, 1.0) < .05

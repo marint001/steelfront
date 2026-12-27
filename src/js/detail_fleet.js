@@ -6,11 +6,11 @@
 DR.ORDER.push('awacs','cv');
 Object.assign(DR.MIX,{awacs:.01,cv:.008});Object.assign(DR.NEED,{awacs:'air',cv:'port'});Object.assign(DR.COST,{awacs:16,cv:45});
 DR.def.uavl.big=1;
-DR.def.awacs={n:'AWACS',role:'Radar aircraft: finds aircraft within 90 km',cls:'air',hp:1000,spd:190,minSpd:95,maxSpd:235,turnR:.35,r:14,cy:0,dom:'jet',w:[],alt:6500,orbit:7000,sight:0,radar:[90000,70000],big:1,most:2,tickets:4,flares:12,camD:75,camH:16};
+DR.def.awacs={n:'AWACS',role:'Radar aircraft: finds aircraft within 200 km, ships 160 km',cls:'air',hp:1000,spd:190,minSpd:95,maxSpd:235,turnR:.35,r:14,cy:0,dom:'jet',w:[],alt:6500,orbit:7000,sight:0,radar:[200000,160000],big:1,most:2,tickets:4,flares:12,camD:75,camH:16};
 DR.def.cv={n:'Aircraft Carrier',role:'Floating airbase: launches and lands fighters',cls:'ship',hp:16000,spd:15,turn:.045,r:62,cy:10,dom:'sea',w:[],most:2,tickets:10,camD:330,camH:90};
 Object.assign(DR.u.us,{awacs:{n:'E-3 Sentry'},cv:{n:'Nimitz-class Carrier',w:['essm']}});
-Object.assign(DR.u.cn,{awacs:{n:'KJ-500',spd:150,minSpd:75,maxSpd:180},cv:{n:'Fujian Carrier',hp:15000,w:['hhq10']}});
-Object.assign(DR.u.ru,{awacs:{n:'A-50U',spd:180},cv:{n:'Admiral Kuznetsov',hp:13500,w:['kinzhal_n']}});
+Object.assign(DR.u.cn,{awacs:{n:'KJ-500',role:'Radar aircraft: finds aircraft within 190 km, ships 150 km',radar:[190000,150000],spd:150,minSpd:75,maxSpd:180},cv:{n:'Fujian Carrier',hp:15000,w:['hhq10']}});
+Object.assign(DR.u.ru,{awacs:{n:'A-50U',role:'Radar aircraft: finds aircraft within 180 km, ships 150 km',radar:[180000,150000],spd:180},cv:{n:'Admiral Kuznetsov',hp:13500,w:['kinzhal_n']}});
 W.essm=Object.assign({},W.sm2,{n:'RIM-162 ESSM',rng:27000,mag:8,rel:20,dmg:560,look:'sm2'});W.hhq10=Object.assign({},W.hhq9,{n:'HHQ-10',rng:12000,mag:12,rel:18,dmg:480,look:'hhq9'});W.kinzhal_n=Object.assign({},W.redut,{n:'3K95 Kinzhal',rng:15000,mag:8,rel:18,dmg:520,look:'redut'});
 DR.DEFENCE={cv:{gun:{r:2600,mag:7,rel:4},msl:{r:12000,every:2,pk:.5,mag:12,rel:20}}};
 

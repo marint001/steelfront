@@ -1,11 +1,12 @@
 extends RefCounted
-# What we know about an enemy unit or defence (g.hud.intel): what it is, what it is for, health, speed, weapons with their ranges. Only for what Blue sees at this moment.
+# What we know about a unit or defence (g.hud.intel): what it is, what it is for, health, speed, weapons with their ranges. Of the enemy only what Blue sees at this moment.
+# Our own buildings and defences: left click in Commander mode, with their ammunition and what they are shooting at. Our own units: right click like an enemy.
 # Commander mode: right click on an enemy with nothing selected, Alt + right click with units selected (a plain right click is then the attack order), in the 3D view and on both maps.
 # As one unit: Alt + right click on the big map.
 const ROLE := {inf = "Soldiers. Take flags, dangerous to vehicles close by", snip = "Sniper. Hides and shoots soldiers from far away", scout = "Scout. Finds targets for artillery and aircraft", tank = "Main battle tank. Strong against everything on the ground",
 	spg = "Artillery. Shells spotted targets from far away, weak close by", aa = "Air defence vehicle. Shoots at aircraft, drones and missiles", mlrs = "Rocket launcher. Hits large areas and bases from very far away", hmv = "Light car with a machine gun. Fast, thin armour",
 	apc = "Armoured carrier. Brings soldiers to the front and supports them", uh60 = "Transport helicopter. Carries soldiers and light vehicles", heli = "Attack helicopter. Hunts vehicles", jet = "Fighter. Hunts aircraft and drops guided bombs", lfgt = "Light fighter. Hunts aircraft",
-	hfgt = "Heavy fighter. Hunts aircraft from far away", cas = "Attack plane. Hunts vehicles, slow and tough", bomber = "Bomber. Destroys bases, flags and ships", sbomb = "Supersonic bomber. Destroys bases and ships", cargo = "Transport plane. Drops soldiers and vehicles", awacs = "Radar plane. Finds aircraft and missiles from very far away",
+	hfgt = "Heavy fighter. Hunts aircraft from far away", cas = "Attack plane. Hunts vehicles, slow and tough", bomber = "Bomber. Destroys bases, flags and ships", sbomb = "Supersonic bomber. Destroys bases and ships", cargo = "Transport plane. Drops soldiers and vehicles", awacs = "Radar plane. Finds aircraft, missiles and ships from very far away", aew = "Small radar plane of a carrier. Finds aircraft, missiles and ships from far away",
 	ship = "Destroyer. Cruise missiles, a gun and strong air defence", cv = "Aircraft carrier. Its jets start and land there", lcu = "Landing craft. Brings vehicles ashore", rboat = "River boat. Supports from the water", usv = "Sea drone. Explodes when it hits a ship",
 	fpv = "Drone team. Flies small attack drones into vehicles", jam = "Jammer. Radio drones fail around it", dradar = "Drone radar. Finds drones and sends hunters", kam = "Kamikaze drone truck. Attacks bases from far away", kamj = "Jet drone truck. Attacks bases with fast drones", uav = "Spy drone. Sees what is below it", uavl = "Large spy drone. Sees far from high up",
 	tel = "Ballistic missile launcher. Fires at cities", d_fpv = "Attack drone. Flies into a vehicle or soldiers", d_fiber = "Attack drone on a glass fiber, cannot be jammed", d_hunt = "Hunter drone. Rams other drones", d_quad = "Small spy drone", d_lite = "Small spy drone from a catapult. Circles high up and shows your units to its artillery", d_kam = "Kamikaze drone. Flies into a building or vehicle", d_kamj = "Fast kamikaze drone with a jet engine", radar = "Base radar. Finds aircraft and missiles", crz = "Cruise missile truck. Hits bases and standing targets from very far away", silo = "Cruise missile silo. Hits bases and standing targets from very far away"}
@@ -18,7 +19,9 @@ func setup(hud) -> void:
 	for q in ["normal", "hover", "pressed"]: var sb: StyleBoxFlat = b.get_theme_stylebox(q).duplicate(); sb.set_content_margin_all(4); b.add_theme_stylebox_override(q, sb)
 	role_l = _line(v, h.INK); bar = ProgressBar.new(); bar.show_percentage = false; bar.max_value = 1; bar.step = .001; bar.custom_minimum_size.y = 8; bar.add_theme_stylebox_override("background", h._sb(Color(1, 1, 1, .15), 3, 0)); bar.add_theme_stylebox_override("fill", h._sb(Color(1, .45, .38), 3, 0)); v.add_child(bar); hp_l = _line(v, h.INK); rows = _line(v, Color(.86, .88, .8))
 func _line(v: Control, c: Color) -> Label: var l: Label = h._lab("", 14, c); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 374; v.add_child(l); return l
-func seen(u: Ent) -> bool: return u.team == 1 and u.alive and u.in_v == null and g.spotted[0].get(u, 0.0) >= g.match_t # fog of war
+func ours(u: Ent) -> bool: return u.team == 0 and u.alive and u.in_v == null and u.dom != "drone" and not u.is_player
+func house(u: Ent) -> bool: return ours(u) and not u.unit # a building or defence of ours: one click shows it
+func seen(u: Ent) -> bool: return ours(u) or u.team == 1 and u.alive and u.in_v == null and g.spotted[0].get(u, 0.0) >= g.match_t # fog of war
 func open(u: Ent) -> bool:
 	if u == null or not seen(u): return false
 	e = u; gone = 0.0; t = 0.0; box.show(); tick(0.0); g.fx.beep(950); return true
@@ -31,7 +34,7 @@ func tick(dt: float) -> void:
 	t = .25; var ok := seen(e)
 	if ok: gone = 0.0; _fill()
 	else:
-		gone += .25; hp_l.text = "Destroyed" if not e.alive else "Out of sight. This is what we saw last"
+		gone += .25; hp_l.text = "Destroyed" if not e.alive else "It went aboard a transport" if e.team == 0 else "Out of sight. This is what we saw last"
 		if not e.alive: bar.value = 0
 		if gone > HOLD: close(); return
 	box.reset_size(); var S: Vector2 = h.size; box.position = Vector2(S.x - box.size.x - 14, 100) if g.state == "cmd" else Vector2(14, 100)
@@ -51,17 +54,21 @@ func weapons(u: Ent) -> Array: # [name, what for, range in metres, 0 = from abov
 	for k in ["msl", "near"]: if T.has(k): L.append(["Defence missiles" if k == "msl" else "Short-range missiles", "against ballistic missiles" if T[k].get("only", false) else "against missiles", float(T[k].r)])
 	return L
 func _fill() -> void:
-	name_l.text = e.d.n; role_l.text = "%s · %s" % [CARRY.get(e.d.get("side", e.fac), ""), role(e)]
+	var own := e.team == 0; name_l.text = e.d.n; name_l.add_theme_color_override("font_color", Color(.6, .82, 1) if own else Color(1, .62, .55)); (bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color(.5, .85, .42) if own else Color(1, .45, .38); role_l.text = "%s · %s" % [CARRY.get(e.d.get("side", e.fac), ""), role(e)]
 	var k := clampf(e.hp / e.d.hp, 0, 1); bar.value = k; hp_l.text = "%d%% health (%d of %d)%s" % [ceili(k * 100), ceili(e.hp), e.d.hp, " · out of action" if e.out else ""]; var L := []
+	if own and not e.unit:
+		var c: Dictionary = g.cnd.of(e); var s := str(c.s); L.append(s.left(1).to_upper() + s.substr(1)); var at: Dictionary = g.fort.aim(e)
+		if not at.is_empty(): L.append("Shoots at: %s, %s away" % [at.n, h.km(at.d)])
+	elif own: L.append(g.cmd.doing(e)[0])
 	if e.unit:
 		var v := e; while v.in_v != null: v = v.in_v
 		var top: String = h.army.speed(e.d)[0]; L.append("Speed: %d km/h now%s" % [h.kmh(v), ", at most %s" % top.get_slice("/ ", 1) if top != "" else ""] + (" · %d m high" % maxf(0, v.pos.y - Map.ghw(v.pos)) if e.cls == "air" else ""))
-	L.append("Near %s" % g.cmd.place(e.pos.x + Map.ox, e.pos.z + Map.oz)); var b: Ent = null; var bd := 1e18
-	for u in g.live: if u.unit and u.team == 0 and u.dom != "drone" and u.in_v == null: var q: float = u.pos.distance_squared_to(e.pos); if q < bd: bd = q; b = u
+	L.append(("At %s" % e.site.n) if own and not e.unit and e.site.has("n") else "Near %s" % g.cmd.place(e.pos.x + Map.ox, e.pos.z + Map.oz)); var b: Ent = null; var bd := 1e18
+	if not own: for u in g.live: if u.unit and u.team == 0 and u.dom != "drone" and u.in_v == null: var q: float = u.pos.distance_squared_to(e.pos); if q < bd: bd = q; b = u
 	if b != null: L.append("%s from your nearest unit, %s" % [h.km(sqrt(bd)), b.d.n])
 	var W := weapons(e); L.append("" if W.is_empty() else "Weapons:"); if W.is_empty(): L[-1] = "No weapons"
 	for w in W: L.append("  %s: %s, %s" % [w[0], h.km(w[2]) if w[2] > 0 else "dropped from above", w[1]])
-	if e.d.has("radar"): L.append("Its radar finds aircraft within %s" % h.km(e.d.radar[0]))
+	if e.d.has("radar"): L.append("Its radar finds aircraft within %s" % h.km(e.d.radar[0]) + (" and ships within %s" % h.km(e.d.radar[1]) if e.d.radar.size() > 1 and e.d.radar[1] > 0 else ""))
 	elif e.type in ["rdo", "rdn", "radar"]: L.append("It finds aircraft within %s" % h.km(e.see))
 	if e.d.has("fly"): L.append(h.army.about(e.d))
 	rows.text = "\n".join(L)

@@ -121,7 +121,7 @@ func _strike(w: Vector2) -> void:
 	var k := armed; armed = ""; var keep: Vector3 = g.aim; g.aim = Map.local(w.x, w.y, maxf(0, Map.height(clampf(w.x, -Map.hx, Map.hx), clampf(w.y, -Map.hz, Map.hs)))); g.use_ability(k); g.aim = keep
 func foot() -> String: # the line under the big map
 	if armed != "": return "%s: <click> where · {%s} again: at the crosshair · <right click>: stop" % [g.tech.STRIKES[armed], armed.to_upper()]
-	return g.hud.km(view.z) + " wide · <click> marker · <right click> remove it · <Alt + right click> details of an enemy · <wheel> zoom · {X} satellite · {K} go there · {M} close"
+	return g.hud.km(view.z) + " wide · <click> marker · <right click> remove it · <Alt + right click> details of an enemy or a defence · <wheel> zoom · {X} satellite · {K} go there · {M} close"
 func frame() -> Rect2: var S: Vector2 = g.hud.size; var s := minf(S.x, S.y) - 60; return Rect2((S - Vector2(s, s)) / 2, Vector2(s, s))
 func _hold() -> void: view.z = clampf(view.z, g.sat.LEAST, Map.full); var c := Map.hold(Vector2(view.x, view.y), view.z, view.z); view.x = c.x; view.y = c.y
 func ground_at(p: Vector2) -> Vector2: var r := frame(); return Vector2(view.x, view.y) + (p - r.get_center()) * view.z / r.size.x
@@ -140,7 +140,7 @@ func map_input(e: InputEvent) -> bool: # true: it was for the map
 			if drag != Vector2.INF and not moved: _click(e.position)
 			drag = Vector2.INF
 	elif not e.pressed: return true
-	elif e.button_index == MOUSE_BUTTON_RIGHT and e.alt_pressed: # details of an enemy
+	elif e.button_index == MOUSE_BUTTON_RIGHT and e.alt_pressed: # details of an enemy or of our own
 		if inside and not g.hud.intel.open(g.cmd._near_world(ground_at(e.position), g.hud.intel.seen, 9 * view.z / frame().size.x)): g.hud.intel.close()
 	elif e.button_index == MOUSE_BUTTON_RIGHT:
 		if armed != "": armed = ""

@@ -6,6 +6,7 @@ const REACH := 60000.0  # metres; a target further away cannot be locked
 const CONE := .16       # radians around the crosshair in which Ctrl looks for a target
 const LOST := 8.0       # seconds after the last sight of it until the lock is gone
 const NOSE := 1.05      # radians between the nose of a plane and a target its missiles can still see
+const LOW := {land = 25000.0, air = 60000.0, drone = 6000.0} # the same from the ground: a soldier, a vehicle, a ship
 const FAR := {land = 40000.0, air = 80000.0, drone = 6000.0} # how far the data link draws units
 const NEAR := 7000.0    # closer than this units get the usual square with a name
 const LOWEST := 150.0   # metres above the ground the autopilot keeps
@@ -194,16 +195,16 @@ func release(u: Ent, w: Dictionary) -> bool: # hold the button over a locked tar
 
 # ---------------- on the screen ----------------
 const HOT := Color(1, .2, .16); const LINK := 5.0
-func high(u: Ent) -> bool: return g.shot != null or g.drn.fly != null or (u != null and u.cls == "air") or (u != null and u.in_v != null and u.in_v.cls == "air") # looking from the air: the data link shows everything
+func high(u: Ent) -> bool: return g.shot != null or g.drn.fly != null or (u != null and u.cls == "air") or (u != null and u.in_v != null and u.in_v.cls == "air") # looking from the air: the data link reaches further
 func link(h: Control, o: CanvasItem, from: Vector3, at: Vector2, skip = null) -> Array: # small squares for far units, and the near ones that get the usual square
-	var near := []; var pick: Ent = null; var best := 60.0; var L := []; var all: bool = high(g.player)
+	var near := []; var pick: Ent = null; var best := 60.0; var L := []; var R: Dictionary = FAR if high(g.player) else LOW
 	for e in g.live:
 		if e == skip or e == g.drn.fly or not e.alive: continue
 		if e.team == 1 and not g.demo and (g.spotted[0].get(e, 0.0) < g.match_t if e.unit or e.aux else true): continue
 		if not e.unit and e.team == 0: continue
 		var d: float = e.pos.distance_to(g.cam.position); var near_: float = 2500.0 if e.dom == "drone" else 15000.0 if e.cls == "air" else NEAR
 		if e.unit and d < near_: near.append(e); continue
-		if not all or d > (FAR.drone if e.dom == "drone" else FAR.air if e.cls == "air" else FAR.land): continue
+		if d > (R.drone if e.dom == "drone" else R.air if e.cls == "air" else R.land): continue
 		var c: Vector2 = h.proj(e.center()); if c == Vector2.INF: continue
 		L.append([e, c]); var m := c.distance_to(at); if m < best: best = m; pick = e
 	shown = L.size()

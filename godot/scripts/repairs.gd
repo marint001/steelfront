@@ -27,14 +27,14 @@ func runway(ty: String, team: int) -> bool: var d: String = g.udef(team, ty).dom
 func any(team: int, ty: String, run := false) -> bool: return g.sites[team].any(func(s): return s.structs.any(func(e): return e.type == ty and works(e, run)))
 func supplies(team: int, ty: String, sp: Dictionary) -> bool: # may this unit start here? a base with its own broken depot sends no vehicles
 	var need = Map.meta.NEED.get(ty); if need == null: return sp.get("kind", "") != "cv"
-	if sp.get("kind", "") == "cv": return ty == "jet" and sp.cv.alive and g.ops.ok(sp.cv)
+	if sp.get("kind", "") == "cv": return ty in g.ops.DECKED and sp.cv.alive and g.ops.ok(sp.cv)
 	if sp.get("kind", "") == "flag" and g.udef(team, ty).dom == "ground" and ty != "inf" and g.bri.cut(sp): return false # no trucks, no vehicles
-	if not any(team, need, runway(ty, team)): return ty == "jet" and g.ops.deck(team) # from a carrier
+	if not any(team, need, runway(ty, team)): return ty in g.ops.DECKED and g.ops.deck(team) # from a carrier
 	if sp.get("kind", "") != "site" or not g.udef(team, ty).dom in ["ground", "heli"]: return true
 	var own: Array = sp.site.structs.filter(func(e): return e.type == need); return own.is_empty() or own.any(func(e): return works(e))
 func why(team: int, ty: String, sp := {}) -> String: # the reason in words, "" when nothing is in the way
 	if supplies(team, ty, sp): return ""
-	if sp.get("kind", "") == "cv": return "Only fighters start from a carrier"
+	if sp.get("kind", "") == "cv": return "Only fighters and small radar planes start from a carrier"
 	if sp.get("kind", "") == "flag" and g.udef(team, ty).dom == "ground" and g.bri.cut(sp): return "Cut off: a bridge is down"
 	var need: String = Map.meta.NEED[ty]; var L := []; for s in g.sites[team]: if sp.get("kind", "") != "site" or not g.udef(team, ty).dom in ["ground", "heli"] or s == sp.site: for e in s.structs: if e.type == need and e.alive: L.append(e)
 	if L.is_empty(): return "%s destroyed" % g.FAC[g.fac(team)].sdef[need].n
@@ -69,7 +69,7 @@ func hit(e: Ent, amt: float, at: Vector3, w: Dictionary, by) -> void: # the dama
 	var what := ""
 	if e.shut and not was[1]: what = "%s closed · %s" % [NAME[e.type], mins(eta(e))]
 	elif e.out and not was[0]: what = "%s out of action · %s" % [e.d.n, mins(eta(e))]
-	if what != "" and not g.demo and (e.team == 0 or (by and by.team == 0)): g.hud.msg("%s: %s" % [e.site.get("n", ""), what], RED if e.team == 0 else GREEN)
+	if what != "" and not g.demo and (e.team == 0 or (by and by.team == 0)): g.hud.msg("%s: %s" % [e.site.get("n", ""), what], RED if e.team == 0 else GREEN); g.evt.note("land", "%s: %s" % [e.site.get("n", ""), what], g.evt.at(e.pos), 1 - e.team)
 	if by and by.team == 0: note = what if what != "" else "%s hit" % NAME[e.type] if run else ""
 func _state(e: Ent) -> void:
 	e.out = e.hp < e.d.hp * (UP if e.out else DOWN); if SHUT.has(e.type): e.shut = craters(e) > (SHUT[e.type][1] if e.shut else SHUT[e.type][0] - 1)
@@ -92,7 +92,7 @@ func update(dt: float) -> void:
 		e.hp = minf(e.d.hp, e.hp + h.hp); e.hits.remove_at(0); if h.has("pit"): _free_pit(h.pit)
 		if e.hits.is_empty(): e.hp = e.d.hp
 		var was := [e.out, e.shut]; _state(e); show(e)
-		if e.team == 0 and not g.demo and ((was[0] and not e.out) or (was[1] and not e.shut)): g.hud.msg("%s: %s" % [S.n, "%s open again" % NAME[e.type] if was[1] and not e.shut else "%s works again" % e.d.n], GREEN)
+		if e.team == 0 and not g.demo and ((was[0] and not e.out) or (was[1] and not e.shut)): g.hud.msg("%s: %s" % [S.n, "%s open again" % NAME[e.type] if was[1] and not e.shut else "%s works again" % e.d.n], GREEN); g.evt.note("land", "%s: %s" % [S.n, "%s open again" % NAME[e.type] if was[1] and not e.shut else "%s works again" % e.d.n], g.evt.at(e.pos))
 
 # ---------------- craters ----------------
 func _pit_mesh() -> Mesh: # earth thrown up around a black hole, flat enough to lie on any ground

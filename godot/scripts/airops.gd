@@ -34,9 +34,10 @@ func top(b: Ent, z: float) -> float: # height of the ground or deck above the ba
 func ok(b: Ent, strip := true) -> bool: # may aircraft start and land there?
 	if not b.alive: return false
 	return b.hp >= b.d.hp * .5 if cv(b) else g.rep.works(b, strip)
-func bases(t: int, ty := "jet") -> Array: # airbases, and carriers for fighters
+const DECKED := ["jet", "aew"] # what can start from a carrier
+func bases(t: int, ty := "jet") -> Array: # airbases, and carriers for fighters and small radar planes
 	var L := []; for s in g.sites[t]: for e in s.structs: if e.type == "air" and e.alive: L.append(e)
-	if ty == "jet": for e in g.ents: if e.unit and e.type == "cv" and e.team == t and e.alive: L.append(e)
+	if ty in DECKED: for e in g.ents: if e.unit and e.type == "cv" and e.team == t and e.alive: L.append(e)
 	return L
 func deck(t: int) -> bool: return g.ents.any(func(e): return e.unit and e.type == "cv" and e.team == t and e.alive and ok(e)) # a carrier that can launch
 func dir(b: Ent) -> float: # the end of the runway aircraft take off towards: where hills are lowest, the same for everybody all match long
@@ -80,6 +81,7 @@ func place(t: int, d: Dictionary, ty: String, ref: Vector3, sp: Dictionary, ai: 
 	var B: Array = bases(t, ty).filter(func(b): return ok(b))
 	if sp.get("kind", "") == "cv": B = B.filter(func(b): return is_same(b, sp.cv))
 	B.sort_custom(func(a, b): return a.pos.distance_squared_to(ref) < b.pos.distance_squared_to(ref))
+	if ty == "aew": B = B.filter(cv) + B.filter(func(b): return not cv(b)) # it belongs on the carrier; without one it starts from an airbase
 	for b in B:
 		if ai and gl.get(b, []).size() >= (3 if cv(b) else QUEUE): continue
 		var i := free_spot(b, big(d)); if i < 0: continue
@@ -297,7 +299,7 @@ func _inbound(u: Ent, dt: float) -> void: # to the start of the approach, and ci
 	else: des.y = maxf(des.y, -.25)
 	if u.pos.y < gr + 180: des.y = maxf(des.y, clampf((gr + 300 - u.pos.y) / 700, .3, 1.2))
 	if not u.is_player: des = g.clear_of(u, des, gr)
-	u.throttle = 1.0 if hd > 15000 and u.type != "awacs" else .6 if hd > 6000 else .25; if u.flares > 0 and u.flare_cd <= 0 and randf() < dt * 3 and g.missile_on(u): g.drop_flares(u)
+	u.throttle = 1.0 if hd > 15000 and not u.d.has("radar") else .6 if hd > 6000 else .25; if u.flares > 0 and u.flare_cd <= 0 and randf() < dt * 3 and g.missile_on(u): g.drop_flares(u)
 	o.look = o.get("look", 0.0) - dt; if o.look <= 0: o.look = randf_range(.5, .8); o.foe = hunter(u)
 	if o.get("foe") != null and hd > 15000:
 		u.throttle = 1.1 # burner on
@@ -463,12 +465,12 @@ func aloft(t: int, ref: Vector3) -> Array: # [place in the air near an airbase, 
 	var b: Ent = B[0]; var a := randf() * TAU; var r := randf_range(1500, 5000); var p := b.pos + Vector3(cos(a) * r, 0, sin(a) * r); p.y = maxf(Map.ghw(p), b.pos.y) + randf_range(600, 1000); return [p, g._face(t, b.pos)]
 func most(t: int, ty: String, ai := false) -> int: # how many of a type a side may have
 	var n := int(g.udef(t, ty).get("most", 9999)); if not ai or n > 999: return n
-	var c: int = g.cap(t); return mini(n, (0 if c < 10 else 1 if c < 60 else 2 if c < 160 else 3) if ty == "cargo" else (0 if c < 12 else 1 if c < 60 else 2) if ty == "awacs" else 0 if c < 24 else 1 if c < 128 else 2)
+	var c: int = g.cap(t); return mini(n, (0 if c < 10 else 1 if c < 60 else 2 if c < 160 else 3) if ty == "cargo" else (0 if c < 12 else 1 if c < 60 else 2) if ty in ["awacs", "aew"] else 0 if c < 24 else 1 if c < 128 else 2)
 func full(t: int, ty: String) -> String: # why no more of them, "" when there is room
 	var m := most(t, ty); if m > 999: return ""
 	var w: float = gone[t].get(ty, -1e9) + BACK.get(ty, 0.0) - g.match_t; if w > 0: return "One was lost, the next in %s" % ("%d min" % ceili(w / 60) if w > 90 else "%d s" % ceili(w))
 	return "" if g.ents.filter(func(e): return e.unit and e.alive and e.team == t and e.type == ty and not e.extra).size() + g.yard.all(t, ty) < m else "Only %d at a time" % m
-const BACK := {awacs = 300.0, cv = 900.0} # seconds until a side may replace a lost one
+const BACK := {awacs = 300.0, aew = 240.0, cv = 900.0} # seconds until a side may replace a lost one
 var gone := [{}, {}]
 func lost(e: Ent) -> void: if BACK.has(e.type) and not e.extra: gone[e.team][e.type] = g.match_t
 func want(t: int, ty: String, cnt: Dictionary) -> float: # the AI sees to its first AWACS and carrier once it has an army

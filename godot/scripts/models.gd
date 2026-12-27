@@ -69,6 +69,15 @@ func weapon(k: String, burning: bool) -> Node3D:
 		var o := MeshInstance3D.new(); o.mesh = cache[key][i]; o.material_override = _paint(S, 0, false); o.scale = Vector3.ONE * s; h.add_child(o)
 		if i == 0: o.visibility_range_end = 70.0
 		else: o.visibility_range_begin = 70.0; o.visibility_range_end = 6000.0; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if S.has("fold"): # glide bombs: wings that open after the release, see _proj_fx in game.gd
+		var W := []; h.set_meta("wings", W)
+		for n in range(1, S.nodes.size()):
+			var N: Dictionary = S.nodes[n]; var kn := "%s/%d" % [key, n]; if not cache.has(kn): cache[kn] = [_detail_mesh(N.hi), _detail_mesh(N.lo)]
+			var arm := Node3D.new(); arm.position = Vector3(N.m[12], N.m[13], N.m[14]) * s; arm.rotation.y = S.fold[n - 1]; h.add_child(arm); W.append([arm, float(S.fold[n - 1])])
+			for i in 2:
+				var o := MeshInstance3D.new(); o.mesh = cache[kn][i]; o.material_override = _paint(S, 0, false); o.scale = Vector3.ONE * s; arm.add_child(o)
+				if i == 0: o.visibility_range_end = 70.0
+				else: o.visibility_range_begin = 70.0; o.visibility_range_end = 6000.0; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if burning and S.tail != null:
 		if flame == null:
 			var c := CylinderMesh.new(); c.top_radius = .5; c.bottom_radius = .02; c.height = 1; c.radial_segments = 10; c.rings = 1; c.cap_top = false; c.cap_bottom = false; var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_color = Color(1, .62, .25, .8); m.cull_mode = BaseMaterial3D.CULL_DISABLED; m.disable_receive_shadows = true; c.material = m; flame = c
