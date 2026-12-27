@@ -6,7 +6,7 @@ Single-player 3D military sandbox. Blue Force (you, with or without AI allies) f
 
 Double-click `SteelFront-0.4.0-portable.exe`. Windows may show a SmartScreen warning because the exe is unsigned: click **More info → Run anyway**.
 
-The Godot version, `SteelFront-Godot-0.27.0.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
+The Godot version, `SteelFront-Godot-0.28.0.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
 
 - **Progression in Capture points.** You start with a few units and Cold War equipment, on a map where most flags are neutral. Press U to choose what your side researches with its supply: tanks, helicopters, jets, ships, their modern replacements, and the strikes. More flags mean more supply and a higher unit limit; lost flags and bases lower the limit, but you keep the technology. All aircraft need research, and combat aircraft stay few until you have modern jets or attack helicopters. When you fight as one unit you also pay for vehicles with points, earned by destroying enemies and taking flags. You choose the army sizes in the menu, from 1 to 256 units per side.
 - **Rivers and bridges.** About 270 real rivers cross the map, with 189 bridges where main roads meet them. Two or three heavy bombs bring a bridge down; engineers rebuild it in about 7 minutes once the shelling stops. Without a bridge vehicles and soldiers still get across, but very slowly.
@@ -67,6 +67,7 @@ The Godot version, `SteelFront-Godot-0.27.0.exe`, is the main one now: same map,
 - **Small radars** at bases, flags and on vehicles warn you of drones and aircraft nearby.
 - **Missile warnings.** You are told how many cruise or ballistic missiles come, where they will hit and in how many seconds. The better the radar at that flag or base, the earlier: 12 seconds with a small radar, 49 with a modern one. Afterwards you read what hit and what was lost, and a cross marks the place on the map.
 - **Light spy drones that need no care.** ScanEagle, ASN-15 or ZALA 421-16E, launched by drone teams and by a launch post you build at a flag or base. They fly to enemies and to the targets of your artillery, circle there, come home before the fuel is gone, and the next one takes over.
+- **Shells that land together.** Modern howitzers fire up to four shells on different arcs, the first one highest, and all of them hit at the same moment. It works on targets that stand still. In the artillery sight one press fires them all, Z turns it off and on.
 - **Artillery that corrects its fire.** A scout, a spy drone, a watchtower or any unit that watches the target makes howitzers, mortars and rockets hit closer with every salvo. Modern howitzers can also carry four guided shells (Excalibur, GP155, Krasnopol) that hit within 5 m.
 - **Cruise missiles from the ground.** A truck (Typhon, CJ-10, Kalibr-M) and a silo at a base, 300 km. Guided missiles land within 5 m of the place, also behind a hill.
 - **Missiles for helicopters and carriers.** Attack helicopters carry missiles against aircraft, and trucks and carriers without an anti-tank missile can get a launcher for 2 supply.

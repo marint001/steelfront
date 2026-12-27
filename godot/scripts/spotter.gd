@@ -50,9 +50,9 @@ func aid(u: Ent, p: Vector3, e: Ent = null) -> float: # what is left of the miss
 func now(u: Ent, p: Vector3, e: Ent = null) -> float: # for the shot itself: the share of the aim it was just asked for
 	if not u.cor.is_empty() and u.cor.at >= g.match_t - .02: var T := table(u.cor.by) if u.cor.by != null else NONE; return T[u.cor.n] if not T.is_empty() else 1.0
 	return aid(u, p, e)
-func shot(u: Ent, w: Dictionary, p: Vector3) -> void: # a round has left: the salvo counts when it is down
+func shot(u: Ent, w: Dictionary, p: Vector3, tm := 0.0) -> void: # a round has left: the salvo counts when it is down. tm: how long it flies, when that is known
 	if u.cor.is_empty() or u.cor.land < INF or u.cor.by == null: return
-	var fl: float = g.lob(u.pos, p, w)[2] if w.mort else g.art.solve(w, u.center(), p).t if w.ballistic else Vector2(p.x - u.pos.x, p.z - u.pos.z).length() / maxf(1, w.spd * cos(g.ballistic(u.center(), p, w.spd, w.g)[1]))
+	var fl: float = tm if tm > 0 else g.lob(u.pos, p, w)[2] if w.mort else g.art.solve(w, u.center(), p).t if w.ballistic else Vector2(p.x - u.pos.x, p.z - u.pos.z).length() / maxf(1, w.spd * cos(g.ballistic(u.center(), p, w.spd, w.g)[1]))
 	u.cor.land = g.match_t + fl + SEEN
 func line(u: Ent, p: Vector3, e: Ent) -> String: # for the artillery sight
 	var s := aid(u, p, e); var o: Ent = u.cor.by; return "No fire correction: nobody of yours watches the target" if o == null else "Fire correction by %s, salvo %d: %d%% of the spread is left" % [o.d.n, u.cor.n + 1, roundi(s * 100)]

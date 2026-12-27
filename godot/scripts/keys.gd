@@ -2,7 +2,7 @@ extends RefCounted
 # Every key and what it does, one line each: the list on H (only what the unit you control can use) and the page "All keys" of the How to play window.
 # A new key goes in here, into KEYS in settings.gd and into its handler; --test=command2 compares the three.
 # [keys, what it does, who can use it]. Who: "" everybody, or words out of WHO. {K} becomes the key the player chose.
-const WHO := {inf = "Soldier", gnd = "Vehicle", heli = "Helicopter", jet = "Plane", sea = "Ship, boat", drone = "Flying a drone", shot = "Following a shot", cmd = "From Commander mode"}
+const WHO := {inf = "Soldier", gnd = "Vehicle", spg = "Modern howitzer", heli = "Helicopter", jet = "Plane", sea = "Ship, boat", drone = "Flying a drone", shot = "Following a shot", cmd = "From Commander mode"}
 const UNIT := [
 ["Move", [
 ["{W} {A} {S} {D}", "move or drive", "inf gnd sea"],
@@ -31,6 +31,7 @@ const UNIT := [
 ["{R}", "reload now", ""],
 ["{F}", "flares and chaff", "heli jet"],
 ["{B}", "artillery sight", "gnd sea"],
+["{Z}", "in that sight: shells land together, on and off", "spg"],
 ["{B}", "bomb sight", "jet"],
 ["{Q}", "send your allies to the crosshair", "inf gnd heli"],
 ["{Q}", "call two escorts", "jet sea"],
@@ -117,7 +118,7 @@ static func rows(g, u: Ent) -> Array: # the list on H
 			var W: PackedStringArray = r[2].split(" ", false)
 			if "w" in W or r[0] == "{U}" and not g.tech.on() or r[0] == "{L}" and not g.fort.on() or r[0] == "{R}" and u.w.is_empty() or r[0] == "{K}" and me == "sea" and u.type == "cv": continue
 			if r[0] == "{J}" and (W[0] == "cmd") != (g.S.role == "command"): continue
-			if W.is_empty() or me in W or r[0] == "{J}" or "shot" in W: L.append([r[0], ("while following: " if "shot" in W else "") + r[1]])
+			if W.is_empty() or me in W or "spg" in W and u.type == "spg" and u.gen == 1 or r[0] == "{J}" or "shot" in W: L.append([r[0], ("while following: " if "shot" in W else "") + r[1]])
 		L.append([])
 	L.pop_back(); return L
 static func flying(e: Ent) -> Array: # while you steer a drone

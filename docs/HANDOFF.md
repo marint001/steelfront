@@ -1,12 +1,15 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-27 (0.27.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-27 (0.28.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
-> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.27.0 is finished; read "Next to build" and ask me what comes next.
+> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.28.0 is finished; read "Next to build" and ask me what comes next.
 
 ## Next to build
+
+- **Howitzers fall short near their longest range** (found on 2026-12-27, older than 0.27.0, not corrected): `spd` and `g` do not reach `rng`. At 97% of the range the 2S35 lands 1,300 m short, the 2S3 320 m, the PLZ-05A 290 m, the others less than 30 m (`SIM` lines of `volley --case=2`).
+- **Guided howitzer shells at a tank that drives** often land 5 to 9 m off, the rule is 5 m (`weapons --case=7`, "it follows one that drives"): 12 of 36 checks failed on 0.27.0, 7 of 36 on 0.28.0, so it is older. Standing tanks are hit within 5 m. Not examined yet.
 
 Nothing is waiting: everything from the list of 2026-12-27 is in 0.26.0, except number 6, which the owner decided to leave as it is. Ask the owner what comes next. Open ideas:
 
@@ -18,10 +21,12 @@ Nothing is waiting: everything from the list of 2026-12-27 is in 0.26.0, except 
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.27.0, `dist/SteelFront-Godot-0.27.0.exe` | Playable. All new work goes here |
+| **Godot (main)** | 0.28.0, `dist/SteelFront-Godot-0.28.0.exe` (0.27.0 stays beside it, tag `v0.27.0`: the owner wants it in case something breaks) | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
+
+0.28.0 (shells that land together): 30 parts and cases were run on 2026-12-27 from the source, six at a time: `volley`, `weapons` (all but case 3), `arty`, `arms`, `rockets`, `salvo`, `shield`, `keys`, `settings`, `save`, `battle`, `command`, `command2`, `losses`, `core`, `army`, `fast`, `far --case=0`, `tech`, `city`. All passed, `weapons --case=7` only when repeated, see "Next to build".
 
 0.27.0 (units sorted into groups): only the parts that touch the unit lists or the order of the units were run on 2026-12-27, from the source: `board --case=2`, `army`, `roster`, `riders`, `tech`, `core`, `yard`, `special`, `sandbox`, `command`, `old_ru`. All passed at once.
 
@@ -171,6 +176,16 @@ All rules count for both sides. The page "Radars, airlift" of How to play (F1) e
 **Transport planes** (`cargo.gd`; test `cargo3`): see "Transport planes" below for room, loading and several drop places.
 
 **The complete list of defences** (`tools/def_list.mjs`): made from the tables in `src/js` and the constants in `repairs.gd`, `tech.gd`, `forts.gd` and `alarm.gd`; the export stops when it cannot find one of them. It goes into `Map.meta.DEFS` (page "All defences" of How to play, button <Complete list> in the defences window; prices follow the size of the army in a match) and into the README. Never write these numbers by hand.
+
+## Shells that land together (0.28.0)
+
+Asked for by the owner on 2026-12-27 (`scripts/volley.gd`, `g.vol`, `Ent.vol`; test `volley`). A modern howitzer fires up to 4 shells (`MOST`), the first on a high arc, each later one lower with a weaker charge, and all land in the same moment.
+
+- **How:** any flight time between the low and the high arc has a charge that hits the place (`throw`). Each shell gets the time that is left until the common moment (`next`), so an uneven rate of fire does not matter. `fire(..., tm)` takes this time.
+- **How many:** as many as fit between the shortest and the longest flight at the gun's rate of fire: 4 at 3 to 9 km, 2 or 3 near the longest range. The first volley waits only as long as it has to: Paladin at 7 km 30 s, 15 s for a usual shot.
+- **Balance:** damage, rate of fire and miss of each shell stay the same (`throw` turns the shake of the gun into the same miss as on the low arc).
+- **Who:** both sides, only at what stands still (`still`), only while the gun stands. Guns under orders and by themselves do it once for each target (`AGAIN`), then they fire shell by shell and the crew corrects. Never Cold War howitzers, tanks, ships or guided shells.
+- **The player:** one press in the artillery sight fires them all, driving off ends it. Key Z turns it off and on.
 
 ## What the owner asked for after playing 0.25.0 (0.26.0)
 

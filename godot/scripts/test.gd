@@ -136,6 +136,7 @@ func run(game) -> void:
 	if part in ["all", "spy"]: await spysim()
 	if part == "crzsim": await crzsim()
 	if part == "rocketsim": await rocketsim()
+	if part in ["all", "volley"]: await volley()
 	if part == "modelperf": await modelperf()
 	if part == "planeperf": await planeperf()
 	print("RESULT ", "FAIL %d" % fails if fails else "PASS"); get_tree().quit(1 if fails else 0)
@@ -3771,6 +3772,71 @@ func rocketsim() -> void: # guided rockets over the real ground, nothing else mo
 		L.sort(); print("%s: %d shots, median %.1f m, worst %.1f m, %d more than 5 m off" % [w.n, L.size(), L[L.size() / 2], L[-1], bad.size()]); for q in bad.slice(0, 12): print("  ", q)
 		await frames(1)
 	print("ALL %d shots, %d more than 5 m off, stopped by %s" % [all, off, sum])
+func volley() -> void: # shells of a howitzer that land together: scripts/volley.gd. Cases can run at the same time: 0 orders of the commander, 1 the miss is the same as always, 2 when not, and Red, 3 the player
+	var C := _case(); g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.prog = false; g.S.fb = "us"; g.S.fr = "ru"; g.S.side = "th"; g.hud.menu.hide(); g.start(); g.hud.spawn_box.hide(); await frames(3); quiet(); g.cmd.set_auto(1); g.set_process(false); Engine.max_fps = 0; var w := _flat()
+	for S in g.sites[1]: for e in S.structs: e.out = true # nobody shoots them down
+	var L := [_v_order, _v_miss, _v_not, _v_player]
+	for k in L.size(): if C in [-1, k]: g._origin(w.x, w.y); print("--- case %d" % k); await L[k].call(w)
+	g.set_process(true)
+func _v_gun(f := "us", gen := 1, t := 0, x := 0.0) -> Ent: var u: Ent = g.make_unit("spg", t, Map.local(Map.ox + x, Map.oz, Map.height(Map.ox + x, Map.oz)), 0.0, false, gen, f); u.extra = true; g.live.append(u); return _w_still(u)
+func _v_down(u: Ent, secs: float, each := Callable()) -> Array: # [[when it left, when it landed, where], ...] of everything u fires in this time
+	var P := []; var t := 0.0
+	while t < secs:
+		if each.is_valid(): each.call()
+		g.step(.05); t += .05; if int(t * 20) % 40 == 0: await frames(1)
+		for p in g.projs: if p.owner == u and p.w.k == "shell" and not p.has("cnt"): p.cnt = g.match_t; P.append(p)
+		for p in P: if p.gone and not p.has("end"): p.end = g.match_t
+	return P.filter(func(p): return p.has("end")).map(func(p): return [p.cnt, p.end, p.pos])
+func _v_order(w: Vector2) -> void: # the button Artillery on a place, at several distances
+	for q in [["us", 3000.0, 4], ["us", 7000.0, 4], ["cn", 9000.0, 4], ["ru", 11000.0, 2], ["us", 11500.0, 2]]:
+		_w_clear(); var u := _v_gun(q[0]); g.cmd.sel = [u]; var at := w + Vector2(0, q[1]); var n: int = g.mis.artillery(at, null, [u]); var said: String = g.hud.msg_s; var t0: float = g.match_t; var D := await _v_down(u, 110.0); var k: int = q[2]
+		if D.size() < k: ok("%s %.0f km" % [u.d.n, q[1] / 1000], false, "%d shells, %d guns" % [D.size(), n]); continue
+		D.sort_custom(func(a, b): return a[0] < b[0]); while k < D.size() and D[k][1] - D[0][1] < 1.0: k += 1
+		var T := D.slice(0, k).map(func(d): return d[1]); var gap: float = T.max() - T.min(); var far: float = D.map(func(d): return Vector2(d[2].x, d[2].z - q[1]).length()).max()
+		ok("%s, %.1f km: shells land together" % [u.d.n, q[1] / 1000], k >= q[2] and k <= 4 and gap < 1.0 and D.size() == 6 and D[k - 1][0] - D[0][0] > (k - 1) * 5.0, "%d of %d within %.2f s, fired over %.0f s, first hit after %.0f s, furthest %.0f m · %s" % [k, D.size(), gap, D[k - 1][0] - D[0][0], T.min() - t0, far, said])
+func _v_miss(w: Vector2) -> void: # how far from the target, the same gun and place with and without
+	for d in [4000.0, 8000.0]:
+		var M := []
+		for v in 2:
+			_w_clear(); var u := _v_gun(); var p := Map.local(w.x, w.y + d); p.y = Map.ghw(p); var W: Dictionary = u.w[0]; var L := []; var A := []; var T: Vector2 = g.vol.times(W, u.center(), p)
+			for i in 240: u.cool[0] = 0.0; u.vol = {}; if g.fire(u, 0, p, null, {}, 0.0 if v == 0 else lerpf(T.x, T.y, (i % 4) / 4.0)): L.append(g.projs[-1])
+			var X := []; for o in L:
+				while g._step_proj(o, .02): pass
+				A.append(Vector2(o.pos.x - p.x, o.pos.z - p.z)); g._free_proj(o)
+				o.dead = true
+			g.projs.clear(); await frames(1); M.append([_w_mid(A.map(func(a): return absf(a.x))), _w_mid(A.map(func(a): return absf(a.y)))])
+		ok("the same miss as always, %.0f km" % (d / 1000), absf(M[1][0] / M[0][0] - 1) < .35 and absf(M[1][1] / M[0][1] - 1) < .35, "sideways %.0f and %.0f m, along %.0f and %.0f m" % [M[0][0], M[1][0], M[0][1], M[1][1]])
+func _v_not(_w: Vector2) -> void: # who does not, and Red by itself
+	var V = g.vol; _w_clear(); var u := _v_gun(); var old := _v_gun("us", 0, 0, 60.0); var e := _w_still(_new("tank", 0, 6000, -1.0, 1)); e.w = []; var c := e.center(); var a: float = V.next(u, u.w[0], c, e); u.vol = {}; e.speed = 9.0; var b: float = V.next(u, u.w[0], c, e); e.speed = 0.0; var o: float = V.next(old, old.w[0], c, e); u.speed = 4.0; var m: float = V.next(u, u.w[0], c, e); u.speed = 0.0
+	var tk := _new("tank", 90, 0); ok("a target that stands: yes. One that drives, a gun that drives, old howitzers, tanks: no", a > 15 and b == 0 and o == 0 and m == 0 and not V.fits(tk, g.art.he(tk)), "%.1f %.1f %.1f %.1f" % [a, b, o, m])
+	u.vol = {}; var far := Map.local(Map.ox, Map.oz + 12250); ok("not at the longest range", V.next(u, u.w[0], far, null) == 0.0 or V.most(u, u.w[0], far) >= 2, "%d shells" % V.most(u, u.w[0], far))
+	for f in g.FACS: for gen in 2: # does the usual shot reach as far as the table says?
+		_w_clear(); var h := _v_gun(f, gen); var W: Dictionary = h.w[0]; var p := Map.local(Map.ox, Map.oz + W.rng * .97); p.y = Map.ghw(p); var sum := 0.0
+		for i in 20:
+			h.cool[0] = 0.0; if not g.fire(h, 0, p, null): continue
+			var sh: Dictionary = g.projs[-1]
+			while g._step_proj(sh, .02): pass
+			sh.dead = true; g._free_proj(sh); g.projs.clear(); sum += p.z - sh.pos.z
+		print("SIM %s at %.1f of %.1f km: %.0f m short on average" % [h.d.n, W.rng * .97 / 1000, W.rng / 1000, sum / 20])
+	for r in [["ru", 1], ["us", 0]]: # both sides, a tank somebody sees
+		_w_clear(); var t: int = r[1]; g.spt.clear(); var h := _v_gun(r[0], 1, t); var foe := _w_still(_new("tank", 0, 6000, -1.0, 1 - t)); foe.w = []; var D := await _v_down(h, 85.0, func(): g.spotted[t][foe] = g.match_t + 9); D.sort_custom(func(x, y): return x[0] < y[0]); var k := 0
+		if not D.is_empty(): while k < D.size() and absf(D[k][1] - D[0][1]) < 1.0: k += 1
+		ok("%s begins with a volley by itself, then shell by shell" % ["Blue", "Red"][t], k >= 3 and k <= 4 and D.size() > k + 2 and D[-1][1] - D[-2][1] > 3.0, "%d together, %d in all" % [k, D.size()])
+func _v_player(_w: Vector2) -> void: # one press of the trigger in the artillery sight
+	g.S.role = "fight"; g.start(); await frames(4); quiet(); g.auto_shot = false; g.ext.want_s = false; g.spawn_sel = at("Aranyaprathet"); g.deploy("spg"); await frames(3); g.set_process(false); var u: Ent = g.player; u.hp = 1e7; g.live = g.live.filter(func(e): return e == u or not e.unit); g.art.toggle(); var q := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz)
+	for S in g.sites[1]: for e in S.structs: e.out = true
+	var to := Vector2.INF; for i in 72: var v := q + Vector2.from_angle(i * TAU / 72) * 7000; if Map.height(v.x, v.y) > 2 and to == Vector2.INF and Map.in_bounds(Map.local(v.x, v.y)): to = v
+	g.guide.mark = {n = "Marker", x = to.x, z = to.y}; for i in 40: g.update_camera(0); g.step(.05)
+	var up: float = -u.m.pivot.rotation.x; ok("the sight says how many", "4 shells land together" in g.vol.line(u, g.art.pt, null) and g.art.tof > 20 and up > .7, "%s, tof %.0f, barrel %.2f" % [g.vol.line(u, g.art.pt, null), g.art.tof, up]); g.cam_yaw = atan2(to.x - q.x, to.y - q.y); g.cam_pitch = -.02; g.update_camera(0); g.hud.queue_redraw(); await frames(3); await snap("volley_sight")
+	var L: Array = await _w_hold(MOUSE_BUTTON_LEFT, .3, u); var n0 := L.size(); var P: Array = L.duplicate(); var end := {}; var t := 0.0
+	while t < 60.0:
+		g.step(.05); t += .05; if int(t * 20) % 40 == 0: await frames(1)
+		for p in g.projs: if p.owner == u and p.w.k == "shell" and not P.has(p): P.append(p)
+		for i in P.size(): if P[i].gone and not end.has(i): end[i] = g.match_t
+		if absf(t - 12.0) < .02: g.hud.queue_redraw(); await frames(3); await snap("volley_going")
+	var E: Array = end.values(); ok("one press, four shells, together", n0 == 1 and P.size() == 4 and E.size() == 4 and E.max() - E.min() < 1.0, "%d, then %d, within %.2f s" % [n0, P.size(), E.max() - E.min() if not E.is_empty() else -1.0])
+	await _w_hold(MOUSE_BUTTON_LEFT, .3, u); u.speed = 5.0; g.step(.05); ok("driving off ends it", not g.vol.busy(u), g.hud.msg_s); u.speed = 0.0; u.cool[0] = 0.0
+	g.set_process(true); await tap(KEY_Z); g.set_process(false); ok("Z: one after the other", not g.vol.on and "{" not in g.vol.line(u, g.art.pt, null), g.vol.line(u, g.art.pt, null)); u.cool[0] = 0.0; var one: Array = await _w_hold(MOUSE_BUTTON_LEFT, 12.0, u); ok("then it fires as before", one.size() == 3 and not g.vol.busy(u), "%d in 12 s" % one.size()); g.vol.on = true; g.guide.mark = {}
 func emcon() -> void: # scripts/emcon.gd. Cases can run at the same time: 0 low behind hills, 1 missiles without a radar, 2 radars that switch off
 	var C := _case(); g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.S.side = "th"; g.hud.menu.hide(); g.start(); g.hud.spawn_box.hide(); await frames(3); quiet(); g.cmd.set_auto(1); g.set_process(false); Engine.max_fps = 0
 	var L := [_em_low, _em_lost, _em_off]

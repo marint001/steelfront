@@ -61,6 +61,8 @@ func aim() -> void: # the marked enemy closest to the crosshair, or the marker o
 	if pt == Vector3.INF: return
 	lay(g.player, pt); var now := [g.player, sel, tgt, roundf(g.player.pos.distance_to(pt) / 25)]
 	if now != old_: old_ = now; tof = flight(g.player, pt)
+	if g.vol.busy(g.player): tof = g.player.vol.land - g.match_t; old_ = []
+	elif g.vol.ready(g.player, tgt): var n: int = g.vol.most(g.player, g.player.w[0], pt); tof = g.vol.wait(g.player, g.player.w[0], pt, n) if n > 1 else flight(g.player, pt); old_ = []
 func say(s: String) -> bool:
 	if hint < g.match_t: hint = g.match_t + 2; g.hud.msg(s)
 	return false
@@ -72,6 +74,9 @@ func shoot(i := 0) -> bool:
 	if d < maxf(NEAR, w.near): return say("Too close for indirect fire")
 	if u.kin == "mlrs" and not laid(u): u.up_t = 5.0; return say("Raising the launcher") if absf(u.lay - want(u)) > .1 else false
 	if w.indirect or w.scatter > 0: g.spt.aid(u, pt, tgt)
+	if g.vol.fits(u, w):
+		if g.vol.busy(u): return false # the rest of the volley leaves by itself
+		if g.vol.ready(u, tgt) and g.vol.begin(u, i, tgt.center() if tgt != null else pt, tgt): return true
 	return g.fire(u, i, pt, null, w if u.type == "tank" else {})
 
 # ---------------- rockets that fly an arc: the motor burns for a few seconds, then they fall like a thrown stone ----------------
@@ -208,6 +213,7 @@ func draw(o: Control) -> void:
 	for i in g.player.w.size():
 		var w := gun(g.player, i); if w.is_empty(): continue
 		o.tx(mid + Vector2(0, y), "%s  %s: %s" % [["LMB", "RMB", g.opt.t("{E}"), g.opt.t("{C}")][i], w.n, "in range" if d <= w.rng else "%s too far" % o.km(d - w.rng)], 14, Color(.7, .95, .7) if d <= w.rng else Color(1, .62, .55), HORIZONTAL_ALIGNMENT_CENTER, 700); y += 18
+	var vl: String = g.vol.line(g.player, pt, tgt); if vl != "": o.tx(mid + Vector2(0, y), vl, 14, KH, HORIZONTAL_ALIGNMENT_CENTER, 800); y += 18
 	var sw := gun(g.player, sel); if sw.get("indirect", false) and not sw.get("smart", false) or sw.get("scatter", 0.0) > 0: o.tx(mid + Vector2(0, y), g.spt.line(g.player, pt, tgt), 14, KH, HORIZONTAL_ALIGNMENT_CENTER, 800)
 func draw_map(o: CanvasItem, r: Rect2, P: Callable) -> void: # how far the guns reach
 	if not works(): return

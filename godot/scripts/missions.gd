@@ -42,14 +42,15 @@ func artillery(at: Vector2, t: Ent, sel: Array) -> int: # t: an enemy the player
 		if i < 0:
 			if d < nd: nd = d; near = u
 			continue
-		_begin(u, i, at, t); n += 1; first = minf(first, secs(u, i, p))
+		_begin(u, i, at, t); n += 1; first = minf(first, secs(u, i, p, t))
 	if n > 0: g.hud.msg("%d unit%s%s, first hit in about %d s" % [n, " fires" if n == 1 else "s fire", " at " + t.d.n if t != null else "", ceili(first)])
 	elif late > 0: g.hud.msg("Your artillery is reloading, try again soon", BAD)
 	elif near != null: g.hud.msg("None in range. Nearest: %s, %s away, reaches %s" % [near.d.n, g.hud.km(nd), g.hud.km(far(near))], BAD)
 	else: g.hud.msg("Too close for artillery, at least %s" % g.hud.km(g.art.NEAR), BAD)
 	return n
-func secs(u: Ent, i: int, p: Vector3) -> float: # until the first round lands
-	var w: Dictionary = g.art.gun(u, i); return 3.0 + maxf(0, u.rel[i]) + _flight(u, w, p) + (3.0 if w.ballistic else 0.0)
+func secs(u: Ent, i: int, p: Vector3, t: Ent = null) -> float: # until the first round lands
+	var w: Dictionary = g.art.gun(u, i); if g.vol.fits(u, w) and g.vol.still(t): var n: int = g.vol.most(u, w, p); if n > 1: return 3.0 + g.vol.wait(u, w, p, n)
+	return 3.0 + maxf(0, u.rel[i]) + _flight(u, w, p) + (3.0 if w.ballistic else 0.0)
 func _flight(u: Ent, w: Dictionary, p: Vector3) -> float:
 	if w.ballistic: return g.art.solve(w, u.center(), p).t
 	if w.k == "missile": return dist(u, p) / w.spd + 5
@@ -93,7 +94,8 @@ func step(u: Ent, dt: float) -> void: # every step, after the unit has moved
 	var e := 0.0 # the first shells are the least exact ones, then the crew corrects
 	if w.k == "shell": e = minf(dist(u, p), 6000) * g.DF.spread * .8 * maxf(.25, 1.0 / (1 + .4 * j.shots)) * ac
 	elif g.art.exact(w): e = g.art.SURE # guided: right on the place
-	if g.fire(u, j.i, p + g.fx.rv(e) * Vector3(1, 0, 1), null, w if u.type == "tank" else {}): j.n -= 1; j.shots += 1
+	var tm: float = g.vol.next(u, w, p, t, j.n) # a modern howitzer: the first shells land together
+	if g.fire(u, j.i, p + g.fx.rv(e) * Vector3(1, 0, 1), null, w if u.type == "tank" else {}, tm): j.n -= 1; j.shots += 1
 
 # ---------------- aircraft ----------------
 func planes(sel: Array, t: Ent) -> Array: # selected ones, or the nearest free ones; see support.gd

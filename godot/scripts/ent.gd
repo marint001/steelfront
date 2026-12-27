@@ -5,7 +5,7 @@ var pos := Vector3.ZERO; var vel := Vector3.ZERO; var fwd := Vector3(0, 0, 1); v
 var r := 1.0; var cy := 0.0; var cls := ""; var dom := ""; var m: Dictionary; var node: Node3D; var is_player := false; var aux := false
 var cool: Array[float] = []; var rel: Array[float] = []; var ammo: Array[int] = []
 var gnd := false; var op := {}; var res: Array[int] = [] # aircraft: on the ground, what it is doing there or on its way to it, magazines still on board; see airops.gd
-var atm := false; var cor := {} # atm: anti-tank missile fitted, see extras.gd; cor: fire correction, see spotter.gd
+var atm := false; var cor := {}; var vol := {} # atm: anti-tank missile fitted, see extras.gd; cor: fire correction, see spotter.gd; vol: shells that land together, see volley.gd
 var radar := false; var built := false; var see := 8000.0 # base defences and radars, see forts.gd
 var speed := 0.0; var throttle := .6; var gs := 1.0; var nz := 1.0; var aoa := 0.0; var brk := 0.0; var burn := false; var flares := 0; var flare_cd := 0.0; var aim_yaw := 0.0; var aim_pitch := 0.0; var roll := 0.0; var pitch := 0.0; var vy := 0.0; var up := Vector3.UP
 var way := 0.0; var turned := 0.0; var steer := 0.0; var yaw0 := 0.0 # wheels and tracks: metres driven, radians turned
@@ -25,6 +25,6 @@ var fac := "us"; var kit := "mix"; var own: Ent = null; var wp := {}; var px := 
 var in_v: Ent = null; var cargo: Array = []; var rtb := false; var wt := 0.0; var ord := {}; var no_ret := false; var extra := false; var stealth := 1.0; var erect := 0.0; var ride: Ent = null; var spot := Vector2.INF; var job := {}; var fall := {}   # transport and orders, see transport.gd; extra, stealth, erect: hunt.gd; ride, job, fall: cargo.gd
 var ct := 0.0; var cd := 0.0; var cx := INF; var cz := INF; var bump := 0.0; var bx := 0.0; var bz := 0.0; var thru := 0.0; var av := INF; var av_t := 0.0; var av_s := 0.0; var hw := 0.0; var hl := 0.0; var heavy := false # collisions, see collide.gd
 func release() -> void: # units point at each other; without this a dead one is never freed
-	op = {}; sh = {}; lane = {}; cor = {}; tgt = null; far = null; own = null; px = {}; in_v = null; ride = null; spot = Vector2.INF; job = {}; fall = {}; cargo = []; ord = {}; back = {}; site = {}; goal_p = {}; post = {}; m = {}
+	op = {}; sh = {}; lane = {}; cor = {}; vol = {}; tgt = null; far = null; own = null; px = {}; in_v = null; ride = null; spot = Vector2.INF; job = {}; fall = {}; cargo = []; ord = {}; back = {}; site = {}; goal_p = {}; post = {}; m = {}
 func paved() -> bool: return pi > 0 and pi < path.size() and (hard.size() * 2 != path.size() or hard[pi / 2] == 1) # hard: for each point of the path, 1 = the stretch that leads to it is a road or a bridge, see bridges.gd, 2 = a lane in a base, see lanes.gd
 func center() -> Vector3: return Vector3(pos.x, pos.y + cy, pos.z)
