@@ -35,7 +35,10 @@ const PAGES := {
 "Nobody wins and everything is free. Choose a side, a country and a unit in the window at the upper right, then <Left click> the ground or the map. {I} opens and closes the window.",
 "Red units stay where you put them until you press <Red attacks>. <Remove> takes single units and defences away, <Clear Blue> and <Clear Red> all units of a side.",
 "<Connect>, <Delete> and <Rounder> correct the roads. Click where a new road starts, where it bends, and the road it should join. A river gets a bridge. <Take back> undoes the last change. The roads stay like that in every mode.",
-"Stop the battle with {Space}, build up both sides, then let it run. A sandbox can be saved like any other match."],
+"Stop the battle with {Space}, build up both sides, then let it run. A sandbox can be saved like any other match.",
+"# Two players",
+"<Two players> in the main menu: two commanders against each other, each on a PC of the same home network. One hosts, best the faster PC, and the settings of its menu count. The other one joins. Both need the same version of the game.",
+"Both of you can stop the battle and let it go on, and it also waits while one of you has the menu open. Only the host changes the speed. Capture points only for now, without saving, and nobody steers a unit himself. When one of you leaves, the host plays on against the computer."],
 "Soldier, vehicles": [
 "# Move and shoot",
 "{W} {A} {S} {D} move, the mouse aims. A soldier runs with {Shift} and jumps with {Space}.",

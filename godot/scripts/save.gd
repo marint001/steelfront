@@ -7,7 +7,7 @@ const EVERY := 300.0
 var g; var t := EVERY; var mine := false; var enabled := true # mine: the "auto" slot belongs to the match being played
 func setup(game) -> void: g = game
 func path(slot: String) -> String: return "user://%s.sav" % slot
-func can() -> bool: return not g.demo and not g.hq.two and g.S.mode != "hunt" and g.state in ["play", "cmd", "spawn", "dead"]
+func can() -> bool: return not g.demo and not g.hq.two and not g.net.on and g.S.mode != "hunt" and g.state in ["play", "cmd", "spawn", "dead"]
 func tick(dt: float) -> void:
 	if not enabled or not can(): return
 	t -= dt
@@ -75,7 +75,7 @@ func _unord(o: Dictionary, ents: Array) -> Dictionary:
 func load_game(slot: String) -> bool:
 	var d := read(slot)
 	if d.is_empty(): return false
-	for k in d.S: g.S[k] = d.S[k]
+	g.hud.netv.close(); for k in d.S: g.S[k] = d.S[k]
 	g.hq.two = false; g.fort.full = not d.has("forts") or d.forts.get("full", false); g.new_match(false, false); mine = slot == "auto"; t = EVERY; var n := 0; var S: Array = g.ents.duplicate(); var all := []
 	for q in d.ents: # structures come first and in the same order as new_match builds them
 		if q is Array:

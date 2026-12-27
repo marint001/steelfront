@@ -58,11 +58,14 @@ func _goal(c: Vector3, tgt, tm: int, city) -> String: # what it is aimed at
 	if e == null: for q in g.live: if q.team != tm and not q.unit and (q.team == 0 or g.fog.known(q)) and Vector2(q.pos.x - c.x, q.pos.z - c.z).length() < q.r + 20: e = q; break
 	return "%s, %s" % [e.d.n + (" (you)" if e.is_player else ""), n] if e != null and (tm == 1 or g.fog.known(e)) else n
 func begin(p: Dictionary) -> void: # an impact: every loss until end() is its work
+	if g.net.live: g.net.open_hit(p)
 	with = p.w.n; if off(): return
 	if not p.has("ev") and wanted(p) and p.team == 0: _see(p) # so close that nobody had looked yet
 	cur = p.get("ev", {}); if not cur.is_empty(): cur.miss += 1; cur.done = false
 func touch() -> void: if not cur.is_empty() and not cur.done: cur.done = true; cur.miss -= 1; cur.hit += 1
-func end() -> void: with = ""; if not cur.is_empty(): cur.erase("done"); cur = {}; no += 1
+func end() -> void:
+	if g.net.live: g.net.done()
+	with = ""; if not cur.is_empty(): cur.erase("done"); cur = {}; no += 1
 func stopped(p: Dictionary, by) -> void: # shot down
 	var E: Dictionary = p.get("ev", {}); if E.is_empty(): return
 	var n := "the enemy" if E.tm == 0 and not knows(by) else str(by.d.n) if by is Ent else "something"; E.stop[n] = E.stop.get(n, 0) + 1; no += 1

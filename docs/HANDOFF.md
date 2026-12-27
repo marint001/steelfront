@@ -1,17 +1,17 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-27 (0.31.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-27 (0.32.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
-> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.31.0 is finished; read "Next to build" and ask me what comes next.
+> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.32.0 is finished; read "Next to build" and ask me what comes next.
 
 ## Next to build
 
 - **Howitzers fall short near their longest range** (found on 2026-12-27, older than 0.27.0, not corrected): `spd` and `g` do not reach `rng`. At 97% of the range the 2S35 lands 1,300 m short, the 2S3 320 m, the PLZ-05A 290 m, the others less than 30 m (`SIM` lines of `volley --case=2`).
 - **Guided howitzer shells at a tank that drives** often land 5 to 9 m off, the rule is 5 m (`weapons --case=7`, "it follows one that drives"): 12 of 36 checks failed on 0.27.0, 7 of 36 on 0.28.0, so it is older. Standing tanks are hit within 5 m. Not examined yet.
 
-Both lists of 2026-12-27 are in 0.29.0, the temples in 0.30.0 and 0.31.0. **In work: two players on a home network**, on the branch `two-player`, see "Plan: two commanders on one network" below: steps 1 and 2 are done, step 3 is next. Other open ideas:
+Both lists of 2026-12-27 are in 0.29.0, the temples in 0.30.0 and 0.31.0. **In work: two players on a home network**, on the branch `two-player`, see "Plan: two commanders on one network" below: steps 1 to 3 are done and in 0.32.0, the owner tests it on two PCs. Other open ideas:
 
 - **Reservoirs beside the temples:** the barays of Muang Tam (1.1 km, north of it), Sdok Kok Thom (370 m, at the end of the avenue) and Banteay Chhmar (1.6 km, east) are not on the map. A basin is one more line in `pads` and in `water` of `temples.js`, but this water is only drawn: it can be waded through and boats do not know it.
 
@@ -25,10 +25,14 @@ Both lists of 2026-12-27 are in 0.29.0, the temples in 0.30.0 and 0.31.0. **In w
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.31.0, `dist/SteelFront-Godot-0.31.0.exe` (0.28.0 to 0.30.0 stay beside it; tags `v0.27.0`, `v0.28.0`) | Playable. All new work goes here |
+| **Godot (main)** | 0.32.0, `dist/SteelFront-Godot-0.32.0.exe`, from the branch `two-player` (0.28.0 to 0.31.0 stay beside it; tags `v0.27.0`, `v0.28.0`) | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
+
+0.32.0 (two players on a home network): the whole self-test (193 parts and cases) was run on 2026-12-27 before the last small changes. Two parts then failed now and then because of the test itself, both corrected: `forts` clicked beside the place it meant when the window is drawn smaller, `guide` let an enemy S-400 shoot at its helicopter. After that `forts`, `guide`, `command2`, `keys`, `settings` and `place` pass from the source, `core` and `net` cases 0 to 3 on the .exe (two copies on one PC, not yet two PCs). Long matches (`--case=4`, up to an hour of battle, 244 units): places, health, supply, research and fog stay the same on both PCs, 25 to 56 kB a second. In one of them the guest missed one lost drone: what came and went between two packets was never sent. `net._late` does that now and case 2 tests it; two more hours of battle had no difference, but that rare moment did not come up in them either. The game alone is as fast as before: 5.79 ms a step on the old code, 5.82 on the new, six pairs of `stepperf --size=128`.
+
+Measured on 2026-12-27, nothing changed: air defences cover their neighbours, they never ask where a missile is going. One C-RAM stops 80% of single cruise missiles that pass 1.5 km beside it on the way to a flag 3 km further, 37% at 2.1 km; `pd` 60% at 2 km, `sam` 72% at 6 km. With the carrier's own defence off, one destroyer beside it stopped 16% of eight missiles at once, two 31%. Weak spot (`_guns` and `_launcher` in `shield.gd`): a gun does not start on a missile that is already past it and more than 500 m away (launchers: 2.5 km), so when it was busy with another one, the next gets through to the neighbour.
 
 0.31.0 (six more temples, marks on the maps): 38 parts and cases were run on 2026-12-27 from the source, `temples --case=5`, `perf`, `grass` and `trees` alone: map, bridges, roads, driving, saves, collisions, modes, settings and all cases of `temples`. All pass. `core` and `temples` cases 0, 16 and 17 pass on the .exe. A temple in full view costs 0.2 to 0.7 ms per picture.
 
@@ -187,9 +191,19 @@ All rules count for both sides. The page "Radars, airlift" of How to play (F1) e
 
 **The complete list of defences** (`tools/def_list.mjs`): made from the tables in `src/js` and the constants in `repairs.gd`, `tech.gd`, `forts.gd` and `alarm.gd`; the export stops when it cannot find one of them. It goes into `Map.meta.DEFS` (page "All defences" of How to play, button <Complete list> in the defences window; prices follow the size of the army in a match) and into the README. Never write these numbers by hand.
 
-## Plan: two commanders on one network (steps 1 and 2 done)
+## Plan: two commanders on one network (steps 1 to 3 done, 0.32.0)
 
-Discussed with the owner on 2026-12-27, started the same day on the branch `two-player`. There is no network code yet.
+Discussed with the owner on 2026-12-27, started the same day on the branch `two-player`.
+
+**How the network part works** (`net.gd`, window `net_view.gd`)
+- Connection: Godot's `ENetConnection`, UDP port 47810, one guest, only addresses of a home network. The guest finds the host with a question to everybody at home on port 47811, or by typing the address. Nothing about the PC or the person is sent. Both must have the same version and the same `meta.json`.
+- The host sends one packet every 0.1 s, in order and never lost: new units, places, changed fields, missiles, impacts, deaths, what belongs to the side, messages. The list of messages is at the top of `net.gd`. About 65 kB a second with 180 units and 40 missiles in the air; 0.5 ms a picture on the host, 0.05 ms on the guest.
+- The guest builds the same bases from the host's settings and takes over the numbers of the buildings. He shows units 0.15 s late, so they move evenly (94 to 103% of their speed from picture to picture).
+- An impact or a death is replayed on the guest with the same functions (`g.kill`, `evt`, `alm`), so his reports, event log and losses come from his own PC and respect his fog of war.
+- **Pause** (rule told to the owner, 2026-12-27): both may stop the battle and let it go on, it waits while one of them has the menu or How to play open, only the host changes the speed.
+- When the guest leaves, the computer takes over Red and the host can save again. When the host leaves, the guest gets a message and the menu.
+- Not possible yet: saving, coming back, steering a unit, steering a missile as guest, other modes.
+- Both PCs write `network.txt` in `%APPDATA%\Godot\app_userdata\Steel Front` (a line every 10 s: units, pictures a second, kB, delay).
 
 Tested on 2026-12-27: the whole self-test after step 1 and after step 2, compared with the old code. The rules cost the same (`stepperf --size=128`: about 7 ms per step for the old code, the new code and with `--two`). These parts also fail now and then in the old code or on repeating, mostly because they pick a random place or shoot with spread: `convoy_2`, `news_1`, `news_5`, `weapons_4`, `weapons_7`, `emcon_2`, `lite_0`, `plan`, `loads2`, `special`, and the milliseconds of `temples_5` while other tests run. Repeat them on both versions before blaming a change.
 
@@ -197,9 +211,9 @@ Tested on 2026-12-27: the whole self-test after step 1 and after step 2, compare
 
 **PCs** (owner, 2026-12-27): one about as fast as the owner's (i7-13620H, RTX 4070 laptop), one with a Ryzen 9 9900X. The faster one should host.
 
-**Still to ask:** Who controls pause and 2x/4x speed? Does an AI help each commander, as it does now?
+**Still to ask:** Does an AI help each commander? Now each of them has his own Strict, Balanced and Free and his own auto-reinforce.
 
-**Proposed design** (not yet confirmed by the owner in detail)
+**Design**
 - One PC hosts: it alone runs `step()`. The other one sends orders and draws what it is told. Running the same battle on both PCs would not work: the rules use random numbers in about 300 places and calculations on other processors, so the two would drift apart.
 - The guest gets only what its side has spotted, so the fog of war cannot be cheated. Units in view several times a second, buildings, flags, supply, research and the event log when they change.
 - The guest is Red (team 1) on the host. **On his own PC the sides are swapped when the data arrives**, so he sees himself as Blue, team 0: every window, map and message works there without changes, and only the host needs to know about two commanders. Send `team`, flag and bridge owners, `side`, the arsenals and every list by team swapped, and entity numbers (`Ent.id`) as the host has them. Supply, research, yard and spotting are kept per side already; the guest takes the place of Red's AI commander.
@@ -209,8 +223,8 @@ Tested on 2026-12-27: the whole self-test after step 1 and after step 2, compare
 **Steps**
 1. **Done.** `hq.gd`: `g.me` is the side whose commander is at work, `as_(1, f)` runs f in Red's place with his own selection, setting, plans and so on. Windows keep team 0, see above. First idea: "Blue is me" becomes a variable: about 125 places outside the tests compare `team` with 0 or 1 or read `spotted[0]`, `sites[0]` or `sup[0]`, most of them in `command.gd`, `game.gd`, `alarm.gd` and `log.gd`. Decide for each one whether it means "my side" or really Blue. Alone it is always 0, so nothing may change. Test: command Red against an AI on one PC.
 2. **Done.** `g.hq.ask(name, args)` in every function that gives an order, `g.hq.run(1, order)` carries it out on the host; an order for units of the other side or at an enemy the side does not know is refused. Set `g.hq.send` on the guest. Orders as data (move, attack, build, research, buy defences, strikes) that go through one place, for the own mouse and for the network.
-3. **Next.** `save.pack()` already holds a whole match and can be what the guest starts from. Red's messages wait in `g.hq.said` (`fetch()`). Pause, speed and possessing units have no rule for two yet (`possess` refuses). The guest does not run `step()`. The guest has to send his settings `rest` and `mute` when he joins and when he changes them (`ask("set", [name, value])`; only the button of `mute` does it now). Host and join in the menu, sending the battle, Capture points with two commanders. Test it with two copies of the game on one PC.
-4. Destroy infrastructure, saving, coming back after a lost connection.
+3. **Done.** Host and join in the menu, sending the battle, Capture points with two commanders. Tested with two copies of the game on one PC (`--test=net`); the test on two PCs by the owner is still open.
+4. **Next.** Destroy infrastructure, saving, coming back after a lost connection.
 5. City defence (defender or attacker) and Missile hunt (hunter or launchers): the AI's side has no controls for a person there yet.
 6. Fighting as one unit, and both together against the AI.
 

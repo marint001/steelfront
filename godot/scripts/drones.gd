@@ -218,11 +218,13 @@ func detonate(e: Ent, hit: Ent) -> void:
 func lose(e: Ent, why: String, used := false) -> void: # used: it did what it was launched for, like an attack drone that explodes. That is no loss (g.lost)
 	if not e.alive: return
 	if not used: g.lost(e, null)
+	if g.net.live: g.net.ended(e, "%s: %s" % [e.d.n, why], false, not used)
 	e.px.dead = true; _end(e, "%s: %s" % [e.d.n, why], false)
 func shot_down(e: Ent, by) -> void: # called by g.kill
 	_count(e.type, 3); if by: _count("by " + by.type, 0)
 	e.px.dead = true; _end(e, "%s shot down%s" % [e.d.n, " by " + by.d.n if by else ""], false)
 func _end(e: Ent, tx: String, good: bool) -> void:
+	if g.net.live: g.net.ended(e, tx, good, false)
 	e.alive = false; e.hp = 0; shots.erase(e); e.node.queue_free(); var u := e.own; if e.type == "d_lite": g.lit.gone(e)
 	if u != null and u.alive: for i in u.w.size(): if u.w[i] == e.wp: u.cool[i] = maxf(u.cool[i], e.wp.prep)
 	g.shot_result(e.px, tx, good)

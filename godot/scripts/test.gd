@@ -141,6 +141,8 @@ func run(game) -> void:
 	if part == "rocketsim": await rocketsim()
 	if part in ["all", "volley"]: await volley()
 	if part in ["all", "two"]: await two()
+	if part in ["all", "net"]: await net_()
+	if part == "netguest": await netguest()
 	if part == "modelperf": await modelperf()
 	if part == "planeperf": await planeperf()
 	print("RESULT ", "FAIL %d" % fails if fails else "PASS"); get_tree().quit(1 if fails else 0)
@@ -2459,7 +2461,7 @@ func forts() -> void: # base defences: research, placing, limits, upgrades, flag
 	var own: Dictionary = g.points.filter(func(p): return p.owner == 0)[0]; wrong.flag = F.why(0, "abm", own.x + 60, own.z); ok("refuses bad places", wrong.values().all(func(s): return s != ""), str(wrong))
 	# through the window
 	var V = g.hud.fort; V.toggle(); V.show(base); await frames(4); await snap("fort_window"); ok("window fits", Rect2(Vector2.ZERO, g.hud.size).encloses(V.box.get_rect()), "%s in %s" % [V.box.get_rect(), g.hud.size]); var s0: float = g.sup[0]; var units: int = g.tr.team_count(0); var tick0: Array = g.tickets.duplicate()
-	V.arm("aaa"); var at: Vector2 = V.map.get_global_rect().position + V.at(gun.x, gun.y); move(at, Vector2.ZERO); await frames(3); await snap("fort_ghost"); mouse(at, MOUSE_BUTTON_LEFT, true); mouse(at, MOUSE_BUTTON_LEFT, false); await frames(2)
+	V.arm("aaa"); var at: Vector2 = V.map.get_global_transform() * V.at(gun.x, gun.y); move(at, Vector2.ZERO); await frames(3); await snap("fort_ghost"); mouse(at, MOUSE_BUTTON_LEFT, true); mouse(at, MOUSE_BUTTON_LEFT, false); await frames(2)
 	ok("bought with a click", F.jobs.size() == 1 and absf(s0 - g.sup[0] - F.price("aaa")) < .5 and F.price("aaa") == 14, "%d jobs, paid %.1f, %s, %.1f m off, map %s" % [F.jobs.size(), s0 - g.sup[0], g.hud.msg_s, V.spot(V.mouse).distance_to(gun), V.map.size]); await sim(20); await frames(3); await snap("fort_building"); V.toggle(); var j: Dictionary = F.jobs[0] if not F.jobs.is_empty() else {}; if j.is_empty(): return
 	var see := func(n: String, p: Vector3, off: Vector3) -> void: g.set_process(false); g.hud.hide(); g.cam.position = p + off; g.cam.look_at(p + Vector3(0, 1.5, 0)); await ground(); await snap(n); g.hud.show(); g.set_process(true)
 	if shots != "": await see.call("fort_site", j.node.position, Vector3(11, 7, 13))
@@ -3139,7 +3141,8 @@ func guide() -> void: # marker, route, autopilot, compass, signs over capture po
 	await tap(KEY_K); ok("without a marker: the nearest flag to take", U.on and g.points.any(func(p): return p.n == U.mark.n and p.owner != 0), str(U.mark)); g.save.enabled = true; var mk: Dictionary = U.mark.duplicate(); ok("saved", g.save.write("test") and g.save.load_game("test") and U.mark == mk, str(U.mark)); g.save.enabled = false; await frames(3)
 	# on foot and in a helicopter
 	g.redeploy(); await frames(3); g.spawn_sel = g.spawn_points(0).filter(func(p): return p.get("kind", "") == "flag")[0]; g.deploy("inf"); await frames(3); U.clear(); var p1: Vector2 = pos.call(); U.put(p1.x + 260, p1.y + 60); await tap(KEY_K); await sim(20); ok("walks", pos.call().distance_to(p1) > 60, "%.0f m" % pos.call().distance_to(p1)); g.cam_yaw = g.player.yaw + 1.6; g.cam_pitch = -.05; g.zoom = .7; for k in 4: await sim(.15); await frames(2); await snap("legs_side%d" % k)
-	g.redeploy(); await frames(3); g.spawn_sel = g.spawn_points(0).filter(func(p): return g.rep.supplies(0, "heli", p))[0]; g.deploy("heli"); await frames(3); U.clear(); p1 = pos.call(); U.put(p1.x + 6000, p1.y - 3000); await tap(KEY_K); await sim(30); var hi: float = g.player.pos.y - Map.ghw(g.player.pos); await frames(3); await snap("guide_heli"); for k in 10: if U.on: await sim(15)
+	g.redeploy(); await frames(3); g.spawn_sel = g.spawn_points(0).filter(func(p): return g.rep.supplies(0, "heli", p))[0]; g.deploy("heli"); await frames(3); for x in g.ents: if x.team == 1 and not x.unit: x.out = true # or a battery on the way may shoot it down
+	U.clear(); p1 = pos.call(); U.put(p1.x + 6000, p1.y - 3000); await tap(KEY_K); await sim(30); var hi: float = g.player.pos.y - Map.ghw(g.player.pos); await frames(3); await snap("guide_heli"); for k in 10: if U.on: await sim(15)
 	ok("a helicopter flies there", not U.on and g.player.alive and pos.call().distance_to(p1 + Vector2(6000, -3000)) < 300 and hi > 60, "%.0f m from it, was %.0f m high" % [pos.call().distance_to(p1 + Vector2(6000, -3000)), hi])
 func grass() -> void: # scripts/grass.gd: where it grows, and what every level costs
 	g.S.size = 1; g.S.role = "fight"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); await frames(5); quiet(); var P: Dictionary = g.points.filter(func(p): return p.n == "Khlong Hat")[0]; var X = g.world.grass
@@ -4572,3 +4575,143 @@ func _asked() -> void: # the PC of the second commander sends the orders of its 
 	g.hq.two = true; g.hq.msg(1, "red"); g.hq.feed(1, "red"); ok("with two they wait for Red", g.hud.msg_s == "one" and g.hud.feeds.size() == 1 and g.hq.said.size() == 2, str(g.hq.said)); g.hq.two = two_; g.hq.said = []
 	g.hq.send = Callable(); C.sel = [u]; C.hold(); ok("without it they are carried out here", u.ord.get("keep", false)); g.set_process(true)
 func _tell_said() -> String: return ", ".join(g.hq.said.slice(-3).map(func(q): return str(q[1])))
+
+# ---------------- two copies of the game (net.gd): this one hosts, the other one is started as guest and writes down what it has whenever the battle is stopped ----------------
+# Cases can run at the same time: 0 orders, a fight, the end; 1 a start without units, research, defences, strikes, the guest leaves; 2 a big modern battle; 3 menus, versions, the host leaves, a second match; only with --case=4: a long match with research, --secs= real seconds at 4x
+var NET := "user://net_test_%d.bin"
+func _net_state() -> Dictionary: # as this PC sees it
+	var U := {}; for e in g.ents: if e.alive and (not e.unit or e.in_v == null): U[e.id] = [e.type, e.team, world(e), e.hp, e.unit, e.aux, e.pos.y, g.spotted[0].get(e, 0.0) >= g.match_t, Array(e.ammo), e.ord.get("x", 0.0), e.team == 0 and e.unit and e.cargo.size() or 0]
+	return {t = g.match_t, U = U, dead = g.ents.filter(func(e): return not e.alive and not e.unit).map(func(e): return e.id), flags = g.points.map(func(p): return p.owner), sup = g.sup[0], tickets = g.tickets.duplicate(), done = g.tech.done[0].size(), jobs = g.yard.jobs[0].size(), forts = g.fort.jobs.size(), state = g.state, still = g.still, shots = g.projs.size(), log = g.evt.list.map(func(E): return "%s: %s" % [E.k, " | ".join(g.evt.words(E))]), lost = g.stats.lost, said = g.hud.msg_s, end = g.hud.end_l.text, sel = g.cmd.sel.size()}
+func _net_put(i: int) -> void: var f := FileAccess.open(NET % i + ".tmp", FileAccess.WRITE); f.store_var(_net_state()); f.close(); DirAccess.rename_absolute(NET % i + ".tmp", NET % i)
+func _till(f: Callable, secs := 60.0) -> bool: # real seconds, also while the battle stands still
+	var t0 := Time.get_ticks_msec(); while not f.call(): if Time.get_ticks_msec() - t0 > secs * 1000: return false
+	else: await get_tree().process_frame
+	return true
+func _wait(secs: float) -> void: await get_tree().create_timer(secs, true).timeout
+func net_() -> void:
+	var k := _case(); for c in 5: if k == c or (k == -1 and c < 4): await _net(c)
+func _net(k: int) -> void:
+	NET = "user://net_test_%d_%%d.bin" % k; for i in 6: if FileAccess.file_exists(NET % i): DirAccess.remove_absolute(NET % i)
+	var N = g.net; N.bind = "127.0.0.1"; N.port = 47990 + k * 4; ok("no network without a second player", N.con == null and N.ear == null)
+	ok("only the home network", N.home("192.168.1.7") and N.home("10.0.0.2") and N.home("172.20.1.1") and not N.home("172.40.1.1") and not N.home("8.8.8.8"))
+	g.hud.netv.open(); await frames(5); if k == 0: await snap("net0")
+	ok("hosting", N.open()); await frames(5); if k == 0: await snap("net1")
+	var A: Array = (["--path", ProjectSettings.globalize_path("res://")] if OS.has_feature("editor") else []) + ["--windowed", "--log-file", ProjectSettings.globalize_path("user://net_test_guest_%d.log" % k), "--", "--test=netguest", "--case=%d" % k]; if shots != "": A.append("--shots=" + shots)
+	var id := OS.create_process(OS.get_executable_path(), A); ok("second copy", id > 0); ok("it finds this PC and joins", await _till(func(): return N.joined, 90), N.say); await frames(3); if k == 0: await snap("net2")
+	if not N.joined: return
+	for q in [["size", 32], ["start", 16], ["pts", 2000], ["prog", true], ["empty", false], ["fb", "us"], ["fr", "ru"], ["side", "th"]]: g.S[q[0]] = q[1]
+	if k > 0: await call("_net%d" % k); await _net_end(id); return
+	N.start(); ok("the battle waits for the other PC", N.wait and N.live); var t0: float = g.match_t; ok("which is ready", await _till(func(): return not N.wait, 90)); ok("nothing went on before", absf(g.match_t - t0) < .01)
+	ok("Red is commanded by a person", g.hq.led(1) and g.S.role == "command" and g.S.mode == "capture"); g.yard.quick = false; g.sup = [900.0, 900.0]
+	await _till(func(): return FileAccess.file_exists(NET % 0), 60); g.still = true; ok("stop 1", await _till(func(): return FileAccess.file_exists(NET % 1), 30)); await _net_same(1)
+	var G := _net_got(1); ok("its orders arrived", G.sel > 0 and g.live.filter(func(u): return u.team == 1 and u.ord.get("keep", false)).size() >= G.sel, "%d units" % G.sel); ok("what it bought is being built", G.jobs > 0 and g.yard.jobs[1].size() == G.jobs, "%d" % G.jobs)
+	ok("the guest lets the battle go on", await _till(func(): return not g.still, 30))
+	# a fight: tanks of both sides next to each other
+	var P: Vector2 = Vector2(g.sites[1][0].x, g.sites[1][0].z) + Vector2(4000, 3000); var L := []; for i in 5: L.append(_side("tank", 0, P + Vector2(i * 60, 0))); L.append(_side("tank", 1, P + Vector2(i * 60, 900)))
+	L.append(_side("heli", 1, P + Vector2(0, 2500))); L.append(_side("jet", 1, P + Vector2(500, 5500))); L[-1].pos.y += 900; L.append(_side("spg", 1, P + Vector2(500, 5500))); var c: Vector3 = L[0].pos; g.cmd.look(P.x, P.y, 900); g.cmd.pace(2)
+	for i in 80: await _wait(.5); if i > 50 and L.slice(0, 10).any(func(e): return not e.alive): break
+	await snap("net3h"); g.still = true; ok("stop 2", await _till(func(): return FileAccess.file_exists(NET % 2), 30)); await _net_same(2); G = _net_got(2)
+	ok("somebody was lost", L.any(func(e): return not e.alive)); var W: Array = [g.stats.lost[1], g.stats.lost[0]]; ok("the guest counts its own losses", G.lost[0] == W[0], "%s / %s" % [G.lost, W]); print("  log of the guest: ", G.log.slice(-8))
+	g.still = false; var foe: Ent = null; for S in g.sites[0]: for e in S.structs: if foe == null and e.alive and not e.aux: foe = e
+	g.kill(foe, L.filter(func(e): return e.alive and e.team == 1)[0] if L.any(func(e): return e.alive and e.team == 1) else null); g.points[3].owner = 1; g.points[3].prog = -1.0; g.sup[1] = 900.0; await _wait(4); g.still = true; ok("stop 3", await _till(func(): return FileAccess.file_exists(NET % 3), 30)); await _net_same(3)
+	print("  %.0f kB a second, largest packet %.0f kB, %d units" % [N.bytes / 1000.0 / maxf(N.secs, .1), N.most / 1000.0, g.live.size()]); g.still = false; await _wait(1)
+	g.tickets[1] = 0; ok("the end arrives", await _till(func(): return FileAccess.file_exists(NET % 4), 30)); G = _net_got(4); ok("Blue wins here, Red loses there", g.hud.end_l.text.begins_with("Victory") and G.end.begins_with("Defeat"), G.end.replace("\n", " "))
+	await _net_end(id)
+func _net_end(id: int) -> void:
+	var N = g.net; g.hud.to_menu(); await _wait(.5); ok("everything closed", N.con == null and not g.hq.two and not N.on); await _till(func(): return not OS.is_process_running(id), 20); ok("the second copy has ended by itself", not OS.is_process_running(id)); if OS.is_process_running(id): OS.kill(id)
+func _net_go() -> bool: g.net.start(); g.yard.quick = false; return await _till(func(): return not g.net.wait, 90)
+func _net_stop(i: int) -> Dictionary: print("  network: %.2f ms a picture" % g.net.cost()); g.still = true; ok("stop %d" % i, await _till(func(): return FileAccess.file_exists(NET % i), 60)); await _net_same(i); return _net_got(i)
+func _net1() -> void:
+	g.S.empty = true; ok("ready", await _net_go()); ok("the battle waits until somebody chose", g.still); ok("nobody has units", not g.ents.any(func(e): return e.unit)); for id in g.tech.WORKS: for f in g.FACS: g.tech.done[1][f + ":" + id] = true
+	g.tech.give(1, "x"); g.tech.done[1].erase("ru:" + g.tech.WORKS.keys()[-1] if g.tech.WORKS is Dictionary else "ru:" + g.tech.WORKS[-1]); g.sup[1] = 900.0; ok("the guest starts the battle", await _till(func(): return not g.still, 40)); await _wait(3); for j in g.fort.jobs: j.left = .1
+	await _till(func(): return FileAccess.file_exists(NET % 0), 40); await _wait(1.5); var G := await _net_stop(1); ok("it has the units it chose", g.live.filter(func(u): return u.unit and u.team == 1).size() >= 2, "%d" % g.live.filter(func(u): return u.unit and u.team == 1).size()); ok("and a defence", g.ents.any(func(e): return e.built and e.team == 1)); ok("research runs", not g.tech.run[1].is_empty() or not g.tech.queue[1].is_empty()); ok("satellite", g.recon[1].t > 0 or g.hq.box.game.abil.x > 0, str(g.hq.box.game.abil)); ok("its rest setting came along", g.hq.pref.rest == float(g.opt.v.rest))
+	print("  log of the guest: ", G.log.slice(-8)); g.still = false; ok("the guest leaves", await _till(func(): return not g.net.on, 40)); ok("the computer goes on", g.state == "cmd" and not g.hq.led(1) and g.net.con == null and g.save.can(), g.hud.msg_s); g.cmd.pace(4); await _wait(5); ok("Red acts again", g.live.any(func(u): return u.unit and u.team == 1))
+func _net2() -> void:
+	for q in [["size", 64], ["prog", false], ["fb", "mix"], ["fr", "mix"], ["pts", 4000]]: g.S[q[0]] = q[1]
+	ok("ready", await _net_go()); g.cmd.set_auto(2); g.cmd.pace(2); var W := {}; var n := 0; var o := Vector2(g.sites[1][0].x, g.sites[1][0].z) + Vector2(4000, 3000) # both armies meet near a base of Red
+	for t in 2: for ty in ["tank", "tank", "tank", "inf", "inf", "inf", "apc", "apc", "aa", "hmv", "spg", "mlrs", "heli", "fpv", "kam", "uh60"]: var u := _side(ty, t, o + Vector2(n % 16 * 130 - 1000, -700 if t else 1700 if not ty in ["spg", "mlrs", "kam"] else 6000)); n += 1; if u.dom == "heli": u.pos.y += 80
+	for i in 76: await _wait(.5); for p in g.projs: if p.has("nid"): W[p.w.k] = 1
+	var G := await _net_stop(1); print("  sent: ", W.keys(), ", lost ", g.stats.lost, ", the guest ", G.lost); ok("the guest counts its losses", G.lost[0] == g.stats.lost[1], "%s / %s" % [G.lost[0], g.stats.lost[1]]); g.still = false
+	for i in 40: await _wait(.5); if i == 30: var a := _side("fpv", 1, Vector2(g.sites[1][0].x, g.sites[1][0].z)); n = a.id
+	var v0: Array = g.stats.lost[1].duplicate(); var s0 := Vector2(g.sites[1][0].x + 900, g.sites[1][0].z + 900); var u1 := _side("fpv", 1, s0); var u2 := _side("tank", 1, s0 + Vector2(60, 0)); g.kill(u2, null); var up: bool = g.drn.launch(u1, u1.w[0], u1.pos + Vector3(900, 0, 0), null); if up: g.drn.lose(g.drn.list[-1], "crashed") # gone before the next packet
+	var v1: Array = g.stats.lost[1]; ok("lost at once", up and v1[1] == v0[1] + 1 and v1[6] == v0[6] + 1, "%s, %s" % [v0, v1])
+	G = await _net_stop(2); ok("again", G.lost[0] == g.stats.lost[1], "%s / %s" % [G.lost[0], g.stats.lost[1]]); print("  %.0f kB a second, largest packet %.0f kB, %d units, %d in the air" % [g.net.bytes / 1000.0 / maxf(g.net.secs, .1), g.net.most / 1000.0, g.live.size(), g.projs.size()]); g.still = false
+func _net4() -> void:
+	var T := 180; for a in OS.get_cmdline_user_args(): if a.begins_with("--secs="): T = int(a.substr(7))
+	for q in [["size", 96], ["start", 30], ["pts", 4000], ["fb", "mix"], ["fr", "mix"]]: g.S[q[0]] = q[1]
+	ok("ready", await _net_go()); g.cmd.set_auto(2); g.cmd.pace(4); for t in 2: g.sup[t] = 900.0; g.tech.auto[t] = true; g.fort.auto[t] = true
+	for id in ["x", "v", "tank2", "jet1", "heli1", "spg1", "mlrs1", "ship1"]: for t in 2: if g.tech.TREE.has(id): for f in g.tech.countries(t): g.tech.give(t, id, f)
+	for i in 3:
+		await _wait(T / 3.0); var G := await _net_stop(i + 1); ok("losses", G.lost[0] == g.stats.lost[1], "%s / %s" % [G.lost[0], g.stats.lost[1]]); print("  %s, %d units, lost %s, %d built defences, %.0f kB a second" % [g.evt.clock(g.match_t), g.live.size(), g.stats.lost, g.ents.filter(func(e): return e.built and e.alive).size(), g.net.bytes / 1000.0 / maxf(g.net.secs, .1)]); g.still = false
+func _net3() -> void:
+	ok("ready", await _net_go()); await _wait(1); g.hud.toggle_pause(); await _wait(1.5); g.hud.toggle_pause(); ok("the guest opens its menu", await _till(func(): return g.net.wait, 40)); var t0: float = g.match_t; await _wait(1); ok("then the battle waits here", absf(g.match_t - t0) < .01); await frames(2); await snap("net_wait"); ok("and goes on", await _till(func(): return not g.net.wait, 40))
+	await _till(func(): return FileAccess.file_exists(NET % 0), 40); g.hud.to_menu(); ok("the host leaves", g.net.con == null and g.state == "menu" and not g.hq.two); await _wait(1); g.hud.netv.open(); ok("and hosts again", g.net.open())
+	ok("another version is refused", await _till(func(): return g.net.say.contains("version"), 40) and not g.net.joined, g.net.say); ok("the right one may join", await _till(func(): return g.net.joined, 40)); ok("a second match", await _net_go()); await _wait(3); await _net_stop(1); g.still = false; await _wait(.5)
+func _net_got(i: int) -> Dictionary: var f := FileAccess.open(NET % i, FileAccess.READ); return f.get_var() if f != null else {}
+func _net_same(i: int) -> void: # the guest has all of Red's units where they are, and no unit of Blue that Red has not seen
+	var G := _net_got(i); var own := 0; var bad := []; var secret := []; var far := 0.0; var hp := []; var foe := 0
+	for e in g.ents:
+		if not e.alive or e.in_v != null: continue
+		var q = G.U.get(e.id)
+		if e.team == 1 or not e.unit and not e.aux:
+			own += 1; if q == null or q[0] != e.type or q[1] != 1 - e.team: bad.append("%s %d %s" % [e.type, e.id, q]); continue
+			var d: float = q[2].distance_to(world(e)); far = maxf(far, d); if d > 3 or absf(q[6] - e.pos.y) > 3: bad.append("%s %.0f m off" % [e.type, d])
+			if absf(q[3] - e.hp) > 1: hp.append("%s %.0f/%.0f" % [e.type, q[3], e.hp])
+		elif q != null:
+			foe += 1; if q[7] and g.spotted[1].get(e, 0.0) < g.match_t - 1: secret.append(e.type)
+	for id in G.U: if G.U[id][1] == 0 and G.U[id][4] and not g.ents.any(func(e): return e.id == id and e.alive): bad.append("ghost %s" % G.U[id][0])
+	ok("stop %d: the guest has everything of its own" % i, bad.is_empty(), "%d things, furthest %.1f m, %s" % [own, far, bad.slice(0, 6)]); ok("stop %d: the same health" % i, hp.is_empty(), str(hp.slice(0, 6)))
+	ok("stop %d: nothing Red has not seen" % i, secret.is_empty(), "%d of Blue known %s" % [foe, secret.slice(0, 5)])
+	var F: Array = g.points.map(func(p): return p.owner if p.owner < 0 else 1 - p.owner); ok("stop %d: flags, points, supply, research" % i, G.flags == F and G.tickets == [g.tickets[1], g.tickets[0]] and absf(G.sup - g.sup[1]) < 2 and G.done == g.tech.done[1].size(), "%.0f/%.0f, %s/%s, %d/%d" % [G.sup, g.sup[1], G.tickets, g.tickets, G.done, g.tech.done[1].size()]); ok("stop %d: the clock" % i, absf(G.t - g.match_t) < 1, "%.1f/%.1f" % [G.t, g.match_t])
+func netguest() -> void: # started by _net
+	var N = g.net; var k := _case(); NET = "user://net_test_%d_%%d.bin" % k; N.bind = "127.0.0.1"; N.port = 47990 + k * 4; g.hud.netv.open(); if not await _till(func(): return not N.found.is_empty(), 20): print("GUEST found nobody"); return
+	await frames(3); if k == 0: await snap("netg0")
+	N.join(N.found.keys()[0]); if not await _till(func(): return N.ready_, 90): print("GUEST never got a match: ", N.say); return
+	if k > 0: await call("_netg%d" % k); print("GUEST done, ", N.say); return
+	await _wait(1); await snap("netg1"); var C = g.cmd; var L: Array = g.live.filter(func(u): return C.selectable(u) and u.dom == "ground").slice(0, 5); C.sel = L; C.hold(); C.pace(4); print("GUEST ", g.live.filter(func(u): return u.unit and u.team == 0).size(), " units, speed ", C.speed)
+	var S: Array = C.starts("hmv"); print("GUEST can buy at ", S.size()); if not S.is_empty(): C.buy("hmv", S[0]); print("GUEST bought: ", g.hud.msg_s, ", supply ", g.sup[0], ", queued ", C.queued)
+	await _wait(2); _net_put(0)
+	for i in [1, 2, 3]:
+		if i == 2: await _wait(3); var T: Array = g.live.filter(func(u): return u.unit and u.team == 0 and u.type == "tank" and u.alive); if not T.is_empty(): g.cmd.sel = [T[-1]]; C.look(T[-1].pos.x + Map.ox, T[-1].pos.z + Map.oz, 500)
+		if i == 2: await _wait(6); await snap("netg2"); var M: Array = g.my_shots(); print("GUEST in the air: ", M.size(), " of ", g.projs.size()); if not M.is_empty(): g.follow(M[0]); await _wait(.6); await snap("netg3"); g.shot = null
+		if not await _till(func(): return g.still, 90): print("GUEST no stop ", i); return
+		await _wait(1.5); await snap("netg_stop%d" % i); C.sel = L.filter(func(u): return u.alive) if i == 1 else []; _net_put(i)
+		if i == 1: await _wait(1.5); N.toggle()
+		await _till(func(): return not g.still or g.state == "end", 60)
+	await _till(func(): return g.state == "end", 60); await _wait(.5); await snap("netg4"); _net_put(4); await _till(func(): return N.con == null, 30); print("GUEST done, ", N.say)
+func _netg_stop(i: int) -> void: # writes down what it has when the host stops the battle
+	if not await _till(func(): return g.still, 90): print("GUEST no stop ", i); return
+	await _wait(1.5); await snap("netg%d_stop%d" % [_case(), i]); _net_put(i); await _till(func(): return not g.still or g.state == "end", 60)
+func _netg1() -> void:
+	var C = g.cmd; await _wait(1); await snap("netg1_new"); print("GUEST paused ", g.still, ", starting supply ", g.ros.draft); g.hud.army.close()
+	for ty in ["tank", "hmv", "inf"]: var S: Array = C.starts(ty); C.buy(ty, S[0]); await _wait(.4)
+	print("GUEST has ", g.live.filter(func(u): return u.unit and u.team == 0).size()); g.net.toggle(); await _wait(1); var S: Dictionary = g.sites[0][0]; var q: Vector2 = g.fort.spot(0, "aaa", S); print("GUEST gun ", g.fort.start(0, "aaa", q.x, q.y))
+	for id in g.tech.all(0): if not g.tech.done[0].has(id) and g.tech.open(0, id): g.tech.toggle(id); print("GUEST research ", id); break
+	g.hq.ask("strike", ["x", Vector2(g.points[0].x, g.points[0].z)]); g.lit.send(Vector2(S.x + 6000, S.z)); await _wait(1); print("GUEST jobs ", g.fort.jobs.size(), ", ", g.tech.queue[0], g.tech.run[0]); _net_put(0); await _netg_stop(1); g.hud.fort.toggle(); await _wait(.5); await snap("netg1_fort"); g.hud.fort.toggle(); g.hud.to_menu(); await _wait(1)
+func _netg2() -> void:
+	var C = g.cmd; C.set_auto(2); await _wait(12); var M: Array = g.my_shots(); print("GUEST in the air: ", M.size()); if not M.is_empty(): g.follow(M[0]); await _wait(.5); await snap("netg2_shot"); await _wait(6); g.shot = null
+	for ty in ["jet", "heli", "ship", "tank", "mlrs", "inf"]: # a look at one of each
+		var L: Array = g.live.filter(func(u): return u.unit and u.team == 0 and u.type == ty); L.reverse(); if not L.is_empty(): C.sel = [L[0]]; C.look(L[0].pos.x + Map.ox, L[0].pos.z + Map.oz, 120); await _wait(.7); await snap("netg2_" + ty)
+	for ty in ["jet", "heli", "tank"]: # does it glide? the way of each picture against speed and time
+		var L: Array = g.live.filter(func(u): return u.unit and u.team == 0 and u.type == ty and not u.gnd and u.vel.length() > 5); if L.is_empty(): continue
+		var dt0 := get_process_delta_time(); var u: Ent = L[0]; C.look(u.pos.x + Map.ox, u.pos.z + Map.oz, 400); await _wait(.3); var R := []; await get_tree().process_frame; var was := world(u)
+		for i in 200:
+			await get_tree().process_frame
+			if not u.alive or g.still: break
+			var v: float = Vector2(u.vel.x, u.vel.z).length() * C.speed; if v > 5: R.append(world(u).distance_to(was) / v / dt0)
+			was = world(u); dt0 = get_process_delta_time()
+		R.sort(); if R.size() > 50: print("GUEST %s: way per picture %.2f to %.2f of what its speed says (middle %.2f)" % [ty, R[R.size() / 20], R[R.size() * 19 / 20], R[R.size() / 2]])
+	for q in [[func(): g.hud.army.toggle(), "army"], [func(): g.hud.evts.toggle(), "log"], [func(): g.hud.plan.toggle(), "plan"], [func(): g.hud.raid.toggle(), "raid"], [func(): C.set_big(not C.big), "map"], [func(): C.follow(), "follow"]]: # every window
+		if q[1] == "follow": C.sel = g.live.filter(C.selectable).slice(0, 1)
+		q[0].call(); await _wait(.4); await snap("netg2_w_" + q[1]); q[0].call(); await _wait(.1)
+	print("GUEST network: %.2f ms a picture" % g.net.cost()); await _netg_stop(1); C.sel = g.live.filter(C.selectable).slice(0, 8); C.order(Vector2(g.points[2].x, g.points[2].z), null); await _netg_stop(2)
+func _netg4() -> void:
+	var C = g.cmd; C.set_auto(2)
+	for i in 3:
+		while not g.still:
+			var L: Array = g.live.filter(func(u): return C.selectable(u)); if not L.is_empty(): var u: Ent = L.pick_random(); C.sel = [u]; C.look(u.pos.x + Map.ox, u.pos.z + Map.oz, randf_range(80, 900))
+			await _wait(1.5); var M: Array = g.my_shots(); if not M.is_empty() and not g.still: g.follow(M.pick_random()); await _wait(1.5); g.shot = null
+		await _netg_stop(i + 1)
+func _netg3() -> void:
+	var N = g.net; print("GUEST sees the menu of the host: ", await _till(func(): return g.still, 20), ", ", g.hud.msg_s); await _till(func(): return not g.still, 20); await _wait(.5); g.hud.toggle_pause(); await _wait(3); g.hud.toggle_pause(); await _wait(1); _net_put(0)
+	print("GUEST back in the menu: ", await _till(func(): return g.state == "menu", 40), ", ", N.say); await snap("netg3_left"); await _till(func(): return not N.found.is_empty() and N.found.values()[0] < .5, 20); N.lie = "0.1.0 abc"; N.join("127.0.0.1"); await _till(func(): return N.con == null, 20); print("GUEST refused: ", N.say); await _wait(1); N.lie = ""; N.join("127.0.0.1"); print("GUEST second match ", await _till(func(): return N.ready_, 60)); await _till(func(): return not g.still and g.match_t > 1, 30); await _netg_stop(1); await _wait(1)

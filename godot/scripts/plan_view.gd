@@ -8,7 +8,7 @@ var vc := Vector2.ZERO; var span := 0.0; var drag := {}; var mouse := Vector2.IN
 func setup(hud) -> void:
 	h = hud; g = h.g; P = g.pln; box = h._box("Plan a missile attack"); var v: VBoxContainer = box.get_child(0); v.get_child(0).queue_free(); v.add_theme_constant_override("separation", 8)
 	var top := HBoxContainer.new(); v.add_child(top); head = h._lab("Plan a missile attack", 26, h.INK); head.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(head)
-	still_b = h._btn("", func(): g.still = not g.still; t = 0); still_b.toggle_mode = true; top.add_child(still_b); close_b = h._btn("", close, true); top.add_child(close_b)
+	still_b = h._btn("", func(): g.net.toggle(); t = 0); still_b.toggle_mode = true; top.add_child(still_b); close_b = h._btn("", close, true); top.add_child(close_b)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 16); v.add_child(row)
 	var l := VBoxContainer.new(); l.custom_minimum_size.x = W; l.add_theme_constant_override("separation", 8); row.add_child(l)
 	info = h._lab("", 15, h.INK); info.custom_minimum_size = Vector2(W, 84); info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; info.vertical_alignment = VERTICAL_ALIGNMENT_TOP; l.add_child(info)

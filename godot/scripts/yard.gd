@@ -40,7 +40,7 @@ func cancel(t: int, ty: String, f: String) -> bool: # one less in the reserve: w
 	if b.is_empty(): return false
 	g.sup[t] = maxf(g.sup[t], minf(g.tech.storage() if g.tech.on() else 150.0, g.sup[t] + b.paid)); return true
 func lost(e: Ent) -> void: # one of the army is gone: the reserve sends the same type
-	if e.extra or g.demo or not TIME.has(e.type) or (e.is_player and g.S.role == "fight"): return
+	if e.extra or g.demo or g.net.guest or not TIME.has(e.type) or (e.is_player and g.S.role == "fight"): return
 	var q := take(e.team, e.type); if q.is_empty(): return
 	send(e.team, q, {x = e.pos.x + Map.ox, z = e.pos.z + Map.oz, why = "replaces a loss, from the reserve"})
 	if e.team == 0 or g.hq.two: g.hq.feed(e.team, "%s from the reserve replaces a lost one" % g.udef(e.team, q.ty, q.gen, q.f).n)

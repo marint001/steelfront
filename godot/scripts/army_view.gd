@@ -16,7 +16,7 @@ func setup(hud) -> void:
 	h = hud; g = h.g; box = h._box("Your units"); var v: VBoxContainer = box.get_child(0); v.get_child(0).queue_free(); v.add_theme_constant_override("separation", 7)
 	var top := HBoxContainer.new(); v.add_child(top); for q in [["units", "Your units"], ["new", "Deploy new"]]: tabs[q[0]] = h._btn(q[1], func(): show_page(q[0])); tabs[q[0]].toggle_mode = true; tabs[q[0]].custom_minimum_size.x = 140; top.add_child(tabs[q[0]])
 	head = h._lab("", 16, h.INK); head.size_flags_horizontal = Control.SIZE_EXPAND_FILL; head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; top.add_child(head)
-	still_b = h._btn("", func(): g.still = not g.still; t = 0); still_b.toggle_mode = true; still_b.custom_minimum_size.x = 150; top.add_child(still_b); close_b = h._btn("", close, true); top.add_child(close_b)
+	still_b = h._btn("", func(): g.net.toggle(); t = 0); still_b.toggle_mode = true; still_b.custom_minimum_size.x = 150; top.add_child(still_b); close_b = h._btn("", close, true); top.add_child(close_b)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 16); v.add_child(row)
 	shop = VBoxContainer.new(); shop.custom_minimum_size.x = WS; shop.add_theme_constant_override("separation", 8); row.add_child(shop); h.country(shop, func(): t = 0); goods = Control.new(); goods.custom_minimum_size = Vector2(WS, NEWROW * (g.ORDER.size() + 1)); goods.draw.connect(_draw_goods); goods.gui_input.connect(_goods_input); shop.add_child(goods)
 	kits = HBoxContainer.new(); kits.custom_minimum_size.y = 28; shop.add_child(kits); kitl = h._lab("", 14, h.INK); kitl.custom_minimum_size = Vector2(522, 40); kitl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; kitl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

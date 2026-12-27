@@ -54,9 +54,12 @@ func _panel() -> void:
 	var s := _grid(v, 3)
 	for k in STR: _b(s, "s" + k, STR[k], func(): arm(k), true)
 	_b(s, "sspy", FIRE.spy, func(): call_fire("spy"), true); bt.sspy.tooltip_text = "Light spy drones look after themselves: they go where enemies are and where your artillery shoots. Press this only to keep one over a place of your choice. Click the same place again and they choose for themselves"
-	var sp := _grid(v, 4); _b(sp, "still", "Pause", func(): g.still = not g.still, true)
+	var sp := _grid(v, 4); _b(sp, "still", "Pause", func(): g.net.toggle(), true)
 	bt.still.tooltip_text = "Stops the battle. You can still look around, give orders and buy units."
-	for k in [1, 2, 4]: _b(sp, "x%d" % k, "%d×" % k, func(): speed = k; g.still = false, true)
+	for k in [1, 2, 4]: _b(sp, "x%d" % k, "%d×" % k, func(): if pace(k) and g.still: g.net.toggle(), true)
+func pace(k: int) -> bool: # with two players only the PC that calculates the battle decides
+	ui_t = 0; if g.net.guest: h.msg("Only the host changes the speed", Color(1, .69, .66)); return false
+	speed = k; return true
 func retire() -> void: h.msg(g.ros.press("retire")) # the button and Delete
 func upgrade() -> void: h.msg(g.ros.press("up"))
 func deploy() -> void: # the button and I
@@ -79,7 +82,7 @@ func _refresh() -> void:
 	bt.unl.text = g.opt.t("{G}  Load" if wants_load() else "{G}  Unload")
 	bt.esc.set_pressed_no_signal(armed == "escort"); bt.form.text = g.cvy.SHAPES[g.cvy.shape]; bt.pat.set_pressed_no_signal(armed == "patrol"); var old: Array = sel.filter(g.ros.modern)
 	bt.ret.disabled = sel.is_empty(); bt.ret.text = "Sure? +%d" % g.ros.total(sel) if g.ros.ask == "retire" else "Retire"; bt.up.disabled = old.is_empty(); bt.up.text = "Sure? −%d" % g.ros.cost(old) if g.ros.ask == "up" else "Upgrade"
-	bt.lift.disabled = sel.is_empty(); bt.lift.set_pressed_no_signal(armed == "lift"); bt.pos.disabled = sel.size() != 1; l_auto.text = AUTON[auto][1]; l_sup.text = "Supply %d · units %d/%d" % [int(g.sup[0]), T.team_count(0), g.cap(0)] + (" (+%d)" % g.yard.coming(0) if g.yard.coming(0) > 0 else "") + (" · +%.1f/s" % g.tech.income(0) if g.tech.on() else "")
+	bt.lift.disabled = sel.is_empty(); bt.lift.set_pressed_no_signal(armed == "lift"); bt.pos.disabled = sel.size() != 1 or g.hq.two or g.net.on; l_auto.text = AUTON[auto][1]; l_sup.text = "Supply %d · units %d/%d" % [int(g.sup[0]), T.team_count(0), g.cap(0)] + (" (+%d)" % g.yard.coming(0) if g.yard.coming(0) > 0 else "") + (" · +%.1f/s" % g.tech.income(0) if g.tech.on() else "")
 	if g.ros.draft > 0: l_sup.text = "Starting supply %d · units %d/%d" % [int(g.sup[0]), T.team_count(0) + g.yard.coming(0), g.cap(0)]
 	if g.sand.on(): l_sup.text = "Everything is free"
 	bt.reinf.visible = not g.sand.on()
@@ -111,7 +114,7 @@ func look(wx: float, wz: float, dist := 0.0) -> void:
 	if absf(x - vc.x) > vspan * .45 or absf(z - vc.y) > vh() * .45: vc = Vector2(x, z); _clamp_view()
 func possess(u: Ent) -> void:
 	if not selectable(u): return
-	if g.hq.two: h.msg("With two commanders nobody steers a unit himself yet"); return
+	if g.hq.two or g.net.on: h.msg("With two commanders nobody steers a unit himself yet"); return
 	unfollow(); g.still = false; g._origin(u.pos.x + Map.ox, u.pos.z + Map.oz); g.shot = null; g.player = u; u.is_player = true; g.stats.me = true; u.ord = {}; g.state = "play"; g.cam_yaw = u.yaw; g.cam_pitch = -.05 if u.dom == "jet" else -.12; g.zoom = 1; g.lock_c = null; g.lock_t = 0; g.out_t = 0
 	h.big = false; h.span = 40000.0 if u.cls == "air" or u.dom == "sea" or u.dom == "jet" else 10000.0; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; h.msg(u.d.n + " · J returns to command")
 func unpossess() -> void:
@@ -572,11 +575,11 @@ func keydown(k: Key) -> void:
 		KEY_V: arm("v")
 		KEY_M: set_big(not big)
 		KEY_N: AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0))
-		KEY_EQUAL, KEY_KP_ADD: speed = mini(4, speed * 2)
-		KEY_MINUS, KEY_KP_SUBTRACT: speed = maxi(1, speed / 2)
+		KEY_EQUAL, KEY_KP_ADD: pace(mini(4, speed * 2))
+		KEY_MINUS, KEY_KP_SUBTRACT: pace(maxi(1, speed / 2))
 		KEY_F: find()
 		KEY_C: follow()
-		KEY_SPACE: g.still = not g.still
+		KEY_SPACE: g.net.toggle()
 		KEY_H: hold()
 		KEY_Y: patrol()
 		KEY_R: release()
@@ -672,6 +675,7 @@ func _draw() -> void:
 		for i in drops.size(): var e: Vector2 = h.proj(Map.local(drops[i].x, drops[i].y, maxf(0, Map.height(drops[i].x, drops[i].y)))); if e != Vector2.INF: draw_arc(e, 13, 0, TAU, 24, Color(.62, .85, 1), 2.4, true); h.tx(e + Vector2(0, 5), str(i + 1), 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 24, self)
 	if armed != "" and not tmap.get_rect().has_point(_mouse()) and not panel.get_rect().has_point(_mouse()) and not g.sand.over(_mouse()): _aim_tag(self, _mouse())
 	h.draw_leads(self); if hover != null and not tmap.get_rect().has_point(_mouse()): tag(self, _mouse(), hover, size)
+	if g.net.wait and not g.still: h.tx(Vector2(size.x / 2, size.y * .3), "WAITING", 34, h.KH, HORIZONTAL_ALIGNMENT_CENTER, 600, self); h.tx(Vector2(size.x / 2, size.y * .3 + 24), "The other player is loading the match or has the menu open", 15, h.INK, HORIZONTAL_ALIGNMENT_CENTER, 600, self)
 	if g.still: h.tx(Vector2(size.x / 2, size.y * .3), "PAUSED", 34, h.KH, HORIZONTAL_ALIGNMENT_CENTER, 600, self); h.tx(Vector2(size.x / 2, size.y * .3 + 24), g.opt.t("You can still give orders · {Space} continues"), 15, h.INK, HORIZONTAL_ALIGNMENT_CENTER, 600, self)
 	for p in pings: var q: Vector2 = h.proj(Map.local(p[0].x, p[0].y, maxf(0, Map.height(p[0].x, p[0].y)))); if q != Vector2.INF: draw_arc(q, 10 + p[1] * 40, 0, TAU, 32, p[2], 2.5, true)
 	if drag.has("box"): var r := Rect2(drag.a, drag.b - drag.a).abs(); draw_rect(r, Color(.62, .85, 1, .14)); draw_rect(r, Color(.62, .85, 1, .9), false, 1.5)
