@@ -62,6 +62,24 @@ Then the main session merges both into `cpp`, tests and measures.
 
 ## Results
 
+Both parts joined, 2026-12-28, i5-13400F, RTX 3050, nothing else running. One step with 256 per side, five minutes into a battle: **10.6 ms in C++**, 16.2 ms in GDScript as it is now (`stepperf --cpp`), 20 to 26 ms before.
+
+| `lateperf`, pictures per second | 1x | 2x | 4x |
+|---|---|---|---|
+| 256 per side before | 37 | 23 | 22, really 2.3x |
+| 256 per side now | 51 | 46 | 33, really 3.3x |
+| 128 per side before | 79 | 72 | 47 |
+| 128 per side now | 91 | 87 | 69 |
+
+**Tests:** about 110 parts and cases on the joined version, from the source, six at a time; `native 6`, `native 19`, `core`, `battle` and `collide` also on an exported .exe. `native --case=19` plays one battle in both ways with the same result to the last bit; `--case=6` lets other threads read the map while the main thread changes it.
+
+- Found while testing and corrected: `SFUnits` shared its lists with the script and read past their end after `live.erase` (crash in `collide`). It keeps copies now. **Rule: C++ never keeps an Array of the script, always `duplicate()`.**
+- **One crash not explained:** `losses` ended once within a second of starting, without any trace. Not seen again in 28 more runs of it and 60 plain starts, nor in some 200 other runs. If the game ever closes by itself while starting, look here first.
+- Fail now and then, on the version before too: `far 0`, `air` (a carrier plane that does not come back in time: 1 of 10 before, 2 of 10 now), `travel 0` (1 of 10 before, 0 of 10 now), `weapons 7`, `unseen 1`. `maps` needs the PC for itself.
+- An unknown part name reports PASS without testing anything.
+
+**Found in the rules, not changed, the owner has to decide:** in `if _free(u, q): break; des += .6 * u.side` (`drive` and `ai_ship` in `game.gd`, `guard` in `transport.gd`) the last part belongs to the `if` and is never reached. So units do not look for a way around steep ground or water there, they only turn when they are stuck. Units also never pushed each other apart, for the same reason.
+
 ### A, the ground
 
 Class `SFMap`, one object `Map.nat`. 256 per side, five minutes into a battle, both ways in turn in the same battle (`stepperf --cpp --size=256 --warm=1200 --steps=400`, three times, with other work on the PC): **2.7 to 2.9 ms less for each step**, for example 12.7 instead of 15.4 ms.
