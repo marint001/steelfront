@@ -1,6 +1,6 @@
 // Corrections of the road map, src/data/road_fixes.json. src/data/roads.js is generated and stays as it is; export_godot.mjs applies this list to it.
 // The game does the same with the corrections made in the road editor of the Sandbox (godot/scripts/roads.gd): change both together.
-//   {id, op: "link", cls, p: [x, z, x, z, ...]}  a new road. An end within SNAP of another road joins it there
+//   {id, op: "link", cls, p: [x, z, x, z, ...]}  a new road. An end within SNAP of another road joins it there. Without cls, and always when the editor made it (id own...), it is as wide as the widest road it joins
 //   {id, op: "cut", p: [x, z]}                   takes away the road that runs through p, from one junction to the next
 //   {id, op: "round", p: [x, z]}                 makes the sharp bend at p rounder
 // Usage: node tools/road_fixes.mjs --find     looks for gaps in roads.js and asks OpenStreetMap for the smaller road that closes each one
@@ -27,7 +27,7 @@ export function curve(a, m, b, r) { // from a over the corner m to b: [points be
 export function apply(R, fixes) {
   const bad = [];
   for (const f of fixes) {
-    if (f.op === 'link') { const P = []; for (let i = 0; i < f.p.length; i += 2) P.push([f.p[i], f.p[i + 1]]); const a = join(R, P[0]), b = join(R, P.at(-1), a); if (a === b) { bad.push(f); continue; } P[0] = R.nodes[a].slice(0, 2); P[P.length - 1] = R.nodes[b].slice(0, 2); R.edges.push(edge(a, b, f.cls ?? 2, P)); }
+    if (f.op === 'link') { const P = []; for (let i = 0; i < f.p.length; i += 2) P.push([f.p[i], f.p[i + 1]]); const a = join(R, P[0]), b = join(R, P.at(-1), a); if (a === b) { bad.push(f); continue; } P[0] = R.nodes[a].slice(0, 2); P[P.length - 1] = R.nodes[b].slice(0, 2); const wide = Math.min(9, ...R.edges.filter(E => E[0] === a || E[1] === a || E[0] === b || E[1] === b).map(E => E[2])); R.edges.push(edge(a, b, f.cls === undefined || String(f.id).startsWith('own') ? (wide < 9 ? wide : 1) : f.cls, P)); }
     else if (f.op === 'cut') { const b = nearest(R, ...f.p); if (!b || b.d > SNAP) bad.push(f); else R.edges.splice(b.k, 1); }
     else if (f.op === 'round') {
       let n = -1, bd = SNAP; R.nodes.forEach((q, i) => { const d = hyp(q, f.p); if (d < bd) { bd = d; n = i; } }); let v = null; R.edges.forEach((E, k) => line(R, E).forEach((q, i, P) => { if (i && i < P.length - 1) { const d = hyp(q, f.p); if (d < bd) { bd = d; v = { k, i, P }; } } }));

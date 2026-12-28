@@ -338,7 +338,7 @@ func _draw() -> void:
 	var near := []
 	near = g.pil.link(self, self, u.pos, mid, u)
 	marks(self, near.filter(func(e): return e != g.pil.pin), u.pos, mid, [], g.art.marks())
-	defences(self, u.pos); g.alm.draw(self, self); draw_leads(self); g.art.draw(self); g.pil.draw(self)
+	defences(self, u.pos); g.alm.draw(self, self); draw_leads(self); g.art.draw(self); g.pil.draw(self); g.aam.draw(self)
 	if g.scp.on: g.scp.draw(self)
 	var to: Array = g.guide.targets(); if g.opt.v.signs and g.shot == null and g.drn.fly == null: g.guide.signs(self, to)
 	if g.opt.v.compass and g.shot == null and g.drn.fly == null: g.guide.compass(self, mid.x, _top(), to)
@@ -363,7 +363,7 @@ func _draw() -> void:
 		fpv_in = true; var c := proj(e.pos); if c != Vector2.INF: square(self, c, 11, Color(1, .62, .2), 2.4); tx(c + Vector2(0, 30), km(e.pos.distance_to(u.pos)), 14, Color(1, .7, .4), HORIZONTAL_ALIGNMENT_CENTER, 100)
 	var wn := ""
 	if g.out_t > 0: wn = "%s · turn back %d" % ["ENEMY COUNTRY" if Map.in_bounds(u.pos) else "OUT OF BOUNDS", ceili(10 - g.out_t)]
-	elif inc: wn = g.opt.t("MISSILE INBOUND · press {F} for flares") if u.d.get("flares", 0) > 0 else "MISSILE INBOUND"
+	elif inc: wn = g.opt.t("MISSILE INBOUND · press {F} for flares" + (" · Ctrl locks it" if g.aam.helps(u) else "")) if u.d.get("flares", 0) > 0 else "MISSILE INBOUND"
 	elif fpv_in: wn = "DRONE INBOUND"
 	elif g.lock_w > 0: wn = "LOCK WARNING"
 	elif g.pil.stall and u.dom == "jet" and u.op.is_empty(): wn = "STALL · nose down, more throttle"

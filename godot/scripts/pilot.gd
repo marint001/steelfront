@@ -9,6 +9,7 @@ const NOSE := 1.05      # radians between the nose of a plane and a target its m
 const LOW := {land = 25000.0, air = 60000.0, drone = 6000.0} # the same from the ground: a soldier, a vehicle, a ship
 const FAR := {land = 40000.0, air = 80000.0, drone = 6000.0} # how far the data link draws units
 const NEAR := 7000.0    # closer than this units get the usual square with a name
+const BRAKE := 20000.0  # metres before the marker the autopilot is slow again after a fast way, high up with the afterburner
 const LOWEST := 150.0   # metres above the ground the autopilot keeps
 var g; var pin: Ent = null; var seen := 0.0; var why := ""; var ok := false # pin: the locked enemy; why: what keeps the missile from flying
 var shown := 0; var hold := {}; var sight := false; var mag := 1.0; var stall := false; var bank := 0.0; var drop := {} # hold: {yaw, alt, v}; drop: where a bomb would land now
@@ -26,6 +27,7 @@ func under() -> Ent: # the enemy your side sees that is closest to the crosshair
 		var s := a * (1.0 + L / 60000) * (1.0 if e.unit else 1.4); if s < bs: bs = s; b = e
 	return b
 func key() -> void: # Ctrl: lock what is under the crosshair; again on the same one or on nothing: let go
+	if g.aam.key(): return # a missile, see aam.gd
 	var e := under()
 	if e == null or e == pin:
 		g.hud.msg("Lock off" if pin != null else "No enemy near the crosshair that your side can see"); pin = null; g.lock_c = null; g.lock_ok = false; return
@@ -130,7 +132,10 @@ func key_hold() -> void: # K in the air
 	var u: Ent = g.player
 	if not hold.is_empty(): let_go(u); g.hud.msg("Autopilot off, you have control"); return
 	start(u); g.hud.msg(g.opt.t("Autopilot: to the marker, %s, at %s · {I} %s" % (["straight", g.hud.km(hold.alt), "around air defence"] if g.awy.straight else ["around known air defence", g.hud.km(hold.alt), "straight"])) if hold.mark else "Autopilot: keeps course and height")
-func start(u: Ent, mark: bool = not g.guide.mark.is_empty()) -> void: hold = {yaw = atan2(u.fwd.x, u.fwd.z), alt = maxf(maxf(u.pos.y, _floor(u)), minf(g.awy.cruise(u), Vector2(g.guide.mark.x - u.pos.x - Map.ox, g.guide.mark.z - u.pos.z - Map.oz).length() * .1) if mark else 0.0), v = clampf(u.speed, u.d.minSpd * 1.4, maxf(u.d.maxSpd, u.speed)), mark = mark}
+func start(u: Ent, mark: bool = not g.guide.mark.is_empty()) -> void:
+	hold = {yaw = atan2(u.fwd.x, u.fwd.z), alt = maxf(maxf(u.pos.y, _floor(u)), minf(g.awy.cruise(u), Vector2(g.guide.mark.x - u.pos.x - Map.ox, g.guide.mark.z - u.pos.z - Map.oz).length() * .1) if mark else 0.0), v = clampf(u.speed, u.d.minSpd * 1.4, maxf(u.d.maxSpd, u.speed)), mark = mark, fast = mark and g.awy.dash(u, _left(u))}
+	if hold.fast: hold.alt = maxf(hold.alt, g.awy.level(u))
+func _left(u: Ent) -> float: return Vector2(g.guide.mark.x - u.pos.x - Map.ox, g.guide.mark.z - u.pos.z - Map.oz).length() - BRAKE # metres of a long way on which it may be fast
 func let_go(u: Ent) -> void: # the view goes back to where the plane flies, so that it does not dive after the mouse
 	hold = {}; sight = false; ahead(u)
 func ahead(u: Ent) -> void: g.cam_yaw = atan2(u.fwd.x, u.fwd.z); g.cam_pitch = clampf(asin(clampf(u.fwd.y, -1, 1)), .02, .3); u.throttle = maxf(u.throttle, .7)
@@ -144,6 +149,7 @@ func _course(u: Ent, f: float, s: float, dt: float) -> Vector3: # A and D change
 	var m: Dictionary = g.guide.mark
 	if hold.mark and m.is_empty(): hold.mark = false
 	if s != 0: hold.mark = false
+	if hold.get("fast", false) and (not hold.mark or f != 0 or not g.awy.dash(u, _left(u))): hold.fast = false; hold.v = u.d.maxSpd * .85; if hold.mark and f == 0: hold.alt = maxf(_floor(u), g.awy.cruise(u)) # down again to its cruising height
 	if hold.mark: # to the marker on the map, then round it
 		var to := Vector2(m.x - u.pos.x - Map.ox, m.z - u.pos.z - Map.oz); var near := to.length() < 3500; if not near: var W: Vector3 = g.awy.next(u, Map.local(m.x, m.z)); to = Vector2(W.x - u.pos.x, W.z - u.pos.z)
 		hold.yaw = atan2(to.x, to.y) + (PI / 2.2 if near else 0.0)
@@ -152,8 +158,9 @@ func _course(u: Ent, f: float, s: float, dt: float) -> Vector3: # A and D change
 	var a := angle_difference(atan2(u.fwd.x, u.fwd.z), hold.yaw); if absf(a) > .5: var q := atan2(u.fwd.x, u.fwd.z) + signf(a) * .5; des = Vector3(sin(q) * sqrt(1 - y * y), y, cos(q) * sqrt(1 - y * y)) # an easy turn
 	return des
 func _hold(u: Ent, f: float, s: float, burner: bool, dt: float) -> void:
-	var des := _course(u, f, s, dt); if burner: hold.v = maxf(u.d.maxSpd, u.speed + 40)
-	var need: float = g.drag(u, u.nz) + g.GRAV * u.fwd.y + (hold.v - u.speed) * .5; u.burn = burner and u.d.fly.dry < 1; var top: float = g.thrust(u, u.burn); u.throttle = clampf(need / maxf(.1, top), .02, 1)
+	var des := _course(u, f, s, dt); if hold.get("fast", false): burner = true; hold.v = g.never_over(u)
+	elif burner: hold.v = maxf(u.d.maxSpd, u.speed + 40)
+	var need: float = g.drag(u, u.nz) + g.GRAV * u.fwd.y + (hold.v - u.speed) * .5; u.burn = burner and u.d.fly.dry < 1; var top: float = g.thrust(u, u.burn); u.throttle = clampf(need / maxf(.1, top), .02 if u.speed < hold.v + 50 else 0.0, 1) # much too fast: the air brake
 	fly(u, des, clampf(need, 0, top), 0, dt)
 
 # ---------------- bomb sight ----------------
@@ -259,4 +266,4 @@ func _draw_bomb(h: Control, u: Ent) -> void:
 func hint(u: Ent) -> Array: # [large, small] while the autopilot keeps course and height
 	if hold.is_empty() or u.dom != "jet" or not u.op.is_empty() or sight: return []
 	var to: String = "to " + g.guide.mark.n if hold.mark and not g.guide.mark.is_empty() else "%03d°" % roundi(fposmod(rad_to_deg(atan2(sin(hold.yaw), -cos(hold.yaw))), 360))
-	return ["Autopilot: %s, height %s, %d km/h" % [to, g.hud.km(hold.alt), hold.v * 3.6], g.opt.t("{A} {D} course · {W} {S} height · the mouse only looks around · {K} off · Shift+{K} lands at base")]
+	return ["Autopilot: %s, height %s, %s" % [to, g.hud.km(hold.alt), "high and fast with the afterburner" if hold.get("fast", false) else "%d km/h" % (hold.v * 3.6)], g.opt.t("{A} {D} course · {W} {S} height · the mouse only looks around · {K} off · Shift+{K} lands at base")]

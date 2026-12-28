@@ -3,7 +3,8 @@ extends RefCounted
 # The corrections of the project are in src/data/road_fixes.json and already part of godot/data/roads.json. What the player changes here is kept in FILE, put on
 # top when the game starts, and counts in every mode. `node tools/road_fixes.mjs --take` takes it over into the project; roads.json then lists its ids and the game
 # leaves them out. The rules are the same as in tools/road_fixes.mjs: change both together.
-#   {id, op = "link", cls, p = [x, z, x, z, ...]}  a new road. An end within SNAP of another road joins it there
+#   {id, op = "link", cls, p = [x, z, x, z, ...]}  a new road. An end within SNAP of another road joins it there. Without cls, and always when the editor
+#                                                  made it, it is as wide as the widest road it joins
 #   {id, op = "cut", p = [x, z]}                   takes away the road that runs through p, from one junction to the next
 #   {id, op = "round", p = [x, z]}                 makes the sharp bend at p rounder
 const FILE := "user://road_fixes.json"
@@ -42,6 +43,9 @@ static func curve(a: Vector2, m: Vector2, b: Vector2) -> Array: # from a over th
 	var s := m + (a - m).normalized() * minf(BEND, a.distance_to(m) * .48); var e := m + (b - m).normalized() * minf(BEND, b.distance_to(m) * .48)
 	var f := func(t: float) -> Vector2: return (s * (1 - t) * (1 - t) + m * 2 * t * (1 - t) + e * t * t).round()
 	return [[f.call(0.0), f.call(.17), f.call(.33)], f.call(.5), [f.call(.67), f.call(.83), f.call(1.0)]]
+static func _wide(L: Array, a: int, b: int) -> int: # the class of a new road between two junctions: 0 is the widest. The editor used to make all of them narrow
+	var c := 9; for E in L: if not E.is_empty() and (E[0] == a or E[1] == a or E[0] == b or E[1] == b): c = mini(c, E[2])
+	return c if c < 9 else 1
 static func _flat(L: Array) -> PackedFloat64Array:
 	var o := PackedFloat64Array(); for v in L: o.append(v.x); o.append(v.y)
 	return o
@@ -69,7 +73,7 @@ static func apply(N: Array, L: Array, B: Array, fixes: Array) -> Array: # change
 			"link":
 				var p := PackedFloat64Array(f.p); var s := p.size(); if s < 4: bad.append(f); continue
 				var a := _join(N, L, p[0], p[1]); var b := _join(N, L, p[s - 2], p[s - 1], a); if a == b: bad.append(f); continue
-				p[0] = N[a][0]; p[1] = N[a][1]; p[s - 2] = N[b][0]; p[s - 1] = N[b][1]; L.append(_make(a, b, int(f.get("cls", 2)), p, true))
+				p[0] = N[a][0]; p[1] = N[a][1]; p[s - 2] = N[b][0]; p[s - 1] = N[b][1]; L.append(_make(a, b, _wide(L, a, b) if not f.has("cls") or str(f.id).begins_with("own") else int(f.cls), p, true))
 			"cut":
 				var b := _near(L, f.p[0], f.p[1], SNAP)
 				if b.is_empty(): bad.append(f)
@@ -149,7 +153,8 @@ func _link(w: Vector2, r: float) -> void:
 func _add() -> void:
 	var p := []; for v in pts: p.append(roundi(v.x)); p.append(roundi(v.y))
 	var L := 0.0; for i in range(1, pts.size()): L += pts[i].distance_to(pts[i - 1])
-	var n := Map.br.size(); if change({op = "link", cls = 2, p = p}, _box(PackedFloat64Array(p)), "New road, %s" % g.hud.km(L)) and Map.br.size() > n: g.hud.msg("New road, %s, %d bridge%s" % [g.hud.km(L), Map.br.size() - n, "" if Map.br.size() == n + 1 else "s"])
+	var n := Map.br.size(); if change({op = "link", p = p}, _box(PackedFloat64Array(p)), "New road, %s" % g.hud.km(L)):
+		var E: Dictionary = Map.re.filter(func(q): return q.get("own", false))[-1]; var b: int = Map.br.size() - n; g.hud.msg("New road, %s, %s m wide%s. Counts in every mode" % [g.hud.km(L), str(Map.ROADW[E.cls]).trim_suffix(".0"), ", %d bridge%s" % [b, "" if b == 1 else "s"] if b > 0 else ""], NEW)
 	pts = []
 func _cut(w: Vector2, r: float) -> void:
 	var R := Map.nearest_road(w.x, w.y, r); if R.is_empty(): _no("No road there"); return

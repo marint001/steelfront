@@ -27,7 +27,7 @@ const UNIT := [
 ["<Right click>", "second weapon. Sniper, scout: look closer", "w"],
 ["{E}", "third weapon", "w"],
 ["{C}", "fourth weapon. Not in a helicopter", "w"],
-["{Ctrl}", "lock the enemy under the crosshair", ""],
+["{Ctrl}", "lock the enemy or missile under the crosshair", ""],
 ["{R}", "reload now", ""],
 ["{F}", "flares and chaff", "heli jet"],
 ["{B}", "artillery sight", "gnd sea"],

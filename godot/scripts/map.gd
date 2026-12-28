@@ -56,7 +56,8 @@ func _ready() -> void:
 			if not w.has(f): w[f] = 0.0
 		for f in ["lock", "guide", "snd", "drone", "grp", "tech", "look"]:
 			if not w.has(f): w[f] = ""
-		w["near"] = float(w.get("near", 0)); for f in ["mort", "indirect", "strat", "vls", "ballistic", "airOnly", "base", "anti", "arm", "surf", "tvc", "glide", "ir", "rad", "smart", "crz", "gr", "act"]: w[f] = bool(w.get(f, false))
+		w["near"] = float(w.get("near", 0)); for f in ["mort", "indirect", "strat", "vls", "ballistic", "airOnly", "base", "anti", "arm", "surf", "tvc", "glide", "ir", "rad", "smart", "crz", "gr", "act", "amm"]: w[f] = bool(w.get(f, false))
+		w["stl"] = float(w.get("stl", 1.0)) # how far away radars find it, 1 = normal
 		if not w.has("rng"): w.rng = 1000.0
 		if not w.has("mag"): w.mag = 1
 		w.key = k
@@ -208,7 +209,7 @@ func lay_roads(own: Array) -> Array: # all roads and bridges, with these correct
 			for c in seen:
 				if not rhash.has(c): rhash[c] = PackedInt32Array()
 				rhash[c].append(k); rhash[c].append(i - 1)
-		re.append({a = a, b = b, cls = E[2], len = cum[m - 1], p = p, cum = cum}); radj[a].append(k); radj[b].append(k)
+		re.append({a = a, b = b, cls = E[2], len = cum[m - 1], p = p, cum = cum, own = E.size() > 4 and E[4]}); radj[a].append(k); radj[b].append(k)
 	for q in Q:
 		var E: Dictionary = re[int(q.e)]; var i := int(q.i); var a := Vector2(q.a[0], q.a[1]); var b := Vector2(q.b[0], q.b[1])
 		var B := {e = int(q.e), s0 = E.cum[i], s1 = E.cum[i + 1], a = a, b = b, d = (b - a).normalized(), L = a.distance_to(b), r = int(q.r), w = ROADW[E.cls] * .5 + 1.0, ya = height(a.x, a.y), yb = height(b.x, b.y), up = true, id = br.size()}

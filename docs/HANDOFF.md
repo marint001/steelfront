@@ -1,10 +1,10 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-28 (0.33.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-28 (0.34.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
-> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.33.0 is finished; read "Next to build" and ask me what comes next.
+> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.34.0 is finished; read "Next to build" and ask me what comes next.
 
 ## Next to build
 
@@ -15,7 +15,6 @@ Both lists of 2026-12-27 are in 0.29.0, the temples in 0.30.0 and 0.31.0. **In w
 
 - **Reservoirs beside the temples:** the barays of Muang Tam (1.1 km, north of it), Sdok Kok Thom (370 m, at the end of the avenue) and Banteay Chhmar (1.6 km, east) are not on the map. A basin is one more line in `pads` and in `water` of `temples.js`, but this water is only drawn: it can be waded through and boats do not know it.
 
-- **Planes that shoot down missiles:** the owner asked whether air-to-air missiles can stop incoming missiles. They cannot; only guns and missiles of ships and bases do. Possible: AIM-120, PL-15 and the like against cruise missiles and glide bombs.
 - **Houses in front of other weapons:** only the missile posts shoot over houses. Anti-tank guns, tanks and carriers with TOW or Kornet still hit houses in between; `Map.los` knows only the ground.
 - **Research:** one project at the start, one more for each of two research centres, so three at most. The owner first believed it was four and wants to keep it for now.
 - **Still faster large battles:** what way 1 did not win, and why, is in the section about 0.26.0. Drawing on its own processor (`rendering/driver/threads/thread_model=2`) made a large battle 27.1 → 20.1 ms per picture, but Godot 4.8 crashes with it (`--test=emcon --case=2`, every time) and calls it experimental itself. Try it again with a newer Godot; it needs one line in `project.godot`.
@@ -25,10 +24,12 @@ Both lists of 2026-12-27 are in 0.29.0, the temples in 0.30.0 and 0.31.0. **In w
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.33.0, `dist/SteelFront-Godot-0.33.0.exe`, from the branch `two-player` (older ones stay beside it; tags `v0.27.0`, `v0.28.0`) | Playable. All new work goes here |
+| **Godot (main)** | 0.34.0, not built as an .exe yet; the newest one is `dist/SteelFront-Godot-0.33.0.exe`, from the branch `two-player` (older ones stay beside it; tags `v0.27.0`, `v0.28.0`) | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
+
+0.34.0: about 160 parts and cases were run on 2026-12-28 from the source, seven at a time, `stepperf` alone. `weapons --case=1`, `alarm --case=2` and `travel --case=5` had waiting times or heights of the old speeds in them, corrected, they pass. `board` as a whole fails as before, its cases pass. `loads2` still depends on chance ("ru a2a destroys a jet": won 83 of 120 times, 74 of 120 on 0.33.0; a missile battery of Red near the place often shoots the plane down). Not run: `perf`, `lateperf` and the long match `net --case=4`.
 
 0.33.0: about 160 parts and cases were run on 2026-12-28 from the source, six at a time, `perf`, `stepperf` and `net --case=4` alone. All pass. `limits`, `keys`, `board --case=2` and `travel` had numbers of the slower planes or old limits in them, corrected; `standoff` showed that planes flew too close to a silent radar and left the map while circling, corrected in the game; `far --case=1` passed when repeated (59 of 60 missiles instead of 60). `news` and `board` fail as a whole and pass case by case. Not run: `grass`, `trees`, `temples` (all but case 17), `lateperf`, `planeperf`, `modelperf`, `calmsim` and the long simulations. `stepperf --size=128`, two runs each: 0.32.1 6.7 and 7.5 ms, 0.33.0 7.8 and 7.0 ms, no difference that can be told from chance. Two players, 40 minutes of battle at 4x with both copies on one PC (170 units): the same on both, 20 to 33 kB a second, host 139 falling to 77 frames a second, guest 200.
 
@@ -232,6 +233,19 @@ Tested on 2026-12-27: the whole self-test after step 1 and after step 2, compare
 
 **Must not suffer:** the game alone. No network code runs without a second player, old saves keep loading, and the whole self-test of the Godot version runs after steps 1 and 2, because these touch the existing game. `stepperf --both` before and after for the speed.
 
+## Subsonic cruise missiles, planes against missiles, fast ways, road width (0.34.0)
+
+Asked on 2026-12-28. Test: `aam --case=0..5`, roads: `roads`.
+
+- **Why the Tomahawk of the silo flew so high:** `_hug` looked far ahead at 2,160 km/h and kept the height of the highest hill on the way, 260 m over the ground in the middle and often 960 m. Now `_skim` looks at the ground 5 times a second and stays at about 90 m (`SKIM`), 96 m in the middle, about 240 m at the highest point of a usual flight; `_dive` starts early enough for its speed. 900 test shots, also behind hills and from close by: all within 0.1 m.
+- **Speeds** (`NEWER.fix` in `newer.js`): 250 m/s Tomahawk, CJ-10, CJ-20, Kh-101, silo; 265 Kalibr; 290 JASSM-ER; 305 LRASM; 240 Harpoon. 300 km take about 20 minutes. Supersonic anti-ship missiles are as before.
+- **Stealth** (`stl`): JASSM-ER and LRASM .45, Kh-101 .6 of the usual distance for radars and missile batteries, half of that effect for close-in guns. Small radar 7.6 km (30 s), old radar 19.6 km (78 s), new radar 29.7 km (119 s) for a Tomahawk.
+- **Balance:** slower missiles are longer in the reach of guns, so `CRUISE` in `shield.gd` went from 1.4 to .5. Stopped, one missile and a salvo of four: one C-RAM 85% and 53% of Tomahawks (95% and 50% before), 78% and 38% of JASSM; two C-RAMs 98% and 80%, JASSM 85% and 68%; a missile battery 81% and 63%, JASSM 43% and 40%; both 100% and 87%, JASSM 89% and 52%.
+- **Planes against missiles** (`aam.gd`): AIM-120, PL-15 and R-77M (`amm`). AI fighters shoot at cruise missiles, anti-ship missiles and glide bombs that their side sees or their own radar finds (20 km in front x `stl`), keep two missiles for aircraft, and without an order fly up to 40 km towards one, not into known air defence. Chance to destroy it on arrival: .8, .7, .6. Against a missile that comes at the plane: only from in front, the AI tries half of the time, .3. Of 60 such missiles 5 were stopped. The player locks one with Ctrl; the warning says when that is possible.
+- **Fast ways:** the AI has climbed for speed since 0.33.0 (`awy.dash`). Now the autopilot (K) too: `hold.fast`, 3.5 km higher with the afterburner, slow again 20 km before the marker. An F-16 flies at 9.5 km and Mach 1.9.
+- **Roads of the editor** were always 7 m wide. Now `_wide`: as wide as the widest road they join, 8.5 m when they join none. Also for roads made earlier, nothing is stored.
+- **Speed:** the rules cost the same as in 0.33.0: 7.50 ms a step, before 7.48 (`stepperf --size=128`, six runs each in turn). Nothing of `aam.gd` runs while no such missile is in the air, otherwise twice a second.
+
 ## What the owner asked for after playing 0.32.1 (0.33.0)
 
 List of 2026-12-28. Test: `wishes --case=0..7`.
@@ -377,8 +391,8 @@ Asked for by the owner on 2026-12-27 (`scripts/volley.gd`, `g.vol`, `Ent.vol`; t
 - **Escorting carriers keep their soldiers** (`drive` in `game.gd`; test `weapons --case=0`): a carrier with `ord.esc` never unloads because it is close to its goal, only for a fight or by order.
 - **Guided weapons land within 5 m** (`art.exact`, `art.SURE`, `_down`; test `weapons --case=1`, measurement `crzsim`): 54 shots with every guided missile, median 0.1 m, worst 0.3 m. Cruise missiles used to fly into the hill in front of a target: 124 of 150 shots at places behind a hill missed. Now `_dive` works out how steeply they have to come down and they climb in time; 0 of 300 missed (`crzsim --case=0`, anywhere, and `--case=1`, behind a hill).
 - **No guided missiles at soldiers** (`sqd.waste`; test `weapons --case=2`): guns and rockets for them. An A-10 kills 7 to 12 of 15 soldiers (0 to 5 before).
-- **C-RAM and cruise missiles** (`shield.gd`, `CRUISE`; test `alarm`, measurement `cramsim`): guns hit cruise missiles 1.4 times as well, guns of different buildings do not shoot at the same one, and a gun that a radar warned in time is already turned. One gun stops 90% of single missiles (65 to 77% before) and 43% of a salvo of four (about 30%); two guns about three quarters of a salvo, as before.
-- **What hit a flag** (`scripts/alarm.gd`, `g.alm`; test `alarm`, `--case=0..3`): cruise and ballistic missiles are warned of with kind, number, place and seconds left; afterwards a message names the weapon, the place and what was lost, and an orange cross stays on the maps for 5 minutes. First warning of a cruise missile: small radar 7.3 km (12 s), old radar 19.5 km (33 s), new radar 29.5 km (49 s), without a radar 2.3 km. Ballistic missiles 56 km (60 s). Ranges against aircraft are unchanged (`alm.REACH` is for missiles only).
+- **C-RAM and cruise missiles** (`shield.gd`, `CRUISE`; test `alarm`, measurement `cramsim`): guns hit cruise missiles 1.4 times as well (.5 since they are subsonic, 0.34.0), guns of different buildings do not shoot at the same one, and a gun that a radar warned in time is already turned. One gun stops 90% of single missiles (65 to 77% before) and 43% of a salvo of four (about 30%); two guns about three quarters of a salvo, as before.
+- **What hit a flag** (`scripts/alarm.gd`, `g.alm`; test `alarm`, `--case=0..3`): cruise and ballistic missiles are warned of with kind, number, place and seconds left; afterwards a message names the weapon, the place and what was lost, and an orange cross stays on the maps for 5 minutes. First warning of a cruise missile: small radar 7.3 km (12 s), old radar 19.5 km (33 s), new radar 29.5 km (49 s), without a radar 2.3 km (seconds at the old speed, see 0.34.0). Ballistic missiles 56 km (60 s). Ranges against aircraft are unchanged (`alm.REACH` is for missiles only).
 - **Satellite pictures** show found enemy defences at flags and bridges as well.
 
 **The orbital strike is gone** for both sides. A save from before loses it; a running project is paid back (`tech.unpack`). The Electron game still has it.
@@ -558,7 +572,7 @@ Asked for by the owner on 2026-12-25: ships and bases engage several threats at 
 
 - F2, or "Plan" in Commander mode: choose targets on the map and the number of missiles for each, then Launch. `g.pln.share()` spreads them over the units, `launch()` times them so that all arrive together. Ships, rocket launchers and soldiers and vehicles with guided missiles take part; as one unit, only that unit.
 - While there is a list, the units keep these missiles (`keeps`); a launcher waiting for its moment stands still (`held`). Targets nobody sees are never followed.
-- **Old fault found on the way:** cruise missiles on long flights flew into hills and passed over their target, because they aimed at a point far away and climbed too late. They now follow the ground (`_hug` in `game.gd`) and fly straight at the target for the last 2.5 km.
+- **Old fault found on the way:** cruise missiles on long flights flew into hills and passed over their target, because they aimed at a point far away and climbed too late. They now follow the ground (`_hug` in `game.gd`, `_skim` since 0.34.0) and fly straight at the target for the last 2.5 km.
 
 ## Drones against ships (0.17.0; `navy.gd`, test `navy2`, measurements `shipsim`)
 

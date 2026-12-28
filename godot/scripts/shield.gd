@@ -9,7 +9,7 @@ const LATER := {plane = 14.0, slow = 9.0}    # planes and slow drones may wait t
 const SLOW := .5                             # share of the missiles that slow drones may use up; small drones get none, they are left to the guns
 const DECK := [500.0, 9000.0, 5000.0]        # the main gun against boats: from, to; against flying drones: to
 const FLAK := [.035, .055, .03]              # chance of one shell to stop a small, a slow and a jet drone
-const CRUISE := 1.4                         # guns hit cruise missiles that much better than others: large, straight and without tricks
+const CRUISE := .5                          # chance of the guns against cruise missiles, compared with others: these fly low between trees and houses, but at 250 m/s they are in front of the gun for a long time
 const OTHERS := 2.0                          # seconds a missile that already flew past to a neighbour may wait longer than one that comes here
 const LOW := [.8, .3]                        # seconds before it comes down: a gun does not turn to a rocket, shell or bomb that is so low, and it gives up on the one it shoots at
 const WIDE := 40.0                           # metres around the explosion: when nothing of ours is that near, a falling rocket, shell or bomb is left alone
@@ -86,13 +86,14 @@ func _harms(tm: int, p: Dictionary) -> bool:
 	return i >= 0 and Map.vmask[i] & 2 != 0 and Map.bhash[Vector2i(floori((c.x + Map.ox) / 500.0), floori((c.z + Map.oz) / 500.0))].any(func(k): return Map.br[k].up and g.bri.gap(Map.br[k], c) < r)
 
 # ---------------- close-in guns and machine guns ----------------
+func _near(p: Dictionary) -> float: return (1.0 + p.w.stl) / 2 # guns find a stealthy missile late too, but they have cameras as well
 func _guns(e: Ent, D: Dictionary, dt: float, scan: bool) -> void:
 	var G: Array = e.sh.guns; var L := []
 	if scan:
 		var far := 0.0; for q in G: far = maxf(far, gun(q.k).r)
 		for p in g.threats:
 			if p.team == e.team or p.dead or p.gone: continue
-			var d: float = p.pos.distance_to(e.pos); if d >= far or falls(p) and (left(p) < LOW[0] or not harms(e.team, p)): continue
+			var d: float = p.pos.distance_to(e.pos); if d >= far * _near(p) or falls(p) and (left(p) < LOW[0] or not harms(e.team, p)): continue
 			if d < 500 or (e.pos - p.pos).dot(p.vel) > 0: L.append([_in(e, p.pos, p.vel), p, d])
 			else: var s := _past(p); if s < INF: L.append([s, p, d])
 		for u in foes[e.team]:
@@ -126,7 +127,7 @@ func _good(e: Ent, q: Dictionary, K: Dictionary, x) -> bool:
 	elif not x.alive or x.gnd or not sees(e, x): return false
 	if x is Ent and g.drn.spy_(x):
 		if K.p <= 0 or q.left < K.secs * LITE[1] or pos.distance_to(e.pos) > g.drn.FLAK: return false
-	elif pos.distance_to(e.pos) > K.r: return false
+	elif pos.distance_to(e.pos) > (K.r * _near(x) if x is Dictionary else K.r): return false
 	return not e.unit or absf(angle_difference(e.yaw + q.yaw, atan2(pos.x - e.pos.x, pos.z - e.pos.z))) < ARC
 func _burst(e: Ent, q: Dictionary, K: Dictionary, dt: float) -> void: # fires only while there is something to hit, so what a short burst leaves is there for the next one
 	var x = q.tgt; q.left -= dt; log.guns += 1; var d: float = x.pos.distance_to(e.pos); var near: float = 1.25 - d / K.r
@@ -158,7 +159,7 @@ func _launcher(e: Ent, M: Dictionary, s, dt: float, scan: bool) -> void: # s: wh
 	for p in g.threats:
 		if p.team == e.team or p.dead or p.gone or p.claim > 0 or p.w.k == "shell" or p.w.k == "rocket": continue
 		var bal: bool = p.w.strat and p.w.ballistic; if (M.has("only") and not bal) or (bal and not _bal(e, M)): continue
-		var d: float = p.pos.distance_to(e.pos); if d >= M.r or d < 250 or (d > 2500 and (e.pos - p.pos).dot(p.vel) < 0): continue
+		var d: float = p.pos.distance_to(e.pos); if d >= M.r * p.w.stl or d < 250 or (d > 2500 and (e.pos - p.pos).dot(p.vel) < 0): continue
 		var tt := _in(e, p.pos, p.vel); if tt < bs and Map.los(from, p.pos): bs = tt; best = p
 	if not M.has("only"):
 		for u in foes[e.team]:

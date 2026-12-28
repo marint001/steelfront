@@ -43,3 +43,11 @@ const NEWER={fix:{
  m230:{dmg:56,rof:.14,mag:72},g2a42:{dmg:60,rof:.156,mag:77}, // 30 mm of the Apache and the Ka-52
  z10g:{dmg:40,rof:.112,mag:80},g23p:{dmg:40,rof:.143,mag:70},tail23:{dmg:42,rof:.24,mag:40}, // 23 mm
  a72:{splash:2.5},mk38:{splash:2},zpt25:{splash:2},bm30:{splash:2.5}}};       // carriers and boats
+// ---------------- cruise missiles: real speeds, and shapes that radars hardly see ----------------
+// They fly slower than sound: Tomahawk, CJ-10, CJ-20 and Kh-101 Mach 0.74 (900 km/h), land-attack Kalibr Mach 0.8, JASSM 1,050 km/h, LRASM 1,100, Harpoon 865. Ranges and damage as before.
+// stl: share of the normal distance at which radars find it and missile batteries can shoot at it (alarm.gd, shield.gd). 1 when left out
+for(const k of['toma','toma_t','toma_s','cj10','cj10_t','cj10_s','kd20','mst'])NEWER.fix[k]={spd:250};
+for(const k of['kalibr','kal_t','kal_s'])NEWER.fix[k]={spd:265};
+Object.assign(NEWER.fix,{kh101:{spd:250,stl:.6},jassm:{spd:290,stl:.45},lrasm:{spd:305,stl:.45},harp:{spd:240}});
+// ---------------- missiles of planes that can also hit missiles (godot/scripts/aam.gd): long range, with a radar of their own ----------------
+for(const k of['aim120','aim120x','pl15','pl15x','r77','r77x'])NEWER.fix[k]={amm:true};

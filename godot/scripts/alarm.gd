@@ -54,8 +54,8 @@ func _eyes() -> void: # [unit, places in REACH or null for eyes only, small rada
 func _look(p: Dictionary, tm: int) -> bool:
 	var k := kind(p.w); var c := 0 if k in ["cruise", "ship", "missile"] else 1 if k == "ballistic" else 2; var low: bool = p.pos.y < 3000
 	for q in eyes[tm]:
-		var o: Ent = q[0]; var d: float = o.pos.distance_to(p.pos); if q[2] and d < SMALL: return true
-		var r: float = maxf(q[1][c], EYES) if q[1] != null and k != "shell" else EYES; if d > r: continue
+		var o: Ent = q[0]; var d: float = o.pos.distance_to(p.pos); if q[2] and d < SMALL * p.w.stl: return true
+		var r: float = maxf(q[1][c] * p.w.stl, EYES) if q[1] != null and k != "shell" else EYES; if d > r: continue
 		if not low or Map.los(o.pos + Vector3(0, MAST.get(o.type, o.cy + 2.5), 0), p.pos): return true
 	return false
 func dest(p: Dictionary) -> Vector3: # where it will come down

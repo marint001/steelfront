@@ -28,7 +28,7 @@ var ents: Array[Ent] = []; var live: Array[Ent] = []; var projs: Array = []; var
 var points: Array = []; var sites := [[], []]; var tickets := [2000, 2000]; var spotted := [{}, {}]; var recon := [{t = 0.0, x = 0.0, z = 0.0, r = 0.0}, {t = 0.0, x = 0.0, z = 0.0, r = 0.0}]; var spawn_t := [0.0, 0.0]; var cmd_t := [[80.0, 60.0], [80.0, 60.0]]; var intc := [0, 0]
 var state := "menu"; var demo := true; var player: Ent = null; var match_t := 0.0; var bleed := 0.0; var spot_i := 0
 var cam_yaw := 0.0; var cam_pitch := -.1; var cam_dir := Vector3(0, 0, 1); var zoom := 1.0; var aim := Vector3.ZERO; var fired := false
-var pil; var grd; var lock_c: Ent = null; var lock_t := 0.0; var lock_ok := false; var miss_w := 0.0; var lock_w := 0.0; var beep_t := 0.0; var hit_t := 0.0; var dmg_t := 0.0; var out_t := 0.0; var dead_t := 0.0; var cine := 0.0
+var pil; var aam; var grd; var lock_c: Ent = null; var lock_t := 0.0; var lock_ok := false; var miss_w := 0.0; var lock_w := 0.0; var beep_t := 0.0; var hit_t := 0.0; var dmg_t := 0.0; var out_t := 0.0; var dead_t := 0.0; var cine := 0.0
 var spawn_sel: Dictionary = {}; var abil := {x = 0.0, v = 30.0}; var shot = null; var auto_shot := false; var stats := no_stats(); var threats: Array = []
 
 const FACS := ["us", "cn", "ru"]
@@ -50,7 +50,7 @@ func _ready() -> void:
 	fx = Node3D.new(); fx.set_script(load("res://scripts/fx.gd")); add_child(fx); fx.setup(world.grain, cam)
 	for f in Map.meta.FLAGS: points.append(_flag(f))
 	var cl := CanvasLayer.new(); add_child(cl); hud = Control.new(); hud.set_script(load("res://scripts/hud.gd"))
-	hq = load("res://scripts/hq.gd").new(); hq.g = self; mis = load("res://scripts/missions.gd").new(); mis.g = self; shd = load("res://scripts/shield.gd").new(); shd.g = self; alm = load("res://scripts/alarm.gd").new(); alm.g = self; emc = load("res://scripts/emcon.gd").new(); emc.g = self; lan = load("res://scripts/lanes.gd").new(); lan.g = self; sto = load("res://scripts/standoff.gd").new(); sto.g = self; cnd = load("res://scripts/cond.gd").new(); cnd.g = self; evt = load("res://scripts/log.gd").new(); evt.g = self; pln = load("res://scripts/plan.gd").new(); pln.g = self; raid = load("res://scripts/raid.gd").new(); raid.g = self; awy = load("res://scripts/airway.gd").new(); awy.g = self; sht = load("res://scripts/shots.gd").new(); sht.g = self; sqd = load("res://scripts/squad.gd").new(); sqd.g = self; cvy = load("res://scripts/convoy.gd").new(); cvy.g = self
+	hq = load("res://scripts/hq.gd").new(); hq.g = self; mis = load("res://scripts/missions.gd").new(); mis.g = self; shd = load("res://scripts/shield.gd").new(); shd.g = self; alm = load("res://scripts/alarm.gd").new(); alm.g = self; emc = load("res://scripts/emcon.gd").new(); emc.g = self; lan = load("res://scripts/lanes.gd").new(); lan.g = self; sto = load("res://scripts/standoff.gd").new(); sto.g = self; cnd = load("res://scripts/cond.gd").new(); cnd.g = self; evt = load("res://scripts/log.gd").new(); evt.g = self; pln = load("res://scripts/plan.gd").new(); pln.g = self; raid = load("res://scripts/raid.gd").new(); raid.g = self; awy = load("res://scripts/airway.gd").new(); awy.g = self; sht = load("res://scripts/shots.gd").new(); sht.g = self; aam = load("res://scripts/aam.gd").new(); aam.g = self; sqd = load("res://scripts/squad.gd").new(); sqd.g = self; cvy = load("res://scripts/convoy.gd").new(); cvy.g = self
 	ext = load("res://scripts/extras.gd").new(); ext.g = self; crz = load("res://scripts/cruise.gd").new(); crz.g = self; spt = load("res://scripts/spotter.gd").new(); spt.g = self; vol = load("res://scripts/volley.gd").new(); vol.g = self
 	tr = load("res://scripts/transport.gd").new(); tr.setup(self); fog = load("res://scripts/fog.gd").new(); fog.setup(self); wr = load("res://scripts/wrecks.gd").new(); wr.g = self; art = load("res://scripts/arty.gd").new(); art.setup(self); rep = load("res://scripts/repairs.gd").new(); rep.g = self; ops = load("res://scripts/airops.gd").new(); ops.g = self; haul = load("res://scripts/cargo.gd").new(); haul.g = self; nav = load("res://scripts/navy.gd").new(); nav.setup(self); yard = load("res://scripts/yard.gd").new(); yard.g = self; ros = load("res://scripts/roster.gd").new(); ros.g = self; sup_ = load("res://scripts/support.gd").new(); sup_.g = self; war = load("res://scripts/airwar.gd").new(); war.g = self; guide = load("res://scripts/guide.gd").new(); guide.g = self; pil = load("res://scripts/pilot.gd").new(); pil.g = self; grd = load("res://scripts/guard.gd").new(); grd.g = self; lit = load("res://scripts/lite.gd").new(); lit.setup(self); sat = load("res://scripts/sat.gd").new(); sat.g = self; bri = load("res://scripts/bridges.gd").new(); bri.g = self; fort = load("res://scripts/forts.gd").new(); fort.setup(self); ld = load("res://scripts/loads.gd").new(); ld.g = self; eye_ = load("res://scripts/watch.gd").new(); eye_.g = self; hunt = load("res://scripts/hunt.gd").new(); hunt.g = self; tech = load("res://scripts/tech.gd").new(); tech.setup(self); drn = load("res://scripts/drones.gd").new(); drn.g = self; save = load("res://scripts/save.gd").new(); save.setup(self); cmd = Control.new(); cmd.set_script(load("res://scripts/command.gd")); cl.add_child(cmd); cl.add_child(hud); opt = load("res://scripts/settings.gd").new(); opt.std_keys(); hud.setup(self); cmd.setup(self, hud, tr); add_child(opt); opt.setup(self, not testing())
 	col = load("res://scripts/collide.gd").new(); col.g = self; world.col = col; world.grass = load("res://scripts/grass.gd").new(); world.add_child(world.grass); world.grass.setup(self, world); opt.apply()
@@ -83,7 +83,7 @@ func new_match(is_demo: bool, fill := true) -> void: # fill = false: a saved gam
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null; p.mark = null
 	if is_demo: hq.two = false
-	hq.begin(); threats = []; awy.clear(); sht.clear(); grid.clear(); projs.clear(); ents.clear(); live.clear(); player = null; shot = null; match_t = 0; bleed = 0; save.mine = false; save.t = save.EVERY; tech.reset(); if hq.two: tech.auto[1] = false
+	hq.begin(); threats = []; awy.clear(); sht.clear(); aam.clear(); grid.clear(); projs.clear(); ents.clear(); live.clear(); player = null; shot = null; match_t = 0; bleed = 0; save.mine = false; save.t = save.EVERY; tech.reset(); if hq.two: tech.auto[1] = false
 	tickets = [int(S.pts), int(S.pts)]; for q in recon: q.t = 0.0
 	fog.contacts.clear(); fog.inview = [{}, {}]; fog.t = 0; hunt.clear(); drn.clear(); lit.clear(); emc.clear(); lan.clear(); sto.clear(); spotted = [{}, {}]; view[1] = FACS[randi() % 3]; DF = DIFFS[S.diff]; abil = {x = 0.0, v = 30.0}; stats = no_stats(); spawn_sel = {}; intc = [0, 0]
 	cmd_t = [[randf_range(60, 100), randf_range(40, 80)], [randf_range(60, 100), randf_range(40, 80)]]
@@ -111,7 +111,7 @@ func _notification(what: int) -> void: # closing the window or Alt+F4 keeps the 
 func _exit_tree() -> void: # drop every reference that forms a loop, so nothing outlives the engine
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null; p.mark = null
-	hq.drop(); hq.g = null; sht.clear(); sht.g = null; sqd.outs.clear(); mis.clear(); mis.g = null; vol.g = null; shd.clear(); shd.g = null; alm.clear(); alm.g = null; emc.clear(); emc.g = null; lan.clear(); lan.g = null; sto.clear(); sto.g = null; cnd.clear(); cnd.g = null; evt.clear(); evt.g = null; tr.fleet = {}; pln.clear(); pln.g = null; raid.clear(); raid.g = null; awy.clear(); awy.g = null; sqd.g = null; cvy.clear(); cvy.g = null; ext.clear(); ext.g = null; crz.clear(); crz.g = null; spt.clear(); spt.g = null; threats = []; projs = []; ents = []; live = []; wr.clear(); wr.g = null; rep.clear(); rep.g = null; ops.clear(); ops.g = null; haul.g = null; nav.clear(); nav.g = null; yard.clear(); yard.g = null; ros.clear(); ros.g = null; sup_.clear(); sup_.g = null; war.clear(); war.g = null; guide.clear(); guide.g = null; pil.clear(); pil.g = null; grd.clear(); grd.g = null; lit.clear(); lit.g = null; bri.g = null; sat.clear(); sat.g = null; world.grass.g = null; city.g = null; sand.cram.clear(); sand.g = null; fort.clear(); fort.g = null; eye_.clear(); eye_.g = null; col.clear(); col.g = null; world.col = null; opt.g = null; art.g = null; art.tgt = null; grid = {}; pool = {}; sites = [[], []]; spotted = [{}, {}]; points = []; focus = [[], []]; defend = [[], []]; spawn_sel = {}; player = null; shot = null; lock_c = null; cmd.sel = []; cmd.groups = {}; tr.g = null; hunt.clear(); hunt.g = null; fog.contacts = {}; fog.g = null; tech.g = null; save.g = null; drn.clear(); drn.g = null
+	hq.drop(); hq.g = null; sht.clear(); sht.g = null; aam.clear(); aam.g = null; sqd.outs.clear(); mis.clear(); mis.g = null; vol.g = null; shd.clear(); shd.g = null; alm.clear(); alm.g = null; emc.clear(); emc.g = null; lan.clear(); lan.g = null; sto.clear(); sto.g = null; cnd.clear(); cnd.g = null; evt.clear(); evt.g = null; tr.fleet = {}; pln.clear(); pln.g = null; raid.clear(); raid.g = null; awy.clear(); awy.g = null; sqd.g = null; cvy.clear(); cvy.g = null; ext.clear(); ext.g = null; crz.clear(); crz.g = null; spt.clear(); spt.g = null; threats = []; projs = []; ents = []; live = []; wr.clear(); wr.g = null; rep.clear(); rep.g = null; ops.clear(); ops.g = null; haul.g = null; nav.clear(); nav.g = null; yard.clear(); yard.g = null; ros.clear(); ros.g = null; sup_.clear(); sup_.g = null; war.clear(); war.g = null; guide.clear(); guide.g = null; pil.clear(); pil.g = null; grd.clear(); grd.g = null; lit.clear(); lit.g = null; bri.g = null; sat.clear(); sat.g = null; world.grass.g = null; city.g = null; sand.cram.clear(); sand.g = null; fort.clear(); fort.g = null; eye_.clear(); eye_.g = null; col.clear(); col.g = null; world.col = null; opt.g = null; art.g = null; art.tgt = null; grid = {}; pool = {}; sites = [[], []]; spotted = [{}, {}]; points = []; focus = [[], []]; defend = [[], []]; spawn_sel = {}; player = null; shot = null; lock_c = null; cmd.sel = []; cmd.groups = {}; tr.g = null; hunt.clear(); hunt.g = null; fog.contacts = {}; fog.g = null; tech.g = null; save.g = null; drn.clear(); drn.g = null
 func cap(t: int) -> int: return sand.MOST if sand.on() else maxi(0, tech.limit(t) - (0 if t == 1 or demo or S.role == "command" else 1))
 var city # City defence, see city.gd
 var sand # Sandbox, see sandbox.gd
@@ -368,7 +368,8 @@ func fire(u: Ent, i: int, ap: Vector3, tgt: Ent, alt := {}, tm := 0.0) -> bool: 
 			elif w.loft > 0: var h := Vector3(ap.x - mp.x, 0, ap.z - mp.z).normalized(); ld = Vector3(h.x * .25, 1, h.z * .25).normalized() if u.dom == "sea" or w.vls else (h * .7 + Vector3.UP).normalized()
 			o = _proj(w, u, u.team, mp, ld * 45.0 + (u.vel if air else Vector3.ZERO), "missile", maxf(45 if w.guide == "point" else 14, w.rng / w.spd * 2.4 + w.burn)); o.trail = not w.glide; o.mx = w.spd; o.loft = w.loft; o.spd = o.vel.length(); o.tip = w.tvc or w.vls or u.dom == "sea" or not u.unit
 			if u.type == "atgm": o.rise = Vector2(mp.y, maxf(1, Vector2(ap.x - mp.x, ap.z - mp.z).length()))
-			if tgt: o.tgt = tgt
+			if aam.next != null: o.itgt = aam.next; o.hunt = true # at another missile
+			elif tgt: o.tgt = tgt
 			elif w.lock != "air":
 				o.tpt = ap
 				if w.scatter > 0: # unguided: most of the error is along the line of fire, and it grows with the distance
@@ -427,11 +428,18 @@ func _hug(a: Vector3, b: Vector3, L: float) -> Vector3: # a cruise missile follo
 	var h := Vector3(b.x - a.x, 0, b.z - a.z); var D := maxf(1, h.length()); h /= D; var up := (b.y - a.y) / D
 	for k in range(1, 17): var s := L * pow(k / 16.0, 1.6); up = maxf(up, (maxf(0, Map.raw(a.x + h.x * s + Map.ox, a.z + h.z * s + Map.oz)) + 130 - a.y) / s)
 	return a + h * L + Vector3(0, clampf(up, -.25, 2.5) * L, 0)
+const SKIM := 90.0 # metres above the ground a cruise missile keeps on its way
+func _skim(p: Dictionary, b: Vector3, L: float) -> Vector3: # like _hug, but it comes down again behind every hill instead of keeping its height as far as the target. It looks at the ground ahead five times a second
+	var h := Vector3(b.x - p.pos.x, 0, b.z - p.pos.z).normalized()
+	if p.get("sk_t", -1.0) <= p.age:
+		var up := -INF; for k in range(1, 13): var s := L * pow(k / 12.0, 1.6); up = maxf(up, (maxf(0, Map.raw(p.pos.x + h.x * s + Map.ox, p.pos.z + h.z * s + Map.oz)) + SKIM - p.pos.y) / s)
+		p.sk = clampf(up, -.25, 2.5); p.sk_t = p.age + .2
+	return p.pos + h * L + Vector3(0, p.sk * L, 0)
 func _dive(p: Dictionary, dh: float) -> Vector2: # x: how far before its target a cruise missile goes down, y: how high it is there. Behind a hill it comes from above, and it turns too wide to do that late
 	if p.has("dv") and p.dv[1].distance_squared_to(p.tpt) < 2500: return p.dv[0]
 	var h := Vector2(p.pos.x - p.tpt.x, p.pos.z - p.tpt.z) / maxf(1, dh); var up := .05
 	for k in range(1, 61): var s := 60.0 * k; if s < dh: up = maxf(up, (Map.raw(p.tpt.x + h.x * s + Map.ox, p.tpt.z + h.y * s + Map.oz) + 15 + s * .03 - p.tpt.y) / s)
-	up = minf(up, 1.6); var R: float = p.mx * p.mx / maxf(1, p.w.gl * GRAV); var far := maxf(2500, R * 1.5 * 2 * up / (1 + up * up)); p.dv = [Vector2(far, up * far * 1.08), p.tpt]; return p.dv[0]
+	up = minf(up, 1.6); var R: float = p.mx * p.mx / maxf(1, p.w.gl * GRAV); var far := maxf(maxf(700, R), R * 4.0 * up / (1 + up * up)); p.dv = [Vector2(far, up * far * 1.08), p.tpt]; return p.dv[0]
 const GRAV := 9.81; const ROCKET_BURN := 1.1 # seconds; small rockets of aircraft and soldiers
 func _meet(p: Dictionary, c: Vector3, v: Vector3) -> Vector3: # where a missile that keeps its speed meets a target that keeps its course
 	var r: Vector3 = c - p.pos; var s: float = maxf(p.spd, p.mx * .6 if p.age < p.w.burn else 60.0); var a := v.length_squared() - s * s; var b := r.dot(v); var q := b * b - a * r.length_squared()
@@ -459,7 +467,7 @@ func _down(a: Vector3, b: Vector3) -> Vector3: # where the way from a to b goes 
 	return Vector3(b.x, Map.gh(b), b.z)
 func _step_proj(p: Dictionary, dt: float) -> bool: # false = finished
 	p.life -= dt
-	if p.itgt != null: return _step_icpt(p, dt)
+	if p.itgt != null: return aam.step(p, dt) if p.has("hunt") else _step_icpt(p, dt)
 	if p.cos: p.pos += p.vel * dt; return p.life > 0
 	var w: Dictionary = p.w
 	if p.mark != null: # the player locked this unit: a weapon that flies to a point follows it
@@ -482,8 +490,9 @@ func _step_proj(p: Dictionary, dt: float) -> bool: # false = finished
 		if tp == Vector3.INF and p.tpt != Vector3.INF:
 			tp = p.tpt; var dh := Vector2(tp.x - p.pos.x, tp.z - p.pos.z).length()
 			if w.burn <= 0 and not p.arc and not w.glide and w.gl > 0 and w.spd > 0: # cruise missiles
-				if dh > 24000: tp.y += minf(dh * p.loft, w.loftMax if w.loftMax > 0 else maxf(500, dh * .22)); tp = _hug(p.pos, tp, minf(p.mx * 9.0, dh))
-				else: var dv := _dive(p, dh); if dh > dv.x: var to := Vector3(p.pos.x - tp.x, 0, p.pos.z - tp.z) / dh; tp += to * dv.x; tp.y = minf(tp.y + dv.y, p.pos.y + .45 * (dh - dv.x)); tp = _hug(p.pos, tp, clampf(dh - dv.x, 600, p.mx * 9.0))
+				var dv := _dive(p, dh); var on := dh - dv.x; var top: float = tp.y + dv.y
+				if on > maxf(0, top - p.pos.y) * 3.0 + p.mx * 3.0: tp = _skim(p, tp, p.mx * 9.0) # low, until it has to climb for the dive
+				elif on > 0: var to := Vector3(p.pos.x - tp.x, 0, p.pos.z - tp.z) / dh; tp += to * dv.x; tp.y = minf(top, p.pos.y + .45 * on); tp = _hug(p.pos, tp, clampf(on, 600, p.mx * 9.0))
 			else:
 				if p.loft > 0 and (dh > 2500 or w.loftMax <= 0): tp.y += minf(dh * p.loft, w.loftMax if w.loftMax > 0 else maxf(500, dh * .22))
 				if dh > 2500 and not p.arc: tp = _hug(p.pos, tp, minf(p.mx * 9.0, dh))
@@ -877,6 +886,7 @@ func ai_jet(u: Ent, dt: float) -> void:
 			if u.fwd.angle_to(to) < .07 and dist < 900: var ri := _wi(u, func(w): return w.k == "rocket"); if ri >= 0: fire(u, ri, u.pos + u.fwd * 600, null)
 			if gun and u.fwd.angle_to(to) < .07 and dist < 900: fire(u, 0, u.pos + u.fwd * 600, null)
 			if dist < 330 or alt < 140: u.egress = 5; u.ex = Vector3(to.x, 0, to.z).normalized()
+	elif aam.chase.has(u): des = aam.steer(u)
 	elif u.ord.get("esc") != null:
 		des = cvy.jet(u); if not u.op.is_empty(): return
 	else: # nobody to fight: at cruising height, around the air defence its side knows
@@ -1083,7 +1093,7 @@ func player_update(dt: float) -> void:
 		if u.kin == "mlrs" and not art.laid(u) and ready_w(u, i) and u.up_t < 4.9 and art.hint < match_t: art.hint = match_t + 5; hud.msg("Raising the launcher")
 		var w: Dictionary = u.w[i]
 		if w.k == "drone" and w.grp in ["attack", "quad"] and drn.busy(u, w) != null: drn.take(drn.busy(u, w)); return
-		if pil.blocks(u, w) or not pil.release(u, w): continue
+		if aam.takes(u, i) or pil.blocks(u, w) or not pil.release(u, w): continue
 		var ap: Vector3 = pil.point(u, i, aim if not (u.dom == "jet" and w.k == "bullet") else u.pos + u.fwd * 800); var kt: Array = pil.drone_aim(u, ap) if u.kin == "kam" else []
 		if not kt.is_empty(): if fire(u, i, kt[0], kt[1]): hud.msg(opt.t("On its way to %s, %s · {T} follows it") % [kt[2], hud.km(kt[0].distance_to(u.pos))])
 		if not kt.is_empty(): continue
@@ -1131,7 +1141,7 @@ func salvo(t: int, p: Vector3, o) -> bool:
 func my_shots(every := false) -> Array: # every: also those of units that are not selected
 	if state == "cmd":
 		var L := projs.filter(func(p): return p.team == 0 and not p.dead and not p.cos and p.itgt == null and p.w.k != "bullet" and (p.w.k != "shell" or p.w.indirect)); var own := L.filter(func(p): return cmd.sel.has(p.owner)); L.append_array(drn.list.filter(func(e): return e.team == 0 and e.alive and e.wp.dmg > 0).map(func(e): return e.px)); return own if not own.is_empty() and not every else L
-	return drn.list.filter(func(e): return e.alive and e.own != null and e.own.is_player and e.wp.dmg > 0).map(func(e): return e.px) + projs.filter(func(p): return not p.dead and not p.cos and p.itgt == null and p.w.k != "bullet" and p.owner != null and p.owner.is_player)
+	return drn.list.filter(func(e): return e.alive and e.own != null and e.own.is_player and e.wp.dmg > 0).map(func(e): return e.px) + projs.filter(func(p): return not p.dead and not p.cos and (p.itgt == null or p.has("hunt")) and p.w.k != "bullet" and p.owner != null and p.owner.is_player)
 func follow(p: Dictionary) -> void: shot = {p = p, oy = .3, op = -.05, d = clampf(Models.wlen(p.get("vis", "")) * 2.5, 6.0, 20.0), hold = 0.0, at = Vector3.INF, cp = Vector3.INF, txt = "", good = false, dir = p.vel.normalized()}
 func cycle_shot() -> void:
 	var L := my_shots()
@@ -1339,7 +1349,7 @@ func step(dt: float) -> void:
 	if hunt.on(): hunt.update(dt)
 	if sand.on(): sand.step()
 	if city.on(): city.update(dt)
-	tech.update(dt); bri.update(dt); yard.update(dt); guide.update(dt); pil.update(dt); grd.update(dt); sup_.update(dt); war.update(dt); fort.update(dt); drn.update(dt); lit.update(dt); ext.update(dt); crz.update(dt); spt.update(dt); vol.update(); eye_.update(dt); cnd.update(dt); evt.update(dt)
+	tech.update(dt); bri.update(dt); yard.update(dt); guide.update(dt); pil.update(dt); grd.update(dt); sup_.update(dt); war.update(dt); fort.update(dt); drn.update(dt); lit.update(dt); ext.update(dt); crz.update(dt); spt.update(dt); vol.update(); aam.update(dt); eye_.update(dt); cnd.update(dt); evt.update(dt)
 	if not demo: fog.update(dt)
 	_spot(dt); hq.update(dt); for k in abil: abil[k] = maxf(0, abil[k] - dt)
 	miss_w = maxf(0, miss_w - dt); hit_t -= dt; dmg_t = maxf(0, dmg_t - dt * .8)

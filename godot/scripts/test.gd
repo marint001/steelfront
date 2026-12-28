@@ -72,6 +72,7 @@ func run(game) -> void:
 	if part == "lateperf": await lateperf()
 	if part == "stepperf": await stepperf()
 	if part in ["all", "fast"]: await fast()
+	if part in ["all", "aam"]: await aam()
 	if part in ["all", "yards"]: await yards()
 	if part in ["all", "wrecks"]: await wrecks()
 	if part in ["all", "repair"]: await repair()
@@ -1480,9 +1481,9 @@ func _travel_way(a: Vector2) -> void: # one missile site in the middle of the wa
 func _travel_pilot() -> void: # the player's autopilot: climbs, stays level, I goes straight
 	g.hud.to_menu(); g.S.role = "fight"; g.hud.menu.hide(); g.start(); await frames(5); quiet(); g.set_process(true); g.hud.show(); g.awy.straight = false
 	for ty in ["cargo", "lfgt"]:
-		var u: Ent = await airborne(ty, 700); g.guide.put(u.pos.x + Map.ox - 90000, u.pos.z + Map.oz + 30000); await tap(KEY_K); ok(ty + ": K climbs to cruising height", absf(g.pil.hold.alt - maxf(g.awy.cruise(u), 0)) < 700, g.hud.msg_s); await snap("travel_" + ty); g.set_process(false); await sim(200); var y0 := u.pos.y; var lo := y0; var hi := y0; var ny := 0.0
-		for i in 60: await sim(1); lo = minf(lo, u.pos.y); hi = maxf(hi, u.pos.y); ny = maxf(ny, absf(u.fwd.y))
-		ok(ty + ": level flight", u.alive and hi - lo < 250 and y0 > g.awy.cruise(u) - 300 and ny < .1, "%.0f to %.0f m, nose %.1f deg, %.0f km/h" % [lo, hi, rad_to_deg(asin(ny)), u.speed * 3.6]); g.set_process(true); await frames(2)
+		var u: Ent = await airborne(ty, 700); g.guide.put(u.pos.x + Map.ox - 90000, u.pos.z + Map.oz + 30000); await tap(KEY_K); var up: float = g.awy.level(u) if g.pil.hold.fast else g.awy.cruise(u); ok(ty + ": K climbs to cruising height, a fighter higher on a long way", absf(g.pil.hold.alt - up) < 700 and g.pil.hold.fast == (ty == "lfgt"), g.hud.msg_s); await snap("travel_" + ty); g.set_process(false); await sim(110 if g.pil.hold.fast else 200); var y0 := u.pos.y; var lo := y0; var hi := y0; var ny := 0.0
+		for i in 30 if g.pil.hold.fast else 60: await sim(1); lo = minf(lo, u.pos.y); hi = maxf(hi, u.pos.y); ny = maxf(ny, absf(u.fwd.y))
+		ok(ty + ": level flight", u.alive and hi - lo < 250 and y0 > up - 300 and ny < .1, "%.0f to %.0f m, nose %.1f deg, %.0f km/h" % [lo, hi, rad_to_deg(asin(ny)), u.speed * 3.6]); g.set_process(true); await frames(2)
 		var s0: bool = g.awy.straight; await tap(KEY_I); ok(ty + ": I changes the way", g.awy.straight != s0, g.hud.msg_s); g.redeploy(); await frames(2)
 	g.set_process(false)
 func _travel_points() -> void: # points at the start
@@ -3336,7 +3337,9 @@ func roads() -> void: # the corrected roads near Sisophon, the road editor of th
 	while T < 240 and Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz).distance_to(Q) > 80: await sim(1); T += 1; wet = wet or Map.wet(u.pos) and Map.deck(u.pos) == Map.NONE; over = over or Map.deck(u.pos) > Map.NONE
 	ok("a vehicle drives over the new bridge", over and not wet and T < 240, "%.0f s, on the bridge %s, in the water %s" % [T, over, wet])
 	# kept: the same in the next game, whatever the mode
-	var L: Array = X.read(X.path); ok("saved", L.size() == 1 and L[0].op == "link", str(L)); Map.lay_roads([]); ok("gone without the file", Map.br.size() == nb and Map.re.size() == ne); g.bri.clear(); ok("comes back from the file", X.redo(L, Rect2(m, Vector2.ZERO).grow(2000)).is_empty() and Map.br.size() == nb + 1)
+	var L: Array = X.read(X.path); ok("saved", L.size() == 1 and L[0].op == "link", str(L)); var wide := func(f: Dictionary) -> int: f.op = "link"; f.p = L[0].p; Map.lay_roads([f]); return Map.re.filter(func(E): return E.own)[-1].cls
+	var ends := 9; Map.lay_roads([]); for q in [P, Q]: ends = mini(ends, Map.re[Map.nearest_road(q.x, q.y, 60).e].cls)
+	ok("as wide as the widest road it joins", wide.call({id = "own1"}) == ends, "%s m" % Map.ROADW[ends]); ok("also one that an older version saved", wide.call({id = "own1", cls = 2}) == ends); ok("corrections of the project keep theirs", wide.call({id = "gap1", cls = 2}) == 2); Map.lay_roads([]); ok("gone without the file", Map.br.size() == nb and Map.re.size() == ne); g.bri.clear(); ok("comes back from the file", X.redo(L, Rect2(m, Vector2.ZERO).grow(2000)).is_empty() and Map.br.size() == nb + 1)
 	# delete: the new road goes, then an old one with a bridge
 	S.road("rcut"); X.click(m, 40);
 	ok("deleted", Map.br.size() == nb and far.call(P, Q) > 9000, "%s %d %.0f" % [g.hud.msg_s, Map.br.size() - nb, far.call(P, Q)]); X.undo(); ok("taken back", Map.br.size() == nb + 1 and Map.fixes.size() == 1, g.hud.msg_s)
@@ -3453,7 +3456,7 @@ func cramsim() -> void: # how many cruise missiles C-RAMs stop: one gun and two,
 					var to: Vector3 = Vector3(sin(r * 1.9), 0, cos(r * 1.9)) * far; to.y = Map.ghw(to); var a := r * 2.4; var L := []
 					for k in salvo: L.append(_cruise(a + randf_range(-.02, .02), 9000.0 + k * randf_range(20, 160), to + Vector3(randf_range(-20, 20), 0, randf_range(-20, 20))))
 					var s := 0.0; var i0: int = g.intc[0]
-					while s < 30 and L.any(func(p): return not p.dead and not p.gone): g.step(.05); s += .05
+					while s < 60 and L.any(func(p): return not p.dead and not p.gone): g.step(.05); s += .05
 					hit += g.intc[0] - i0; all += salvo; g.projs.clear(); if r % 5 == 0: await frames(1)
 				print("CRAM %d gun, target %4d m away, salvo of %d: %3d%% stopped (%d of %d)" % [n, far, salvo, roundi(100.0 * hit / all), hit, all])
 		for e in G: g.fort._gone(e)
@@ -3471,7 +3474,7 @@ func _alarm_cram(w: Vector2) -> void:
 			for e in G: e.sh = {}; e.hp = 1e9; e.out = false; e.hits = []
 			var to := Vector3(sin(r * 1.9), 0, cos(r * 1.9)) * 200; to.y = Map.ghw(to); var L := []; for k in salvo: L.append(_cruise(r * 2.4, 9000.0 + k * 60, to, wp))
 			var s := 0.0
-			while s < 30 and L.any(func(p): return not p.dead and not p.gone): g.step(.05); s += .05
+			while s < 60 and L.any(func(p): return not p.dead and not p.gone): g.step(.05); s += .05
 			g.projs.clear(); if r % 5 == 0: await frames(1)
 		return float(g.intc[0] - i0) / runs / salvo
 	var A := [_place("ciws", "us", w)]; var one: float = await share.call(A, 1, 40, g.W.kalibr); var four: float = await share.call(A, 4, 24, g.W.cj10); ok("one C-RAM stops most single cruise missiles", one > .8, "%d%%" % (one * 100)); ok("and about half of a salvo of four", four > .36 and four < .75, "%d%%" % (four * 100))
@@ -3522,7 +3525,7 @@ func _alarm_report(w: Vector2) -> void:
 	for i in 300: g.step(.05)
 	ok("small things that hit nothing are not reported", A.last == "", A.last)
 	var c := _place("ciws", "us", w + Vector2(60, 0)); c.hp = 1e9; A.last = ""; var tries := 0
-	while tries < 8 and not "shot down" in A.last: tries += 1; _cruise(0.0, 6000.0, at); for i in 420: g.step(.05)
+	while tries < 8 and not "shot down" in A.last: tries += 1; _cruise(0.0, 6000.0, at); for i in 600: g.step(.05)
 	ok("it also says what was shot down", "shot down by C-RAM" in A.last, A.last); var old: Dictionary = g.save.pack(); old.erase("alarm"); A.unpack(old.get("alarm", [])); ok("old saves", A.marks.is_empty())
 	g.fort._gone(c); var b: Dictionary = g._proj(g.W.mk84, null, 1, at + Vector3(-1000, 1500, 0), Vector3(60, 0, 0), "bomb", 90); b.g = 9.8; var d: Vector3 = A.dest(b); b.pos.y += 3000; while not b.dead and b.pos.y > at.y + 1500: g.step(.05)
 	d = A.dest(b); while g.projs.has(b): g.step(.05)
@@ -3889,8 +3892,10 @@ func _w_aim(from: Vector2, d: float) -> Vector2: # dry land d metres away, in ou
 		for k in 4: g.col.tile(Vector2i(floori((q.x + (k & 1) * 80 - 40) / g.col.T), floori((q.y + (k >> 1) * 80 - 40) / g.col.T)))
 		if g.col.room(l, 40) and Map.in_bounds(l) and Map.height(q.x, q.y) > 2 and Map.river(q.x, q.y) == Map.NONE and g.nav.isle(q.x, q.y) == "" and not g.live.any(func(e): return e.team == 1 and e.pos.distance_to(l) < 30000): return q
 	return Vector2.INF
-func _w_land(L: Array, secs := 700.0) -> Array: # waits until all of these projectiles are down: where they came down, world metres
-	var t := 0.0; while t < secs and L.any(func(p): return not p.gone): g.step(.05); t += .05; if int(t * 20) % 40 == 0: await frames(1)
+func _w_land(L: Array, secs := 1300.0) -> Array: # waits until all of these projectiles are down: where they came down, world metres
+	var t := 0.0; var n := 0
+	while t < secs and L.any(func(p): return not p.gone): # cruise missiles need a quarter of an hour: larger steps while all that are left are far from their place
+		var h := .1 if L.all(func(p): return p.gone or g.alm.kind(p.w) == "cruise" and p.tpt != Vector3.INF and p.pos.distance_to(p.tpt) > 6000) else .05; g.step(h); t += h; n += 1; if n % 40 == 0: await frames(1)
 	return L.map(func(p): return Vector2(p.pos.x + Map.ox, p.pos.z + Map.oz))
 func _w_exact(w: Vector2) -> void: # everything that is guided to a place lands within 5 m of it
 	var worst := 0.0; var all := []; var bad := []; var fly := []; _w_clear()
@@ -4505,6 +4510,80 @@ func fast() -> void: # the remembered places and heights (setting "fast") give t
 	ok("the same units are seen", diff == 0 and seen > 20, "%d of %d seen, %d different" % [seen, all, diff])
 	var off := 0; var n := 0; for u in g.live: if u.dom == "ground" and u.kin != "inf" and u.fall.is_empty() and u.ride == null: n += 1; off += int(absf(u.pos.y - Map.stand(u.pos, .9)) > .6)
 	ok("vehicles stand on the ground", off == 0 and n > 30, "%d of %d not" % [off, n])
+func aam() -> void: # low and slow cruise missiles, planes that shoot down missiles (scripts/aam.gd), planes that climb on a long way. Cases 0 to 5 can run at the same time
+	var C := _case()
+	for i in 6: if C in [-1, i]: await [_aam_low, _aam_ai, _aam_self, _aam_lock, _aam_climb, _aam_pilot][i].call()
+func _aam_low() -> void: # --case=0: speed and height of cruise missiles, stealth
+	for q in [["toma", 250], ["toma_s", 250], ["cj10_t", 250], ["kal_s", 265], ["jassm", 290], ["lrasm", 305], ["kh101", 250]]: ok(q[0] + " is slower than sound", g.W[q[0]].spd == q[1] and g.W[q[0]].spd < 320, "%d km/h" % (g.W[q[0]].spd * 3.6))
+	var w := await _range_(); var n := 0; var all := []
+	for d in [12000.0, 30000.0, 60000.0]:
+		var a := 0.0; while a < TAU and Map.cell(w.x + sin(a) * d, w.y + cos(a) * d) & 16 == 0: a += .2
+		var to := Map.local(w.x + sin(a) * d, w.y + cos(a) * d); to.y = Map.ghw(to); var o: Dictionary = g._proj(g.W.toma_s, null, 0, Vector3(0, Map.gh(Vector3.ZERO) + 3, 0), Vector3(0, 45, 0), "missile", 900); o.mx = o.w.spd; o.spd = 45.0; o.loft = .12; o.tpt = to; o.tip = true; var L := []
+		while g._step_proj(o, .05): L.append(o.pos.y - maxf(0, Map.gh(o.pos)))
+		L.sort(); ok("%d km: low all the way" % (d / 1000), L[L.size() / 2] < 160 and L[-1] < 700, "%.0f m in the middle, %.0f at most" % [L[L.size() / 2], L[-1]]); ok("and it hits", o.pos.distance_to(to) < 5, "%.1f m" % o.pos.distance_to(to)); g._free_proj(o); g.projs.erase(o)
+	var e := _place("rdn", "us", w + Vector2(100, 0)); e.radar = false; var far := {}
+	for k in ["toma", "jassm"]: # how far away the radar finds it, on level ground and so high that no hill is in the way
+		for d in range(34, 2, -1): var p := _cruise(0.0, d * 1000.0, Vector3.ZERO, g.W[k]); p.pos.y += 900; g.alm._eyes(); var hit: bool = g.alm._look(p, 0); g._free_proj(p); g.projs.erase(p); if hit: far[k] = d; break
+	ok("radars find a stealthy one later", far.jassm < far.toma * .55, str(far))
+func _pair(ty: String, t: int, at: Vector3, to: Vector3, f := "us") -> Ent: # a plane in the air
+	var u: Ent = g.make_unit(ty, t, at, 0.0, false, 1, f); u.extra = true; g.ops.lift(u, at.y); u.pos = at; u.fwd = to.normalized(); u.speed = u.d.spd; u.vel = u.fwd * u.speed; g.ops.fill(u); u.rest = 0.0; g.live.append(u); return u
+func _aam_ai() -> void: # --case=1: an AI fighter against cruise missiles
+	var w := await _range_(); var got := 0; var runs := 8; var used := 0; var secs := 0.0; g.cmd.set_auto(1)
+	for r in runs:
+		var to := Vector3(0, Map.gh(Vector3.ZERO), 0); var u := _pair("lfgt", 0, Vector3(3000 * sin(r), 4000, 3000), Vector3(0, 0, 1)); var p := _cruise(r * .1 - .4, 32000.0, to); p.seen = 1e9; p.since = 0.0; var a0: int = g.ops.left(u, g.aam.arm(u)); var s := 0.0
+		while s < 130 and not p.dead and not p.gone: g.step(.05); s += .05; p.seen = 1e9
+		if p.dead and p.pos.distance_to(to) > 60: got += 1
+		used += a0 - maxi(0, g.ops.left(u, 3)); secs += s; g.kill(u, null, true); g.projs.clear(); await frames(1)
+	ok("a fighter stops most single cruise missiles", got >= runs - 2, "%d of %d, %d missiles, %.0f s" % [got, runs, used, secs / runs])
+	var u := _pair("lfgt", 0, Vector3(0, 4000, 0), Vector3(0, 0, 1)); var i: int = g.aam.arm(u); u.res.fill(0); u.ammo[i] = g.aam.KEEP; var p := _cruise(0.0, 15000.0, Vector3(0, 100, -9000)); p.seen = 1e9; p.since = 0.0
+	for k in 60: g.step(.05)
+	ok("it keeps two for aircraft", u.ammo[i] == g.aam.KEEP); u.ammo[i] = 4; p.seen = -1.0; p.since = 0.0; p.pos = u.pos - u.fwd * 9000; g.aam.t = 0.0; g.aam.update(.05); ok("nobody saw it, it is behind: nothing", not g.alm.seen(p) and p.get("shot_at", 0) == 0)
+	p.pos = u.pos + u.fwd * 9000 - Vector3(0, 2500, 0); g.aam.t = 0.0; g.aam.update(.05); ok("in front its own radar finds it", g.alm.seen(p) and p.get("shot_at", 0) == 1)
+	var h: Dictionary = g.projs[-1]; ok("a real AIM-120 flies", h.has("hunt") and h.w.key == "aim120" and h.tgt == null and h.mx <= h.w.spd)
+	var v := _pair("cas", 0, Vector3(0, 4000, 900), Vector3(0, 0, 1)); ok("an A-10 cannot", g.aam.arm(v) < 0)
+func _aam_self() -> void: # --case=2: missiles that come at the plane
+	var w := await _range_(); var N := {front = [0, 0], tries = 0}; var runs := 60
+	for r in runs:
+		var u := _pair("lfgt", 0, Vector3(0, 5000, 0), Vector3(0, 0, 1)); u.flares = 0; u.d = u.d.duplicate(); u.d.ew = 0.0; var p: Dictionary = g._proj(g.W.r77, null, 1, u.pos + Vector3(0, 0, 13000), Vector3(0, 0, -400), "missile", 60); p.tgt = u; p.mx = p.w.spd; p.spd = 400.0; var s := 0.0
+		while s < 30 and not p.dead and not p.gone and u.alive: g.step(.05); s += .05
+		N.front[0] += 1; if p.get("tried", false): N.tries += 1
+		if p.dead and u.alive and p.tgt == u: N.front[1] += 1
+		if u.alive: g.kill(u, null, true)
+		g.projs.clear(); if r % 5 == 0: await frames(1)
+	ok("a pilot tries it", N.tries > runs * .6, str(N)); ok("and it works now and then, not often", N.front[1] >= 2 and N.front[1] < runs * .35, "%d of %d stopped" % [N.front[1], runs])
+	var u := _pair("lfgt", 0, Vector3(0, 5000, 0), Vector3(0, 0, 1)); var p: Dictionary = g._proj(g.W.r77, null, 1, u.pos - Vector3(0, 0, 9000), Vector3(0, 0, 900), "missile", 60); p.tgt = u; g.aam.t = 0.0; g.aam.update(.05); ok("not at one from behind", not p.has("tried"))
+func _aam_lock() -> void: # --case=3: the player locks missiles with Ctrl
+	g.S.size = 1; g.S.role = "fight"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); await frames(5); quiet(); g.set_process(true); g.hud.show(); var u: Ent = await airborne("lfgt", 4000); g.set_process(false); var i: int = g.aam.arm(u); ok("the F-16 has a missile for it", i >= 0)
+	var p := _cruise(0.0, 1.0, u.pos + u.fwd * 12000, g.W.kalibr); p.pos = u.pos + u.fwd * 12000 - Vector3(0, 1500, 0); p.tpt = u.pos - u.fwd * 60000; p.vel = -u.fwd * 250; p.seen = 1e9; g.cam_dir = (p.pos - g.cam.position).normalized()
+	g.pil.key(); ok("Ctrl locks a cruise missile", g.aam.pin != null and is_same(g.aam.pin, p) and g.pil.pin == null, g.hud.msg_s); g.match_t += 1.0; p.seen = 1e9; ok("ready", g.aam.why(u, u.w[i]) == "", g.aam.why(u, u.w[i])); g.set_process(true); g.still = true; await frames(4); await snap("aam_lock"); g.still = false; g.set_process(false)
+	var a0 := u.ammo[i]; ok("the button fires at it", g.aam.takes(u, i) and u.ammo[i] == a0 - 1 and is_same(g.projs[-1].itgt, p)); ok("T can follow it", g.my_shots().any(func(q): return is_same(q, g.projs[-1]))); u.cool[i] = 0.0; g.aam.takes(u, i); ok("one at a time", u.ammo[i] == a0 - 1); g.shot = null
+	var h: Dictionary = g.projs[-1]; var s := 0.0
+	while s < 40 and not h.gone and not p.dead and g._step_proj(h, .05): s += .05; p.pos += p.vel * .05
+	ok("it gets there", h.pck < 400 or p.dead, "%.0f s, %s" % [s, "shot down" if p.dead else "missed"]); g.projs.clear(); g.aam.update(.05); ok("the lock ends with it", g.aam.pin == null or not p.dead); g.aam.pin = null
+	var m: Dictionary = g._proj(g.W.r77, null, 1, u.pos + u.fwd * 8000, -u.fwd * 900, "missile", 60); m.tgt = u; g.cam_dir = u.fwd; ok("the warning names Ctrl", g.aam.helps(u)); g.pil.key(); ok("Ctrl locks one that comes at me", g.aam.pin != null and is_same(g.aam.pin, m)); g.pil.key(); ok("again lets go", g.aam.pin == null)
+	m.seen = -1.0; m.tgt = null; ok("a missile nobody sees cannot be locked", not g.aam.key())
+	var e := _foe("lfgt", Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz)); e.pos = u.pos + u.fwd * 9000; g.spotted[0][e] = 1e9; g.cam_dir = (e.center() - g.cam.position).normalized(); g.pil.key(); ok("aircraft as before", g.pil.pin == e and g.aam.pin == null)
+func _aam_climb() -> void: # --case=4: AI planes with a target far away climb, get fast up there, and strike from there or come down
+	var w := await _range_(); for s in g.sites[1]: for e in s.structs: if e.aux: g.kill(e, null)
+	var B: Array = []; for s in g.sites[1]: for e in s.structs: if e.alive and not e.aux and g.rep.works(e, true): B.append(e)
+	var T: Ent = B[0]; for q in ["lfgt", "sbomb"]:
+		var at := Vector2(T.pos.x + Map.ox, T.pos.z + Map.oz); var from := at; for a in 40: var p := at + Vector2.from_angle(a * .5) * 120000; if Map.in_bounds(Map.local(p.x, p.y)) and Map.cell(p.x, p.y) & 16: from = p; break
+		var u := _pair(q, 0, Map.local(from.x, from.y, 1200), T.pos - Map.local(from.x, from.y)); u.ord = g.tr.order_at(at.x, at.y, T); var top := 0.0; var v := 0.0; var s := 0.0; var fired := [-1.0, 0.0]; var hp := T.hp; var row := []
+		while s < 520 and u.alive and fired[0] < 0:
+			g.step(.1); s += .1; top = maxf(top, u.pos.y); v = maxf(v, u.speed); T.hp = hp
+			for p in g.projs: if p.owner == u and p.w.k in ["bomb", "missile", "bullet"] and p.tgt == null or p.owner == u and p.tgt == T: fired = [u.pos.distance_to(T.pos), u.pos.y]
+			if roundi(s * 10) % 200 == 0: row.append("%.1f km %d" % [u.pos.y / 1000, u.speed * 3.6]); await frames(1)
+		ok(u.d.n + " climbs and gets fast", top > g.awy.cruise(u) + 1500 and v / g.sound(top) > u.d.fly.mach * .9, "%.0f m, Mach %.2f" % [top, v / g.sound(top)]); ok("and attacks", fired[0] > 0, "from %.1f km away, %.0f m high, after %.0f s · every 20 s: %s" % [fired[0] / 1000, fired[1], s, ", ".join(row)]); g.kill(u, null, true); g.projs.clear()
+func _aam_pilot() -> void: # --case=5: the player's autopilot does the same on a long way
+	g.S.size = 1; g.S.role = "fight"; g.hud.menu.hide(); g.start(); await frames(5); quiet(); g.set_process(true); var u: Ent = await airborne("lfgt", 900); var to := Vector2.ZERO; for k in 63: # a place in our own country, 125 km away
+		var q := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz) + Vector2.from_angle(k * .1) * 125000; var L := Map.local(q.x, q.y); if Map.in_bounds(L) and Map.in_bounds(L + (L - u.pos).normalized() * 20000) and Map.cell(q.x, q.y) & 16 and not g.city.shut(u, L): to = q; break
+	g.guide.put(to.x, to.y); await tap(KEY_K); g.set_process(false); ok("K on a long way: high and fast", g.pil.hold.get("fast", false) and g.pil.hold.alt > g.awy.cruise(u) + 1500, g.hud.msg_s)
+	var v := 0.0; var top := 0.0; var s := 0.0; while s < 400 and u.alive and g.pil.hold.get("fast", false): g.step(.05); s += .05; v = maxf(v, u.speed); top = maxf(top, u.pos.y); if roundi(s * 20) % 200 == 0: await frames(1)
+	var left := Vector2(g.guide.mark.x - u.pos.x - Map.ox, g.guide.mark.z - u.pos.z - Map.oz).length(); ok("fast up there", v > u.d.maxSpd * 1.2, "Mach %.2f at %.0f m" % [v / g.sound(top), top]); ok("it brakes in time", left > 20000 and left < 90000, "%.0f km left after %.0f s" % [left / 1000, s])
+	s = 0.0; while s < 150 and Vector2(g.guide.mark.x - u.pos.x - Map.ox, g.guide.mark.z - u.pos.z - Map.oz).length() > 4000: g.step(.05); s += .05; if roundi(s * 20) % 200 == 0: await frames(1)
+	ok("and is down at its cruising height when it gets there", u.alive and u.pos.y < g.awy.cruise(u) + 1000 and u.speed < u.d.maxSpd * 1.2, "%.0f m, %.0f km/h of %.0f, after %.0f s" % [u.pos.y, u.speed * 3.6, u.d.maxSpd * 3.6, s])
+	g.redeploy(); await frames(2); g.set_process(true); u = await airborne("lfgt", 900); g.guide.put(u.pos.x + Map.ox - 20000, u.pos.z + Map.oz); await tap(KEY_K); ok("a short way as before", not g.pil.hold.get("fast", false))
+
 func stepperf() -> void: # milliseconds of the rules alone in a large battle, 5 minutes in: --size=, --every, --slow. --two with a second commander, --steps= steps measured, --warm= steps of 0.1 s before that
 	var n := 400; var warm := 3000
 	for a in OS.get_cmdline_user_args():
