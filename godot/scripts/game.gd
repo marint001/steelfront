@@ -340,7 +340,7 @@ func _free_proj(p: Dictionary) -> void:
 func _proj(w: Dictionary, u, team: int, p: Vector3, v: Vector3, vis: String, life: float) -> Dictionary:
 	vis = look_of(w, u, vis)
 	var o := {w = w, team = team, owner = u, pos = p, vel = v, vis = vis, life = life, g = 0.0, tgt = null, tpt = Vector3.INF, trail = false, turn = 0.0, mx = 0.0, spd = 0.0, loft = 0.0, gb = false, tt = 0.0, dead = false, gone = false, cos = false, itgt = null, pk = 0.0, claim = 0, city = null, off = Vector3.ZERO, age = 0.0, acc = -1.0, tip = w.tvc, arc = false, mark = null, duel = false, k = 0.0, tof = 0.0, dir = Vector3.UP, pck = 1e18, jk = -1.0, rot = randf() * TAU, lit = null, due = 0.0, hot = 0.0, no = projs.size(), node = _pnode(vis)}
-	o.node.position = p; projs.append(o); return o
+	o.wing = o.node.has_meta("wings"); o.node.position = p; projs.append(o); return o
 func fire(u: Ent, i: int, ap: Vector3, tgt: Ent, alt := {}, tm := 0.0) -> bool: # alt: another round from the same gun; tm: seconds a shell has to fly, see volley.gd
 	if i >= u.w.size() or not ready_w(u, i) or u.gnd: return false
 	var w: Dictionary = u.w[i] if alt.is_empty() else alt; var mp := u.center(); var tube := Vector3.ZERO
@@ -397,9 +397,11 @@ func seg_d2(a: Vector3, b: Vector3, c: Vector3) -> float: return Geometry3D.get_
 func upd_projs(dt: float) -> void:
 	var keep := []; aimed = nat != null and nat.fits(grid); if aimed: nat.aim()
 	for p in projs:
-		if few and not p.dead and far_shot(p):
-			if (tick + p.no) % each != 0: p.due += dt; keep.append(p); continue
-		var dt1: float = dt + p.due; p.due = 0.0
+		var dt1 := dt
+		if p.w.k == "missile": # the others are never far away
+			if few and not p.dead and far_shot(p):
+				if (tick + p.no) % each != 0: p.due += dt; keep.append(p); continue
+			dt1 += p.due; p.due = 0.0
 		if not p.dead and _step_proj(p, dt1): keep.append(p); _proj_fx(p, dt1)
 		else: _free_proj(p)
 	projs = keep; aimed = false
@@ -408,13 +410,14 @@ func _beside(p: Vector3) -> Array: # everybody in the square of 800 m and the ne
 	for i in range(-1, 2): for k in range(-1, 2): var l = grid.get(g + Vector2i(i, k)); if l != null: L.append_array(l)
 	return L
 func _proj_fx(p: Dictionary, dt: float) -> void:
-	p.node.position = p.pos; var f: Vector3 = p.vel.normalized(); if f.length_squared() > .5: p.node.basis = Basis.looking_at(-f, Vector3.RIGHT if absf(f.y) > .98 else Vector3.UP)
-	if p.node.has_meta("wings"): # a glide bomb falls clear of the plane, then its wings swing out
-		var k := 1.0 - smoothstep(.5, 1.3, p.age); for q in p.node.get_meta("wings"): q[0].rotation.y = q[1] * k
-	if p.w.spin > 0: p.rot = fmod(p.rot + p.w.spin * TAU * dt, TAU); p.node.basis *= Basis(Vector3(0, 0, 1), p.rot) # clockwise seen from behind
+	var n: Node3D = p.node; var v: Vector3 = p.vel; var f := v.normalized(); var b := Basis.looking_at(-f, Vector3.RIGHT if absf(f.y) > .98 else Vector3.UP) if f.length_squared() > .5 else n.basis
+	if p.w.spin > 0: p.rot = fmod(p.rot + p.w.spin * TAU * dt, TAU); b *= Basis(Vector3(0, 0, 1), p.rot) # clockwise seen from behind
+	n.transform = Transform3D(b, p.pos)
+	if p.wing: # a glide bomb falls clear of the plane, then its wings swing out
+		var k := 1.0 - smoothstep(.5, 1.3, p.age); for q in n.get_meta("wings"): q[0].rotation.y = q[1] * k
 	if p.lit != p.trail: # flame and smoke stop together
 		p.lit = p.trail
-		if p.node.has_meta("fire"): for o in p.node.get_meta("fire"): o.visible = p.trail
+		if n.has_meta("fire"): for o in n.get_meta("fire"): o.visible = p.trail
 	if p.trail:
 		p.tt -= dt
 		if p.tt <= 0 and near_cam(p.pos, 9000): # the smoke starts behind the flame, so that the missile itself stays in view
@@ -507,11 +510,11 @@ func _step_proj(p: Dictionary, dt: float) -> bool: # false = finished
 	elif w.smart: ext.steer(p, dt)
 	elif w.k == "rocket": p.age += dt; p.trail = p.age < ROCKET_BURN
 	elif p.gb: p.vel = turn_to(p.vel.normalized(), (p.tpt - p.pos).normalized(), w.gl * 9.81 / maxf(40, p.vel.length()) * dt) * p.vel.length()
-	if p.g > 0: p.vel.y -= p.g * dt
-	var a: Vector3 = p.pos; p.pos += p.vel * dt; var b: Vector3 = p.pos; var h := Map.gh(b); var wall: Vector3 = col.shot(p, a, b, h); if wall != Vector3.INF: b = wall; p.pos = b
-	var sl: float = p.vel.length() * dt
-	for e: Ent in nat.meet(a, b, p.team) if aimed else _beside(b):
-		if e.team == p.team or e == p.owner or not e.alive: continue
+	var v: Vector3 = p.vel; if p.g > 0: v.y -= p.g * dt; p.vel = v
+	var a: Vector3 = p.pos; var b := a + v * dt; p.pos = b; var h := Map.gh(b); var wall: Vector3 = col.shot(p, a, b, h); if wall != Vector3.INF: b = wall; p.pos = b
+	var sl := v.length() * dt; var tm: int = p.team; var own = p.owner
+	for e: Ent in nat.meet(a, b, tm) if aimed else _beside(b):
+		if e.team == tm or e == own or not e.alive: continue
 		if hulled(e):
 			var at := hull_hit(e, a, b); if at != Vector3.INF: p.pos = at; impact(p, e, "unit"); return false
 			continue

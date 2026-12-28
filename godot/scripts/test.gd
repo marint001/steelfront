@@ -4761,7 +4761,7 @@ func native() -> void: # the library loads, and every function in it gives the s
 func native_map(_c: int) -> void: pass # cases 0 to 9: the ground, sf_map.cpp
 func native_units(c: int) -> void: # cases 10 to 19: units and projectiles, sf_units.cpp
 	if Native.there(): # a battle of 128 on each side, looked at every few steps. Each case about half a minute
-		for i in 1: if c in [-1, 10 + i]: await [_nat_lists][i].call()
+		for i in 2: if c in [-1, 10 + i]: await [_nat_lists, _nat_shots][i].call()
 		if c in [-1, 19]: await _twice()
 var clocks := {} # {part of the game: {number in it: value}}: all timers and counters as they were before the first battle
 func _clocks() -> void: # new_match does not start all of them again, so without this two battles never go the same way
@@ -4774,7 +4774,7 @@ func _clocks() -> void: # new_match does not start all of them again, so without
 	for q in clocks: for n in clocks[q]: var x = clocks[q][n]; q.set(n, x.duplicate() if x is Array or x is Dictionary else x)
 func _battle(sz: int) -> void: # a battle of two computers with the same chance every time. No frames in between, they use up random numbers too
 	g.set_process(false); g.hud.menu.hide(); g.S.prog = false; g.S.size = sz; g.S.start = 10; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.S.side = "th"
-	_walls(); g.col.tiles.clear(); _clocks(); g._origin(0, 0); seed(5); g.start(); g._origin(0, 0); g.cam.position = Vector3(0, 9000, 0); g.cmd.set_auto(2); g.set_process(false)
+	_walls(); g.col.tiles.clear(); _clocks(); g._origin(0, 0); g.cam.position = Vector3(0, 9000, 0); seed(5); g.start(); g._origin(0, 0); g.cam.position = Vector3(0, 9000, 0); g.cmd.set_auto(2); g.set_process(false)
 func _walls() -> void: for k in g.col.wait.keys(): g.col.tile(k) # the walls of houses are made by other threads: wait for them, or the speed of the PC decides
 func _sum() -> Array: # where everybody is and how he is
 	var L := []; for e: Ent in g.ents: L.append([e.type, e.pos.x + Map.ox, e.pos.y, e.pos.z + Map.oz, e.hp, e.yaw, e.tgt.type if e.tgt != null else "", e.t, e.gt, e.goal, e.op.get("st"), e.due, e.speed, e.path.size(), e.av_t])
@@ -4827,8 +4827,33 @@ func _nat_lists() -> void: # who is far, who is near whom, who sees whom, who ho
 		var S := [g.spotted[0].duplicate(), g.spotted[0].duplicate()]; for e in S[0].keys(): if not e.alive: S[0].erase(e)
 		NU.bury(S[1]); _same("the dead are not spotted", S[0], S[1]); _both(true); g._cells()
 	print("SIM somebody at a flag %d times" % tried["at flags"]); _judge(["living units", "dead ones left", "squares", "their order", "who is far away", "who is around", "nobody around", "who could see it", "who is spotted", "which building is seen", "chosen target", "soldiers at flags", "the dead are not spotted"])
+func _hits(L: Array, p: Dictionary, a: Vector3, b: Vector3) -> Array: # whom _step_proj would hit on the way from a to b, in that order
+	var out := []; var sl := a.distance_to(b)
+	for e: Ent in L:
+		if e.team == p.team or e == p.owner or not e.alive: continue
+		if g.hulled(e): if g.hull_hit(e, a, b) != Vector3.INF: out.append(e)
+		if g.hulled(e): continue
+		var c := e.center(); if c.distance_squared_to(b) <= (sl + e.r + 10) * (sl + e.r + 10) and g.seg_d2(a, b, c) < pow(e.r + (2.5 if e.dom == "drone" else 0.0), 2): out.append(e)
+	return out
+func _nat_shots() -> void: # what a projectile meets on its way
+	NU = g.nat_; Native.use(true); await _battle(128); for i in 300: g.step(.1)
+	var hit := 0
+	for turn in 60:
+		await frames(1); for i in 7: g.step([.1, .05, .025][turn % 3])
+		if turn % 9 == 4: var o: Ent = g.live[randi() % g.live.size()]; g._origin(o.pos.x + Map.ox, o.pos.z + Map.oz)
+		_fresh_lists(); _both(false); g.grid = {}; g._cells(); var gd: Dictionary = g.grid; _both(true); g._cells(); var gn: Dictionary = g.grid
+		for e in g.live: if e.dom != "struct": e.pos += g.fx.rv(20) # they moved since the lists were made
+		_same("the lists fit", true, NU.fits(gn)); _same("somebody else's lists do not", false, NU.fits(gd)); NU.aim(); var L := []
+		for p in g.projs: L.append([p, p.pos, p.pos + p.vel * .05])
+		for i in 400: # aimed at somebody, long and short steps, just past him or through him
+			var e: Ent = g.live[randi() % g.live.size()]; var c: Vector3 = e.center() + g.fx.rv(e.r * 1.2); var d: Vector3 = g.fx.rv(1).normalized() * [3.0, 40.0, 120.0][i % 3]; var k := randf_range(-.1, 1.1); L.append([{team = 1 - e.team if i % 5 > 0 else e.team, owner = null}, c - d * k, c + d * (1 - k)])
+		for q in L:
+			g.grid = gd; var A := _hits(g._beside(q[2]), q[0], q[1], q[2]); g.grid = gn; hit += int(not A.is_empty()); _same("what a shot meets", A, _hits(NU.meet(q[1], q[2], q[0].team), q[0], q[1], q[2]))
+		g._cells()
+	print("SIM %d hits" % hit); _judge(["the lists fit", "somebody else's lists do not", "what a shot meets"])
 func _twice() -> void: # the whole battle in GDScript and in C++: everybody is at the same place after every step, with the same health, target and timers
 	var R := []; var w: bool = Native.want; var n := 700; var took := []
+	Native.use(false); await _battle(128); for i in 60: _walls(); g.step(.1) # both begin with what the same battle left behind
 	for way in [false, true]:
 		Native.use(way); await _battle(128); var S := []; var T := Time.get_ticks_msec()
 		for i in n:
