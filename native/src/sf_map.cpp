@@ -39,23 +39,24 @@ void SFMap::set_rivers(const Array &riv, const Dictionary &vhash, int64_t w) {
 	rcell.v.resize(n); for (auto &s : rcell.start) s /= 2;
 }
 void SFMap::set_bridges(const Array &list, const Dictionary &bhash, const PackedByteArray &mask) {
-	br.clear(); vmask_ = mask; vmask = vmask_.ptr();
+	br.clear(); vmask_old = vmask_; vmask_ = mask; vmask = vmask_.ptr();
 	for (int64_t k = 0; k < list.size(); k++) { Dictionary B = list[k]; br.push_back({ B["a"], B["d"], B["L"], B["w"], B["ya"], B["yb"], (int)(int64_t)B["e"], B["up"] }); }
 	bcell.take(bhash);
 }
 void SFMap::set_up(int64_t id, bool up) { // the gap of a road is the number of its bridges that are down
 	if (id < 0 || id >= (int64_t)br.size() || br[id].up == up) return;
-	br[id].up = up; if (br[id].road < (int)re.size()) re[br[id].road].gap += up ? -1 : 1;
+	br[id].up = up; if (net && br[id].road < (int)net->re.size()) net->re[br[id].road].gap += up ? -1 : 1;
 }
 void SFMap::set_roads(const Array &nodes, const Array &list, const Array &adj, const Dictionary &rhash) { // after set_bridges
-	re.clear(); radj.clear(); rx.clear(); rz.clear(); road.take(rhash);
-	for (int64_t i = 0; i < nodes.size(); i++) { Array q = nodes[i]; rx.push_back(q[0]); rz.push_back(q[1]); PackedInt32Array l = adj[i]; radj.emplace_back(l.ptr(), l.ptr() + l.size()); }
+	std::unique_ptr<Roads> R(new Roads); R->cells.take(rhash);
+	for (int64_t i = 0; i < nodes.size(); i++) { Array q = nodes[i]; R->rx.push_back(q[0]); R->rz.push_back(q[1]); PackedInt32Array l = adj[i]; R->radj.emplace_back(l.ptr(), l.ptr() + l.size()); }
 	for (int64_t k = 0; k < list.size(); k++) {
 		Dictionary E = list[k]; Road r{ (int)(int64_t)E["a"], (int)(int64_t)E["b"], (int)(int64_t)E["cls"], 0, 0, E["len"], E["p"], E["cum"] };
 		for (int64_t i = 0; i + 1 < r.p.size(); i += 2) r.land |= 1 << (cell(r.p[i], r.p[i + 1]) & 7);
-		re.push_back(r);
+		R->re.push_back(r);
 	}
-	for (auto &B : br) if (!B.up && B.road < (int)re.size()) re[B.road].gap++;
+	for (auto &B : br) if (!B.up && B.road < (int)R->re.size()) R->re[B.road].gap++;
+	net_now.store(R.get(), std::memory_order_release); net_old = std::move(net); net = std::move(R);
 }
 void SFMap::set_pows(const PackedFloat64Array &a, const PackedFloat64Array &b) { for (int i = 0; i < 17; i++) p16[i] = a[i]; for (int i = 0; i < 13; i++) p12[i] = b[i]; }
 
@@ -146,29 +147,29 @@ bool SFMap::los(const Vector3 &a, const Vector3 &b) const {
 // ---------------- map.gd, roads ----------------
 static const double ROADW[] = { 11.0, 8.5, 7.0 }, ROADCOST[] = { 1.0, 1.08, 1.2 }; // as in map.gd
 static constexpr double GAP = 4000.0;
-double SFMap::seg_(int32_t k, int32_t i, double x, double z, double &px, double &pz, double &s) const { // _seg
-	const Road &E = re[k]; const double *p = E.p.ptr() + (int64_t)i * 2; double ax = p[0], az = p[1], dx = p[2] - ax, dz = p[3] - az, L = dx * dx + dz * dz, t = L > 0 ? clamp(((x - ax) * dx + (z - az) * dz) / L, 0, 1) : 0.0;
+double SFMap::seg_(const Roads &R, int32_t k, int32_t i, double x, double z, double &px, double &pz, double &s) const { // _seg
+	const Road &E = R.re[k]; const double *p = E.p.ptr() + (int64_t)i * 2; double ax = p[0], az = p[1], dx = p[2] - ax, dz = p[3] - az, L = dx * dx + dz * dz, t = L > 0 ? clamp(((x - ax) * dx + (z - az) * dz) / L, 0, 1) : 0.0;
 	px = ax + dx * t; pz = az + dz * t; s = E.cum.ptr()[i] + std::sqrt(L) * t; return std::sqrt((px - x) * (px - x) + (pz - z) * (pz - z));
 }
 PackedFloat64Array SFMap::nearest_road(double x, double z, double max_r) const { // [road, stretch, distance, x, z, metres along the road]
-	int64_t gx = flo(x / RC), gz = flo(z / RC), rs = (int64_t)std::ceil(max_r / RC); double bd = max_r, B[6]; bool got = false;
+	int64_t gx = flo(x / RC), gz = flo(z / RC), rs = (int64_t)std::ceil(max_r / RC); double bd = max_r, B[6]; bool got = false; const Roads &R = roads(); const auto &road = R.cells;
 	for (int64_t r = 0; r <= rs; r++) {
 		if (got && bd < (r - 1) * RC) break;
 		for (int64_t i = -r; i <= r; i++) for (int64_t j = -r; j <= r; j += i == -r || i == r || r == 0 ? 1 : 2 * r) { // only the rim of the square
 			int32_t a, b; if (!road.find(gx + i, gz + j, a, b)) continue;
-			for (; a < b; a += 2) { double px, pz, s, d = seg_(road.v[a], road.v[a + 1], x, z, px, pz, s); if (d < bd) { bd = d; got = true; B[0] = road.v[a]; B[1] = road.v[a + 1]; B[2] = d; B[3] = px; B[4] = pz; B[5] = s; } }
+			for (; a < b; a += 2) { double px, pz, s, d = seg_(R, road.v[a], road.v[a + 1], x, z, px, pz, s); if (d < bd) { bd = d; got = true; B[0] = road.v[a]; B[1] = road.v[a + 1]; B[2] = d; B[3] = px; B[4] = pz; B[5] = s; } }
 		}
 	}
 	PackedFloat64Array out; if (got) { out.resize(6); std::copy(B, B + 6, out.ptrw()); }
 	return out;
 }
 bool SFMap::on_road(double x, double z, double m) const {
-	int32_t a, b; if (!road.find(flo(x / RC), flo(z / RC), a, b)) return false;
-	for (; a < b; a += 2) { double px, pz, s; if (seg_(road.v[a], road.v[a + 1], x, z, px, pz, s) < ROADW[re[road.v[a]].cls] * .5 + m) return true; }
+	const Roads &R = roads(); const auto &road = R.cells; int32_t a, b; if (!road.find(flo(x / RC), flo(z / RC), a, b)) return false;
+	for (; a < b; a += 2) { double px, pz, s; if (seg_(R, road.v[a], road.v[a + 1], x, z, px, pz, s) < ROADW[R.re[road.v[a]].cls] * .5 + m) return true; }
 	return false;
 }
 PackedInt32Array SFMap::search(int64_t ka, double as, int64_t kb, double bs, double bx, double bz, int64_t ban) const { // _search without its memory: [junction, road that leads there, ...]. The heap is the one of the script, so equal ways are chosen alike
-	const size_t N = rx.size(); std::vector<double> g(N, 1e18); std::vector<int32_t> prev(N, -1), pe(N, -1); std::vector<char> done(N, 0); std::vector<std::pair<double, int32_t>> heap; const Road &ea = re[ka], &eb = re[kb];
+	const Roads &R = roads(); const auto &re = R.re; const auto &rx = R.rx, &rz = R.rz; const size_t N = rx.size(); std::vector<double> g(N, 1e18); std::vector<int32_t> prev(N, -1), pe(N, -1); std::vector<char> done(N, 0); std::vector<std::pair<double, int32_t>> heap; const Road &ea = re[ka], &eb = re[kb];
 	auto push = [&](int32_t n, double f) { size_t i = heap.size(); heap.emplace_back(f, n); while (i > 0) { size_t p = (i - 1) >> 1; if (heap[p].first <= heap[i].first) break; std::swap(heap[p], heap[i]); i = p; } };
 	auto hf = [&](int32_t n) -> double { return Vector2(rx[n] - bx, rz[n] - bz).length(); };
 	g[ea.a] = as; push(ea.a, as + hf(ea.a)); if (ea.len - as < g[ea.b]) { g[ea.b] = ea.len - as; push(ea.b, g[ea.b] + hf(ea.b)); }
@@ -183,7 +184,7 @@ PackedInt32Array SFMap::search(int64_t ka, double as, int64_t kb, double bs, dou
 		if (done[n]) continue;
 		done[n] = 1; if (n == eb.a && g[n] + bs < gc) { gc = g[n] + bs; goal = n; }
 		if (n == eb.b && g[n] + eb.len - bs < gc) { gc = g[n] + eb.len - bs; goal = n; }
-		for (int32_t k : radj[n]) {
+		for (int32_t k : R.radj[n]) {
 			const Road &E = re[k]; int32_t m = E.a == n ? E.b : E.a; double c = g[n] + E.len * ROADCOST[E.cls] + E.gap * GAP + (ban > 0 && (E.land & 1 << ban) ? E.len * 12 : 0.0);
 			if (c < g[m]) { g[m] = c; prev[m] = n; pe[m] = k; push(m, c + hf(m)); }
 		}
@@ -197,7 +198,7 @@ void SFMap::slice(const Road &E, double s0, double s1, std::vector<double> &out)
 	else for (int64_t i = m - 1; i >= 0; i--) if (c[i] < s0 - 1 && c[i] > s1 + 1) { out.push_back(p[i * 2]); out.push_back(p[i * 2 + 1]); }
 }
 PackedFloat64Array SFMap::along(const PackedFloat64Array &A, const PackedFloat64Array &B, const PackedInt32Array &P) const { // second half of route(): the points along the way that search() found, and as the last number how long it is. A, B: what nearest_road() says
-	std::vector<double> out{ A[3], A[4] }; const Road &ea = re[(int64_t)A[0]], &eb = re[(int64_t)B[0]]; int64_t n = P.size() / 2;
+	const Roads &R = roads(); const auto &re = R.re; const auto &rx = R.rx, &rz = R.rz; std::vector<double> out{ A[3], A[4] }; const Road &ea = re[(int64_t)A[0]], &eb = re[(int64_t)B[0]]; int64_t n = P.size() / 2;
 	if (n == 0) slice(ea, A[5], B[5], out);
 	else {
 		auto node = [&](int32_t k) { out.push_back(rx[k]); out.push_back(rz[k]); };
@@ -234,12 +235,12 @@ Vector2 SFMap::leg(const Vector2 &a, const Vector2 &b, int64_t ban) const { // s
 }
 bool SFMap::by_bridge(const Vector3 &p) const { int64_t i = vc(p.x + ox, p.z + oz); return i >= 0 && (vmask[i] & 2); }
 Array SFMap::reach(const PackedFloat64Array &S, bool all) const { // the search of _reach: [metres to every junction, the road that leads there]. S: [junction, metres, ...] where it starts
-	size_t N = rx.size(); PackedFloat64Array D_; PackedInt32Array V_; D_.resize(N); V_.resize(N); double *D = D_.ptrw(); int32_t *via = V_.ptrw(); std::fill(D, D + N, 1e18); std::fill(via, via + N, -1); std::vector<std::vector<int32_t>> bk;
+	const Roads &R = roads(); const auto &re = R.re; size_t N = R.rx.size(); PackedFloat64Array D_; PackedInt32Array V_; D_.resize(N); V_.resize(N); double *D = D_.ptrw(); int32_t *via = V_.ptrw(); std::fill(D, D + N, 1e18); std::fill(via, via + N, -1); std::vector<std::vector<int32_t>> bk;
 	auto put = [&](double c, int32_t n) { size_t b = (size_t)(c / 2000); if (bk.size() <= b) bk.resize(b + 1); bk[b].push_back(n); };
 	for (int64_t i = 0; i + 1 < S.size(); i += 2) { int32_t n = (int32_t)S[i]; double c = S[i + 1]; if (c < D[n]) D[n] = c; if (c == D[n]) put(c, n); }
 	for (size_t i = 0; i < bk.size(); i++) while (!bk[i].empty()) {
 		int32_t a = bk[i].back(); bk[i].pop_back(); double d = D[a]; if ((size_t)(d / 2000) != i) continue;
-		for (int32_t k : radj[a]) { const Road &E = re[k]; if (!all && E.gap > 0) continue; int32_t m = E.a == a ? E.b : E.a; double c = d + E.len; if (c >= D[m]) continue; D[m] = c; via[m] = k; put(c, m); }
+		for (int32_t k : R.radj[a]) { const Road &E = re[k]; if (!all && E.gap > 0) continue; int32_t m = E.a == a ? E.b : E.a; double c = d + E.len; if (c >= D[m]) continue; D[m] = c; via[m] = k; put(c, m); }
 	}
 	return Array::make(D_, V_);
 }

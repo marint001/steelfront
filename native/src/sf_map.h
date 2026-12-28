@@ -5,6 +5,8 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <atomic>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
@@ -43,7 +45,9 @@ class SFMap : public godot::RefCounted {
 	std::vector<int32_t> zstart; std::vector<Zone> zones; // level ground per km
 	std::vector<Seg> segs; sf::Cells rcell; // rcell: numbers of segs
 	std::vector<Bridge> br; sf::Cells bcell;
-	std::vector<Road> re; std::vector<std::vector<int32_t>> radj; std::vector<double> rx, rz; sf::Cells road; // road: [road, stretch, ...] per cell
+	struct Roads { std::vector<Road> re; std::vector<std::vector<int32_t>> radj; std::vector<double> rx, rz; sf::Cells cells; }; // cells: [road, stretch, ...]
+	std::unique_ptr<Roads> net, net_old; std::atomic<Roads *> net_now{ nullptr }; godot::PackedByteArray vmask_old; // the ones before stay until the next change: another thread may be in the middle of reading them
+	const Roads &roads() const { static const Roads none; const Roads *r = net_now.load(std::memory_order_acquire); return r ? *r : none; }
 
 	// what stands in the way, collide.gd: tiles of 500 m with houses and trees, and the boxes of the base buildings
 	struct Tile { godot::PackedFloat32Array o; godot::PackedInt32Array start, ids; int64_t nw; double used; };
@@ -55,7 +59,7 @@ class SFMap : public godot::RefCounted {
 
 	inline int64_t h16(int64_t i) const { return hb[i] | hb[i + 1] << 8; }
 	inline int64_t vc(double x, double z) const;
-	inline double seg_(int32_t k, int32_t i, double x, double z, double &px, double &pz, double &s) const;
+	inline double seg_(const Roads &R, int32_t k, int32_t i, double x, double z, double &px, double &pz, double &s) const;
 	static void slice(const Road &E, double s0, double s1, std::vector<double> &out);
 	inline double deck_y(const Bridge &B, double s) const;
 	double deck_(double x, double z, double y) const;

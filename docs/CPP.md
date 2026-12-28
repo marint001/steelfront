@@ -64,4 +64,23 @@ Then the main session merges both into `cpp`, tests and measures.
 
 ### A, the ground
 
+Class `SFMap`, one object `Map.nat`. 256 per side, five minutes into a battle, both ways in turn in the same battle (`stepperf --cpp --size=256 --warm=1200 --steps=400`, three times, with other work on the PC): **2.7 to 2.9 ms less for each step**, for example 12.7 instead of 15.4 ms.
+
+| In C++ | before | now |
+|---|---|---|
+| `raw`, `height`, `gh`, `ghw`, `stand`, `river`, `wet`, `deck`, `open`, `cover`, `cell`, `in_bounds`, `bridge` | 0.3 to 2.0 us a call | 0.2 to 0.3 us, nearly all of it is the call itself |
+| `los`, `_hug`, `_over`, `_skim`, `_dive`, `_steep`, the slope in `sync`: one call for all heights | `los` 10 us, `_hug` 9 us | 0.5 us |
+| `ground_move`: `SFMap.drive` finds the new place, with `wade`, `open`, `_steep` and `stand` | 2.0 ms a step | 0.9 ms |
+| `collide.shot`: `free_path` says "certainly nothing in the way", otherwise the script looks as before | 2.4 us | 1.3 us |
+| `nearest_road`, `on_road`, `_search`, the points of `route`, `bridges.leg`, the search in `bridges._reach` | up to 27 ms for one search | 0.3 ms, a whole way with bridges 1.6 ms |
+
+How C++ hears about changes. The object is made once and stays, `Map.cpp` (a plain bool) says which way is used, so a thread that is working out a tile never finds the object gone when the setting changes.
+- `Map.ox`, `Map.oz` have setters. `Map.stands(B)` after every change of `B.up`; C++ counts the gaps of the roads itself. `lay_roads` ends with `_tell()`, which hands over all bridges and roads; the lists before stay until the next change, for threads that still read them.
+- `collide.gd`: `_give(k)` after a tile is new or something in it fell, `add_box`, `drop_box`, `drop_tile`, `_tell()` for everything. `temple.gd` takes tiles out of `tiles` by itself: then the number of tiles differs, `free_path` answers "look yourself" until `update` has told it again.
+- `ROADW`, `ROADCOST`, `GAP`, `FELL`, `TALL` and the sizes of tiles and cells stand in `sf_map.*` too: change both. The powers in `_hug` and `_skim` are handed over (`set_pows`), because `pow` of another library may round differently; sine and arc tangent are not used in C++ for the same reason.
+
+Tried and taken out again: a sieve like `free_path` for `collide.ground` (0.03 ms a step, the time there goes into the bookkeeping before it) and for `collide._ray` (nothing, 13 calls a step). Not converted: `collide.room`, `_air`, `roof`, `heli` (hardly ever called), `_build` (runs on other threads), the rest of `sync` (1.0 ms, moves nodes; the table it made anew for every unit is a constant now).
+
+Tests: `native --case=0..5`, 9 prints the microseconds of single calls. The same battle twice cannot be compared: already two battles in GDScript with the same seed differ from the first step on (what the menu battle and other threads left behind).
+
 ### B, the units
