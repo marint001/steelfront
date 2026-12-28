@@ -1,9 +1,0 @@
-# Builds godot/bin/steelfront.dll. Use: node tools/build_native.mjs  (it finds the compiler and godot-cpp)
-import os
-cpp = os.environ["SF_CPP"]  # folder with llvm, godot-cpp and py, see tools/build_native.mjs
-env = SConscript(os.path.join(cpp, "godot-cpp", "SConstruct"))
-env.Append(CPPPATH=["src"], CCFLAGS=["-O3", "-Wall"])
-# the same answers as GDScript: no fused or reordered floating point
-env.Append(CCFLAGS=["-ffp-contract=off"])
-env.VariantDir("build", "src", duplicate=0)
-Default(env.SharedLibrary("../godot/bin/steelfront.dll", Glob("build/*.cpp"), SHLIBPREFIX="", SHLIBSUFFIX=".dll"))
