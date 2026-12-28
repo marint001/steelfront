@@ -7,5 +7,5 @@ class SFInfo : public godot::RefCounted {
 protected:
 	static void _bind_methods() { godot::ClassDB::bind_method(godot::D_METHOD("api"), &SFInfo::api); }
 public:
-	int api() const { return 1; }
+	int api() const { return 2; }
 };

@@ -23,7 +23,7 @@ So the aim is **a step of 13 ms instead of 21 (256 per side)**, about 1.6 times 
 
 1. **Same answers.** GDScript calculates single numbers in 64 bits (`double`) and stores `Vector3`, `Vector2` in 32 bits (`float`). C++ does exactly the same, in the same order, so results are equal to the last bit. `Map.height` and the like are compared with `==`, not "almost". No fast-math.
 2. **Optional.** The GDScript version stays beside it: for the Mac, for a missing library, to compare, and as the way back (setting "Rules in C++", `opt.v.cpp`; `--gdscript` in tests). Pattern: `var nat = null` (no type, or the script does not load without the library), `Native.join(func(on): nat = ... if on else null)`, and in the function `if nat != null: return nat.height(x, z)`. Make the object once and keep it, `join` may be called often.
-3. **Few, large calls.** Going from GDScript to C++ costs 0.1 to 0.2 us each time, a call back from C++ into GDScript much more. So C++ never calls script functions and never reads fields of `Ent` one by one; it gets plain numbers or packed arrays. One call for all units beats one call for each.
+3. **Few, large calls.** Going from GDScript to C++ costs 0.1 to 0.2 us each time, a call back from C++ into GDScript much more. So C++ never calls script functions. It may read fields of `Ent` itself (28 ns each, measured in task B: cheaper than packing them in GDScript first), but never one that has a getter. One call for all units beats one call for each.
 4. **Chance** (`randf`) stays in GDScript, or the order of random numbers changes and a battle runs differently.
 5. **Rules with many special cases stay in GDScript.** C++ may throw out candidates that are certainly impossible (too far, wrong side, dead); the final decision is made by the old code. It may never leave out one that the old code would have taken.
 6. A conversion that saves less than about 0.1 ms per step is taken out again and noted below, it only costs upkeep.
@@ -84,3 +84,44 @@ Tried and taken out again: a sieve like `free_path` for `collide.ground` (0.03 m
 Tests: `native --case=0..5`, 9 prints the microseconds of single calls. The same battle twice cannot be compared: already two battles in GDScript with the same seed differ from the first step on (what the menu battle and other threads left behind).
 
 ### B, the units
+
+`SFUnits` (`sf_units.*`), used by `game.gd` (`nat`), `fog.gd`, `shield.gd` and `alarm.gd` (`g.nat`).
+
+**Gain:** `stepperf --cpp --size=256 --warm=1200 --steps=600`, alone, three runs in turn with the version before: one step 16.0 ms before, **12.0 ms in C++** (11.7 to 12.3), 15.0 ms in GDScript (14.5 to 15.5, that is the gain for the Mac). Without task A.
+
+**How C++ gets the data.** No mirror of the units is kept. Measured with 427 units: C++ reads one field of an `Ent` in 28 ns (one field of all of them 17 us, eight fields 99 us), but GDScript needs 36 to 65 us to pack a single field of all of them. So C++ reads the fields itself when it needs them, without calling any script function, and remembers only what never changes (`Info`, by instance id). Rule 3 above is wrong in this point; that calls are not free (0.2 us) is right. What it remembers for a while:
+
+- four times a second `_sort_big` → `nat.sort`: places, sides, squares of 5 km. It answers whose longest view must be asked again (`see` or `radar` changed), the script tells it with `nat.most`.
+- every step `_cells` → `nat.grid`: the squares of 800 m. It is still the Dictionary `grid`, so everybody else uses it as before. `nat.fits(grid)` says whether it is the one C++ made: tests and the second PC fill their own, then GDScript calculates.
+- `nat.aim` before the projectiles move, `nat.sky` with each look of the defences (`shield._look`), `nat.eyes` with each look of the radars (`alarm._eyes`).
+- `new_match` calls `nat_.clear()`. The setting may change in the middle of a match: `_native` sorts everything again.
+
+**What is converted**, microseconds per call in the same battle (405 units, 103 projectiles):
+
+| Function | GDScript | C++ | how often |
+|---|---|---|---|
+| who is far away (`far_off` of soldiers, vehicles, buildings) | 777 | 80 | every step |
+| `_spot`, `fog._in_sight`: who could see it at all | 657 | 142 | every step |
+| list of the living, is anybody dead | 291 | 141 | every step |
+| soldiers at flags (`_capture`) | 134 | 25 | every step |
+| `grid` | 162 | 134 | every step |
+| whom a projectile may touch (`_step_proj`), without the checks that this saves in GDScript | 163 | 85 | every step |
+| `_sort_big` | 579 | 109 | 4 times a second |
+| `pick_target` of 16 units | 508 | 198 | about every step |
+| `shield.update` when it looks around | 7780 | 1190 | 5 times a second |
+| `alarm._eyes` and `_look` at 100 missiles | 5245 | 1465 | twice a second |
+
+**Better in GDScript, for both ways (also the Mac):** `ai_weapon` with a table for each kind of unit and target (`_cat`, `_arms`; `Ent.w` and `Ent.cls` have setters that forget it); the longest view is remembered in the unit (`far_s`); `_proj_fx` sets the place of a model once instead of three times; the defences ask `state` and `_launcher` only when there is something to do; lists read into a variable before a loop.
+
+**Tried and left out:**
+
+- the dead in `spotted`: 11 us both ways.
+- the next point of a way in `drive`: 0.7 instead of 1.3 us for a vehicle, 0.08 ms a step.
+- packing the units in GDScript for C++: dearer than what it saves, see above.
+- `ai_weapon` in C++: with the table it needs 2.5 us (0.3 ms a step), and the special cases (drones, planned attacks, defences, boats) would have to stay in GDScript anyway. Not tried.
+- units that push each other apart: that loop never did anything (everything stood behind a `continue` on the same line), so it is gone. It cost 0.25 ms. If they should push each other, the old lines are in commit 38e5cdc.
+
+**When the library changes:** `Native.API` is 2 since both parts were joined. A function that takes or answers something else later needs a higher number.
+
+**Tests:** `native --case=10` lists, targets, spotting; `11` projectiles; `12` weapons against the rule as it was; `13` defences and warnings; `19` one battle of 128 on each side twice, 700 steps, in GDScript and in C++: after every step all units and projectiles are at the same place to the last bit, with the same health, target and timers. A battle only repeats when all timers start the same and no picture is drawn in between, see `_battle` in `test.gd`.
+

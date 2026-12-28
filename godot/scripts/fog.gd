@@ -58,7 +58,7 @@ func _hears(o: Ent, e: Ent) -> bool: # a plane that carries anti-radar missiles 
 	return false
 func _in_sight(e: Ent, t: int) -> bool:
 	var rc: Dictionary = g.recon[t]; if rc.t > 0 and Vector2(e.pos.x + Map.ox - rc.x, e.pos.z + Map.oz - rc.z).length() < rc.r: return true
-	for o in g.live:
+	for o in g.nat.lookers(g.live, t, e) if g.nat != null else g.live:
 		if o.team != t or not o.alive: continue
 		var r: float = 2000.0 if o.dom == "struct" else sight(o)
 		if o.type == "wtow": r = 0.0 if o.out else g.eye_.TOWER.armor

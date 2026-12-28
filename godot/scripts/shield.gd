@@ -39,23 +39,29 @@ func covers(e: Ent, u: Ent) -> bool: return u.dom == "drone" and e.unit and tabl
 func update(dt: float) -> void:
 	t -= dt; var scan := t <= 0; if scan: t = SCAN; _look()
 	_bursts()
+	var any := [not g.threats.is_empty() or not foes[0].is_empty(), not g.threats.is_empty() or not foes[1].is_empty()]
 	for e: Ent in crew:
-		var D := table(e); if not e.alive or e.out or e.in_v != null: continue
-		var busy: bool = not g.threats.is_empty() or not foes[e.team].is_empty(); if e.sh.is_empty() and not busy: continue
-		state(e); if D.has("guns"): _guns(e, D, dt, scan and busy)
-		if D.has("msl"): _launcher(e, D.msl, e, dt, scan and busy and not g.emc.off(e))
+		if not e.alive or e.out or e.in_v != null: continue
+		var D: Dictionary = e.prot; var busy: bool = any[e.team]; if e.sh.is_empty(): if not busy: continue
+		else: state(e)
+		if D.has("guns"): _guns(e, D, dt, scan and busy)
+		if D.has("msl") and (scan and busy or e.dc > 0 or e.dr > 0): _launcher(e, D.msl, e, dt, scan and busy and not g.emc.off(e))
 		if D.has("near"): _launcher(e, D.near, e.sh.near, dt, scan and busy)
 		if scan and e.type == "ship": _deck(e)
 func _look() -> void:
-	crew = g.live.filter(func(e): return not table(e).is_empty())
 	g.threats = g.projs.filter(func(p): return not p.dead and not p.cos and p.itgt == null and (p.w.k == "missile" or p.w.k == "bomb" or p.w.k == "rocket" or p.w.indirect) and not (p.tgt and p.tgt.cls == "air"))
 	claims = {}; for p in g.projs: if p.tgt != null and not p.dead: claims[p.tgt] = claims.get(p.tgt, 0) + 1
 	for p in g.threats: p.aimed = 0
-	for e in g.live: if not e.sh.is_empty() and e.alive: for q in e.sh.guns: if q.tgt is Dictionary: q.tgt.aimed = q.tgt.get("aimed", 0) + 1 # guns of one place share the work
-	foes = [[], []]
-	for u in g.live:
+	crew = []; foes = [[], []]
+	for u: Ent in g.live:
+		if not (table(u) if u.prot == null else u.prot).is_empty(): crew.append(u)
+		if not u.sh.is_empty() and u.alive: for q in u.sh.guns: if q.tgt is Dictionary: q.tgt.aimed = q.tgt.get("aimed", 0) + 1 # guns of one place share the work
+		if not u.unit: continue
 		if u.unit and not u.alive or u.in_v != null or not u.fall.is_empty(): continue
 		if (u.dom == "drone" or (u.cls == "air" and not u.gnd) or (u.dom == "sea" and g.nav.boat(u))): foes[1 - u.team].append(u)
+	if g.nat != null: g.nat.sky(g.threats, foes)
+func _shots(e: Ent, r: float, guns: bool) -> Array: return g.nat.shots(e.team, e.pos, r, guns) if g.nat != null else g.threats # those that can be near enough, or all
+func _flyers(e: Ent, r: float, spy: float) -> Array: return g.nat.flyers(e.team, e.pos, r, spy) if g.nat != null else foes[e.team]
 func sees(e: Ent, u: Ent) -> bool: return g.spotted[e.team].get(u, 0.0) >= g.match_t
 func _in(e: Ent, pos: Vector3, vel: Vector3) -> float: # seconds until it is here, when it comes closer
 	var r: Vector3 = e.pos - pos; var d := maxf(r.length(), 1); return d / maxf(20.0, (vel - e.vel).dot(r) / d)
@@ -91,12 +97,12 @@ func _guns(e: Ent, D: Dictionary, dt: float, scan: bool) -> void:
 	var G: Array = e.sh.guns; var L := []
 	if scan:
 		var far := 0.0; for q in G: far = maxf(far, gun(q.k).r)
-		for p in g.threats:
+		for p in _shots(e, far, true):
 			if p.team == e.team or p.dead or p.gone: continue
 			var d: float = p.pos.distance_to(e.pos); if d >= far * _near(p) or falls(p) and (left(p) < LOW[0] or not harms(e.team, p)): continue
 			if d < 500 or (e.pos - p.pos).dot(p.vel) > 0: L.append([_in(e, p.pos, p.vel), p, d])
 			else: var s := _past(p); if s < INF: L.append([s, p, d])
-		for u in foes[e.team]:
+		for u: Ent in _flyers(e, far, g.drn.FLAK):
 			if not u.alive: continue
 			var d: float = u.pos.distance_to(e.pos); if d < (g.drn.FLAK if g.drn.spy_(u) else far) and sees(e, u): L.append([_in(e, u.pos, u.vel) + (3.0 if u.dom == "sea" else 60.0 if g.drn.spy_(u) else 0.0), u, d])
 		L.sort_custom(func(a, b): return a[0] < b[0])
@@ -153,16 +159,16 @@ func _launcher(e: Ent, M: Dictionary, s, dt: float, scan: bool) -> void: # s: wh
 	if s.dc > 0: s.dc -= dt
 	if s.dr > 0: s.dr -= dt; if s.dr <= 0: s.da = 0
 	if not scan or s.dc > 0 or s.dr > 0: return
-	var A: Array = e.sh.air; A.assign(A.filter(func(o) -> bool: return not o.gone and not o.dead and ((o.itgt != null and not o.itgt.dead) or o.tgt != null)))
+	var A: Array = e.sh.air; if not A.is_empty(): A.assign(A.filter(func(o) -> bool: return not o.gone and not o.dead and ((o.itgt != null and not o.itgt.dead) or o.tgt != null)))
 	if A.filter(func(o): return o.by == M.r).size() >= M.ch: return
 	var best = null; var bs := 1e18; var from: Vector3 = e.pos + Vector3(0, 12, 0)
-	for p in g.threats:
+	for p in _shots(e, M.r, false):
 		if p.team == e.team or p.dead or p.gone or p.claim > 0 or p.w.k == "shell" or p.w.k == "rocket": continue
 		var bal: bool = p.w.strat and p.w.ballistic; if (M.has("only") and not bal) or (bal and not _bal(e, M)): continue
 		var d: float = p.pos.distance_to(e.pos); if d >= M.r * p.w.stl or d < 250 or (d > 2500 and (e.pos - p.pos).dot(p.vel) < 0): continue
 		var tt := _in(e, p.pos, p.vel); if tt < bs and Map.los(from, p.pos): bs = tt; best = p
 	if not M.has("only"):
-		for u in foes[e.team]:
+		for u: Ent in _flyers(e, M.r, g.drn.SHOT):
 			if not u.alive or u.dom == "sea" or claims.has(u) or not sees(e, u) or (u == e.tgt and not e.is_player and u.dom != "drone" and not e.w.is_empty()): continue
 			if g.drn.spy_(u): # only when there is nothing else to do
 				var o := own(e); if best != null or M.has("w") or u.pos.distance_to(e.pos) > maxf(M.r, o.get("rng", 0.0) * .8) or not g.drn.missile(e, u, u.pos.distance_to(e.pos)): continue
@@ -194,7 +200,7 @@ func _launch(e: Ent, M: Dictionary, s, x) -> void:
 func _deck(e: Ent) -> void:
 	e.sh.deck = null; if e.w.is_empty() or e.w[0].k != "shell" or (e.is_player and g.match_t - e.sh.hand < HAND) or g.mis.jobs.has(e): return
 	var best: Ent = null; var bs := 1e18
-	for u in foes[e.team]:
+	for u: Ent in _flyers(e, DECK[1], DECK[1]):
 		if not u.alive or not sees(e, u) or (u.cls == "air" and u.dom != "drone"): continue
 		var d: float = u.pos.distance_to(e.pos); var sea: bool = u.dom == "sea"; if d < DECK[0] or d > (DECK[1] if sea else DECK[2]) or (not sea and u.wp.dmg <= 0): continue
 		var s := _in(e, u.pos, u.vel) * (.6 if u.d.has("ram") else 1.0); if s < bs and (not sea or g.eye(e, u)): bs = s; best = u

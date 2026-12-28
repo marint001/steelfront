@@ -1,7 +1,7 @@
 class_name Native extends RefCounted
 # The C++ part of the game (native/src, built by tools/build_native.mjs), see docs/CPP.md. It is optional: where it is missing, as on a Mac, the same rules run in GDScript.
 # The library lies inside the .exe as data and is copied to user:// first, because Windows cannot load it from there. So the game stays one single file.
-const API := 1 # must be what SFInfo.api() says: raise both when a function in C++ changes what it takes or answers
+const API := 2 # must be what SFInfo.api() says: raise both when a function in C++ changes what it takes or answers
 static var state := 0 # 0 not tried yet, 1 loaded, -1 not there
 static var want := true # setting "cpp"
 static var users: Array[Callable] = []

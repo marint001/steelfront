@@ -4,12 +4,14 @@
 #include <godot_cpp/godot.hpp>
 #include "sf_info.h"
 #include "sf_map.h"
+#include "sf_units.h"
 using namespace godot;
 
 static void init(ModuleInitializationLevel level) {
 	if (level != MODULE_INITIALIZATION_LEVEL_SCENE) return;
 	GDREGISTER_CLASS(SFInfo);
 	GDREGISTER_CLASS(SFMap);
+	GDREGISTER_CLASS(SFUnits);
 }
 static void done(ModuleInitializationLevel) {}
 

@@ -4906,7 +4906,169 @@ func _nat_ways() -> void: # 2: lines and paths over the ground
 	_same("_steep", n, func(i): u.pos = at_.call(i); u.vel = D[i][0].normalized() * (i % 3) * 7; return g._steep(u, .9, Map.stand(u.pos, .9)))
 	_same("the slope under a vehicle", n, func(i): var a: Vector3 = at_.call(i); var e := 3.0; a.y = Map.gh(a); return Map.nat.slope(a, e) if Map.cpp else Vector3(Map.stand(a - Vector3(e, 0, 0)) - Map.stand(a + Vector3(e, 0, 0)), 2 * e, Map.stand(a - Vector3(0, 0, e)) - Map.stand(a + Vector3(0, 0, e))).normalized())
 	Map.ox = o0.x; Map.oz = o0.y
-func native_units(_c: int) -> void: pass # cases 10 to 19: units and projectiles, sf_units.cpp
+func native_units(c: int) -> void: # cases 10 to 19: units and projectiles, sf_units.cpp
+	if Native.there(): # a battle of 128 on each side, looked at every few steps. Each case about half a minute
+		for i in 4: if c in [-1, 10 + i]: await [_nat_lists, _nat_shots, _nat_arms, _nat_guard][i].call()
+		if c in [-1, 19]: await _twice()
+var clocks := {} # {part of the game: {number in it: value}}: all timers and counters as they were before the first battle
+func _clocks() -> void: # new_match does not start all of them again, so without this two battles never go the same way
+	if clocks.is_empty():
+		for q in [g] + g.get_property_list().filter(func(v): return v.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and v.type == TYPE_NIL).map(func(v): return g.get(v.name)):
+			if not q is Object or q.get_script() == null: continue
+			var D := {}; for v in q.get_property_list(): if v.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+				var x = q.get(v.name); var L: Array = x if x is Array else x.values() if x is Dictionary and x.size() < 12 else [x]; if L.all(func(y): return y is float or y is int or y is bool): D[v.name] = x.duplicate() if x is Array or x is Dictionary else x
+			clocks[q] = D
+	for q in clocks: for n in clocks[q]: var x = clocks[q][n]; q.set(n, x.duplicate() if x is Array or x is Dictionary else x)
+func _battle(sz: int) -> void: # a battle of two computers with the same chance every time. No frames in between, they use up random numbers too
+	g.set_process(false); g.hud.menu.hide(); g.S.prog = false; g.S.size = sz; g.S.start = 10; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.S.side = "th"
+	_walls(); g.col.tiles.clear(); _clocks(); g._origin(0, 0); g.cam.position = Vector3(0, 9000, 0); seed(5); g.start(); g._origin(0, 0); g.cam.position = Vector3(0, 9000, 0); g.cmd.set_auto(2); g.set_process(false)
+func _walls() -> void: for k in g.col.wait.keys(): g.col.tile(k) # the walls of houses are made by other threads: wait for them, or the speed of the PC decides
+func _sum() -> Array: # where everybody is and how he is
+	var L := []; for e: Ent in g.ents: L.append([e.type, e.pos.x + Map.ox, e.pos.y, e.pos.z + Map.oz, e.hp, e.yaw, e.tgt.type if e.tgt != null else "", e.t, e.gt, e.goal, e.op.get("st"), e.due, e.speed, e.path.size(), e.av_t])
+	for p in g.projs: L.append([p.w.key, p.pos.x + Map.ox, p.pos.y, p.pos.z + Map.oz])
+	return L
+var NU = null; var bad := {}; var tried := {}
+func _both(on: bool) -> void: g.nat = NU if on else null
+func _alike(n: String, a, b, info := "") -> void: # counts what is not equal
+	tried[n] = tried.get(n, 0) + 1
+	if a != b: bad[n] = bad.get(n, 0) + 1; if bad[n] < 4: print("SIM %s: GDScript %s, C++ %s  %s" % [n, str(a).left(300), str(b).left(300), info])
+func _fresh_lists() -> void: # both kinds of lists of this moment
+	for on in [false, true]: _both(on); g.big_t = 0.0; g._sort_big(0.0); if not on: g._cells()
+func _judge(L: Array) -> void: for n in L: ok(n, bad.get(n, 0) == 0 and tried.get(n, 0) > 0, "%d of %d different" % [bad.get(n, 0), tried.get(n, 0)])
+func _nat_lists() -> void: # who is far, who is near whom, who sees whom, who holds a flag
+	NU = g.nat_; Native.use(true); await _battle(128); for i in 300: g.step(.1)
+	for turn in 60:
+		await frames(1); for i in 7: g.step([.1, .05, .025][turn % 3])
+		if turn % 9 == 4: var o: Ent = g.live[randi() % g.live.size()]; g._origin(o.pos.x + Map.ox, o.pos.z + Map.oz) # the origin moves
+		if turn % 9 == 6: for v in g.live: if not v.cargo.is_empty() and not v.is_player and v.dom == "ground": g.tr.unload_all(v, true); break # soldiers get out
+		if turn % 9 == 7: for e in g.live: if e.unit and randf() < .03: g.kill(e, null)
+		if turn % 9 == 8: for k in 5: var e: Ent = g.make_unit(["tank", "inf", "heli", "aa", "jet"][k], k % 2, g.live[randi() % g.live.size()].pos + Vector3(30, 20, 0), 0.0); e.radar = k == 3
+		g.cam.position = g.live[randi() % g.live.size()].pos + Vector3(0, 30, 0) if turn % 2 == 0 else Vector3(0, 9000, 0)
+		var A: Array = g.ents.filter(func(e): return e.alive and e.in_v == null); var B: Array = NU.living(g.ents); _alike("living units", A, B); g.live = B; _alike("dead ones left", g.ents.any(func(e): return not e.alive and e.unit and not e.is_player), NU.gone(g.ents))
+		var gd: Dictionary; _both(false); g.grid = {}; g._cells(); gd = g.grid; var gn: Dictionary = NU.grid(g.live); _alike("squares", gd, gn); _alike("their order", gd.keys(), gn.keys()); _fresh_lists()
+		var F: PackedByteArray = NU.far(g.live, g.cam.position, g.UNSEEN); var k := -1
+		for u: Ent in g.live:
+			k += 1; if u.tgt != null: continue
+			_alike("who is far away", g.far_off(u), g.far_off(u) if F[k] == 1 else F[k] == 2 and u.quiet_t < g.match_t and not g.mis.jobs.has(u) and not g.pln.busy(u), u.type)
+		for i in 40:
+			var u: Ent = g.live[randi() % g.live.size()]; var t := randi() % 2; var p: Vector3 = u.pos + g.fx.rv(6000); var r: float = [300.0, 2000.0, 9000.0, 20000.0][i % 4]; var R := []; for on in [false, true]: _both(on); R.append(g.around(t, p, r))
+			_alike("who is around", R[0], R[1]); R = []; for on in [false, true]: _both(on); R.append(NU.alone(t, p, Map.ox, Map.oz) if on else not range(-1, 2).any(func(x): return range(-1, 2).any(func(z): return g.big[t].has(Vector2i(floori((p.x + Map.ox) / 5000) + x, floori((p.z + Map.oz) / 5000) + z)))))
+			_alike("nobody around", R[0], R[1])
+			if u.unit: # those who could see it
+				var w := randi() % 3; var f: float = [1.0, 2.25, INF][i % 3]; var at := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); var L := []; for q in g.sides[t].size(): if not g.pp[t][q].distance_squared_to(at) > g.pr[t][w][q] * f: L.append(g.sides[t][q])
+				_alike("who could see it", L, NU.seers(t, w, at, f))
+		var sp: Array = g.spotted; var con: Dictionary = g.fog.contacts; var R := []; var i0: int = g.spot_i
+		for on in [false, true]: _both(on); g.spotted = [{}, {}]; g.fog.contacts = {}; g.spot_i = i0; for q in 12: g._spot(0.0); if q == 11: R.append(g.spotted)
+		_alike("who is spotted", R[0], R[1]); g.spotted = sp; g.fog.contacts = con
+		for e: Ent in g.live:
+			if e.unit: continue
+			R = []; for on in [false, true]: _both(on); R.append(g.fog._in_sight(e, 1 - e.team))
+			_alike("which building is seen", R[0], R[1], e.type)
+		for u: Ent in g.live:
+			if u.w.is_empty() or not u.op.is_empty() or randf() < .5: continue
+			var s := randi(); var old := [u.tgt, u.lk, u.los]; R = []
+			for on in [false, true]: _both(on); seed(s); u.tgt = old[0]; u.lk = old[1]; u.los = old[2]; g.pick_target(u); R.append([u.tgt, u.lk, u.los, randi()])
+			_alike("chosen target", R[0], R[1], u.type); u.tgt = old[0]; u.lk = old[1]; u.los = old[2]
+		R = []; for on in [false, true]: _both(on); g.grid = gn if on else gd; R.append(g._holders())
+		_alike("soldiers at flags", R[0], R[1]); tried["at flags"] = tried.get("at flags", 0) + Array(R[0]).filter(func(n): return n != 0).size()
+		_both(true); g._cells()
+	print("SIM somebody at a flag %d times" % tried["at flags"]); _judge(["living units", "dead ones left", "squares", "their order", "who is far away", "who is around", "nobody around", "who could see it", "who is spotted", "which building is seen", "chosen target", "soldiers at flags"])
+func _hits(L: Array, p: Dictionary, a: Vector3, b: Vector3) -> Array: # whom _step_proj would hit on the way from a to b, in that order
+	var out := []; var sl := a.distance_to(b)
+	for e: Ent in L:
+		if e.team == p.team or e == p.owner or not e.alive: continue
+		if g.hulled(e): if g.hull_hit(e, a, b) != Vector3.INF: out.append(e)
+		if g.hulled(e): continue
+		var c := e.center(); if c.distance_squared_to(b) <= (sl + e.r + 10) * (sl + e.r + 10) and g.seg_d2(a, b, c) < pow(e.r + (2.5 if e.dom == "drone" else 0.0), 2): out.append(e)
+	return out
+func _nat_shots() -> void: # what a projectile meets on its way
+	NU = g.nat_; Native.use(true); await _battle(128); for i in 300: g.step(.1)
+	var hit := 0
+	for turn in 60:
+		await frames(1); for i in 7: g.step([.1, .05, .025][turn % 3])
+		if turn % 9 == 4: var o: Ent = g.live[randi() % g.live.size()]; g._origin(o.pos.x + Map.ox, o.pos.z + Map.oz)
+		_fresh_lists(); _both(false); g.grid = {}; g._cells(); var gd: Dictionary = g.grid; _both(true); g._cells(); var gn: Dictionary = g.grid
+		for e in g.live: if e.dom != "struct": e.pos += g.fx.rv(20) # they moved since the lists were made
+		_alike("the lists fit", true, NU.fits(gn)); _alike("somebody else's lists do not", false, NU.fits(gd)); NU.aim(); var L := []
+		for p in g.projs: L.append([p, p.pos, p.pos + p.vel * .05])
+		for i in 400: # aimed at somebody, long and short steps, just past him or through him
+			var e: Ent = g.live[randi() % g.live.size()]; var c: Vector3 = e.center() + g.fx.rv(e.r * 1.2); var d: Vector3 = g.fx.rv(1).normalized() * [3.0, 40.0, 120.0][i % 3]; var k := randf_range(-.1, 1.1); L.append([{team = 1 - e.team if i % 5 > 0 else e.team, owner = null}, c - d * k, c + d * (1 - k)])
+		for q in L:
+			g.grid = gd; var A := _hits(g._beside(q[2]), q[0], q[1], q[2]); g.grid = gn; hit += int(not A.is_empty()); _alike("what a shot meets", A, _hits(NU.meet(q[1], q[2], q[0].team), q[0], q[1], q[2]))
+		g._cells()
+	print("SIM %d hits" % hit); _judge(["the lists fit", "somebody else's lists do not", "what a shot meets"])
+func _weapon(u: Ent, e: Ent, dist: float, los: bool, need_ready := true) -> int: # ai_weapon as it is meant, everything asked every time
+	var b := -1; var be := 0.0; var drn = g.drn; var nav = g.nav
+	for i in u.w.size():
+		var w: Dictionary = u.w[i]; if not g.can_hit(w, e) or dist > (drn.FLAK if w.k == "bullet" and drn.spy_(e) and drn.flak(u) else g.ai_range(u, w)) or dist < w.near or (need_ready and (u.rel[i] > 0 or u.ammo[i] <= 0)) or (not los and not g.indirect(w)): continue
+		if w.k == "drone" and need_ready and not drn.ready(u, w): continue
+		if g.sqd.waste(u, w, e) or w.smart or w.crz or (e.unit and u.dom == "jet" and g.sto.land(w)): continue
+		if w.lock == "air" and drn.spy_(e) and (u.unit or not drn.missile(u, e, dist)): continue
+		if g.pln.keeps(u, w) or (w.lock == "air" and g.shd.covers(u, e)) or (w.k == "shell" and not u.sh.is_empty() and u.sh.deck != null and u.sh.deck != e): continue
+		if w.surf and e.cls == "ship" and (dist > g.shd.SURF or nav.boat(e)): continue
+		if u.dom == "sea" and e.d.has("ram") and (w.k == "missile" or (w.k == "shell" and dist < nav.CLOSE)): continue
+		var f: float = w.dmg * Map.meta.DMUL[w.dt][e.cls]; if w.strat and e.unit and e.cls != "ship": f *= .2
+		if w.k == "missile" and e.cls == "soft": f *= .3
+		if w.surf and e.cls == "ship": f *= .1
+		if w.k == "drone" and w.grp == "attack": f *= .85 if w.drone == "d_fiber" else .01 if drn.jam_known(u.team, e.pos) else 1.0
+		if f > be: be = f; b = i
+	return b
+func _nat_arms() -> void: # which weapon against what, with the table of ai_weapon and without
+	await _battle(128); var some := 0; var kinds := {}
+	for turn in 30:
+		await frames(1); for i in 25: g.step(.1)
+		if turn == 5: for k in g.ALL: for f in g.FACS: for gen in 2: if k in g.ORDER or gen == 1: var e: Ent = g.make_unit(k, randi() % 2, g.live[randi() % g.live.size()].pos, 0.0, false, gen, f); if gen == 1 and g.ext.can(e): g.ext.fresh(e)
+		if turn == 5: for D in [["d_quad", g.W.quad], ["d_lite", g.lit.w()]]: for t in 2: var e: Ent = g.make_unit(D[0], t, Vector3(0, 900, 0), 0.0, false, 1); e.extra = true; e.wp = D[1]; e.hp = 1e9; g.live.append(e); some += 0
+		if turn == 5: g.live = g.ents.filter(func(e): return e.alive and e.in_v == null)
+		for i in 6000:
+			var u: Ent = g.live[randi() % g.live.size()]; var e: Ent = g.live[randi() % g.live.size()]; if u.w.is_empty(): continue
+			var w: Dictionary = u.w[randi() % u.w.size()]; var d: float = [w.near - 1, w.near, 300.0, 499.0, 1200.0, 3400.0, g.ai_range(u, w), g.ai_range(u, w) * 1.001, w.rng * randf(), 27000.0, 29000.0][i % 11]; var los := randf() < .7; var rd := randf() < .6
+			if i % 50 == 0: e.mute = g.match_t + 3; # its radar is off
+			if i % 70 == 0 and u.type == "ship": g.shd.state(u); u.sh.deck = e if i % 140 == 0 else null
+			var a := _weapon(u, e, d, los, rd); some += int(a >= 0); kinds[u.type + ">" + e.type] = 1; _alike("chosen weapon", a, g.ai_weapon(u, e, d, los, rd), "%s at %s %.0f m" % [u.type, e.type, d])
+	var u: Ent = g.live.filter(func(e): return e.type == "tank")[0]; var foe: Ent = g.live.filter(func(e): return e.type == "tank" and e.team != u.team)[0]; g.ai_weapon(u, foe, 500, true); var L: Array = u.w; u.w = []; ok("without weapons", g.ai_weapon(u, foe, 500, true, false) == -1); u.w = L; ok("and with them again", g.ai_weapon(u, foe, 500, true, false) >= 0)
+	print("SIM %d times something to fire, %d pairs of types" % [some, kinds.size()]); _judge(["chosen weapon"])
+func _nat_guard() -> void: # which missiles, aircraft and boats a defence looks at, and who sees a missile coming
+	NU = g.nat_; Native.use(true); await _battle(128); for i in 300: g.step(.1)
+	var S = g.shd; var near := {}; var K: Array = g.W.values().filter(func(w): return w.k == "missile" or w.k == "bomb" or w.k == "rocket" or w.indirect)
+	for turn in 40:
+		await frames(1); for i in 7: g.step([.1, .05, .025][turn % 3])
+		if turn % 9 == 4: var o: Ent = g.live[randi() % g.live.size()]; g._origin(o.pos.x + Map.ox, o.pos.z + Map.oz)
+		for t in 2: for n in 3: var u: Ent = g.live[randi() % g.live.size()]; var e: Ent = g.make_unit(["heli", "jet", "d_lite"][n], t, u.pos + Vector3(0, 900, 0) + g.fx.rv(6000), 0.0, false, 1); e.stealth = [.1, 1.0, 1.6][turn % 3]; if n == 2: e.extra = true; e.wp = g.lit.w()
+		g.live = NU.living(g.ents); _both(true); g._cells(); var P := []
+		for i in 90: var e: Ent = g.live[randi() % g.live.size()]; P.append(g._proj(K[i * 7 % K.size()] if i % 3 else K[randi() % K.size()], null, randi() % 2, e.pos + g.fx.rv([900.0, 9000.0, 40000.0][i % 3]) + Vector3(0, [50, 900, 9000][randi() % 3], 0), Vector3(0, -50, 200), "missile", 60)); P[-1].tpt = e.pos
+		_both(true); S._look(); var foe: Array = S.foes
+		for e: Ent in S.crew:
+			for r in [1200.0, 3500.0, 9000.0, 40000.0]:
+				var R := []; var F := []; var A := []; var D := []; var B := []
+				for on in [false, true]:
+					_both(on)
+					R.append(S._shots(e, r, true).filter(func(p): return p.team != e.team and p.pos.distance_to(e.pos) < r * S._near(p))); F.append(S._shots(e, r, false).filter(func(p): return p.team != e.team and p.pos.distance_to(e.pos) < r * p.w.stl))
+					A.append(S._flyers(e, r, g.drn.FLAK).filter(func(u): return u.pos.distance_to(e.pos) < (g.drn.FLAK if g.drn.spy_(u) else r))); D.append(S._flyers(e, r, g.drn.SHOT).filter(func(u): return u.pos.distance_to(e.pos) < g.drn.SHOT if g.drn.spy_(u) else u.pos.distance_to(e.pos) / maxf(.3, u.stealth) < r)); B.append(S._flyers(e, r, r).filter(func(u): return u.pos.distance_to(e.pos) <= r))
+				for q in [["missiles for guns", R], ["missiles for launchers", F], ["aircraft for guns", A], ["aircraft for launchers", D], ["boats and drones for ships", B]]:
+					near[q[0]] = near.get(q[0], 0) + q[1][0].size(); tried[q[0]] = tried.get(q[0], 0) + 1; var same: bool = q[1][0].size() == q[1][1].size(); if same: for i in q[1][0].size(): if not is_same(q[1][0][i], q[1][1][i]): same = false
+					if not same: _alike(q[0], q[1][0].size(), str(q[1][1].size()), e.type); tried[q[0]] -= 1
+		_alike("foes in the air", foe, S.foes); _both(true); g.alm._eyes()
+		for p in g.threats: for t in 2:
+			var L := []; for on in [false, true]: _both(on); L.append(g.alm._look(p, t))
+			near.warn = near.get("warn", 0) + int(L[0]); _alike("missile is seen", L[0], L[1], p.w.key)
+		_both(true); for p in P: g._free_proj(p); g.projs.erase(p)
+	print("SIM found: %s" % near); for n in near: if near[n] == 0: ok("something to find: " + n, false)
+	_judge(["missiles for guns", "missiles for launchers", "aircraft for guns", "aircraft for launchers", "boats and drones for ships", "missile is seen"])
+func _twice() -> void: # the whole battle in GDScript and in C++: everybody is at the same place after every step, with the same health, target and timers
+	var R := []; var w: bool = Native.want; var n := 700; var took := []
+	Native.use(false); await _battle(128); for i in 60: _walls(); g.step(.1) # both begin with what the same battle left behind
+	for way in [false, true]:
+		Native.use(way); await _battle(128); var S := []; var T := Time.get_ticks_msec()
+		for i in n:
+			if i % 40 == 20: var u: Ent = g.live[i * 7 % g.live.size()]; g.cam.position = u.pos + Vector3(0, 60, 0) # near to somebody, then far from everybody
+			if i % 40 == 0: g.cam.position = Vector3(0, 9000, 0)
+			if i % 100 == 99: var u: Ent = g.live[i * 11 % g.live.size()]; g._origin(u.pos.x + Map.ox, u.pos.z + Map.oz)
+			_walls(); g.step([.1, .1, .05][i / 100 % 3]); S.append(_sum())
+		R.append(S); took.append((Time.get_ticks_msec() - T) / 1000.0); await frames(1)
+	Native.use(w); var at := -1; for i in n: if hash(R[0][i]) != hash(R[1][i]): at = i; break
+	ok("the same battle in C++", at < 0, "%d steps, %d units and projectiles at the end, %.0f and %.0f s" % [n, R[0][-1].size(), took[0], took[1]] if at < 0 else "differs from step %d on" % at)
+	if at >= 0: var A: Array = R[0][at]; var B: Array = R[1][at]; var k := 0; for i in mini(A.size(), B.size()): if A[i] != B[i] and k < 6: k += 1; print("SIM  ", A[i], "  ", B[i])
 
 # ---------------- a second commander, scripts/hq.gd ----------------
 func two() -> void: # a person commands Red, with orders as data. Cases can run at the same time: 0 orders, 1 supply, research, defences, 2 strikes and plans, 3 a battle of two commanders, 4 the buttons on the other PC
