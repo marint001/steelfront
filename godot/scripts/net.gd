@@ -295,7 +295,7 @@ func _state(all: bool) -> void: # only what changed
 		D.merge({tickets = [g.tickets[1], g.tickets[0]], abil = B.game.abil.duplicate(), recon = [ceilf(R.t), R.x, R.z, R.r], tech = {done = T.done[1].keys(), queue = T.queue[1].duplicate(), run = T.run[1].duplicate(), auto = T.auto[1]},
 			yard = [enc(g.yard.jobs[1]), enc(g.yard.stock[1])], forts = g.fort.jobs.filter(func(j): return j.t == 1).map(func(j): return [j.ty, j.f, j.S.n, j.S.has("post"), j.x, j.z, j.yaw, j.left, j.cost, num(j.old)]), fort_auto = g.fort.auto[1],
 			bridges = g.bri.pack().map(func(q): return [q[0], q[1], roundf(q[2]), q[3], snappedf(q[4], 5.0), 0.0]), cmd = [B.cmd.auto, B.cmd.reinf, B.cvy.shape], marks = enc(B.lit.marks), draft = B.ros.draft, intc = [g.intc[1], g.intc[0]],
-			mis = _mis(), pln = P.jobs.map(func(j): return [num(j.u), j.at]), raid = [A.on, A.crew.map(num), A.targets.map(func(q): return [num(q.e), q.x, q.z, q.n, q.r, q.sent, q.hit]), A.pace]})
+			mis = _mis(), pln = P.jobs.map(func(j): return [num(j.u), j.at]), raid = [A.on, A.crew.map(num), A.targets.map(func(q): return [num(q.e), q.x, q.z, q.n, q.r, q.sent, q.hit]), A.pace], trips = B.game.flt.pack(num)})
 	var N := {}
 	for k in D: if not old.has(k) or old[k] != D[k]: N[k] = D[k]; old[k] = D[k]
 	if not N.is_empty(): out.append(["S", N])
@@ -494,6 +494,7 @@ func _side(k: String, v) -> void:
 		"draft": g.ros.draft = v
 		"mis": g.mis.jobs = {}; for i in v: if ids.has(i): g.mis.jobs[ids[i]] = {n = v[i]}
 		"pln": g.pln.jobs = []; g.pln.held = {}; for q in v: if ids.has(q[0]): g.pln.jobs.append({u = ids[q[0]], i = 0, T = {}, at = q[1]}); g.pln.held[ids[q[0]]] = [{}, {}]
+		"trips": g.flt.unpack(v, func(i): return ids.get(i))
 		"raid":
 			var R = g.raid; if v[0] or R.on: R.targets = v[2].map(func(q): return {e = ids.get(q[0]), x = q[1], z = q[2], n = q[3], w = "", r = q[4], sent = q[5], hit = q[6]}); R.pace = v[3]
 			R.on = v[0]; R.crew = v[1].map(func(i): return ids.get(i)).filter(func(u): return u != null)

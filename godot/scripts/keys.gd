@@ -32,7 +32,8 @@ const UNIT := [
 ["{F}", "flares and chaff", "heli jet"],
 ["{B}", "artillery sight", "gnd sea"],
 ["{Z}", "in that sight: shells land together, on and off", "spg"],
-["{B}", "bomb sight", "jet"],
+["{4} {5}", "bomb sight, rocket sight", "jet"],
+["{5}", "rocket sight", "heli"],
 ["{Q}", "send your allies to the crosshair", "inf gnd heli"],
 ["{Q}", "call two escorts", "jet sea"],
 ["{P}", "air support at the crosshair", ""],
@@ -45,13 +46,13 @@ const UNIT := [
 ["<Wheel>", "zoom", ""],
 ["{T}", "camera on your missile, bomb or shell", ""],
 ["{Tab}", "the next one", "shot"],
-["{1} to {9}", "pick one from the list", "shot"],
-["{0}", "next page of the list", "shot"],
+["{1} to {9}, {0}", "pick one from the list, next page", "shot"],
 ["<Hold left click>", "steer a guided weapon", "shot"],
 ["{Y}", "follow every shot, on and off", ""],
 ["{T}", "back to your unit", "drone"],
 ["{M}", "big map. Click it: marker", ""],
-["{[} {]}", "small map: wider or closer", ""]]],
+["{[} {]}", "small map: wider or closer", ""],
+["{1} {2} {3} {+} {-}", "time: normal, 2×, 4×, faster, slower", ""]]],
 ["Windows", [
 ["{O}", "list of your units", ""],
 ["{L}", "base defences", ""],
@@ -92,12 +93,13 @@ const ARMY := [
 ["{X}", "satellite, then click the place", ""],
 ["{V}", "cruise missile strike, then click the target", ""],
 ["{F2}", "plan a missile attack", ""],
-["{F3}", "drone raid: list of targets", ""]]],
+["{F3}", "drone raid: list of targets", ""],
+["{F5}", "flight plan: helicopters take flag after flag", ""]]],
 ["Groups and time", [
-["{Ctrl} + {1} to {9}", "keep the selected units as a group", ""],
-["{1} to {9}", "select that group, twice: jump there", ""],
+["{Ctrl} + {4} to {9}", "keep the selected units as a group", ""],
+["{4} to {9}", "select that group, twice: jump there", ""],
 ["{Space}", "stop the battle, you can still give orders", ""],
-["{+} {-}", "faster, slower", ""]]],
+["{1} {2} {3} {+} {-}", "time: normal, 2×, 4×, faster, slower", ""]]],
 ["Windows", [
 ["{I}", "deploy new units", ""],
 ["{O}", "list of your units", ""],
@@ -120,7 +122,7 @@ static func rows(g, u: Ent) -> Array: # the list on H
 			if u.d.has("ram"): L.append(["<Left click>", "set it off"])
 		for r in s[1]:
 			var W: PackedStringArray = r[2].split(" ", false)
-			if "w" in W or r[0] == "{U}" and not g.tech.on() or r[0] == "{L}" and not g.fort.on() or r[0] == "{R}" and u.w.is_empty() or r[0] == "{K}" and me == "sea" and u.type == "cv": continue
+			if "w" in W or r[0] == "{U}" and not g.tech.on() or r[0] == "{L}" and not g.fort.on() or r[0] == "{R}" and u.w.is_empty() or r[0] == "{5}" and g.rks.gun(u) < 0 or r[0] == "{K}" and me == "sea" and u.type == "cv": continue
 			if r[0] == "{J}" and (W[0] == "cmd") != (g.S.role == "command"): continue
 			if W.is_empty() or me in W or "spg" in W and u.type == "spg" and u.gen == 1 or r[0] == "{J}" or "shot" in W: L.append([r[0], ("while following: " if "shot" in W else "") + r[1]])
 		L.append([])

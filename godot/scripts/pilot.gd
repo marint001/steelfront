@@ -1,6 +1,6 @@
 extends RefCounted
 # What the player needs to fly and to hit: the target lock (Ctrl), the feel of a plane, the autopilot that keeps course and height,
-# the bomb sight (B) and the data link (everything your side sees, drawn far away as small marks).
+# the bomb sight (4) and the data link (everything your side sees, drawn far away as small marks).
 # Only for the player: AI pilots use `fly` in game.gd. Thrust, drag and G limits are the same for both, from src/js/flight.js.
 const REACH := 60000.0  # metres; a target further away cannot be locked
 const CONE := .16       # radians around the crosshair in which Ctrl looks for a target
@@ -174,14 +174,14 @@ func impact(u: Ent) -> Dictionary: # where a bomb without guidance released now 
 		var a := p; v.y -= 9.8 * dt; p += v * dt; t += dt; var h := Map.ghw(p)
 		if p.y < h: var b := a.y - Map.ghw(a); var k := clampf(b / maxf(.01, b + h - p.y), 0, 1); return {at = a.lerp(p, k), t = t - dt * (1 - k)}
 	return {}
-func toggle_sight() -> void: # B in a plane with bombs: straight down through the sight while the plane keeps course and height
+func toggle_sight() -> void: # 4 in a plane with bombs: straight down through the sight while the plane keeps course and height
 	var u: Ent = g.player
 	if sight: let_go(u); return
-	if bomb(u) < 0: g.hud.msg("No bombs on board"); return
+	if u.dom != "jet" or bomb(u) < 0: g.hud.msg("No bombs on board"); return
 	if not u.op.is_empty(): g.hud.msg("Take off first"); return
 	if hold.is_empty(): start(u, false)
 	hold.mark = false
-	sight = true; mag = 1.0; g.hud.msg(g.opt.t("Bomb sight: {A} {D} steer, {W} {S} height, wheel zooms, {B} back"))
+	sight = true; mag = 1.0; g.hud.msg(g.opt.t("Bomb sight: {A} {D} steer, {W} {S} height, wheel zooms, 4 back"))
 func view() -> bool: # the camera of the bomb sight
 	var u: Ent = g.player
 	if not sight or not eyes() or u.dom != "jet" or not u.op.is_empty(): return false
@@ -262,7 +262,7 @@ func _draw_bomb(h: Control, u: Ent) -> void:
 	if ring.size() > 2: h.draw_polyline(ring, Color(0, 0, 0, .5), 4, true); h.draw_polyline(ring, col, 2, true)
 	h.draw_arc(c, 13, 0, TAU, 28, col, 2.5, true); h.draw_circle(c, 2.4, col); for v in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]: h.draw_line(c + v * 13, c + v * (60 if sight else 22), col, 2, true)
 	h.tx(c + Vector2(18, -16), "DROP" if on else "%.0f s" % drop.t, 15, col)
-	if sight: h.tx(mid + Vector2(0, h.size.y * .33), g.opt.t("%s · %d km/h · %s high · {A} {D} steer · {W} {S} height · wheel zoom · {B} back" % [w.n, u.speed * 3.6, h.km(u.pos.y - Map.ghw(u.pos))]), 15, YEL, HORIZONTAL_ALIGNMENT_CENTER, 1000)
+	if sight: h.tx(mid + Vector2(0, h.size.y * .33), g.opt.t("%s · %d km/h · %s high · {A} {D} steer · {W} {S} height · wheel zoom · 4 back" % [w.n, u.speed * 3.6, h.km(u.pos.y - Map.ghw(u.pos))]), 15, YEL, HORIZONTAL_ALIGNMENT_CENTER, 1000)
 func hint(u: Ent) -> Array: # [large, small] while the autopilot keeps course and height
 	if hold.is_empty() or u.dom != "jet" or not u.op.is_empty() or sight: return []
 	var to: String = "to " + g.guide.mark.n if hold.mark and not g.guide.mark.is_empty() else "%03d°" % roundi(fposmod(rad_to_deg(atan2(sin(hold.yaw), -cos(hold.yaw))), 360))

@@ -49,6 +49,7 @@ func _panel() -> void:
 	for k in ["art", "air"]: _b(fi, "s" + k, FIRE[k], func(): call_fire(k), true)
 	_b(fi, "plan", g.opt.t("{F2}  Plan"), func(): h.plan.toggle()); bt.plan.tooltip_text = "Plan an attack with cruise missiles, anti-ship missiles, guided rockets and other missiles: choose the targets, say how many missiles each one gets, then launch everything together"
 	_b(fi, "raid", g.opt.t("{F3}  Raid"), func(): h.raid.toggle()); bt.raid.tooltip_text = "Kamikaze drones against a list of targets: every target gets one drone in turn, again and again, until you stop it. The trucks load by themselves. The selected trucks take part, or all of them"
+	_b(fi, "trip", g.opt.t("{F5}  Flight"), func(): h.flights.toggle()); bt.trip.tooltip_text = "Transport helicopters carry soldiers from flag to flag: click the flags in the order they should be taken. They load at a base first, land, wait until the flag is taken, pick the soldiers up again and fly on"
 	bt.sart.tooltip_text = "Your free howitzers, rocket launchers and ships in range fire a salvo at the place or enemy you click. With units selected only those fire, tanks too. Then they go back to what they did"
 	bt.sair.tooltip_text = "The two nearest free planes or attack helicopters attack the enemy you click, or search around the place. With aircraft selected those are sent"
 	var s := _grid(v, 3)
@@ -60,13 +61,16 @@ func _panel() -> void:
 func pace(k: int) -> bool: # with two players only the PC that calculates the battle decides
 	ui_t = 0; if g.net.guest: h.msg("Only the host changes the speed", Color(1, .69, .66)); return false
 	speed = k; return true
+func fast(i: int) -> void: # keys 1, 2, 3: normal, 2x, 4x
+	if pace([1, 2, 4][i - 1]): if g.still and g.state == "cmd": g.net.toggle()
+func faster(d_: int) -> void: pace(clampi(speed * 2 if d_ > 0 else speed / 2, 1, 4)) # + and -
 func retire() -> void: h.msg(g.ros.press("retire")) # the button and Delete
 func upgrade() -> void: h.msg(g.ros.press("up"))
 func deploy() -> void: # the button and I
 	if g.sand.on(): g.sand.toggle()
 	else: h.army.toggle("new")
 func keys_changed() -> void: # the player chose other keys
-	for q in [["hold", "{H}  Hold"], ["pat", "{Y}  Patrol"], ["home", "{B}  Base, repair"], ["find", "{F}  Find"], ["shell", "{K}  Tanks shell"], ["lift", "{P}  Airlift"], ["tech", "{U}  Research"], ["fort", "{L}  Defences"], ["army", "{O}  Units"], ["buy", "{I}  Deploy units"], ["fol", "{C}  Follow"], ["plan", "{F2}  Plan"], ["raid", "{F3}  Raid"]]: bt[q[0]].text = g.opt.t(q[1])
+	for q in [["hold", "{H}  Hold"], ["pat", "{Y}  Patrol"], ["home", "{B}  Base, repair"], ["find", "{F}  Find"], ["shell", "{K}  Tanks shell"], ["lift", "{P}  Airlift"], ["tech", "{U}  Research"], ["fort", "{L}  Defences"], ["army", "{O}  Units"], ["buy", "{I}  Deploy units"], ["fol", "{C}  Follow"], ["plan", "{F2}  Plan"], ["raid", "{F3}  Raid"], ["trip", "{F5}  Flight"]]: bt[q[0]].text = g.opt.t(q[1])
 func _refresh() -> void:
 	var by := {}; var cnt := {}; var tot := 0
 	for u in sel: by[u.type] = by.get(u.type, 0) + 1
@@ -115,7 +119,7 @@ func look(wx: float, wz: float, dist := 0.0) -> void:
 func possess(u: Ent) -> void:
 	if not selectable(u): return
 	if g.hq.two or g.net.on: h.msg("With two commanders nobody steers a unit himself yet"); return
-	unfollow(); g.still = false; g._origin(u.pos.x + Map.ox, u.pos.z + Map.oz); g.shot = null; g.player = u; u.is_player = true; g.stats.me = true; u.ord = {}; g.state = "play"; g.cam_yaw = u.yaw; g.cam_pitch = -.05 if u.dom == "jet" else -.12; g.zoom = 1; g.lock_c = null; g.lock_t = 0; g.out_t = 0
+	unfollow(); g.still = false; g._origin(u.pos.x + Map.ox, u.pos.z + Map.oz); g.shot = null; g.player = u; u.is_player = true; g.stats.me = true; u.ord = {}; g.state = "play"; speed = 1; g.cam_yaw = u.yaw; g.cam_pitch = -.05 if u.dom == "jet" else -.12; g.zoom = 1; g.lock_c = null; g.lock_t = 0; g.out_t = 0
 	h.big = false; h.span = 40000.0 if u.cls == "air" or u.dom == "sea" or u.dom == "jet" else 10000.0; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; h.msg(u.d.n + " · J returns to command")
 func unpossess() -> void:
 	var u: Ent = g.player
@@ -205,6 +209,7 @@ func doing(u: Ent) -> Array: # [text, wait | move | fight]
 	if not u.op.is_empty(): return g.ops.doing(u)
 	var pj: Dictionary = g.pln.job(u); if not pj.is_empty(): return ["Launching in %d s, planned attack" % maxi(0, ceili(pj.at - g.match_t)), "fight"]
 	var rd: Array = g.raid.say(u); if not rd.is_empty(): return rd
+	var fl: Array = g.flt.say(u); if not fl.is_empty(): return fl
 	if g.mis.jobs.has(u): return ["Fire mission, %d rounds left" % g.mis.jobs[u].n, "fight"]
 	if u.job.has("drop"): return ["Waits here for its soldiers or an order, then back to base in %d:%02d" % [maxi(0, int(u.job.drop - g.match_t)) / 60, maxi(0, int(u.job.drop - g.match_t)) % 60], "wait"]
 	if u.job.has("seat"): return ["Picking up soldiers, %d of %d seats taken" % [u.cargo.size(), T.seats(u)], "move"]
@@ -568,7 +573,11 @@ func _map_input(e: InputEvent) -> void:
 	elif near > CLOSE_UP or not _house(_near_world(w, h.intel.house, near)): look(w.x, w.y)
 func keydown(k: Key) -> void:
 	var ctrl := Input.is_key_pressed(KEY_CTRL)
-	if k >= KEY_1 and k <= KEY_9:
+	if k >= KEY_1 and k <= KEY_3:
+		if ctrl: h.msg("Groups are on the keys 4 to 9, 1 to 3 change the speed")
+		else: fast(k - KEY_0)
+		return
+	if k >= KEY_4 and k <= KEY_9:
 		if ctrl: groups[k] = sel.duplicate(); h.msg("Group %d: %d units" % [k - KEY_0, sel.size()]); return
 		var L: Array = groups.get(k, []).filter(selectable)
 		if L.is_empty(): return
@@ -581,8 +590,8 @@ func keydown(k: Key) -> void:
 		KEY_V: arm("v")
 		KEY_M: set_big(not big)
 		KEY_N: AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0))
-		KEY_EQUAL, KEY_KP_ADD: pace(mini(4, speed * 2))
-		KEY_MINUS, KEY_KP_SUBTRACT: pace(maxi(1, speed / 2))
+		KEY_EQUAL, KEY_KP_ADD: faster(1)
+		KEY_MINUS, KEY_KP_SUBTRACT: faster(-1)
 		KEY_F: find()
 		KEY_C: follow()
 		KEY_SPACE: g.net.toggle()
@@ -615,7 +624,7 @@ const CLOSE_UP := 250.0 # a click on the map means one building only when this m
 var bld: Ent = null # a building of ours under the mouse
 func _hover() -> void: # which of your units is under the mouse
 	hover = null; foe = null; bld = null; var p := _mouse()
-	if g.shot != null or h.army.box.visible or h.plan.box.visible or h.raid.box.visible or h.evts.box.visible or h.tech_box.visible or h.fort.box.visible or not drag.is_empty() or panel.get_rect().has_point(p) or g.sand.over(p): return
+	if g.shot != null or h.army.box.visible or h.plan.box.visible or h.raid.box.visible or h.flights.box.visible or h.evts.box.visible or h.tech_box.visible or h.fort.box.visible or not drag.is_empty() or panel.get_rect().has_point(p) or g.sand.over(p): return
 	if tmap.get_rect().has_point(p):
 		hover = _near_world(_to_world(p - tmap.position), selectable, 10 * vspan / tmap.size.x)
 		if hover == null: foe = _near_world(_to_world(p - tmap.position), seen, 9 * vspan / tmap.size.x)

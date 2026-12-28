@@ -127,16 +127,17 @@ func airlift(u: Ent, dt: float) -> void:
 	if u.goal == Vector3.INF: g.pick_goal(u)
 	var d := Vector3(u.goal.x - u.pos.x, 0, u.goal.z - u.pos.z); var dd := maxf(1, d.length()); var gr: float = Map.ghw(u.pos); var h := u.pos.y - gr; if dd > 2500: var W: Vector3 = g.awy.next(u, u.goal); d = Vector3(W.x - u.pos.x, 0, W.z - u.pos.z).normalized() * dd
 	var pick: bool = u.job.has("seat") # soldiers were called to it
-	var land: bool = dd < 150 and free and (full or u.rtb or pick or wait) and (u.ord.is_empty() or not u.ord.keep and u.ord.pat == 0); var sp: float = 0.0 if dd < 6 else minf(u.d.spd, dd * .35)
+	var land: bool = dd < 150 and free and (full or u.rtb or pick or wait or u.ord.has("lz")) and (u.ord.is_empty() or not u.ord.keep and u.ord.pat == 0); var sp: float = 0.0 if dd < 6 else minf(u.d.spd, dd * .35)
+	var trip: bool = u.ord.has("lz") or u.ord.has("trip"); if trip and dd > 12 and h < 45 and g.col.bt.has(Vector2i(floori((u.pos.x + Map.ox) / g.col.T), floori((u.pos.z + Map.oz) / g.col.T))): sp *= clampf((h - 25) / 20, .02, 1) # straight up between the buildings of a base first
 	if land and dd > 40: g.col.goal(u) # not into trees or onto a hangar
 	u.vel.x += (d.x / dd * sp - u.vel.x) * minf(1, dt * .9); u.vel.z += (d.z / dd * sp - u.vel.z) * minf(1, dt * .9)
-	var alt: float = gr if land and dd < 40 else maxf(maxf(Map.ghw(u.pos + u.vel * 1.5), Map.ghw(u.pos + u.vel * 4)), gr) + (25.0 if land else 55.0)
+	var alt: float = gr if land and dd < (12 if trip else 40) else maxf(maxf(Map.ghw(u.pos + u.vel * 1.5), Map.ghw(u.pos + u.vel * 4)), gr) + (25.0 if land and not trip else 55.0)
 	u.vel.y = clampf((alt - u.pos.y) * .8, -4.0 if h < 12 else -12.0, 18)
 	if sp > 4: u.yaw += clampf(angle_difference(u.yaw, atan2(d.x, d.z)), -1.2 * dt, 1.2 * dt)
 	if u.tgt != null and u.tgt.alive: g.aim_at(u, u.tgt.center())
 	g.heli_move(u, dt)
 	if not (land and dd < 40 and h < 3.5): u.wt = 0; return
-	if pick or wait: u.wt = 0; return
+	if pick or wait or u.ord.has("lz"): u.wt = 0; return # lz: flights.gd says who gets out
 	u.wt += dt
 	if full and not u.rtb:
 		if u.wt > 1.5:
@@ -250,9 +251,10 @@ func player_board() -> void:
 
 # ---------------- orders and decisions ----------------
 # an order: world x, z, optional target, done = match time of arrival or -1, ret = going home for repairs
+# lz: land there and wait on the ground. trip: belongs to a flight plan, see flights.gd
 # keep: hold this place whatever happens. stay: given by the player, the unit stays there after it arrived. pat: patrol within this many metres
 func order_at(x: float, z: float, tgt: Ent = null, ret := false, prev := {}) -> Dictionary: return {x = x, z = z, tgt = tgt, done = -1.0, ret = ret, prev = prev, esc = null, keep = false, stay = false, pat = 0.0}
-func lasts(o: Dictionary, t: int) -> bool: return o.keep or o.pat > 0 or (o.stay and (not commanding() or g.autonomy(t if g.hq.led(t) else 0) < 2)) # it does not run out
+func lasts(o: Dictionary, t: int) -> bool: return o.keep or o.pat > 0 or o.has("lz") or o.has("trip") or (o.stay and (not commanding() or g.autonomy(t if g.hq.led(t) else 0) < 2)) # it does not run out
 # ---------------- holding a place and patrols ----------------
 const BEAT := {ground = 600.0, inf = 250.0, heli = 2500.0, jet = 9000.0, sea = 3000.0, boat = 700.0} # metres around the place the player clicked
 const HOVER := 600.0; const PATCH := 25000.0 # how far a helicopter and a jet leave the place they hold to fight

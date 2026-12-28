@@ -9,7 +9,7 @@ const LATER := {plane = 14.0, slow = 9.0}    # planes and slow drones may wait t
 const SLOW := .5                             # share of the missiles that slow drones may use up; small drones get none, they are left to the guns
 const DECK := [500.0, 9000.0, 5000.0]        # the main gun against boats: from, to; against flying drones: to
 const FLAK := [.035, .055, .03]              # chance of one shell to stop a small, a slow and a jet drone
-const CRUISE := .5                          # chance of the guns against cruise missiles, compared with others: these fly low between trees and houses, but at 250 m/s they are in front of the gun for a long time
+const CRUISE := 1.4                         # chance of the guns against cruise missiles, compared with others: they fly straight and slowly. That is their weakness (owner, 2026-12-28), do not make up for it: their strength is the range, fired from outside radars and air defence
 const OTHERS := 2.0                          # seconds a missile that already flew past to a neighbour may wait longer than one that comes here
 const LOW := [.8, .3]                        # seconds before it comes down: a gun does not turn to a rocket, shell or bomb that is so low, and it gives up on the one it shoots at
 const WIDE := 40.0                           # metres around the explosion: when nothing of ours is that near, a falling rocket, shell or bomb is left alone

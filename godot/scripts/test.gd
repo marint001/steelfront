@@ -8,9 +8,10 @@ func ok(n: String, c: bool, info := "") -> void:
 func frames(n: int) -> void: for i in n: await get_tree().process_frame
 func spot_(n: int) -> void: # who sees whom, n times, for units that were just made or moved
 	g.big_t = 0.0; g._sort_big(0.0); for i in n: g._spot(.05)
+var sim_h := .05 # seconds of one step; --step=.1 tries the longest step of fast forward
 func sim(sec: float) -> void: # fast-forward
-	for i in int(sec / .05):
-		g.step(.05)
+	for i in int(sec / sim_h):
+		g.step(sim_h)
 		if i % 20 == 0: await get_tree().process_frame
 func snap(n: String) -> void:
 	if shots == "": return
@@ -30,6 +31,7 @@ func run(game) -> void:
 		if a.begins_with("--size="): big = int(a.substr(7))
 	g.yard.quick = not part in ["yard", "battle", "perf", "airsim", "techsim", "collsim", "huntsim", "citysim"] # the other parts buy units to test something else
 	g.opt.v.fast = not "--slow" in OS.get_cmdline_user_args() # --slow: without the remembered places and heights
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--step="): sim_h = float(a.substr(7))
 	g.opt.v.few = not "--every" in OS.get_cmdline_user_args() # --every: far units calculated every step, to compare
 	await frames(60)
 	if part in ["all", "core"]: await core()
@@ -66,6 +68,7 @@ func run(game) -> void:
 	if part == "gallery": await gallery()
 	if part in ["all", "bases"]: await bases()
 	if part in ["all", "far"]: await far()
+	if part in ["all", "flights"]: await flights()
 	if part in ["all", "fresh"]: await fresh()
 	if part in ["all", "keys"]: await keys()
 	if part in ["all", "riders"]: await riders()
@@ -971,7 +974,7 @@ func hold_btn(b: MouseButton, down: bool) -> void: var e := InputEventMouseButto
 func airborne(ty: String, h: float) -> Ent: # the player in a plane that is already flying
 	g.spawn_sel = at("Sa Kaeo"); g.deploy(ty); await frames(8); var u: Ent = g.player
 	g.ops.lift(u, h); g.ops.fill(u); u.speed = u.d.spd; u.vel = u.fwd * u.speed; g.pil.ahead(u); await frames(2); return u
-func pilot() -> void: # the player's plane, target lock, autopilot, bomb sight and data link: scripts/pilot.gd. Cases 0 to 6 can run at the same time
+func pilot() -> void: # the player's plane, target lock, autopilot, bomb sight, rocket sight and data link: scripts/pilot.gd, rockets.gd. Cases 0 to 7 can run at the same time
 	var C := _case(); g.S.size = 1; g.S.role = "fight"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.S.side = "th"; g.hud.menu.hide(); g.start(); await frames(5); quiet()
 	if C in [-1, 0]: await _pilot_fly()
 	if C in [-1, 1]: await _pilot_auto()
@@ -980,6 +983,7 @@ func pilot() -> void: # the player's plane, target lock, autopilot, bomb sight a
 	if C in [-1, 4]: await _pilot_link()
 	if C in [-1, 5]: await _pilot_kam()
 	if C in [-1, 6]: await _pilot_map()
+	if C in [-1, 7]: await _pilot_rockets()
 func _pilot_fly() -> void:
 	g.set_process(false); var L = g.pil; var dt := 1.0 / 60; var slow := []; var shaky := []; var low := []
 	for q in [["us", "jet_old", 0], ["us", "lfgt", 1], ["us", "cas", 1], ["us", "bomber", 1], ["cn", "lfgt", 1], ["ru", "hfgt", 1], ["ru", "jet_old", 0], ["us", "cas_old", 0], ["us", "cargo", 1]]:
@@ -1051,11 +1055,41 @@ func _pilot_bomb() -> void:
 		u.fwd = Vector3(0, y, sqrt(1 - y * y)); u.speed = 230; u.vel = u.fwd * 230; u.pos = Vector3(0, Map.ghw(Vector3.ZERO) + h, 0); u.node.position = u.pos; u.cool[bi] = 0; u.ammo[bi] = 5; u.rel[bi] = 0; var I: Dictionary = g.pil.impact(u); g.fire(u, bi, Vector3.ZERO, null); var p: Dictionary = g.projs[-1]; while g._step_proj(p, 1.0 / 60): pass
 		off.append(roundi(Vector2(p.pos.x - I.at.x, p.pos.z - I.at.z).length())); g._free_proj(p); g.projs.clear()
 	ok("the bomb lands in the circle", off.max() < 20, "metres off: %s" % str(off)); u.alive = false; u.node.queue_free(); g.set_process(true)
-	u = await airborne("sbomb", 1500); var e := post("tank", 1, u.pos + u.fwd * 6500); e.w = []; g.spotted[0][e] = g.match_t + 200; g.pil.take(e); await tap(KEY_B); ok("B opens the bomb sight", g.pil.sight and not g.pil.hold.is_empty()); await sim(2); await frames(4); await snap("bomb_sight"); bi = g.pil.bomb(u); var hp0: float = e.hp; hold_btn(MOUSE_BUTTON_LEFT if bi == 0 else MOUSE_BUTTON_RIGHT, true); await frames(2); var early: int = u.ammo[bi]; await sim(3); ok("not dropped too early", u.ammo[bi] == early or g.projs.any(func(p): return p.w.k == "bomb"), "")
+	u = await airborne("sbomb", 1500); var e := post("tank", 1, u.pos + u.fwd * 6500); e.w = []; g.spotted[0][e] = g.match_t + 200; g.pil.take(e); await tap(KEY_4); ok("4 opens the bomb sight", g.pil.sight and not g.pil.hold.is_empty()); await sim(2); await frames(4); await snap("bomb_sight"); bi = g.pil.bomb(u); var hp0: float = e.hp; hold_btn(MOUSE_BUTTON_LEFT if bi == 0 else MOUSE_BUTTON_RIGHT, true); await frames(2); var early: int = u.ammo[bi]; await sim(3); ok("not dropped too early", u.ammo[bi] == early or g.projs.any(func(p): return p.w.k == "bomb"), "")
 	for i in 60:
 		g.spotted[0][e] = g.match_t + 200; await sim(.5); if u.ammo[bi] < early and i % 4 == 0 and shots != "" and not e.alive: break
-	hold_btn(MOUSE_BUTTON_LEFT if bi == 0 else MOUSE_BUTTON_RIGHT, false); await sim(16); ok("held over a locked tank the bombs hit it", e.hp < hp0 or not e.alive, "%.0f of %.0f left" % [e.hp, hp0]); if g.pil.sight: await tap(KEY_B)
-	ok("B closes it", not g.pil.sight); await frames(3); g.cam_pitch = -.25; await frames(6); await snap("bomb_ccip"); g.redeploy(); await frames(2)
+	hold_btn(MOUSE_BUTTON_LEFT if bi == 0 else MOUSE_BUTTON_RIGHT, false); await sim(16); ok("held over a locked tank the bombs hit it", e.hp < hp0 or not e.alive, "%.0f of %.0f left" % [e.hp, hp0]); if g.pil.sight: await tap(KEY_4)
+	ok("4 closes it", not g.pil.sight); await frames(3); g.cam_pitch = -.25; await frames(6); await snap("bomb_ccip"); g.redeploy(); await frames(2)
+func _pilot_rockets() -> void: # the rocket sight (5), fast forward on 1, 2, 3 and what the sights cost
+	var R = g.rks; g.set_process(false); var kept := {}; for k in g.W: if g.W[k].k == "rocket": kept[k] = g.W[k].spread; g.W[k].spread = 0.0
+	for q in [["heli", 70.0, 0.0], ["heli", 50.0, 1.57], ["heli", 70.0, -1.57], ["cas", 200.0, .1]]: # speed, and how far from its nose it moves
+		var plain := []; var sighted := []
+		for far in [800.0, 1800.0, 3200.0]:
+			for with_ in [false, true]:
+				var u: Ent = g.make_unit(q[0], 0, Vector3(0, Map.ghw(Vector3.ZERO) + 250, 0), 0.0, false, 1, "us"); u.extra = true; u.op = {}; u.gnd = false; u.is_player = true; u.fwd = Vector3(0, -.05, 1).normalized(); u.vel = Vector3(sin(q[2]), 0, cos(q[2])) * q[1]; g.sync(u, 0); g.live.clear(); g.grid.clear()
+				var i: int = R.gun(u); var to := Vector3(0, 0, far); to.y = Map.ghw(to); u.cool[i] = 0; g.fire(u, i, R.solve(u, u.w[i], to).at if with_ else to, null); var p: Dictionary = g.projs[-1]; var near := 1e9
+				while g._step_proj(p, 1.0 / 60): near = minf(near, sqrt(g.seg_d2(p.pos - p.vel / 60, p.pos, to)))
+				near = minf(near, p.pos.distance_to(to)); (sighted if with_ else plain).append(snappedf(near, .1)); g._free_proj(p); g.projs.clear(); u.alive = false; u.node.queue_free()
+		print("SIM %s, %d m/s, %d deg beside its nose: metres off at 0.8, 1.8 and 3.2 km, crosshair %s, rocket sight %s" % [q[0], q[1], rad_to_deg(q[2]), str(plain), str(sighted)]); ok("the rockets land at the cross, " + q[0], sighted.max() < 5, str(sighted))
+	g.set_process(true); g.spawn_sel = at("Sa Kaeo"); g.deploy("heli"); await frames(6); quiet(); var u: Ent = g.player; u.hp = 1e6; u.pos.y = Map.gh(u.pos) + 220; u.gnd = false; await frames(3); await tap(KEY_4); ok("4 without bombs says so", "No bombs" in g.hud.msg_s and not g.pil.sight, g.hud.msg_s)
+	await tap(KEY_5); await frames(3); ok("5 opens the rocket sight", R.active() and g.cam.fov < g.opt.v.fov - 20, "%.0f degrees" % g.cam.fov)
+	var e := post("tank", 1, u.pos + Vector3(sin(g.cam_yaw), 0, cos(g.cam_yaw)) * 1700); e.w = []; e.hp = 1e6; var hp0: float = e.hp; var i: int = R.gun(u); var side := Vector3(cos(g.cam_yaw), 0, -sin(g.cam_yaw))
+	var aim := func() -> void: # like a player who keeps the cross on the diamond
+		g.spotted[0][e] = g.match_t + 99; g.spotted[1].erase(u); var v: Vector3 = (R.lead(u, u.w[i], e) - g.cam.position).normalized(); g.cam_yaw = atan2(v.x, v.z); g.cam_pitch = asin(v.y)
+	var to: Vector3 = e.pos - side * 4000; e.ord = g.tr.order_at(to.x + Map.ox, to.z + Map.oz); e.ord.keep = true; e.off = true; g.pick_goal(e); e.goal = to; e.yaw = atan2(-side.x, -side.z); await sim(6); var v0 := 0.0; var s0 := 0.0
+	hold_key(KEY_D, true); var t0: float = g.match_t; var n0: int = u.ammo[i]; var shot_ := false
+	while g.match_t < t0 + 7:
+		aim.call(); await frames(1)
+		if not shot_ and g.match_t > t0 + 3: shot_ = true; await snap("rocket_sight"); v0 = Vector2(u.vel.x, u.vel.z).length(); s0 = Vector2(e.vel.x, e.vel.z).length(); hold_key(KEY_E, true)
+	n0 -= u.ammo[i]; hold_key(KEY_E, false); hold_key(KEY_D, false); await sim(5); for k in kept: g.W[k].spread = kept[k] # until here they fly exactly where they are aimed, so that luck does not decide
+	ok("flying sideways it hits a tank that drives", s0 > 4 and v0 > 20 and e.hp < hp0 - 200, "%.0f damage with %d rockets, helicopter %.0f m/s sideways, tank %.0f m/s" % [hp0 - e.hp, n0, v0, s0])
+	g.shot = null; await frames(2); await tap(KEY_5); await frames(3); ok("5 closes it", not R.on and absf(g.cam.fov - g.opt.v.fov) < .1)
+	for q in [[KEY_2, 2], [KEY_3, 4], [KEY_1, 1]]: await tap(q[0]); ok("key %s: %d times as fast" % [OS.get_keycode_string(q[0]), q[1]], g.cmd.speed == q[1]); await frames(3); if q[1] == 4: await snap("fast_forward")
+	await tap(KEY_3); g.redeploy(); await frames(2); g.spawn_sel = at("Sa Kaeo"); g.deploy("tank"); ok("a new unit starts at normal speed", g.cmd.speed == 1); g.redeploy(); await frames(2)
+	# what they cost
+	u = await airborne("sbomb", 3000); var a := Time.get_ticks_usec(); for n in 200: g.pil.impact(u)
+	var t1 := (Time.get_ticks_usec() - a) / 200.0; g.redeploy(); await frames(2); u = await airborne("cas", 900); await tap(KEY_5); await frames(3); ok("in a plane too", R.active()); await snap("rocket_sight_jet"); a = Time.get_ticks_usec(); for n in 200: R.solve(u, u.w[R.gun(u)], g.aim); R.target()
+	print("SIM bomb sight %.3f ms a picture, rocket sight %.3f ms" % [t1 / 1000, (Time.get_ticks_usec() - a) / 200000.0]); await tap(KEY_5); g.redeploy(); await frames(2)
 func _pilot_link() -> void:
 	g.S.fb = "us"; var u: Ent = await airborne("jet", 2500); var E := []; for k in 4: var e := post("tank", 1, u.pos + u.fwd * (15000 + k * 5000) + Vector3(k * 700, 0, 0)); e.w = []; E.append(e)
 	var mine := post("tank", 0, u.pos + u.fwd * 18000 + Vector3(-1500, 0, 0)); mine.w = []; g.cam_yaw = u.yaw; g.cam_pitch = -.08; g.set_process(false); g.live = g.ents.filter(func(q): return q.alive); for e in E: g.spotted[0].erase(e)
@@ -1700,19 +1734,83 @@ func ports() -> void: # many ships at one port: nobody inside another, all of th
 			var far := 0.0; for e in A: far = maxf(far, e.pos.distance_to(p.pos))
 			ok("%s: room for many, %s" % [s.n, q[0]], A.size() >= q[1] and near >= q[2] - 1 and far <= q[3] and A.all(func(e): return Map.gh(e.pos) < q[4]), "%d placed, closest two %.0f m, at most %.0f m out" % [A.size(), near, far]); for e in A: e.alive = false; e.node.queue_free(); g.ents.erase(e)
 		p.shut = true; ok(s.n + ": a closed quay starts no ship and says why", g.spawn_pos("ship", t, sp).is_empty() and g.spawn_pos("cv", t, sp).is_empty() and "Quay" in g.rep.why(t, "cv", sp), g.rep.why(t, "cv", sp)); p.shut = false
-func far() -> void: # units and missiles nobody looks at are calculated every third step: the same travel times, the same hits. 0 vehicles, 1 missiles
+func _flag(n: String) -> Dictionary: return g.points.filter(func(p): return p.n == n)[0]
+func _heli(at: Dictionary, n: int, ty := "uh60") -> Array:
+	var L := []; for i in n: var p: Vector3 = g.col.open(Map.local(at.x + 90 + 45 * i, at.z + 160), 16.0, true); p.y = Map.gh(p) + 1.6; var u: Ent = g.make_unit(ty, 0, p, 0.0, false, 1, "us"); L.append(u)
+	return L
+func _fly(sec: float, f: Callable) -> float: # until f says yes. Returns the seconds it took, -1 when it did not happen
+	var a: float = g.match_t; var i := 0
+	while g.match_t - a < sec:
+		g.step(.06); i += 1; if i % 40 == 0: await frames(1)
+		if i % 8 == 0 and f.call(): return g.match_t - a
+	return -1.0
+func _foes(P: Dictionary, n: int, ty := "inf") -> Array: # Red's soldiers around a flag
+	P.owner = 1; P.prog = -1.0; g._flag_look(P); var L := []
+	for i in n: var a := i * TAU / n; L.append(post(ty, 1, g.ppos(P) + Vector3(cos(a), 0, sin(a)) * 25))
+	return L
+func flights() -> void: # flight plans, scripts/flights.gd. Cases can run at the same time: 0 Battambang to Pailin and the next flag, with the window, 1 islands, 2 a flag that is too strong, 3 saving, orders, 4 a second commander, 5 no supply, stop
+	var C := _case(); for k in 6: if C in [-1, k]: await _flights(k)
+func _flights(k: int) -> void:
+	g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.side = "kh"; g.S.fb = "us"; g.S.fr = "ru"; g.S.prog = false; g.S.start = 10; g.hq.two = k == 4; g.hud.menu.hide(); g.start(); await frames(5); quiet(); g.set_process(false); g.S.size = 64; g.cmd.set_auto(1 if k == 0 else 0); g.cmd.reinf = false; g.sup = [900.0, 900.0]
+	var F = g.flt; var V = g.hud.flights; var bt: Dictionary = g.sites[0].filter(func(s): return s.n == "Battambang")[0]; var pl := _flag("Pailin"); var km_ := _flag("Kamrieng"); var fly := func(M: Dictionary) -> bool: return not F.runs.has(M)
+	var bad := []; for s in g.sites[1]: for e in s.structs: if e.aux and k != 0: g.kill(e, null)
+	if k == 0:
+		var D := _heli(bt, 3); var E := _heli({x = bt.x + 300, z = bt.z}, 2, "heli"); g.step(.05); var foe := _foes(pl, 3); _foes(km_, 2); g.cmd.look(bt.x, bt.z, 900); g.cmd.sel = D.duplicate()
+		g.set_process(true); g.still = true; await tap(KEY_F5); await frames(4); ok("F5 opens it", V.box.visible); ok("it fits", Rect2(Vector2.ZERO, g.hud.size).encloses(V.box.get_rect()), str(V.box.get_rect())); ok("the three selected ones fly", F.crew().size() == 3 and D.all(func(u): return F.crew().has(u)))
+		V.vc = Vector2(pl.x, pl.z); V.span = 200000.0
+		for q in [pl, km_, bt]: V.click(V._at(Vector2(q.x, q.z)) + Vector2(4, 3), 1)
+		ok("clicks on flags and bases make the list", F.draft.stops.map(func(s): return s.p.n) == ["Pailin", "Kamrieng", "Battambang"], str(F.draft.stops.map(func(s): return s.p.n))); V.click(V._at(Vector2(bt.x, bt.z)), -1); ok("a right click takes one out", F.draft.stops.size() == 2)
+		V._press(F.draft.stops[1], V.FX.up + 3, 1); ok("the arrow changes the order", F.draft.stops[0].p == km_); V._press(F.draft.stops[1], V.FX.up + 3, 1); V.esc_b.pressed.emit(); V._refresh(); await frames(3); ok("minutes to every stop", V.times.size() == 2 and V.times[0] > 400 and V.times[1] > V.times[0], str(V.times)); await snap("flight_plan")
+		V.go.pressed.emit(); var M: Dictionary = F.cur; ok("it starts", F.runs.size() == 1 and M.no == 1 and M.crew.size() == 3 and F.draft.stops.is_empty()); ok("two escorts", E.all(func(u): return M.crew.has(u.ord.get("esc")))); g.still = false; g.set_process(false)
+		var up: float = await _fly(200, func(): return M.st == "take"); ok("every seat is taken before they fly", up > 0 and D.all(func(u): return u.cargo.size() == g.tr.seats(u)), "%.0f s, %s of %d" % [up, D.map(func(u): return u.cargo.size()), g.tr.seats(D[0])])
+		await _fly(120, func(): return false); ok("on their way together", D.all(func(u): return u.vel.length() > 40) and D[0].pos.distance_to(D[2].pos) < 1500, "%.0f m apart" % D[0].pos.distance_to(D[2].pos)); ok("the list of units says so", g.cmd.doing(D[0])[0].begins_with("Flight 1, to Pailin"), str(g.cmd.doing(D[0]))); g.set_process(true); await frames(20); V._refresh(); await snap("flight_way"); g.set_process(false)
+		var dn: float = await _fly(1500, func(): return M.men.size() >= 20); ok("they land beside Pailin and let everybody out", dn > 0, "%.0f s, %d out, %.0f m from the flag" % [dn, M.men.size(), D[0].pos.distance_to(g.ppos(pl))]); V.close(); g.cmd.look(pl.x, pl.z, 260); g.cam.position = g.ppos(pl); g.set_process(true); await frames(60); await snap("flight_land"); g.set_process(false)
+		var one: float = await _fly(420, func(): return pl.owner == 0); ok("Pailin is taken", one > 0, "%.0f s, %d of 3 enemies left" % [one, foe.filter(func(e): return e.alive).size()])
+		var tw: float = await _fly(400, func(): return M.st == "take" and M.men.is_empty()); var on: int = F._aboard(D); ok("four stay, the others get in again", tw > 0 and on >= 10, "%.0f s, %d on board, %d soldiers near the flag" % [tw, on, g.live.filter(func(u): return u.team == 0 and u.kin == "inf" and u.pos.distance_to(g.ppos(pl)) < 120).size()])
+		var th: float = await _fly(1500, func(): return fly.call(M)); ok("then Kamrieng, and the flight is finished", th > 0 and km_.owner == 0, "%.0f s, %s, %d helicopters" % [th, g.hud.msg_s, D.filter(func(u): return u.alive).size()]); await _fly(90, func(): return false); ok("they wait there on the ground", D.filter(func(u): return u.alive).all(func(u): return u.pos.distance_to(g.ppos(km_)) < 250 and u.pos.y - Map.ghw(u.pos) < 4), str(D.map(func(u): return [roundi(u.pos.distance_to(g.ppos(km_))), roundi(u.pos.y - Map.ghw(u.pos))])))
+		ok("the escorts are free again", E.all(func(u): return not u.alive or u.ord.get("esc") == null)); ok("Pailin still has guards", g.live.filter(func(u): return u.team == 0 and u.kin == "inf" and u.pos.distance_to(g.ppos(pl)) < 60).size() >= 2)
+	if k == 1:
+		var kk := _flag("Koh Kong"); var ch := _flag("Koh Chang"); var b: Dictionary = g.sites[0].filter(func(s): return s.n == "Koh Kong")[0]; var D := _heli(b, 2); g.step(.05); _foes(kk, 1); _foes(ch, 1); F.draft.n = 2; F.add(kk, false); F.add(ch, false); F.draft.home = true; var sam: Ent = g.sites[1].filter(func(s): return s.n == "Laem Ngop")[0].structs.filter(func(e): return e.type == "sam")[0]
+		g.awy.mem_t = 0.0; for i in 40: g.spotted[0][sam] = g.match_t + 9; g.step(.05)
+		ok("the battery at Laem Ngop reaches Koh Chang: it warns", F.risk(F.draft.stops[1]) and not F.risk(F.draft.stops[0])); g.set_process(true); g.still = true; g.cmd.enter(false) if g.state != "cmd" else null; V.open(); V._all(); V._refresh(); await frames(4); await snap("flight_risk"); V.close(); g.still = false; g.set_process(false); g.kill(sam, null); ok("starts", F.begin()); var M: Dictionary = F.cur
+		var a: float = await _fly(900, func(): return kk.owner == 0); ok("Koh Kong is taken", a > 0, "%.0f s" % a); var c: float = await _fly(1800, func(): return fly.call(M)); ok("then the island Koh Chang", c > 0 and ch.owner == 0 and g.hud.msg_s.contains("finished"), "%.0f s, %s" % [c, g.hud.msg_s])
+		var d: float = await _fly(1500, func(): return D.all(func(u): return Map.local(b.x, b.z).distance_to(u.pos) < 900 and u.pos.y - Map.ghw(u.pos) < 4)); ok("they fly home and land", d > 0, "%.0f s, %s" % [d, D.map(func(u): return roundi(Map.local(b.x, b.z).distance_to(u.pos)))])
+	if k == 2:
+		var D := _heli(bt, 2); g.step(.05); var foe := _foes(pl, 14); for e in foe: e.hp = 900.0
+		F.draft.n = 2; F.add(pl, false); F.begin(); var M: Dictionary = F.cur; for u in D: u.hp = 1e5
+		var a: float = await _fly(2600, func(): return M.tries == 1); ok("too strong: back for more", a > 0 and M.st == "load", "%.0f s, %s" % [a, g.hud.msg_s]); var c: float = await _fly(1500, func(): return M.st == "take"); ok("full again", c > 0 and D.all(func(u): return u.cargo.size() == g.tr.seats(u)))
+		for e in foe: if e.alive: g.kill(e, null)
+		var e_: float = await _fly(2000, func(): return fly.call(M)); ok("the second time they take it", e_ > 0 and pl.owner == 0, "%.0f s" % e_)
+	if k == 3:
+		var D := _heli(bt, 3); g.step(.05); F.draft.n = 3; F.add(pl, false); F.add(km_, false); F.draft.guard = 2; F.begin(); var M: Dictionary = F.cur; await _fly(200, func(): return M.st == "take"); await _fly(60, func(): return false)
+		g.cmd.sel = [D[2]]; g.cmd.order(Vector2(bt.x, bt.z + 3000)); await _fly(3, func(): return false); ok("an order takes one out of the flight", M.crew.size() == 2 and not M.crew.has(D[2]) and D[2].ord.get("trip", 0) == 0)
+		F.cur = F.draft; ok("only the free one is offered", F.spare() == [D[2]]); var x: Dictionary = bytes_to_var(var_to_bytes(g.save.pack())); ok("it is saved", x.trips.size() == 1 and x.trips[0][1].size() == 2, str(x.trips)); var idx := {}; for i in g.ents.size(): idx[g.ents[i]] = i
+		var o: Dictionary = g.save._unord(g.save._ord(D[0].ord, idx), g.ents); ok("the orders too", o.trip == M.no and o.lz and o.at == D[0].ord.at); F.unpack(F.pack(func(u): return idx[u]), func(i): return g.ents[i]); var N: Dictionary = F.runs[0]; ok("the same flight after loading", N.crew == [D[0], D[1]] and N.stops.size() == 2 and N.stops[0].p == pl and N.st == "take" and N.guard == 2)
+		D[0].hp = D[0].d.hp * .2; g.cmd.set_auto(1); await _fly(5, func(): return D[0].ord.get("ret", false)); ok("a damaged one goes home", D[0].ord.get("ret", false) and N.crew.has(D[0]) and F.now(N).p == pl); var a: float = await _fly(3500, func(): return fly.call(N)); ok("and comes back, the flight is finished", a > 0 and pl.owner == 0 and km_.owner == 0, "%.0f s, %s" % [a, g.hud.msg_s])
+	if k == 5:
+		var D := _heli(bt, 2); g.step(.05); g.sup[0] = 0.0
+		F.draft = F._new(); F.cur = F.draft; F.draft.n = 1; F.add(_flag("Sampov Lun"), false); F.begin(); var w: float = await _fly(1500, func(): g.sup[0] = 0.0; return F.runs.is_empty()); ok("without supply and soldiers it gives up and says why", w > 0 and g.hud.msg_s.contains("no soldiers to carry"), "%.0f s, %s" % [w, g.hud.msg_s])
+		F.draft.n = 1; F.add(pl, false); F.begin(); F.halt(F.runs[0].no); ok("stop", F.runs.is_empty() and D.any(func(u): return u.ord.get("keep", false)))
+	if k == 4:
+		var c: Dictionary = g.sites[1].filter(func(s): return s.n == "Chanthaburi")[0]; var bo := _flag("Bo Rai"); var D := []; for i in 2: var p: Vector3 = g.col.open(Map.local(c.x + 200 + 45 * i, c.z + 300), 16.0, true); p.y = Map.gh(p) + 1.6; D.append(g.make_unit("uh60", 1, p, 0.0, false, 1, "ru"))
+		g.step(.05); for u in [D[0], D[1]]: g.live.append(u) if not g.live.has(u) else null
+		bo.owner = 0; bo.prog = 1.0; g.hq.as_(1, g.cmd.set_auto.bind(0)); var sp := [[[false, g.points.find(bo), false, 1, 0.0]], 4, false, 0, 1]
+		ok("Red's commander starts one with data", _give("trip", [D.map(func(u): return u.id), sp]) == true); var R = g.hq.box.game.flt; ok("it is his", R.runs.size() == 1 and F.runs.is_empty()); var L: Array = bytes_to_var(var_to_bytes(R.pack(g.hq.num))); ok("the other PC can be told", L.size() == 1 and L[0][1].size() == 2, str(L))
+		_give("trip_set", [1, [[[false, g.points.find(bo), false, 1, 0.0], [false, g.points.find(pl), false, 2, 0.0]], 2, true, 0, 2]]); ok("he can change it", R.runs[0].stops.size() == 2 and R.runs[0].home); ok("nothing of others", _give("trip", [[_heli(bt, 1)[0].id], sp]) == false)
+		var a: float = await _fly(1500, func(): return bo.owner == 1); ok("Bo Rai is taken for Red", a > 0, "%.0f s" % a); ok("his messages", _said("Bo Rai is ours") or _said("off to Bo Rai")); _give("trip_stop", [1]); ok("and stops it", R.runs.is_empty())
+func far() -> void: # units and missiles nobody looks at are calculated every third step: the same travel times, the same hits. 0 vehicles, 1 missiles, 2 aircraft and the steps of fast forward, 3 shots
 	g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.side = "th"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); await frames(4); quiet(); g.set_process(false); g.cmd.set_auto(0); var C := _case(); var few: bool = g.opt.v.few
 	if C in [-1, 0]:
 		var R := []; var seeds := []; var P: Array = g.points.filter(func(p): return p.owner == 0 and not p.isl); for i in 36: seeds.append([P[i % P.size()], P[(i * 5 + 3) % P.size()], ["tank", "apc", "hmv", "inf"][i % 4]])
 		for run_ in 3: # twice the old way, to see what chance alone does, then the new way
-			g.opt.v.few = run_ == 2; seed([7, 8, 8][run_]); var U := []; var T := []
+			g.opt.v.few = run_ == 2; seed([7, 8, 8][run_]); var U := []; var T := []; var h: float = 1.0 / 30 if run_ < 2 else .1 # the longest step of fast forward
 			for q in seeds:
 				var a: Vector3 = g.col.open(g.ppos(q[0]) + Vector3(60, 0, 40), 4.0); a.y = Map.gh(a); var d: Vector3 = g.ppos(q[1]) - a; var to: Vector3 = g.ppos(q[0]) + d.normalized() * minf(d.length(), 1200.0 if q[2] == "inf" else 6000.0); to = g.col.open(to, 4.0); if Map.gh(to) < 1.5 or Map.wet(to): to = g.ppos(q[0]) + Vector3(500, 0, 300)
 				var u: Ent = g.make_unit(q[2], 0, a, 0.0, false, 1); u.extra = false; u.hp = 1e6; u.side = 1.0; u.ord = g.tr.order_at(to.x + Map.ox, to.z + Map.oz); u.ord.keep = true; g.pick_goal(u); U.append(u); T.append(-1.0)
 			g.cam.position = Vector3(0, 30000, 0); g.step(.0); var least := 9
-			for i in 24000:
-				g.step(1.0 / 30); if i % 400 == 0: await frames(1); g.cam.position = Vector3(0, 30000, 0)
-				for k in U.size(): if T[k] < 0 and U[k].ord.done >= 0: T[k] = i / 30.0
+			for i in ceili(800 / h):
+				g.step(h); if i % 400 == 0: await frames(1); g.cam.position = Vector3(0, 30000, 0)
+				for k in U.size(): if T[k] < 0 and U[k].ord.done >= 0: T[k] = i * h
 				if not T.has(-1.0): break
 			R.append(T); for u in U: u.alive = false; u.node.queue_free(); g.ents.erase(u)
 			g.live = g.ents.filter(func(e): return e.alive and e.in_v == null)
@@ -1723,6 +1821,46 @@ func far() -> void: # units and missiles nobody looks at are calculated every th
 			n += 1; for m in 2: sum[m] += R[m][k] if R[m][k] >= 0 else 800.0
 			var d: float = absf(R[1][k] - R[0][k]) / maxf(20, R[0][k]); D.append(d); worst = maxf(worst, d)
 		D.sort(); ok("travel times stay the same", n > 24 and absf(sum[1] / sum[0] - 1) < .03 and D[D.size() / 2] < .02, "%d vehicles, %.0f s on average before, %.0f s now, half within %.1f%%, the largest difference %.0f%%, arrived %d and %d" % [n, sum[0] / n, sum[1] / n, D[D.size() / 2] * 100, worst * 100, R[0].filter(func(x): return x >= 0).size(), R[1].filter(func(x): return x >= 0).size()])
+	if C in [-1, 2]:
+		var R := []; var P: Array = g.points.filter(func(p): return p.owner == 0 and not p.isl); var share := 0.0
+		for run_ in [1, 2]: # the old way with steps of 1/30 s, then the new way with the longest steps there are
+			g.opt.v.few = run_ == 2; seed([7, 8, 8][run_]); var U := []; var T := []; var h: float = 1.0 / 30 if run_ < 2 else .1
+			for i in 24:
+				var ty: String = ["uh60", "heli", "jet", "bomber"][i % 4]; var A: Dictionary = P[i % P.size()]; var N: Array = P.filter(func(p): return p != A); N.sort_custom(func(p, q): return g.ppos(p).distance_to(g.ppos(A)) < g.ppos(q).distance_to(g.ppos(A))); var B: Dictionary = N[0 if i % 4 < 2 else 1 + i % 3]
+				var a: Vector3 = g.ppos(A) + Vector3(i * 40, 300 if i % 4 < 2 else 5000, 0); var u: Ent = g.make_unit(ty, 0, a, randf() * 6, false, 1); u.extra = true; u.hp = 1e6; u.ord = g.tr.order_at(B.x, B.z); u.ord.keep = true; g.pick_goal(u); if u.dom == "jet": u.op = {}; u.gnd = false; u.speed = u.d.spd; u.fwd = Vector3(sin(u.yaw), 0, cos(u.yaw)); u.vel = u.fwd * u.speed
+				U.append([u, Vector2(B.x, B.z)]); T.append(-1.0)
+			for i in ceili(900 / h):
+				g.cam.position = Vector3(0, 60000, 0); g.step(h); if i % 400 == 0: await frames(1)
+				if run_ == 2 and i == 160: share = U.filter(func(q): return g.far_off(q[0])).size() / 24.0
+				for k in U.size():
+					var u: Ent = U[k][0]; if not u.alive: continue
+					if T[k] < 0 and world(u).distance_to(U[k][1]) < (300 if u.dom == "heli" else 2500): T[k] = i * h
+				if not T.has(-1.0): break
+			ok("nobody crashed", U.all(func(q): return q[0].alive)); R.append(T); if run_ == 1: R.append(T)
+			for q in U: q[0].alive = false; q[0].node.queue_free(); g.ents.erase(q[0])
+			g.live = g.ents.filter(func(e): return e.alive and e.in_v == null)
+		var D := []; var sum := [0.0, 0.0, 0.0]
+		for k in 24:
+			print("  %s: %.0f s before, %.0f s now" % [["transport", "attack helicopter", "fighter", "bomber"][k % 4], R[1][k], R[2][k]]); if R[1][k] < 0 or R[2][k] < 0: continue
+			D.append(absf(R[2][k] - R[1][k]) / maxf(20, R[1][k])); for m in 3: sum[m] += R[m][k]
+		D.sort(); ok("aircraft arrive at the same time", D.size() > 15 and absf(sum[2] / sum[1] - 1) < .03 and D[D.size() / 2] < .02, "%d aircraft, %.0f s on average before, %.0f s now, half within %.1f%%, the largest difference %.0f%%" % [D.size(), sum[1] / D.size(), sum[2] / D.size(), D[D.size() / 2] * 100, D[-1] * 100]); ok("most of them were calculated less often", share > .8, "%.0f%%" % (share * 100))
+		var F := func(all: float, ms: float, draw: float, k: int, most: float) -> Array: # pictures of a computer where a step takes ms and drawing the rest
+			var n := k; var last := n * ms + draw; for i in 50: n = g.paces(minf(last / 1000, .05) * k, most, k, last, n, ms); last = n * ms + draw
+			return [n, last, n * most >= last * k / 1000 or n == k]
+		var a: Array = F.call(0, 12.4, 3.0, 4, .1); var b: Array = F.call(0, 40.0, 5.0, 4, .1); var c: Array = F.call(0, 5.5, 3.0, 4, .05); var d: Array = F.call(0, 9.0, 12.0, 4, .05); ok("4x takes one long step where it can, more where it must, one when nothing helps", a[0] == 1 and a[2] and b[0] == 1 and d[0] == 3 and c[0] == 1 and c[2], str([a, b, c, d]))
+	if C in [-1, 3]: # guns and rifles fire as often, whatever the step
+		var out := []; var w := _flat(); g._origin(w.x, w.y); var bad := []
+		for ty in ["tank", "inf", "aa", "heli"]:
+			var n := []
+			for h in [1.0 / 60, .05, .1]:
+				var u: Ent = post(ty, 0, Vector3(0, 0, 0)); u.cool.fill(0.0); var i: int = 0; for q in u.w.size(): if u.w[q].k == "bullet": i = q
+				var c := 0; for s in int(30 / h): g.each_dt = h; for q in u.cool.size(): u.cool[q] -= h
+				u.ammo.fill(999999)
+				for s in roundi(30 / h):
+					g.each_dt = h; u.cool[i] -= h; u.rel[i] = 0.0; if u.cool[i] <= 0 and g.fire(u, i, u.pos + Vector3(0, 5, 500), null): c += 1
+				n.append(c); u.alive = false; u.node.queue_free(); g.ents.erase(u); g.projs.clear()
+			out.append([ty, n]); if absf(float(n[2]) / n[0] - 1) > .15 and n[0] < 300: bad.append(ty)
+		ok("the same number of shots with long steps", bad.is_empty(), str(out))
 	if C in [-1, 1]:
 		var R := []; var keys: Array = g.W.keys().filter(func(k): return g.W[k].k == "missile" and g.W[k].guide == "point" and g.W[k].rng > 20000 and g.W[k].burn <= 0 and not g.W[k].anti); var w := _flat(); g._origin(w.x, w.y)
 		for mode in [false, true]:
@@ -1764,9 +1902,13 @@ func fresh() -> void: # a new unit waits for an order first; empty drone trucks 
 func lateperf() -> void: # frame times in a large battle, 5 minutes in: --size= units per side, --every = the old way
 	g.opt.v.merge({aa = 2, shadow = 4, detail = 160, view = 130, grass = 3, vsync = false, fps = 0}, true); g.opt.apply(); g.hud.menu.hide(); g.S.prog = false; g.S.size = big; g.S.start = 10; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; seed(5); g.start(); await frames(30); g.cmd.set_auto(2)
 	for i in 3000: g.step(.1); if i % 20 == 0: await frames(1)
-	for sp in [1, 4]:
-		g.cmd.speed = sp; await frames(20); var f := []; var s := 0; var quiet_ := 0
-		for i in 240: var a := Time.get_ticks_usec(); await frames(1); f.append((Time.get_ticks_usec() - a) / 1000.0)
+	for sp in [1, 2, 4, -4]: # -4: four steps for every picture, as it was up to 0.34
+		g.long = {cmd = .1, play = .05} if sp > 0 else {}; g.ran = [1, 0.0, 0]
+		g.cmd.speed = absi(sp); await frames(20); var f := []; var s := 0; var quiet_ := 0; var by := {}; var m0: float = g.match_t
+		for i in 240:
+			var a := Time.get_ticks_usec(); if sp < 0: for j in 3: g.step(.05)
+			await frames(1); f.append((Time.get_ticks_usec() - a) / 1000.0); if sp > 1: var N: Array = by.get(g.ran[0], [0, 0.0]); N[0] += 1; N[1] += f[-1]; by[g.ran[0]] = N
+		if sp > 1: print("SIM   steps in a picture: ", ", ".join(by.keys().map(func(n): return "%d in %d pictures of %.1f ms" % [n, by[n][0], by[n][1] / by[n][0]])), ", one step %.1f ms, really %.1fx" % [g.ran[1], (g.match_t - m0) * 1000.0 / f.reduce(func(x, y): return x + y, 0.0)])
 		for u in g.live: s += int(u.unit or u.aux); quiet_ += int(g.far_off(u))
 		f.sort(); print("SIM %d per side, %dx: %.1f ms, %d fps, 1 of 100 frames over %.0f ms, %d alive, %d of them far off, %d projectiles, %d far" % [big, sp, f[120], 1000 / f[120], f[237], g.live.size(), quiet_, g.projs.size(), g.projs.filter(func(p): return g.far_shot(p)).size()])
 	ok("large battle", true)
@@ -3444,17 +3586,17 @@ func cramshow() -> void: # the C-RAM test the owner starts with cram-test.bat (c
 	ok("nobody else is in the way", not g.ents.any(func(e): return e.unit and e.alive and not e in X.T + X.L and e.dom != "drone")); g.set_process(true); X.kind = "grad"; X.guns = 6; X.fresh(); g.still = false
 	var t1 := await upto(40, func(): return X.P.size() > 10 and X.P.any(func(p): return p.cram)); ok("six C-RAMs", t1 > 0 and X.G.size() == 6); await frames(20); await snap("cram_show"); X.ride(); ok("behind a rocket", g.shot != null); await frames(25); await snap("cram_ride"); X.look(true); await frames(20); await snap("cram_launchers")
 	g.hud.to_menu(); await frames(3); ok("back in the menu everything is as before", not X.on and not X.box.visible and g.state == "menu" and ["mode", "role", "fb", "fr", "side", "prog", "size", "start"].all(func(k): return g.S[k] == old[k]))
-func cramsim() -> void: # how many cruise missiles C-RAMs stop: one gun and two, single missiles and salvos of four, target close and further away
-	var w := await _range_()
-	for n in [1, 2]:
+func cramsim() -> void: # how many cruise missiles C-RAMs stop: one gun and two, single missiles and salvos of four, target close and further away. --case=0..3: Tomahawk at one gun, JASSM at one, Tomahawk at two, JASSM at two; all at the same time
+	var C := _case(); var w := await _range_(); var wp: Dictionary = g.W.jassm if C in [1, 3] else g.W.toma; print("SIM ", wp.n)
+	for n in [1, 2] if C < 0 else [1 + C / 2]:
 		var G := []; for i in n: G.append(_place("ciws", g.FACS[i], w + Vector2(i * 160, 0)))
 		for far in [80.0, 400.0, 1000.0]:
-			for salvo in [1, 4]:
-				var hit := 0; var all := 0; var runs := 60 if salvo == 1 else 24
+			for salvo in [1, 4, 8]:
+				var hit := 0; var all := 0; var runs := 60 if salvo == 1 else 24 if salvo == 4 else 12
 				for r in runs:
 					for e in G: e.sh = {}; e.hp = 1e9; e.out = false; e.hits = []
 					var to: Vector3 = Vector3(sin(r * 1.9), 0, cos(r * 1.9)) * far; to.y = Map.ghw(to); var a := r * 2.4; var L := []
-					for k in salvo: L.append(_cruise(a + randf_range(-.02, .02), 9000.0 + k * randf_range(20, 160), to + Vector3(randf_range(-20, 20), 0, randf_range(-20, 20))))
+					for k in salvo: L.append(_cruise(a + randf_range(-.02, .02), 9000.0 + k * randf_range(20, 160), to + Vector3(randf_range(-20, 20), 0, randf_range(-20, 20)), wp))
 					var s := 0.0; var i0: int = g.intc[0]
 					while s < 60 and L.any(func(p): return not p.dead and not p.gone): g.step(.05); s += .05
 					hit += g.intc[0] - i0; all += salvo; g.projs.clear(); if r % 5 == 0: await frames(1)
@@ -3477,8 +3619,8 @@ func _alarm_cram(w: Vector2) -> void:
 			while s < 60 and L.any(func(p): return not p.dead and not p.gone): g.step(.05); s += .05
 			g.projs.clear(); if r % 5 == 0: await frames(1)
 		return float(g.intc[0] - i0) / runs / salvo
-	var A := [_place("ciws", "us", w)]; var one: float = await share.call(A, 1, 40, g.W.kalibr); var four: float = await share.call(A, 4, 24, g.W.cj10); ok("one C-RAM stops most single cruise missiles", one > .8, "%d%%" % (one * 100)); ok("and about half of a salvo of four", four > .36 and four < .75, "%d%%" % (four * 100))
-	A.append(_place("ciws", "ru", w + Vector2(150, 0))); var two: float = await share.call(A, 4, 24, g.W.kalibr); ok("two of them most of a salvo", two > .68 and two < 1, "%d%%" % (two * 100))
+	var A := [_place("ciws", "us", w)]; var one: float = await share.call(A, 1, 40, g.W.kalibr); var four: float = await share.call(A, 4, 24, g.W.cj10); ok("one C-RAM stops most single cruise missiles", one > .8, "%d%%" % (one * 100)); ok("and most of a salvo of four, not all", four > .7 and four < .98, "%d%%" % (four * 100))
+	A.append(_place("ciws", "ru", w + Vector2(150, 0))); var two: float = await share.call(A, 4, 24, g.W.kalibr); ok("two of them nearly the whole salvo", two > .9, "%d%%" % (two * 100))
 	var i1: int = g.intc[0]; for r in 24: # it has flown past already, to a neighbour 3 km further
 		for e in A: e.sh = {}
 		var q := _cruise(r * 2.4, -700.0, Vector3(0, Map.gh(Vector3.ZERO), 0)); q.tpt = q.pos + q.vel.normalized() * 2300; q.tpt.y = Map.ghw(q.tpt); var s := 0.0; while s < 20 and not q.dead and not q.gone: g.step(.05); s += .05
@@ -4264,7 +4406,7 @@ func keys() -> void: # the list on H, the page "All keys", the settings and the 
 	var miss := []
 	for s in g.opt.KEYS: for q in s[1]: if not OS.get_keycode_string(q[0]) in said[0] + said[1]: miss.append(OS.get_keycode_string(q[0]))
 	ok("every key of the settings is explained", miss.is_empty(), str(miss))
-	var fixed := ["Ctrl", "Enter", "Delete", "Esc", "F1", "F11", "[", "]", "+", "-", "0", "1", "9"]; var odd := []; var real: Array = g.opt.to.keys().map(func(k): return OS.get_keycode_string(k))
+	var fixed := ["Ctrl", "Enter", "Delete", "Esc", "F1", "F11", "[", "]", "+", "-", "0", "1", "2", "3", "4", "5", "9"]; var odd := []; var real: Array = g.opt.to.keys().map(func(k): return OS.get_keycode_string(k))
 	for L in said: for n in L: if not n in real and not n in fixed: odd.append(n)
 	for p in H.PAGES: for s in H.PAGES[p]: for n in named.call(s): if not n in real and not n in fixed + ["Alt"]: odd.append(p + " " + n)
 	ok("no page names a key that does not exist", odd.is_empty(), str(odd))
@@ -4584,7 +4726,7 @@ func _aam_pilot() -> void: # --case=5: the player's autopilot does the same on a
 	ok("and is down at its cruising height when it gets there", u.alive and u.pos.y < g.awy.cruise(u) + 1000 and u.speed < u.d.maxSpd * 1.2, "%.0f m, %.0f km/h of %.0f, after %.0f s" % [u.pos.y, u.speed * 3.6, u.d.maxSpd * 3.6, s])
 	g.redeploy(); await frames(2); g.set_process(true); u = await airborne("lfgt", 900); g.guide.put(u.pos.x + Map.ox - 20000, u.pos.z + Map.oz); await tap(KEY_K); ok("a short way as before", not g.pil.hold.get("fast", false))
 
-func stepperf() -> void: # milliseconds of the rules alone in a large battle, 5 minutes in: --size=, --every, --slow. --two with a second commander, --steps= steps measured, --warm= steps of 0.1 s before that
+func stepperf() -> void: # milliseconds of the rules alone in a large battle, 5 minutes in: --size=, --every, --slow, --air (distant aircraft every step and every third one, in turn). --two with a second commander, --steps= steps measured, --warm= steps of 0.1 s before that
 	var n := 400; var warm := 3000
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--steps="): n = int(a.substr(8))
@@ -4593,12 +4735,14 @@ func stepperf() -> void: # milliseconds of the rules alone in a large battle, 5 
 	g.set_process(false)
 	for i in warm: g.step(.1); if i % 100 == 0: await frames(1)
 	var f := []; if g.has_method("m_"): g.set("T_", {})
-	var both := "--both" in OS.get_cmdline_user_args(); var two := [[], []] # --both: the two ways in turn, in the same battle
+	var both := "--both" in OS.get_cmdline_user_args(); var air := "--air" in OS.get_cmdline_user_args(); var two := [[], []] # --both: the two ways in turn, in the same battle
 	for i in n:
 		if both: g.opt.v.fast = i / 20 % 2 == 0
+		if air: g.away = {heli = 6000.0, jet = 15000.0} if i / 20 % 2 == 0 else {heli = 1e9, jet = 1e9}
 		if i % 20 == 0: g.big_t = 0.0; await frames(1)
 		var a := Time.get_ticks_usec(); g.step(.025); a = Time.get_ticks_usec() - a; f.append(a); two[i / 20 % 2].append(a)
-	if both: for i in 2: print("SIM %s: %.2f ms" % [["fast", "as before"][i], two[i].reduce(func(x, y): return x + y, 0) / 1000.0 / two[i].size()])
+	if air: print("SIM %d aircraft of %d far off" % [g.live.filter(func(u): return u.dom in ["heli", "jet"] and g.far_off(u)).size() if g.away.heli < 1e8 else -1, g.live.filter(func(u): return u.dom in ["heli", "jet"]).size()])
+	if both or air: for i in 2: print("SIM %s: %.2f ms" % [["fast", "as before"][i], two[i].reduce(func(x, y): return x + y, 0) / 1000.0 / two[i].size()])
 	var sum: int = f.reduce(func(a, b): return a + b, 0); f.sort(); print("SIM step %d per side: %.2f ms on average, middle %.2f, 1 of 100 over %.1f, %d alive, %d projectiles" % [big, sum / 1000.0 / n, f[n / 2] / 1000.0, f[n * 99 / 100] / 1000.0, g.live.size(), g.projs.size()])
 	if g.has_method("m_"): var K: Array = g.get("T_").keys(); K.sort_custom(func(a, b): return g.get("T_")[a] > g.get("T_")[b]); for k in K: print("SIM   %-14s %.3f" % [k, g.get("T_")[k] / 1000.0 / n])
 	ok("measured", true)
@@ -4911,7 +5055,8 @@ func _wish_heli(w: Vector2) -> void: # a transport helicopter waits where it let
 	t = await upto(900, func(): return h.cargo.is_empty()); ok("there it lets them out and waits again", t > 0 and h.job.has("drop") and h.pos.distance_to(g.ppos(N)) < 400, "%.0f s, %.0f m" % [t, h.pos.distance_to(g.ppos(N))])
 	h.job.drop = g.match_t + 1.0; for s in men: s.ord = g.tr.order_at(s.pos.x + Map.ox, s.pos.z + Map.oz); s.ord.keep = true
 	for i in 60: g.step(.1)
-	ok("when the time is over it flies home", h.rtb and h.job.is_empty(), C.doing(h)[0]); h.rtb = false; h.job = {drop = g.match_t + 200, men = [], look = 0.0}; h.goal = h.pos; g.step(.05); ok("waiting again", h.job.has("drop")); C.sel = [h]; C.order(Vector2(P.x, P.z)); g.step(.1); ok("an order ends the waiting at once", h.job.is_empty() and not h.ord.is_empty())
+	ok("when the time is over it flies home", h.rtb and h.job.is_empty(), C.doing(h)[0]); h.rtb = false; h.job = {drop = g.match_t + 200, men = [], look = 0.0}; h.goal = h.pos; g.step(.05); ok("waiting again", h.job.has("drop")); C.sel = [h]; C.order(Vector2(P.x, P.z)); for i in 3: g.step(.1) # far from the camera it is calculated every second or third step
+	ok("an order ends the waiting at once", h.job.is_empty() and not h.ord.is_empty())
 
 func _wish_mach() -> void: # planes reach their real top speed high up, also with an AI pilot
 	var bad := []; var slow := []
