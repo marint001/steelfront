@@ -168,6 +168,7 @@ func ray(o: Vector3, d: Vector3, mx: float) -> float: # the crosshair stops at b
 	for k in nodes: var B: Dictionary = Map.br[k]; if B.up: var h := _box(B, o, d, mx); if h >= 0 and h < mx: mx = h
 	return mx
 func shot(a: Vector3, b: Vector3) -> Dictionary: # {b = bridge, at = place} when something flying from a to b runs into one
+	if Map.cpp and not Map.nat.by_bridge(b): return {}
 	var i := Map._vc(b.x + Map.ox, b.z + Map.oz); if i < 0 or Map.vmask[i] & 2 == 0: return {}
 	for k in Map.bhash[Vector2i(floori((b.x + Map.ox) / 500.0), floori((b.z + Map.oz) / 500.0))]:
 		var B: Dictionary = Map.br[k]; if not B.up or b.y > maxf(B.ya, B.yb) + 60: continue

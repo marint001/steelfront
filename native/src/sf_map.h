@@ -97,6 +97,7 @@ public:
 	godot::PackedFloat64Array along(const godot::PackedFloat64Array &from, const godot::PackedFloat64Array &to, const godot::PackedInt32Array &path) const;
 	// bridges.gd
 	godot::Vector2 leg(const godot::Vector2 &a, const godot::Vector2 &b, int64_t ban) const;
+	bool by_bridge(const godot::Vector3 &p) const; // a bridge in this cell of 500 m
 	godot::Array reach(const godot::PackedFloat64Array &starts, bool all) const;
 	// game.gd
 	godot::Vector3 slope(const godot::Vector3 &p, double e) const;
@@ -106,7 +107,7 @@ public:
 	double skim(const godot::Vector3 &p, const godot::Vector3 &h, double L, double high) const;
 	double dive(const godot::Vector3 &t, const godot::Vector2 &h, double dh) const;
 	godot::Vector4 drive(const godot::Vector3 &p, const godot::Vector3 &vel, double dt, double slow, double speed, bool inf, double vy, double at_x, double at_z, double reach) const;
-	// collide.gd: the script asks these first, true or more than 0 = certainly nothing there. Only the main thread calls them
+	// collide.gd. Only the main thread calls these
 	void set_tiles(const godot::Dictionary &d) { script_tiles = d; tiles.clear(); }
 	void set_tile(const godot::Vector2i &k, const godot::PackedFloat32Array &o, const godot::PackedInt32Array &start, const godot::PackedInt32Array &ids, int64_t nw, double used);
 	void drop_tile(const godot::Vector2i &k) { tiles.erase(key(k.x, k.y)); }
@@ -115,7 +116,5 @@ public:
 	void clear_boxes() { bc.clear(); bt.clear(); bo.clear(); }
 	void add_box(const godot::PackedFloat64Array &o, const godot::PackedInt32Array &cells, double top);
 	void drop_box(int64_t n) { if (n >= 0 && n * 8 < (int64_t)bo.size()) bo[n * 8] = 1e12; }
-	int64_t free_at(double x, double z, double y, double hw, double hl, bool near, bool want, double clock);
-	bool free_path(const godot::Vector3 &a, const godot::Vector3 &b, double h, double clock);
-	bool free_ray(double x, double z, double dx, double dz, double D, double r, double y, bool road) const;
+	bool free_path(const godot::Vector3 &a, const godot::Vector3 &b, double h, double clock); // true = certainly nothing in the way, otherwise the script looks
 };

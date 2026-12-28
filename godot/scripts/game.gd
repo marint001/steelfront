@@ -1016,10 +1016,11 @@ func _legs(u: Ent, dt: float) -> void: # walking and running: the legs swing in 
 	var v := Vector2(u.vel.x, u.vel.z); var sp := v.length() if u.pos.y <= Map.stand(u.pos, 1.2) + .3 else 0.0; var back := v.x * sin(u.yaw) + v.y * cos(u.yaw) < -.3
 	u.way = fposmod(u.way + sp * dt * (-1 if back else 1), TAU * 100 / 2.2); u.steer = lerpf(u.steer, clampf(sp / 4.5, 0, 1.15), minf(1, dt * 8))
 	u.m.move.set_instance_shader_parameter("roll", Vector4(u.way, 0, 0, u.steer)); u.node.position.y += u.steer * (.05 * absf(cos(u.way * 2.2)) - .06)
+const SHOWN := {ground = 4.9e7, heli = 4e8, jet = 9e8, sea = 9e8, drone = 2.5e7} # so close to the camera a unit is drawn: 7, 20, 30, 30 and 5 km, squared
 func sync(u: Ent, dt: float) -> void:
 	if not u.alive: return
 	if u.kin == "mlrs": art.raise(u, dt)
-	var n := u.node; n.position = u.pos; n.visible = u.pos.distance_squared_to(cam.position) < pow({ground = 7000.0, heli = 20000.0, jet = 30000.0, sea = 30000.0, drone = 5000.0}[u.dom], 2) and u != drn.fly and not ((scp.on or pil.sight) and u == player)
+	var n := u.node; n.position = u.pos; n.visible = u.pos.distance_squared_to(cam.position) < SHOWN[u.dom] and u != drn.fly and not ((scp.on or pil.sight) and u == player)
 	if n.visible and state == "cmd" and u.team == 1 and spotted[0].get(u, 0.0) < match_t and not (shot != null and near_cam(u.pos, 3000)): n.visible = false # fog of war
 	if not n.visible: return
 	match u.dom:

@@ -22,7 +22,7 @@ var wk := {}; var wt := 0.0; var falls: Array = []; var clock := 0.0; var dims :
 var hd := 0.0; var hs := 0; var hb := PackedFloat64Array(); var hk := Vector2i.ZERO; var hi := -1 # the last hit: distance, what (1 base, 2 scenery, 3 wreck), box, tile, number
 
 # ---------------- the same tiles and boxes in C++ (SFMap, docs/CPP.md) ----------------
-# C++ only answers "certainly nothing in the way", which is nearly always so. Whatever could be hit is worked out here, as without it.
+# C++ only answers "certainly nothing in the way" for shots, which is nearly always so. Whatever could be hit is worked out here, as without it.
 var cpp := false; var told := false
 func _init() -> void: Native.join(_native)
 func _native(on: bool) -> void:
@@ -204,12 +204,6 @@ func ground(u: Ent, dt: float) -> void: # called after a move, when u.ct has run
 	var x := u.pos.x + Map.ox; var z := u.pos.z + Map.oz; if absf(x - u.cx) + absf(z - u.cz) < .02: return # parked
 	if u.hw == 0: _size(u)
 	var fx := sin(u.yaw); var fz := cos(u.yaw); var push := Vector3.ZERO; var reach := u.hw + u.hl; var n := 1 if u.hl == 0 else 2
-	if cpp and u.thru <= 0 and (n == 1 or wk.is_empty() or not wk.has(Vector2i(floori(x / WC), floori(z / WC)))):
-		var s: int = Map.nat.free_at(x, z, u.pos.y, u.hw, u.hl, near, near or not road, clock)
-		if s > 0:
-			if s == 2: u.ct = .05; u.cd = .05
-			if u.bump > 0: u.bump = maxf(0, u.bump - dt * .5)
-			u.cx = x; u.cz = z; return
 	if u.thru > 0: u.thru -= dt
 	var k := Vector2i(floori(x / T), floori(z / T)); var t: Tile = tiles.get(k)
 	if t == null and (near or not road): t = ask(k) # nothing stands on a road, so nobody has to look
@@ -284,8 +278,7 @@ func _ways(x: float, z: float, des: float, r: float) -> Array: # past the left a
 	for i in 4: var px := (hx if i & 1 else -hx) - X; var pz := (hz if i & 2 else -hz) - Z; var a := angle_difference(des, atan2(px * c + pz * s, -px * s + pz * c)); lo = minf(lo, a); up = maxf(up, a)
 	return [lo, up]
 func _ray(x: float, z: float, dx: float, dz: float, D: float, r: float, u: Ent, road := false) -> bool: # does a unit of this width hit a house, a building or a wreck within D? fills hd and hb
-	hd = D; hs = 0; if cpp and (wk.is_empty() or u.heavy or u.hl <= 0) and Map.nat.free_ray(x, z, dx, dz, D, r, u.pos.y, road): return false
-	var s := 5.0; var last := Vector2i(1 << 30, 0); var lw := last; var y := u.pos.y
+	hd = D; hs = 0; var s := 5.0; var last := Vector2i(1 << 30, 0); var lw := last; var y := u.pos.y
 	while true:
 		var px := x + dx * minf(s, D); var pz := z + dz * minf(s, D); var k := Vector2i(floori(px / T), floori(pz / T)); var c := Vector2i(floori(px / C), floori(pz / C))
 		if c != last:
