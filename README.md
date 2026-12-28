@@ -1,14 +1,41 @@
 # Steel Front
 
-Single-player 3D military sandbox. Blue Force (you, with or without AI allies) fights Red Force AI across the whole Thailand–Cambodia border: a 542 × 540 km map with 100 km playable on each side, built from real elevation data. You choose which side to defend and which arsenal each army uses: US, Chinese or Russian. Two modes: **Capture points** and **Destroy infrastructure**. Two roles: **fight** as one unit, or **command** the whole army in real time against an AI commander.
+A 3D military sandbox for Windows. You fight as Blue Force, alone or with AI allies, against a Red Force AI along the whole Thailand–Cambodia border: 542 × 540 km of real terrain with real roads, rivers, towns and temples, and the sea to the south. You choose which country to defend and whether each army uses US, Chinese or Russian equipment, or all three. The conflict is fictional.
+
+- **Fight as one unit:** soldier, tank, artillery, helicopter, jet, ship or drone.
+- **Or command the whole army** in real time against an AI commander, or against a second player on your home network.
+
+| Mode                   | What it is about                                                                                       |
+|------------------------|--------------------------------------------------------------------------------------------------------|
+| Capture points         | Take and hold flags. With research on you start with a small Cold War army and build it up over hours. |
+| Destroy infrastructure | Destroy the enemy's bases before it destroys yours.                                                    |
+| Missile hunt           | Find hidden mobile launchers before they destroy your cities.                                          |
+| City defence           | Hold your cities against attacks that grow stronger.                                                   |
+| Sandbox                | Place any unit anywhere and watch what happens.                                                        |
+
+The game is made with Godot 4.8 and runs offline. The first version, built with Electron and Three.js, is still in this repository because the unit tables and models come from it, but it gets no new features.
 
 ## Play
 
-Double-click `SteelFront-0.4.0-portable.exe`. Windows may show a SmartScreen warning because the exe is unsigned: click **More info → Run anyway**.
+1. Get `SteelFront-Godot-0.33.0.exe`. If you only have the source, [build it](#develop).
+2. Double-click it. Windows may show a SmartScreen warning because the exe is not signed: click **More info → Run anyway**.
+3. In the game, **F1** opens "How to play" and **H** shows the keys of the unit you control.
 
-The Godot version, `SteelFront-Godot-0.32.1.exe`, is the main one now: same map, arsenals and controls, and new features arrive there first. Only the Godot version has:
+For a Mac see [docs/MAC.md](docs/MAC.md).
 
-- **Two players on a home network.** Two commanders against each other in Capture points, each on his own PC: "Two players" in the main menu. One PC hosts and calculates the battle, the other one finds it by itself or by its address. Both PCs need the same version, and Windows asks once whether the game may use the network (private networks are enough). Each player sees only what his own side has spotted.
+## New in 0.33.0
+
+- **Pick the missile you want to follow.** While you follow one, all your missiles, bombs and shells in the air stand in a list, grouped by type. Press the number beside one, or the same number again for the next of that kind. A small map shows where it is and where it is going.
+- **Weapons in the camera behind a unit:** what it carries, how much is left and how long it loads.
+- **Jets reach their real top speed** high up with the afterburner: Mach 2 for an F-16, Mach 2.5 for an F-15EX. AI pilots use it on long flights and to intercept.
+- **Artillery stays at your flags and bases** and never goes to capture one. The same goes for drone and cruise missile trucks.
+- **Transport helicopters wait** up to 4 minutes where they let soldiers out, and fly them on to the next flag. By themselves they never fly to a flag you already hold.
+- **C-RAM looks where a rocket will land** and leaves it alone when that is on open ground or it is already too low. A base can now have 6 of them.
+- **Ships in formation sail at full speed,** and NASAMS hits light spy drones more often.
+
+## Features
+
+- **Two players on a home network.** Two commanders against each other in Capture points, each on their own PC: "Two players" in the main menu. One PC hosts and calculates the battle, the other one finds it by itself or by its address. Both PCs need the same version, and Windows asks once whether the game may use the network (private networks are enough). Each player sees only what their own side has spotted.
 - **Progression in Capture points.** You start with a few units and Cold War equipment, on a map where most flags are neutral. Press U to choose what your side researches with its supply: tanks, helicopters, jets, ships, their modern replacements, and the strikes. More flags mean more supply and a higher unit limit; lost flags and bases lower the limit, but you keep the technology. All aircraft need research, and combat aircraft stay few until you have modern jets or attack helicopters. When you fight as one unit you also pay for vehicles with points, earned by destroying enemies and taking flags. You choose the army sizes in the menu, from 1 to 256 units per side.
 - **Rivers and bridges.** About 270 real rivers cross the map, with 189 bridges where main roads meet them. Two or three heavy bombs bring a bridge down; engineers rebuild it in about 7 minutes once the shelling stops. Without a bridge vehicles and soldiers still get across, but very slowly.
 - **Supply roads.** A flag only brings supply while trucks can reach it from a base of its side. When bridges are down they take a detour and less arrives; with no way left the flag is cut off, brings nothing, and no vehicles can start there. On the map, blue bridges carry your supplies and orange ones the enemy's. You can place defences at your own bridges (L), and enemy bombers come for them.
@@ -90,7 +117,7 @@ The Godot version, `SteelFront-Godot-0.32.1.exe`, is the main one now: same map,
 - **Missile hunt.** Hidden mobile launchers behind the front fire at six of your cities. Each launch marks a rough search area (orange circle). Get there, find the launcher and destroy it before it drives to a new hiding place. Destroy them all to win; lose three cities and you lose.
 - **Fog of war.** Enemy units appear only while one of your own units sees them. Dark areas on the map are unwatched, hollow red circles show where a lost enemy was last seen, and satellite recon (X) reveals one area. Enemy bases are always known.
 
-F11 toggles fullscreen. H shows the keys of the unit you control. In the Godot version F1 opens "How to play" at any time: short pages about soldiers, aircraft, ships, artillery, commanding, ammunition, repair and research. The Godot version has a settings menu (main menu and pause screen) for graphics (quality, FPS limit, grass, view distance, shadows and more), what is on the screen (frame rate, compass, signs), sound, mouse speed and your own keys.
+F11 toggles fullscreen. F1 opens "How to play" at any time: short pages about soldiers, aircraft, ships, artillery, commanding, ammunition, repair and research. There is a settings menu (main menu and pause screen) for graphics (quality, FPS limit, grass, view distance, shadows and more), what is on the screen (frame rate, compass, signs), sound, mouse speed and your own keys.
 
 ## Controls
 
@@ -100,63 +127,64 @@ F11 toggles fullscreen. H shows the keys of the unit you control. In the Godot v
 | Aim / look                                                                      | Mouse                                                                                                                                       |
 | Fire weapons 1 / 2 / 3                                                          | Left click / Right click / E                                                                                                                |
 | Lock a target                                                                   | Keep the crosshair on the enemy; fire when the square turns red                                                                             |
-| Lock and keep a target (Godot)                                                  | Ctrl with the crosshair on the enemy: red box; Ctrl on nothing lets it go                                                                   |
-| Bomb sight (Godot)                                                              | B in a plane; hold the bomb button on a locked target and it drops by itself                                                                |
-| Sniper scope, scout binoculars (Godot)                                          | Hold right click, wheel changes the magnification; the scout starts his quadcopter with E                                                   |
-| Drop unguided bombs (Godot)                                                     | The yellow circle on the ground shows where they would land                                                                                 |
+| Lock and keep a target                                                          | Ctrl with the crosshair on the enemy: red box; Ctrl on nothing lets it go                                                                   |
+| Bomb sight                                                                      | B in a plane; hold the bomb button on a locked target and it drops by itself                                                                |
+| Sniper scope, scout binoculars                                                  | Hold right click, wheel changes the magnification; the scout starts his quadcopter with E                                                   |
+| Drop unguided bombs                                                             | The yellow circle on the ground shows where they would land                                                                                 |
 | Infantry sprint, jump                                                           | Shift, Space                                                                                                                                |
 | Helicopter up / down                                                            | Space / C                                                                                                                                   |
 | Jet throttle, afterburner                                                       | W/S, Shift (the jet flies where you look)                                                                                                   |
 | Flares                                                                          | F                                                                                                                                           |
 | Reload                                                                          | R                                                                                                                                           |
 | Satellite recon / Cruise missile salvo / Order allies                           | X / V / Q                                                                                                                                   |
-| Call destroyers to escort your ship (Godot)                                     | Q while you are a ship                                                                                                                      |
+| Call destroyers to escort your ship                                             | Q while you are a ship                                                                                                                      |
 | Full map, minimap zoom, change your unit, mute, pause                           | M, [ and ], J, N, Esc                                                                                                                       |
-| Put a marker on the map (Godot)                                                 | M, then click; right click removes it, drag moves the map, wheel zooms, down to 100 m                                                       |
-| Drive or fly to the marker by itself (Godot)                                    | K; any of WASD takes over. Without a marker it goes to the nearest flag you can take                                                        |
-| How to play (Godot)                                                             | F1                                                                                                                                          |
-| Autopilot by road or straight across country (Godot)                            | I; roads are a quarter faster, rivers without a bridge are crossed very slowly                                                              |
+| Put a marker on the map                                                         | M, then click; right click removes it, drag moves the map, wheel zooms, down to 100 m                                                       |
+| Drive or fly to the marker by itself                                            | K; any of WASD takes over. Without a marker it goes to the nearest flag you can take                                                        |
+| How to play                                                                     | F1                                                                                                                                          |
+| Autopilot by road or straight across country                                    | I; roads are a quarter faster, rivers without a bridge are crossed very slowly                                                              |
 | Missile camera: follow your missile, bomb or shell; next one; follow every shot | T, Tab, Y                                                                                                                                   |
+| Pick another missile from the list on the left                                  | 1–9, the same number again for the next of that kind, 0 for more; Commander mode: also a click                                              |
 | Steer a point-guided missile while following it                                 | Hold left mouse and move                                                                                                                    |
-| Call air support to the crosshair (Godot)                                       | P                                                                                                                                           |
-| Guided shell of a howitzer (Godot)                                              | E, at the enemy locked with Ctrl                                                                                                            |
-| Give a light spy drone a place (Godot)                                          | Shift+P: your marker, or the crosshair. The same place again: it chooses for itself                                                         |
-| Event log (Godot)                                                               | F4                                                                                                                                          |
-| Details of an enemy (Godot)                                                     | Alt + right click on the big map; Commander mode: right click with nothing selected                                                         |
+| Call air support to the crosshair                                               | P                                                                                                                                           |
+| Guided shell of a howitzer                                                      | E, at the enemy locked with Ctrl                                                                                                            |
+| Give a light spy drone a place                                                  | Shift+P: your marker, or the crosshair. The same place again: it chooses for itself                                                         |
+| Event log                                                                       | F4                                                                                                                                          |
+| Details of an enemy                                                             | Alt + right click on the big map; Commander mode: right click with nothing selected                                                         |
 | Transports: get in or out, load or unload infantry                              | G                                                                                                                                           |
-| Artillery sight (Godot): howitzers, rocket launchers, tanks, ships              | B, then fire at the marker on the map or at a spotted enemy under the crosshair; Commander mode: K for selected tanks                       |
-| Long-range air missile (Godot)                                                  | C in fighters                                                                                                                               |
-| Autopilot in a plane (Godot)                                                    | K takes off, or keeps the course and height; Shift+K flies home and lands                                                                   |
-| Transport plane (Godot)                                                         | G loads, unloads or drops as pilot, boards or jumps as passenger; Commander mode: P for selected units, Shift+click for several drop places |
-| Fly a drone (Godot)                                                             | Mouse steers, W/S speed; quadcopter WASD, Space and C; T back to your unit                                                                  |
+| Artillery sight: howitzers, rocket launchers, tanks, ships                      | B, then fire at the marker on the map or at a spotted enemy under the crosshair; Commander mode: K for selected tanks                       |
+| Long-range air missile                                                          | C in fighters                                                                                                                               |
+| Autopilot in a plane                                                            | K takes off, or keeps the course and height; Shift+K flies home and lands                                                                   |
+| Transport plane                                                                 | G loads, unloads or drops as pilot, boards or jumps as passenger; Commander mode: P for selected units, Shift+click for several drop places |
+| Fly a drone                                                                     | Mouse steers, W/S speed; quadcopter WASD, Space and C; T back to your unit                                                                  |
 | Deployment map                                                                  | Click a flag or base you hold, scroll to zoom                                                                                               |
 
 ### Commander mode
 
-| Action                                     | Input                                                                                                                                                                  |
-|--------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Select                                     | Click or drag a box, on the ground or on the map. A button such as "Tanks 12" selects all of that kind in the area the small map shows; zoom it out to get more        |
-| Move / attack                              | Right-click the ground, the map or an enemy                                                                                                                            |
-| Escort a carrier or another ship (Godot)   | Select it and press the button Escort, or select destroyers and right-click it                                                                                         |
-| Straight across country (Godot)            | Button Off-road for the selected ground units                                                                                                                          |
-| Camera                                     | WASD pan, Q/E turn, wheel zoom, middle-drag tilt, click the map to jump                                                                                                |
-| Follow a unit from behind (Godot)          | C or the button Follow; middle-drag turns, wheel zooms; C, F, WASD or a click on the map stops it                                                                      |
-| Hold, act freely, return to base, unload   | H, R, B, G. Hold lasts until another order                                                                                                                             |
-| Patrol the area (Godot)                    | Y                                                                                                                                                                      |
-| Jump to the newest unit (Godot)            | Tab, or click it in the list beside the small map                                                                                                                      |
-| Retire a unit, trade in an old one (Godot) | Delete twice, or the buttons Retire and Upgrade                                                                                                                        |
-| Control one unit yourself, give it back    | Enter, J                                                                                                                                                               |
-| Groups                                     | Ctrl+1–9 to set, 1–9 to select                                                                                                                                         |
-| Strikes                                    | X, V, then click the target                                                                                                                                            |
-| Artillery strike (Godot)                   | Button Artillery, then click a place or an enemy: every free howitzer, rocket launcher and ship in range fires a salvo. With units selected only those fire, tanks too |
-| Air strike (Godot)                         | Button Air strike, then click: the two nearest free aircraft go, or the aircraft you selected                                                                          |
-| Spy drone over a place (Godot)             | Button Spy drone, then click. The same place again: the drones choose for themselves, as they do without you                                                           |
-| Cancel a strike (Godot)                    | Right-click or Esc before you click the target                                                                                                                         |
-| Speed                                      | + and - (1×, 2×, 4×)                                                                                                                                                   |
+| Action                                  | Input                                                                                                                                                                  |
+|-----------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Select                                  | Click or drag a box, on the ground or on the map. A button such as "Tanks 12" selects all of that kind in the area the small map shows; zoom it out to get more        |
+| Move / attack                           | Right-click the ground, the map or an enemy                                                                                                                            |
+| Escort a carrier or another ship        | Select it and press the button Escort, or select destroyers and right-click it                                                                                         |
+| Straight across country                 | Button Off-road for the selected ground units                                                                                                                          |
+| Camera                                  | WASD pan, Q/E turn, wheel zoom, middle-drag tilt, click the map to jump                                                                                                |
+| Follow a unit from behind               | C or the button Follow; middle-drag turns, wheel zooms; C, F, WASD or a click on the map stops it                                                                      |
+| Hold, return to base, unload            | H, B, G. Hold lasts until another order or the button Act freely                                                                                                       |
+| Patrol the area                         | Y                                                                                                                                                                      |
+| Jump to the newest unit                 | Tab, or click it in the list beside the small map                                                                                                                      |
+| Retire a unit, trade in an old one      | Delete twice, or the buttons Retire and Upgrade                                                                                                                        |
+| Control one unit yourself, give it back | Enter, J                                                                                                                                                               |
+| Groups                                  | Ctrl+1–9 to set, 1–9 to select                                                                                                                                         |
+| Strikes                                 | X, V, then click the target                                                                                                                                            |
+| Artillery strike                        | Button Artillery, then click a place or an enemy: every free howitzer, rocket launcher and ship in range fires a salvo. With units selected only those fire, tanks too |
+| Air strike                              | Button Air strike, then click: the two nearest free aircraft go, or the aircraft you selected                                                                          |
+| Spy drone over a place                  | Button Spy drone, then click. The same place again: the drones choose for themselves, as they do without you                                                           |
+| Cancel a strike                         | Right-click or Esc before you click the target                                                                                                                         |
+| Speed                                   | + and - (1×, 2×, 4×)                                                                                                                                                   |
 
-**Unit freedom** sets how much your units decide themselves. *Strict*: only your orders. *Balanced*: your orders first, then their own judgement. *Free*: your AI commander runs the war and you step in when you want. In all but Strict, damaged units pull back to a base for repairs.
+**Unit freedom** sets how much your units decide themselves. *Strict*: only your orders. *Balanced*: your orders first, then their own judgement; artillery, drone trucks and cruise missile trucks stay at your flags and bases. *Free*: your AI commander runs the war and you step in when you want. In all but Strict, damaged units pull back to a base for repairs.
 
-C-RAM, CIWS and SAM point defences guard every base and shoot at incoming missiles, bombs and shells (with progression on in the Godot version, you build them yourself). They do not count as units or objectives. Large salvos get through.
+C-RAM, CIWS and SAM point defences guard every base and shoot at incoming missiles, bombs and shells (with research on you build them yourself). They do not count as units or objectives. Large salvos get through. A C-RAM takes what arrives first and leaves a rocket, shell or bomb alone when it will hit nothing or is already too low.
 
 When an enemy missile is tracking you, a red triangle marks each missile on screen (or at the screen edge pointing to it) with its distance, and a warning beep speeds up as it gets closer. A slower tone means an enemy is locking on.
 
@@ -456,49 +484,49 @@ These are the numbers the game uses, not official data. How to read them:
 
 ### Aircraft
 
-"Seen from" is the distance at which others notice it: 40% means only at 40% of the normal distance. "Jams" is the chance to break the lock of a radar missile.
+"Top speed" is near the ground, "High up" what a plane reaches above 9 to 11 km with the afterburner. "Seen from" is the distance at which others notice it: 40% means only at 40% of the normal distance. "Jams" is the chance to break the lock of a radar missile.
 
-| Aircraft              | Country | Time     | Health | Top speed | Max turn | Turn rate | Own radar | Seen from | Jams | Tail gun |
-|-----------------------|---------|----------|-------:|----------:|---------:|----------:|----------:|----------:|-----:|----------|
-| F-35A Lightning II    | US      | Modern   |    700 | 1615 km/h |      9 G |     27°/s |     30 km |       40% |  40% | –        |
-| F-4E Phantom II       | US      | Cold War |    680 | 1594 km/h |    7.3 G |     20°/s |     20 km |      115% |    – | –        |
-| F-16C Fighting Falcon | US      | Modern   |    600 | 1656 km/h |      9 G |     30°/s |     24 km |       90% |  20% | –        |
-| F-15EX Eagle II       | US      | Modern   |    860 | 1780 km/h |      9 G |     28°/s |     34 km |      120% |  35% | –        |
-| A-10C Thunderbolt II  | US      | Modern   |   1150 |  807 km/h |    7.3 G |     37°/s |      8 km |      110% |    – | –        |
-| A-1H Skyraider        | US      | Cold War |    760 |  600 km/h |      6 G |     41°/s |      4 km |      110% |    – | –        |
-| B-2 Spirit            | US      | Modern   |   2400 | 1076 km/h |    2.2 G |      9°/s |     25 km |       35% |  25% | –        |
-| B-52D Stratofortress  | US      | Cold War |   2300 | 1035 km/h |      2 G |      8°/s |     25 km |      130% |  30% | yes      |
-| B-1B Lancer           | US      | Modern   |   2200 | 1697 km/h |    2.5 G |      7°/s |     15 km |       75% |  35% | –        |
-| E-3 Sentry            | US      | Modern   |   1000 |  846 km/h |      2 G |      8°/s |     25 km |      100% |  30% | –        |
-| E-2D Hawkeye          | US      | Modern   |    620 |  630 km/h |    2.5 G |     15°/s |     25 km |      100% |  25% | –        |
-| C-17A Globemaster III | US      | Modern   |   1700 |  846 km/h |    2.4 G |     10°/s |     25 km |      100% |    – | –        |
-| C-130H Hercules       | US      | Cold War |   1000 |  594 km/h |    2.6 G |     15°/s |     25 km |      100% |    – | –        |
-| J-20A                 | China   | Modern   |    740 | 1718 km/h |      9 G |     27°/s |     30 km |       50% |  35% | –        |
-| J-7 II                | China   | Cold War |    540 | 1552 km/h |      7 G |     21°/s |     12 km |       85% |    – | –        |
-| J-10C                 | China   | Modern   |    600 | 1635 km/h |      9 G |     33°/s |     24 km |       90% |  20% | –        |
-| J-16                  | China   | Modern   |    820 | 1739 km/h |    8.5 G |     27°/s |     34 km |      120% |  35% | –        |
-| Q-5L Fantan           | China   | Modern   |    880 | 1242 km/h |      7 G |     25°/s |      8 km |      110% |    – | –        |
-| Q-5 Fantan            | China   | Cold War |    760 | 1242 km/h |      7 G |     24°/s |      4 km |      110% |    – | –        |
-| H-6K                  | China   | Modern   |   2300 |  994 km/h |    2.2 G |      9°/s |     25 km |      120% |  20% | yes      |
-| H-6A                  | China   | Cold War |   1900 | 1056 km/h |    2.2 G |      9°/s |     25 km |      120% |    – | yes      |
-| JH-7A Flying Leopard  | China   | Modern   |   1300 | 1677 km/h |    6.5 G |     18°/s |     15 km |      115% |  35% | –        |
-| KJ-500                | China   | Modern   |   1000 |  648 km/h |      2 G |     11°/s |     25 km |      100% |  30% | –        |
-| KJ-600                | China   | Modern   |    640 |  659 km/h |    2.5 G |     15°/s |     25 km |      100% |  25% | –        |
-| Y-20A                 | China   | Modern   |   1550 |  846 km/h |    2.4 G |     10°/s |     25 km |      100% |    – | –        |
-| Y-8C                  | China   | Cold War |    950 |  594 km/h |    2.4 G |     14°/s |     25 km |      100% |    – | –        |
-| Su-57                 | Russia  | Modern   |    700 | 1718 km/h |      9 G |     32°/s |     32 km |       60% |  35% | –        |
-| MiG-21bis             | Russia  | Cold War |    550 | 1594 km/h |    7.5 G |     23°/s |     14 km |       85% |    – | –        |
-| MiG-29SMT             | Russia  | Modern   |    600 | 1677 km/h |      9 G |     31°/s |     24 km |       90% |  20% | –        |
-| Su-35S                | Russia  | Modern   |    820 | 1718 km/h |      9 G |     32°/s |     36 km |      120% |  40% | –        |
-| Su-25SM3              | Russia  | Modern   |   1080 | 1085 km/h |    6.5 G |     26°/s |      8 km |      110% |    – | –        |
-| Su-17M3 Fitter        | Russia  | Cold War |    720 | 1511 km/h |      7 G |     22°/s |      5 km |      110% |    – | –        |
-| Tu-22M3               | Russia  | Modern   |   2100 | 1739 km/h |    2.5 G |      9°/s |     25 km |      110% |  30% | yes      |
-| Tu-16 Badger          | Russia  | Cold War |   1900 | 1076 km/h |    2.2 G |      8°/s |     25 km |      120% |    – | yes      |
-| Tu-160M               | Russia  | Modern   |   2600 | 1863 km/h |    2.2 G |      7°/s |     15 km |      100% |  35% | –        |
-| A-50U                 | Russia  | Modern   |   1000 |  846 km/h |      2 G |      9°/s |     25 km |      100% |  30% | –        |
-| Yak-44E               | Russia  | Modern   |    660 |  720 km/h |    2.5 G |     14°/s |     25 km |      100% |  25% | –        |
-| Il-76MD               | Russia  | Modern   |   1450 |  846 km/h |    2.4 G |     10°/s |     25 km |      100% |    – | –        |
-| An-12BP               | Russia  | Cold War |    980 |  612 km/h |    2.4 G |     13°/s |     25 km |      100% |    – | –        |
+| Aircraft              | Country | Time     | Health | Top speed | High up   | Max turn | Turn rate | Own radar | Seen from | Jams | Tail gun |
+|-----------------------|---------|----------|-------:|----------:|-----------|---------:|----------:|----------:|----------:|-----:|----------|
+| F-35A Lightning II    | US      | Modern   |    700 | 1615 km/h | Mach 1.6  |      9 G |     27°/s |     30 km |       40% |  40% | –        |
+| F-4E Phantom II       | US      | Cold War |    680 | 1594 km/h | Mach 2.2  |    7.3 G |     20°/s |     20 km |      115% |    – | –        |
+| F-16C Fighting Falcon | US      | Modern   |    600 | 1656 km/h | Mach 2    |      9 G |     30°/s |     24 km |       90% |  20% | –        |
+| F-15EX Eagle II       | US      | Modern   |    860 | 1780 km/h | Mach 2.5  |      9 G |     28°/s |     34 km |      120% |  35% | –        |
+| A-10C Thunderbolt II  | US      | Modern   |   1150 |  807 km/h | –         |    7.3 G |     37°/s |      8 km |      110% |    – | –        |
+| A-1H Skyraider        | US      | Cold War |    760 |  600 km/h | –         |      6 G |     41°/s |      4 km |      110% |    – | –        |
+| B-2 Spirit            | US      | Modern   |   2400 | 1076 km/h | –         |    2.2 G |      9°/s |     25 km |       35% |  25% | –        |
+| B-52D Stratofortress  | US      | Cold War |   2300 | 1035 km/h | –         |      2 G |      8°/s |     25 km |      130% |  30% | yes      |
+| B-1B Lancer           | US      | Modern   |   2200 | 1697 km/h | Mach 1.25 |    2.5 G |      7°/s |     15 km |       75% |  35% | –        |
+| E-3 Sentry            | US      | Modern   |   1000 |  846 km/h | –         |      2 G |      8°/s |     25 km |      100% |  30% | –        |
+| E-2D Hawkeye          | US      | Modern   |    620 |  630 km/h | –         |    2.5 G |     15°/s |     25 km |      100% |  25% | –        |
+| C-17A Globemaster III | US      | Modern   |   1700 |  846 km/h | –         |    2.4 G |     10°/s |     25 km |      100% |    – | –        |
+| C-130H Hercules       | US      | Cold War |   1000 |  594 km/h | –         |    2.6 G |     15°/s |     25 km |      100% |    – | –        |
+| J-20A                 | China   | Modern   |    740 | 1718 km/h | Mach 2    |      9 G |     27°/s |     30 km |       50% |  35% | –        |
+| J-7 II                | China   | Cold War |    540 | 1552 km/h | Mach 2    |      7 G |     21°/s |     12 km |       85% |    – | –        |
+| J-10C                 | China   | Modern   |    600 | 1635 km/h | Mach 1.8  |      9 G |     33°/s |     24 km |       90% |  20% | –        |
+| J-16                  | China   | Modern   |    820 | 1739 km/h | Mach 2    |    8.5 G |     27°/s |     34 km |      120% |  35% | –        |
+| Q-5L Fantan           | China   | Modern   |    880 | 1242 km/h | Mach 1.12 |      7 G |     25°/s |      8 km |      110% |    – | –        |
+| Q-5 Fantan            | China   | Cold War |    760 | 1242 km/h | Mach 1.12 |      7 G |     24°/s |      4 km |      110% |    – | –        |
+| H-6K                  | China   | Modern   |   2300 |  994 km/h | –         |    2.2 G |      9°/s |     25 km |      120% |  20% | yes      |
+| H-6A                  | China   | Cold War |   1900 | 1056 km/h | –         |    2.2 G |      9°/s |     25 km |      120% |    – | yes      |
+| JH-7A Flying Leopard  | China   | Modern   |   1300 | 1677 km/h | Mach 1.6  |    6.5 G |     18°/s |     15 km |      115% |  35% | –        |
+| KJ-500                | China   | Modern   |   1000 |  648 km/h | –         |      2 G |     11°/s |     25 km |      100% |  30% | –        |
+| KJ-600                | China   | Modern   |    640 |  659 km/h | –         |    2.5 G |     15°/s |     25 km |      100% |  25% | –        |
+| Y-20A                 | China   | Modern   |   1550 |  846 km/h | –         |    2.4 G |     10°/s |     25 km |      100% |    – | –        |
+| Y-8C                  | China   | Cold War |    950 |  594 km/h | –         |    2.4 G |     14°/s |     25 km |      100% |    – | –        |
+| Su-57                 | Russia  | Modern   |    700 | 1718 km/h | Mach 2    |      9 G |     32°/s |     32 km |       60% |  35% | –        |
+| MiG-21bis             | Russia  | Cold War |    550 | 1594 km/h | Mach 2.05 |    7.5 G |     23°/s |     14 km |       85% |    – | –        |
+| MiG-29SMT             | Russia  | Modern   |    600 | 1677 km/h | Mach 2.25 |      9 G |     31°/s |     24 km |       90% |  20% | –        |
+| Su-35S                | Russia  | Modern   |    820 | 1718 km/h | Mach 2.25 |      9 G |     32°/s |     36 km |      120% |  40% | –        |
+| Su-25SM3              | Russia  | Modern   |   1080 | 1085 km/h | –         |    6.5 G |     26°/s |      8 km |      110% |    – | –        |
+| Su-17M3 Fitter        | Russia  | Cold War |    720 | 1511 km/h | Mach 1.7  |      7 G |     22°/s |      5 km |      110% |    – | –        |
+| Tu-22M3               | Russia  | Modern   |   2100 | 1739 km/h | Mach 1.88 |    2.5 G |      9°/s |     25 km |      110% |  30% | yes      |
+| Tu-16 Badger          | Russia  | Cold War |   1900 | 1076 km/h | –         |    2.2 G |      8°/s |     25 km |      120% |    – | yes      |
+| Tu-160M               | Russia  | Modern   |   2600 | 1863 km/h | Mach 2.05 |    2.2 G |      7°/s |     15 km |      100% |  35% | –        |
+| A-50U                 | Russia  | Modern   |   1000 |  846 km/h | –         |      2 G |      9°/s |     25 km |      100% |  30% | –        |
+| Yak-44E               | Russia  | Modern   |    660 |  720 km/h | –         |    2.5 G |     14°/s |     25 km |      100% |  25% | –        |
+| Il-76MD               | Russia  | Modern   |   1450 |  846 km/h | –         |    2.4 G |     10°/s |     25 km |      100% |    – | –        |
+| An-12BP               | Russia  | Cold War |    980 |  612 km/h | –         |    2.4 G |     13°/s |     25 km |      100% |    – | –        |
 ### What each aircraft is good and bad at
 
 "Power" is the thrust of the engines divided by the weight of the plane: above 1 it can climb straight up. "Holds" is the turn it can keep without losing speed. The numbers follow published figures; those of Chinese and new Russian planes are estimates.
@@ -565,9 +593,9 @@ In the game the same list is in How to play (`F1`), page "All defences". Supply 
 | M167 Vulcan Gun                   | US      | Aircraft, helicopters, drones, also soldiers and vehicles in sight. Not missiles |          2.2 km |     120 rounds |           4 s, 1000 a minute | 26                                                          | 700    | 14     | 6 / 3             | 40 supply, 2 min       | 60 s       | 21 s   |
 | Type 74 Twin 37mm Gun             | China   | Aircraft, helicopters, drones, also soldiers and vehicles in sight. Not missiles |          2.6 km |      40 rounds |            4 s, 430 a minute | 48                                                          | 700    | 14     | 6 / 3             | 40 supply, 2 min       | 60 s       | 21 s   |
 | ZU-23-2 Gun                       | Russia  | Aircraft, helicopters, drones, also soldiers and vehicles in sight. Not missiles |          2.4 km |     100 rounds |           4 s, 1000 a minute | 22                                                          | 700    | 14     | 6 / 3             | 40 supply, 2 min       | 60 s       | 21 s   |
-| C-RAM Centurion                   | US      | Missiles, bombs, rockets, shells, drones, sea drones, aircraft, boats            |          2.4 km |   31 s of fire |                         60 s | stops a missile with 55% a second, 130 a second to aircraft | 900    | 26     | 4 / 2             | 150 supply, 5 min      | 75 s       | 26 s   |
-| LD-2000 CIWS                      | China   | Missiles, bombs, rockets, shells, drones, sea drones, aircraft, boats            |          2.5 km |   24 s of fire |                         60 s | stops a missile with 57% a second, 150 a second to aircraft | 900    | 26     | 4 / 2             | 150 supply, 5 min      | 75 s       | 26 s   |
-| Palma CIWS                        | Russia  | Missiles, bombs, rockets, shells, drones, sea drones, aircraft, boats            |          2.5 km |   20 s of fire |                         60 s | stops a missile with 57% a second, 170 a second to aircraft | 900    | 26     | 4 / 2             | 150 supply, 5 min      | 75 s       | 26 s   |
+| C-RAM Centurion                   | US      | Missiles, bombs, rockets, shells, drones, sea drones, aircraft, boats            |          2.4 km |   31 s of fire |                         60 s | stops a missile with 55% a second, 130 a second to aircraft | 900    | 26     | 6 / 2             | 150 supply, 5 min      | 75 s       | 26 s   |
+| LD-2000 CIWS                      | China   | Missiles, bombs, rockets, shells, drones, sea drones, aircraft, boats            |          2.5 km |   24 s of fire |                         60 s | stops a missile with 57% a second, 150 a second to aircraft | 900    | 26     | 6 / 2             | 150 supply, 5 min      | 75 s       | 26 s   |
+| Palma CIWS                        | Russia  | Missiles, bombs, rockets, shells, drones, sea drones, aircraft, boats            |          2.5 km |   20 s of fire |                         60 s | stops a missile with 57% a second, 170 a second to aircraft | 900    | 26     | 6 / 2             | 150 supply, 5 min      | 75 s       | 26 s   |
 | HAWK Battery                      | US      | Aircraft, helicopters, large drones                                              |           24 km |     3 missiles |       32 s, a shot every 3 s | 600, blast 14 m                                             | 1100   | 24     | 3 / 1             | 90 supply, 3 min 30 s  | 90 s       | 32 s   |
 | HQ-2 Battery                      | China   | Aircraft, helicopters, large drones                                              |           24 km |     2 missiles |       36 s, a shot every 5 s | 900, blast 20 m                                             | 1100   | 24     | 3 / 1             | 90 supply, 3 min 30 s  | 90 s       | 32 s   |
 | S-75 Dvina Battery                | Russia  | Aircraft, helicopters, large drones                                              |           24 km |     2 missiles |       36 s, a shot every 5 s | 900, blast 20 m                                             | 1100   | 24     | 3 / 1             | 90 supply, 3 min 30 s  | 90 s       | 32 s   |
@@ -641,23 +669,23 @@ In the game the same list is in How to play (`F1`), page "All defences". Supply 
 
 ```bash
 npm install
-npm start          # run
-npm run dist:win   # build the Windows exe into dist/
-npm test           # headless smoke test (needs Chrome or Edge)
-npm run test:app   # start the real app and measure frame time
-npm run godot      # run the Godot version (see tools/build_godot.mjs for what it needs)
-npm run godot:dist # build the Godot exe into dist/
+npm run godot      # run the game (needs Godot in tools/.godot, see below)
+npm run godot:dist # export the tables and models, then build the exe into dist/
+npm run godot:mac  # Mac apps, see docs/MAC.md
+npm start          # run the old Electron version
 ```
 
-### Build the Godot version on another Windows PC
+Units, weapons and models are tables in `src/js`; `node tools/export_godot.mjs` writes them to `godot/data`. The rules are GDScript in `godot/scripts`.
+
+### Build it on a Windows PC
 
 1. Install [Node.js](https://nodejs.org) and Git. Chrome or Edge must be there too: the export runs in it.
-2. Get the source and its packages: `git clone -b marint <address of this repository>`, then `npm install` inside the folder.
+2. Get the source and its packages: `git clone -b two-player <address of this repository>`, then `npm install` inside the folder.
 3. Create the folder `tools/.godot`. From the [official Godot 4.8 release](https://godotengine.org/download/archive/4.8-stable/) put these three files in it: `Godot_v4.8-stable_win64.exe` and `Godot_v4.8-stable_win64_console.exe` (Windows, standard version, not .NET), and `windows_release_x86_64.exe` out of the export templates (a `.tpz` file is a zip file).
 4. Double-click `build-exe.bat`, or run `npm run godot:dist`: it writes the exe into `dist/`, named after the version in `godot/project.godot`. To play without building: `npm run godot` (the first time, run `npm run godot -- --import` before it).
 
-See `CLAUDE.md` for the architecture and next steps.
+`CLAUDE.md` describes the architecture, `docs/HANDOFF.md` the current state and what comes next.
 
 ## Data credits
 
-Elevation: Mapzen Terrain Tiles (SRTM, ETOPO1 and others). Borders and lakes: Natural Earth. Sea areas: Flanders Marine Institute (2023), Maritime Boundaries Geodatabase v12, marineregions.org (CC BY 4.0). Towns: GeoNames (CC BY 4.0). Roads and rivers: © OpenStreetMap contributors (ODbL). The conflict shown is fictional.
+Elevation: Mapzen Terrain Tiles (SRTM, ETOPO1 and others). Borders and lakes: Natural Earth. Sea areas: Flanders Marine Institute (2023), Maritime Boundaries Geodatabase v12, marineregions.org (CC BY 4.0). Towns: GeoNames (CC BY 4.0). Roads and rivers: © OpenStreetMap contributors (ODbL).

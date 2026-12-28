@@ -1,7 +1,7 @@
 extends Control
 # Commander mode: you run Blue from above while an AI commander runs Red. g.state is "cmd" while commanding and "play"
 # while you control one unit yourself. auto: 0 strict, 1 balanced, 2 free (your AI commander fills the gaps).
-const AUTON := [["Strict", "Units only do what you order. Without orders they hold and defend themselves."], ["Balanced", "Units stay where you send them. Without orders some guard the flag they are at, the others go and take the next one."], ["Free", "Your AI commander runs the war and its strikes. Your orders still come first."]]
+const AUTON := [["Strict", "Units only do what you order. Without orders they hold and defend themselves."], ["Balanced", "Units stay where you send them. Without orders some guard the flag they are at, the others go and take the next one. Artillery stays at your flags and bases."], ["Free", "Your AI commander runs the war and its strikes. Your orders still come first."]]
 const SHORT := {lcu = "Landing craft", rboat = "River boats", usv = "Sea drones", inf = "Infantry", tank = "Tanks", spg = "Artillery", aa = "Air def.", mlrs = "Rockets", hmv = "Trucks", apc = "APCs", uh60 = "Airlift", heli = "Attack h.", jet = "Fighters", bomber = "Bombers", ship = "Ships", fpv = "Drones", jam = "Jammers", dradar = "Radars", kam = "Kamikaze", uav = "Spy", aew = "Small AWACS", uavl = "Large spy", awacs = "AWACS", cv = "Carriers", cargo = "Transports", cas = "Attack pl.", lfgt = "Light f.", hfgt = "Heavy f.", sbomb = "Fast bomb.", snip = "Snipers", scout = "Scouts", crz = "Cruise m.", kamj = "Jet drones", dti = "DTI-1G", d11a = "D11A", phl3 = "PHL-03", rm70 = "RM-70"}
 const STR := {x = "Recon", v = "Cruise"}
 const FIRE := {art = "Artillery", air = "Air strike", spy = "Spy drone"}
@@ -18,7 +18,7 @@ var panel: PanelContainer; var tmap: Control; var bt := {}; var l_sel: Label; va
 
 func setup(game, hud, tr) -> void:
 	g = game; h = hud; T = tr; set_anchors_and_offsets_preset(PRESET_FULL_RECT); theme = hud.theme; hide(); _panel()
-	tmap = Control.new(); tmap.clip_contents = true; add_child(tmap); tmap.draw.connect(_draw_map); tmap.gui_input.connect(_map_input); g.sand.setup(h); g.ros.setup(self)
+	tmap = Control.new(); tmap.clip_contents = true; add_child(tmap); tmap.draw.connect(_draw_map); tmap.gui_input.connect(_map_input); g.sand.setup(h); g.ros.setup(self); mouse_force_pass_scroll_events = false; h.keep_wheel(self)
 
 # ---------------- panel ----------------
 func _b(par: Control, id: String, t: String, f: Callable, toggle := false) -> void:
@@ -31,7 +31,7 @@ func _wrap(t: Label) -> Label: t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART;
 func _panel() -> void:
 	panel = PanelContainer.new(); panel.add_theme_stylebox_override("panel", h._sb(h.PANEL, 8, 12)); add_child(panel); panel.position = Vector2(14, 14); var v := VBoxContainer.new(); v.custom_minimum_size.x = 330; panel.add_child(v)
 	l_sel = h._lab("", 20, h.INK); l_sel.clip_text = true; v.add_child(l_sel); l_sub = _wrap(h._lab("", 14)); l_sub.custom_minimum_size.y = 40; v.add_child(l_sub)
-	var o := _grid(v, 3); _b(o, "hold", g.opt.t("{H}  Hold"), hold); _b(o, "pat", g.opt.t("{Y}  Patrol"), patrol, true); _b(o, "rel", g.opt.t("{R}  Act freely"), release); _b(o, "home", g.opt.t("{B}  Base, repair"), go_home); _b(o, "unl", g.opt.t("{G}  Unload"), load_or_unload); _b(o, "pos", "Enter  Control", func(): if sel.size() == 1: possess(sel[0])); _b(o, "find", g.opt.t("{F}  Find"), find); _b(o, "shell", g.opt.t("{K}  Tanks shell"), shell); _b(o, "lift", g.opt.t("{P}  Airlift"), airlift, true); _b(o, "esc", "Escort", escort); bt.esc.toggle_mode = true; bt.esc.tooltip_text = "Protects another unit and stays with it. Fighters go with any plane or helicopter, destroyers and river boats with ships and landing craft, attack helicopters with helicopters, vehicles and boats, vehicles with vehicles. Select the escorts, press this and click the unit to protect. Or select a bomber, transport plane, carrier or landing craft alone: the two nearest free escorts come"; bt.lift.tooltip_text = "A transport plane takes the selected vehicles and soldiers from an airbase to where you click: by parachute, or to another airbase of yours"
+	var o := _grid(v, 3); _b(o, "hold", g.opt.t("{H}  Hold"), hold); _b(o, "pat", g.opt.t("{Y}  Patrol"), patrol, true); _b(o, "rel", "Act freely", release); _b(o, "home", g.opt.t("{B}  Base, repair"), go_home); _b(o, "unl", g.opt.t("{G}  Unload"), load_or_unload); _b(o, "pos", "Enter  Control", func(): if sel.size() == 1: possess(sel[0])); _b(o, "find", g.opt.t("{F}  Find"), find); _b(o, "shell", g.opt.t("{K}  Tanks shell"), shell); _b(o, "lift", g.opt.t("{P}  Airlift"), airlift, true); _b(o, "esc", "Escort", escort); bt.esc.toggle_mode = true; bt.esc.tooltip_text = "Protects another unit and stays with it. Fighters go with any plane or helicopter, destroyers and river boats with ships and landing craft, attack helicopters with helicopters, vehicles and boats, vehicles with vehicles. Select the escorts, press this and click the unit to protect. Or select a bomber, transport plane, carrier or landing craft alone: the two nearest free escorts come"; bt.lift.tooltip_text = "A transport plane takes the selected vehicles and soldiers from an airbase to where you click: by parachute, or to another airbase of yours"
 	_b(o, "form", g.cvy.SHAPES[0], formation); bt.form.tooltip_text = "How ground units that get one order together drive: at the speed of the slowest, waiting for each other, in a column on roads and in this shape in open country and where they arrive. Press for the next shape"; _b(o, "fol", g.opt.t("{C}  Follow"), follow, true); _b(o, "off", "Straight on", offroad, true); _b(o, "ret", "Retire", retire); _b(o, "up", "Upgrade", upgrade); _b(o, "how", "F1  Help", func(): h.howto.open("Commander"))
 	bt.unl.tooltip_text = "Load: selected soldiers get into the selected or the nearest truck, APC or transport helicopter, and a transport selected alone picks up the nearest soldiers. It comes to them when they are far away. You can also right-click a transport with soldiers selected. Unload: everybody gets out"
 	bt.hold.tooltip_text = "They stay exactly here and shoot at what comes in range, until you give another order or press Act freely"; bt.pat.tooltip_text = "Then click a place: they keep moving around in the area there, fight what they meet and never leave it for good. Soldiers 250 m around it, vehicles 600 m, helicopters 2.5 km, ships 3 km, jets 9 km"
@@ -66,7 +66,7 @@ func deploy() -> void: # the button and I
 	if g.sand.on(): g.sand.toggle()
 	else: h.army.toggle("new")
 func keys_changed() -> void: # the player chose other keys
-	for q in [["hold", "{H}  Hold"], ["pat", "{Y}  Patrol"], ["rel", "{R}  Act freely"], ["home", "{B}  Base, repair"], ["find", "{F}  Find"], ["shell", "{K}  Tanks shell"], ["lift", "{P}  Airlift"], ["tech", "{U}  Research"], ["fort", "{L}  Defences"], ["army", "{O}  Units"], ["buy", "{I}  Deploy units"], ["fol", "{C}  Follow"], ["plan", "{F2}  Plan"], ["raid", "{F3}  Raid"]]: bt[q[0]].text = g.opt.t(q[1])
+	for q in [["hold", "{H}  Hold"], ["pat", "{Y}  Patrol"], ["home", "{B}  Base, repair"], ["find", "{F}  Find"], ["shell", "{K}  Tanks shell"], ["lift", "{P}  Airlift"], ["tech", "{U}  Research"], ["fort", "{L}  Defences"], ["army", "{O}  Units"], ["buy", "{I}  Deploy units"], ["fol", "{C}  Follow"], ["plan", "{F2}  Plan"], ["raid", "{F3}  Raid"]]: bt[q[0]].text = g.opt.t(q[1])
 func _refresh() -> void:
 	var by := {}; var cnt := {}; var tot := 0
 	for u in sel: by[u.type] = by.get(u.type, 0) + 1
@@ -206,6 +206,7 @@ func doing(u: Ent) -> Array: # [text, wait | move | fight]
 	var pj: Dictionary = g.pln.job(u); if not pj.is_empty(): return ["Launching in %d s, planned attack" % maxi(0, ceili(pj.at - g.match_t)), "fight"]
 	var rd: Array = g.raid.say(u); if not rd.is_empty(): return rd
 	if g.mis.jobs.has(u): return ["Fire mission, %d rounds left" % g.mis.jobs[u].n, "fight"]
+	if u.job.has("drop"): return ["Waits here for its soldiers or an order, then back to base in %d:%02d" % [maxi(0, int(u.job.drop - g.match_t)) / 60, maxi(0, int(u.job.drop - g.match_t)) % 60], "wait"]
 	if u.job.has("seat"): return ["Picking up soldiers, %d of %d seats taken" % [u.cargo.size(), T.seats(u)], "move"]
 	if u.ord.get("board") is Ent: return ["Going aboard " + u.ord.board.d.n, "move"]
 	if u.ord.get("full", false): return ["Loaded, waiting for an order", "wait"]
@@ -221,10 +222,12 @@ func doing(u: Ent) -> Array: # [text, wait | move | fight]
 	if u.rtb and u.kin == "kam": # empty
 		var to := ", then back to " + place(u.back.x, u.back.z).get_slice(",", 0) if not u.back.is_empty() else ""; return ["Loading drones, %d s%s" % [ceili(g.drn.RELOAD - u.wt), to], "wait"] if u.wt > 0 else ["Empty, to %s for new drones%s" % [T.home_base(u).get("n", "the base"), to], "move"]
 	if u.rtb and u.men == 0 and u.cargo.is_empty() and u.dom == "heli" and u.pos.y - Map.ghw(u.pos) < 9: return ["Waiting at its base, it fetches nobody by itself", "wait"]
+	if u.rtb and T.picks(u) and u.pos.y - Map.ghw(u.pos) < 9 and T.aims(u).is_empty(): return ["Waiting at its base, no flag to take", "wait"]
 	if u.rtb: return ["Returning to base", "move"]
 	if u.rest > g.match_t: return ["New, waits %d s for your order" % ceili(u.rest - g.match_t), "wait"]
 	if au == 0: return ["Waiting for orders", "wait"]
 	if au == 1 and not u.post.is_empty(): return ["Guarding " + u.post.n, "wait"]
+	if T.rear(u) and u.goal != Vector3.INF: var c := place(u.goal.x + Map.ox, u.goal.z + Map.oz).get_slice(",", 0); return ["Stays near " + c, "wait"] if u.goal.distance_to(u.pos) < 80 else ["To " + c + ", stays there", "move"]
 	if au == 1 and u.dom == "sea" and T.rests(u): return ["Keeping station", "wait"]
 	return ["On its own, to " + u.goal_p.n if not u.goal_p.is_empty() else "Acting on its own", "move"]
 func selectable(e: Ent) -> bool: return e.unit and e.dom != "drone" and e.team == g.me and e.alive and e.in_v == null and not e.is_player
@@ -483,7 +486,9 @@ func _gui_input(e: InputEvent) -> void: # the 3D view
 	if not e is InputEventMouseButton: return
 	if e.pressed:
 		match e.button_index:
-			MOUSE_BUTTON_LEFT: if g.shot == null: drag = {a = e.position, b = e.position}
+			MOUSE_BUTTON_LEFT:
+				if g.shot == null: drag = {a = e.position, b = e.position}
+				else: g.sht.click(e.position)
 			MOUSE_BUTTON_MIDDLE: drag = {rot = true, b = e.position}
 			MOUSE_BUTTON_RIGHT:
 				if g.shot != null: drag = {rot = true, b = e.position}; return
@@ -493,7 +498,8 @@ func _gui_input(e: InputEvent) -> void: # the 3D view
 				if w != Vector2.INF: order(w, t)
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 				var f := .85 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.18
-				if g.shot != null: g.shot.d = clampf(g.shot.d * f, 6, 120)
+				if g.shot != null and g.sht.over_map(e.position, size): g.sht.zoom(f < 1)
+				elif g.shot != null: g.shot.d = clampf(g.shot.d * f, 6, 120)
 				elif fol != null: f_z = clampf(f_z * f, .4, 8)
 				else: d = clampf(d * f, 40, 26000)
 		return
@@ -582,7 +588,6 @@ func keydown(k: Key) -> void:
 		KEY_SPACE: g.net.toggle()
 		KEY_H: hold()
 		KEY_Y: patrol()
-		KEY_R: release()
 		KEY_B: go_home()
 		KEY_G: load_or_unload()
 		KEY_K: shell()
@@ -683,6 +688,8 @@ func _speed_tag() -> void: # the camera behind a unit: what it is, how fast it g
 	var v := fol; while v.in_v != null: v = v.in_v
 	var c := Vector2(size.x / 2, size.y - 92); draw_style_box(h._sb(h.PANEL), Rect2(c.x - 200, c.y, 400, 78)); var s := "%d km/h" % h.kmh(v)
 	if v.cls == "air": s += "   ·   alt %d m" % maxf(0, v.pos.y - Map.ghw(v.pos))
+	if v.dom == "jet" and g.mach(v) > .95: s += "   ·   Mach %.2f" % g.mach(v)
+	h.arms(self, v, c.x, c.y - 6)
 	h.tx(c + Vector2(0, 21), v.d.n, 16, h.INK, HORIZONTAL_ALIGNMENT_CENTER, 390, self); h.tx(c + Vector2(0, 47), s, 22, Color(1, .85, .4), HORIZONTAL_ALIGNMENT_CENTER, 390, self); h.tx(c + Vector2(0, 67), doing(v)[0], 13, h.DIM, HORIZONTAL_ALIGNMENT_CENTER, 390, self)
 func _draw_map() -> void:
 	var S := tmap.size; h.draw_map(tmap, Rect2(Vector2.ZERO, S), vc.x, vc.y, vspan, true); var k := S.x / vspan; var at := func(wx: float, wz: float) -> Vector2: return (Vector2(wx, wz) - vc) * k + S / 2

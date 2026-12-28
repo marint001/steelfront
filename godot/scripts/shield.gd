@@ -11,6 +11,8 @@ const DECK := [500.0, 9000.0, 5000.0]        # the main gun against boats: from,
 const FLAK := [.035, .055, .03]              # chance of one shell to stop a small, a slow and a jet drone
 const CRUISE := 1.4                         # guns hit cruise missiles that much better than others: large, straight and without tricks
 const OTHERS := 2.0                          # seconds a missile that already flew past to a neighbour may wait longer than one that comes here
+const LOW := [.8, .3]                        # seconds before it comes down: a gun does not turn to a rocket, shell or bomb that is so low, and it gives up on the one it shoots at
+const WIDE := 40.0                           # metres around the explosion: when nothing of ours is that near, a falling rocket, shell or bomb is left alone
 const HAND := 5.0                            # the player's main gun shoots by itself when it was not fired for so long
 const AREA := 30000.0                        # metres: a missile for a light spy drone only when nothing else that flies is known within this
 const LITE := [.022, .5]                     # a close-in gun at a light spy drone: chance a second at its best, and the share of the magazine it keeps for missiles
@@ -61,6 +63,28 @@ func _in(e: Ent, pos: Vector3, vel: Vector3) -> float: # seconds until it is her
 func _past(p: Dictionary) -> float: # it flew past us to a neighbour, who may need help: seconds until it is there, INF when it missed its target
 	var to: Vector3 = g.alm.dest(p) - p.pos; return to.length() / maxf(60, p.vel.length()) + OTHERS if to.dot(p.vel) > 0 else INF
 
+# rockets, shells, bombs and ballistic missiles come down where they were thrown: that place decides whether they are worth it. Cruise missiles and others that steer to a target fly low on purpose
+func falls(p: Dictionary) -> bool: return g.alm.kind(p.w) in ["rocket", "shell", "bomb", "ballistic"]
+func left(p: Dictionary) -> float: # seconds until it is on the ground
+	var a: float = p.g if p.g > 0 else 9.8; return (p.vel.y + sqrt(p.vel.y * p.vel.y + 2 * a * maxf(0, p.pos.y - Map.ghw(p.pos)))) / a
+func lands(p: Dictionary) -> Vector3:
+	if p.tgt != null and p.tgt.alive or p.tpt != Vector3.INF: return g.alm.dest(p)
+	var a: float = p.g if p.g > 0 else 9.8; var c: Vector3 = g.alm.dest(p) # and once more with the height of the ground there
+	for i in 2: c = p.pos + p.vel * Vector3(1, 0, 1) * ((p.vel.y + sqrt(maxf(0, p.vel.y * p.vel.y + 2 * a * (p.pos.y - Map.ghw(c))))) / a); c.y = Map.ghw(c)
+	return c
+func harms(tm: int, p: Dictionary) -> bool: # does it hit anything of this side? Asked again every second, because vehicles move and rockets burn for a while
+	if p.get("hz_t", -1.0) > g.match_t: return p.hz
+	p.hz_t = g.match_t + 1.0; p.hz = _harms(tm, p); return p.hz
+func _harms(tm: int, p: Dictionary) -> bool:
+	if p.tgt != null and p.tgt.alive: return p.tgt.team == tm
+	var c := lands(p); var r: float = p.w.splash + WIDE; var s := left(p)
+	for e in g.around(tm, c, r + 250):
+		if not e.alive or e.dom == "drone" or e.cls == "air" and not e.gnd or g.foot.has(e.type): continue
+		var q: Vector3 = e.pos + e.vel * s - c; if Vector2(q.x, q.z).length() < r + (g.hull(e)[2] if g.hulled(e) else e.r): return true
+	for S in g.sites[tm]: for e in S.structs: if e.alive and g.foot.has(e.type) and minf(e.center().distance_to(c) - e.r * .6, g.off_base(e, c)) < r: return true
+	var i := Map._vc(c.x + Map.ox, c.z + Map.oz)
+	return i >= 0 and Map.vmask[i] & 2 != 0 and Map.bhash[Vector2i(floori((c.x + Map.ox) / 500.0), floori((c.z + Map.oz) / 500.0))].any(func(k): return Map.br[k].up and g.bri.gap(Map.br[k], c) < r)
+
 # ---------------- close-in guns and machine guns ----------------
 func _guns(e: Ent, D: Dictionary, dt: float, scan: bool) -> void:
 	var G: Array = e.sh.guns; var L := []
@@ -68,7 +92,7 @@ func _guns(e: Ent, D: Dictionary, dt: float, scan: bool) -> void:
 		var far := 0.0; for q in G: far = maxf(far, gun(q.k).r)
 		for p in g.threats:
 			if p.team == e.team or p.dead or p.gone: continue
-			var d: float = p.pos.distance_to(e.pos); if d >= far: continue
+			var d: float = p.pos.distance_to(e.pos); if d >= far or falls(p) and (left(p) < LOW[0] or not harms(e.team, p)): continue
 			if d < 500 or (e.pos - p.pos).dot(p.vel) > 0: L.append([_in(e, p.pos, p.vel), p, d])
 			else: var s := _past(p); if s < INF: L.append([s, p, d])
 		for u in foes[e.team]:
@@ -98,7 +122,7 @@ func _aims(q: Dictionary, x) -> void:
 func _good(e: Ent, q: Dictionary, K: Dictionary, x) -> bool:
 	var pos: Vector3 = x.pos
 	if x is Dictionary:
-		if K.p <= 0 or x.dead or x.gone: return false
+		if K.p <= 0 or x.dead or x.gone or falls(x) and (left(x) < LOW[1] or not harms(e.team, x)): return false
 	elif not x.alive or x.gnd or not sees(e, x): return false
 	if x is Ent and g.drn.spy_(x):
 		if K.p <= 0 or q.left < K.secs * LITE[1] or pos.distance_to(e.pos) > g.drn.FLAK: return false

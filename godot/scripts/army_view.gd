@@ -50,7 +50,8 @@ static func speed(d: Dictionary) -> Array: # [top speed, the whole story]. The s
 	if not d.has("spd"): return ["", ""]
 	match d.dom:
 		"jet":
-			var ab: bool = d.has("fly") and d.fly.dry < 1; var top: int = k.call(d.maxSpd * (1.15 if ab else 1.0)); return ["%d km/h" % top, "Speed: %d km/h, normally %d." % [top, k.call(d.spd)] if not ab else "Speed: %d km/h with afterburner, normally %d." % [top, k.call(d.spd)]]
+			var ab: bool = d.has("fly") and d.fly.dry < 1; if ab and d.fly.has("mach"): var hi: float = d.fly.mach * 295.07; return ["%d km/h" % k.call(hi), "Speed: Mach %.1f (%d km/h) from 11 km up with afterburner, %d km/h near the ground, normally %d." % [d.fly.mach, k.call(hi), k.call(d.maxSpd * 1.15), k.call(d.spd)]]
+			var top: int = k.call(d.maxSpd * (1.15 if ab else 1.0)); return ["%d km/h" % top, "Speed: %d km/h, normally %d." % [top, k.call(d.spd)] if not ab else "Speed: %d km/h with afterburner, normally %d." % [top, k.call(d.spd)]]
 		"heli": return ["%d km/h" % k.call(d.spd), "Speed: %d km/h, %d with Shift when you fly it." % [k.call(d.spd), k.call(d.spd * 1.3)]]
 		"sea": return ["%d km/h" % k.call(d.spd), "Speed: %d km/h (%d knots)." % [k.call(d.spd), roundi(d.spd * 1.944)]]
 	if d.spd < 10: return ["%d km/h" % k.call(d.spd), "Speed: %d km/h on foot, %d when you sprint yourself." % [k.call(d.spd), k.call(d.spd * 1.7)]]

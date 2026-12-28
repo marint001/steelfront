@@ -7,7 +7,7 @@
 const FORT={
  items:{
   aaa:{cost:14,t:60,tech:'gun1',flag:1,g:'gun',r:2400,cap:[6,3],info:'Shoots at aircraft, not at missiles'},
-  ciws:{cost:26,t:75,tech:'gun2',flag:1,g:'gun',r:2400,cap:[4,2],up:['aaa'],info:'Also shoots down missiles, cruise missiles, bombs, rockets'},
+  ciws:{cost:26,t:75,tech:'gun2',flag:1,g:'gun',r:2400,cap:[6,2],up:['aaa'],info:'Also shoots down missiles, cruise missiles, bombs, rockets'},
   msl:{cost:24,t:90,tech:'msl1',flag:1,g:'msl',r:24000,cap:[3,1],info:'Long range against aircraft, cannot stop missiles'},
   pd:{cost:30,t:90,tech:'msl2',flag:1,g:'msl',r:7000,cap:[3,2],up:['msl'],info:'Short range, stops aircraft and missiles'},
   sam:{cost:55,t:120,tech:'bat2',flag:1,g:'msl',r:40000,cap:[2,1],up:['msl'],info:'Long range, also stops missiles within 14 km'},

@@ -20,7 +20,9 @@ const FLAK := 3500.0   # how far guns shoot at it
 const WILD := .026     # and how badly: metres beside it for every metre of distance
 const SHOT := 15000.0  # how far missiles go for it
 const PAUSE := 30.0    # seconds between two missiles at the same one
-const DUD := .6        # share of them that fail
+const DUD := .6        # share of them that fail: such a drone is small and made of plastic
+const DUD_ACT := .3    # the same for missiles with their own radar, such as the AMRAAM of the NASAMS: it looks from close by
+func dud(w: Dictionary) -> float: return DUD_ACT if w.act else DUD
 const RELOAD := 60.0   # seconds at a base to load a kamikaze truck
 var g; var list: Array[Ent] = []; var fly: Ent = null; var t := 0.0; var jams := [[], []]; var radars := [[], []]; var warn := 0.0
 var shots := {} # light spy drone: when the last missile was fired at it
@@ -286,13 +288,15 @@ func goal(u: Ent) -> Vector3: # support vehicles stay with the army, the truck f
 func _reload(u: Ent, dt: float) -> void: # a kamikaze truck: empty, home, load, out again
 	if u.ammo[0] > 0: u.wt = 0; return
 	if not u.is_player and not u.rtb: # to the nearest base or supply depot, and then back to where it was ordered to be
-		var o := u.ord; u.back = {} if o.is_empty() or o.ret or o.has("board") or o.esc != null or o.tgt != null or g.raid.busy(u) else o
+		var o := u.ord; if o.is_empty() and g.tr.rear(u): o = g.tr.order_at(u.pos.x + Map.ox, u.pos.z + Map.oz); o.stay = true; o.rear = true # it comes back to the flag it stood at
+		u.back = {} if o.is_empty() or o.ret or o.has("board") or o.esc != null or o.tgt != null or g.raid.busy(u) else o
 		u.rtb = true; u.ord = {}; u.tgt = null; g.tr.rethink(u)
 	if not g.fort.depot(u.team, u, 260): u.wt = 0; return
 	u.wt += dt
 	if u.wt < RELOAD: return
 	u.wt = 0; u.ammo[0] = int(u.w[0].mag); u.rel[0] = 0.0; u.rtb = false
 	if u.is_player: g.hud.msg("Truck loaded: %d drones" % u.ammo[0]); u.back = {}; return
+	if u.back.has("rear") and g.grd.dist(u.team, Map.local(u.back.x, u.back.z)) > 6000: u.back = {} # that flag is lost
 	if not u.back.is_empty() and u.ord.is_empty(): u.ord = u.back; u.ord.done = -1.0; u.ord.load = true # it fires again when it is back there
 	u.back = {}; g.tr.rethink(u)
 func enemy_base(u: Ent) -> Ent: # the player's right mouse button on a kamikaze truck

@@ -12,7 +12,13 @@ func km(m: float) -> String: return "%d m" % roundi(m) if m < 1000 else "%.1f km
 func setup(game) -> void:
 	g = game; set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; font = load("res://data/font.woff2"); var im := Image.new(); im.load_png_from_buffer(FileAccess.get_file_as_bytes("res://data/map.bin")); _paint_rivers(im); map_tex = ImageTexture.create_from_image(im); sv.span = 2 * maxf(Map.hx, Map.hz)
 	bold = FontVariation.new(); bold.base_font = font; bold.variation_embolden = .8
-	var th := Theme.new(); th.default_font = font; th.default_font_size = 18; theme = th; mm = Control.new(); mm.clip_contents = true; mm.mouse_filter = MOUSE_FILTER_IGNORE; mm.hide(); mm.draw.connect(func(): draw_map(mm, Rect2(Vector2.ZERO, mm.size), mm_c.x, mm_c.y, mm_s, true)); add_child(mm); _menu(); _spawn(); _boxes(); _tech(); fort = load("res://scripts/fort_view.gd").new(); fort.setup(self); army = load("res://scripts/army_view.gd").new(); army.setup(self); plan = load("res://scripts/plan_view.gd").new(); plan.setup(self); raid = load("res://scripts/raid_view.gd").new(); raid.setup(self); intel = load("res://scripts/intel.gd").new(); intel.setup(self); evts = load("res://scripts/log_view.gd").new(); evts.setup(self); netv = load("res://scripts/net_view.gd").new(); netv.setup(self); howto = load("res://scripts/howto.gd").new(); add_child(howto); howto.setup(self); process_mode = PROCESS_MODE_ALWAYS
+	var th := Theme.new(); th.default_font = font; th.default_font_size = 18; theme = th; mm = Control.new(); mm.clip_contents = true; mm.mouse_filter = MOUSE_FILTER_IGNORE; mm.hide(); mm.draw.connect(func(): draw_map(mm, Rect2(Vector2.ZERO, mm.size), mm_c.x, mm_c.y, mm_s, true); if g.shot != null and not big: g.sht.mark(mm, mm_s)); add_child(mm); _menu(); _spawn(); _boxes(); _tech(); fort = load("res://scripts/fort_view.gd").new(); fort.setup(self); army = load("res://scripts/army_view.gd").new(); army.setup(self); plan = load("res://scripts/plan_view.gd").new(); plan.setup(self); raid = load("res://scripts/raid_view.gd").new(); raid.setup(self); intel = load("res://scripts/intel.gd").new(); intel.setup(self); evts = load("res://scripts/log_view.gd").new(); evts.setup(self); netv = load("res://scripts/net_view.gd").new(); netv.setup(self); howto = load("res://scripts/howto.gd").new(); add_child(howto); howto.setup(self); process_mode = PROCESS_MODE_ALWAYS; keep_wheel(self)
+func keep_wheel(n: Node) -> void: # the wheel over a window or a map is only for that window: without this Godot hands it on to the game behind it, which zooms too
+	for c in n.get_children():
+		if not c is Control: continue
+		if c is ScrollContainer: c.mouse_filter = MOUSE_FILTER_STOP
+		if c.mouse_filter == MOUSE_FILTER_STOP: c.mouse_force_pass_scroll_events = false
+		else: keep_wheel(c)
 func _sb(c: Color, r := 8, pad := 12) -> StyleBoxFlat: var s := StyleBoxFlat.new(); s.bg_color = c; s.set_corner_radius_all(r); s.set_content_margin_all(pad); s.border_color = Color(1, 1, 1, .14); s.set_border_width_all(1); return s
 func _btn(t: String, f: Callable, hot := false) -> Button:
 	var b := Button.new(); b.text = t; b.focus_mode = FOCUS_NONE; b.add_theme_stylebox_override("normal", _sb(KH if hot else Color(1, 1, 1, .08), 7, 9)); b.add_theme_stylebox_override("hover", _sb(KH.lightened(.2) if hot else Color(1, 1, 1, .2), 7, 9)); b.add_theme_stylebox_override("pressed", _sb(KH, 7, 9)); b.add_theme_stylebox_override("disabled", _sb(Color(1, 1, 1, .03), 7, 9))
@@ -368,7 +374,7 @@ func _draw() -> void:
 	if g.dmg_t > 0: draw_rect(Rect2(Vector2.ZERO, S), Color(1, .1, .05, g.dmg_t * .6), false, 40)
 	# unit, weapons, abilities
 	draw_style_box(_sb(PANEL), Rect2(14, S.y - 100, 380, 86)); tx(Vector2(28, S.y - 72), u.d.n, 21); var hp: float = u.hp / u.d.hp; draw_rect(Rect2(28, S.y - 62, 352, 8), Color(1, 1, 1, .15)); draw_rect(Rect2(28, S.y - 62, 352 * hp, 8), Color(.5, .83, .42) if hp > .5 else Color(.9, .76, .3) if hp > .25 else RED)
-	var st := "Speed %d km/h" % kmh(u); if u.vel.length() > 340: st += "  Mach %.1f" % (u.vel.length() / 340)
+	var st := "Speed %d km/h" % kmh(u); if u.dom == "jet" and g.mach(u) > .95: st += "  Mach %.2f" % g.mach(u)
 	if u.cls == "air": st += "    Alt %d m    Flares %d" % [u.pos.y - Map.ghw(u.pos), u.flares]
 	if u.cls == "air" and not u.gnd: st += "    Seen by the enemy" if g.spotted[1].get(u, 0.0) >= g.match_t else "    Not seen"
 	if u.dom == "jet": st += "    Thr %d%%    %.1f G" % [u.throttle * 100, u.gs]
@@ -379,7 +385,7 @@ func _draw() -> void:
 	tx(Vector2(28, S.y - 28), st, 15, DIM); var n := u.w.size(); if n > 0: draw_style_box(_sb(PANEL), Rect2(S.x - 404, S.y - 26 - n * 26, 390, n * 26 + 12))
 	if u.d.has("orbit"): tx(Vector2(S.x - 26, S.y - 28), "JAMMED, sees nothing" if u.jam > 0 else "shows enemies within " + km(u.d.sight) if not u.d.has("radar") else "shows aircraft within %s, ships within %s" % [km(u.d.radar[0]), km(u.d.radar[1])], 16, RED if u.jam > 0 else INK, HORIZONTAL_ALIGNMENT_RIGHT, 380)
 	if u.dom == "sea": var dl: String = g.shd.line(u); if dl != "": tx(Vector2(S.x - 392, S.y - 4 - (n + 1) * 26), dl, 13, DIM)
-	for i in n: var w: Dictionary = u.w[i]; var y := S.y - 4 - (n - i) * 26; tx(Vector2(S.x - 392, y), g.scp.names(u)[i], 13, KH); tx(Vector2(S.x - 350, y), g.art.gun(u, i).n if g.art.ready(i) else w.n, 16); tx(Vector2(S.x - 26, y), "research it first" if w.k == "drone" and not g.drn.can_use(0, w, u.fac) else ("loading %ds" % ceili(g.drn.RELOAD - u.wt) if u.wt > 0 else "empty, go to a base or depot") if w.base and u.ammo[i] <= 0 else "in the air" if w.k == "drone" and g.drn.busy(u, w) != null else "empty, land to rearm" if g.ops.empty(u, i) else "reloading %.1fs" % u.rel[i] if u.rel[i] > 0 else "next in %ds" % ceili(u.cool[i]) if w.k == "drone" and u.cool[i] > 0 else "%d + %d" % [u.ammo[i], u.res[i] * int(w.mag)] if g.ops.stocked(u, i) and u.res.size() > i and u.res[i] > 0 else "%d/%d" % [u.ammo[i], w.mag] if w.rel > 0 or w.smart else "%.1fs" % u.cool[i] if u.cool[i] > 0 else "ready", 15, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 140)
+	for i in n: var w: Dictionary = u.w[i]; var y := S.y - 4 - (n - i) * 26; tx(Vector2(S.x - 392, y), g.scp.names(u)[i], 13, KH); tx(Vector2(S.x - 350, y), g.art.gun(u, i).n if g.art.ready(i) else w.n, 16); tx(Vector2(S.x - 26, y), w_state(u, i), 15, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 200)
 	var ab := [["X", "Satellite recon", "x"], ["V", "Cruise salvo", "v"], ["P", "Air support", "p"]]
 	for i in 3: var r := Rect2(mid.x - 228 + i * 154, S.y - 62, 148, 48); draw_style_box(_sb(PANEL), r); var cd: float = g.abil[ab[i][2]] if i < 2 else g.sup_.cd; var lk: bool = i < 2 and not g.tech.strike_ok(0, ab[i][2]); tx(r.position + Vector2(74, 21), g.opt.t("{%s}  %s" % [ab[i][0], ab[i][1]]), 14, DIM if cd > 0 or lk else INK, HORIZONTAL_ALIGNMENT_CENTER, 146); tx(r.position + Vector2(74, 39), "not researched" if lk else "%ds" % ceili(cd) if cd > 0 else "ready", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 146)
 	var wp := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); if g.drn.fly != null: _drone_panel(mid); wp = Vector2(g.drn.fly.pos.x + Map.ox, g.drn.fly.pos.z + Map.oz)
@@ -390,18 +396,46 @@ func _draw() -> void:
 	if u.d.has("scope") and u.in_v == null: tx(Vector2(S.x - 26, S.y - 36 - n * 26), "Hold RMB: %s, wheel changes the magnification" % ("binoculars" if u.d.has("eyes") else "scope"), 14, KH, HORIZONTAL_ALIGNMENT_RIGHT, 390)
 	if big:
 		var r: Rect2 = g.guide.frame(); _show_map(r, Vector2(g.guide.view.x, g.guide.view.y), g.guide.view.z); var foot := 9.0; draw_style_box(_sb(PANEL, 6), Rect2(mid.x - 420, r.end.y + foot - 7, 840, 28)); tk(Vector2(mid.x, r.end.y + foot + 13), g.guide.foot(), 14, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	else: _show_map(Rect2(S.x - 254, 14, 240, 240), wp, span); tx(Vector2(S.x - 248, 248), km(span) + " wide", 13)
-	if not help:
+	elif g.shot == null: _show_map(Rect2(S.x - 254, 14, 240, 240), wp, span); tx(Vector2(S.x - 248, 248), km(span) + " wide", 13)
+	if g.shot != null and not help: pass # the list of missiles is there
+	elif not help:
 		tk(Vector2(16, 30), "{H} all keys · {T} missile camera · {M} map, marker · {K} autopilot · {O} units · {J} change unit · {F1} how to play · {Esc} pause", 13)
 		if g.tech.on() or g.fort.on(): tk(Vector2(16, 48), " · ".join((["{U} research"] if g.tech.on() else []) + (["{L} base defences"] if g.fort.on() else [])), 13)
 	else: Keys.draw(self, Keys.flying(g.drn.fly) if g.drn.fly != null else Keys.rows(g, u))
 var mm: Control; var mm_c := Vector2.ZERO; var mm_s := 0.0
 func _show_map(r: Rect2, c: Vector2, sp: float) -> void: mm.position = r.position; mm.size = r.size; mm_c = c; mm_s = sp; mm.show(); mm.queue_redraw()
+func w_state(u: Ent, i: int) -> String: # ammunition and loading of one weapon
+	var w: Dictionary = u.w[i]
+	if w.k == "drone" and not g.drn.can_use(u.team, w, u.fac): return "research it first"
+	if w.base and u.ammo[i] <= 0: return "loading %ds" % ceili(g.drn.RELOAD - u.wt) if u.wt > 0 else "empty, go to a base or depot"
+	if w.k == "drone" and g.drn.busy(u, w) != null: return "in the air"
+	if g.ops.empty(u, i): return "empty, land to rearm"
+	if u.rel[i] > 0 and u.rel[i] < INF: return "reloading %.1fs" % u.rel[i] if u.rel[i] < 60 else "reloading %d:%02d" % [int(u.rel[i]) / 60, int(u.rel[i]) % 60]
+	if w.k == "drone" and u.cool[i] > 0: return "next in %ds" % ceili(u.cool[i])
+	if g.ops.stocked(u, i) and u.res.size() > i and u.res[i] > 0: return "%d + %d" % [u.ammo[i], u.res[i] * int(w.mag)]
+	if w.rel > 0 or w.smart: return "%d/%d" % [u.ammo[i], w.mag]
+	return "%.1fs" % u.cool[i] if u.cool[i] > 0 else "ready"
+func arms(o: CanvasItem, u: Ent, x: float, low: float) -> float: # the weapons of a unit the camera follows: middle, lower edge. Returns the upper edge
+	var n := u.w.size(); var ex := []; if u.d.get("flares", 0) > 0: ex.append("Flares %d" % u.flares)
+	if g.tr.seats(u) > 0: ex.append("On board %d/%d" % [u.cargo.size(), g.tr.seats(u)])
+	if u.dom == "sea": var dl: String = g.shd.line(u); if dl != "": ex.append(dl)
+	if n == 0 and ex.is_empty(): return low
+	var high := n * 24 + (22 if not ex.is_empty() else 0) + 12; var y := low - high; o.draw_style_box(_sb(PANEL), Rect2(x - 200, y, 400, high)); y += 4
+	for i in n:
+		var w: Dictionary = u.w[i]; y += 24; var part := 1.0 # what is left in the magazine, or how far it has loaded
+		if u.rel[i] > 0: part = clampf(1 - u.rel[i] / maxf(.1, w.rel), 0, 1) if u.rel[i] < INF else 0.0
+		elif w.mag > 0 and (w.rel > 0 or w.base): part = clampf(float(u.ammo[i]) / w.mag, 0, 1)
+		tx(Vector2(x - 188, y - 7), w.n, 15, INK, HORIZONTAL_ALIGNMENT_LEFT, -1, o); tx(Vector2(x + 188, y - 7), w_state(u, i), 14, DIM if u.rel[i] <= 0 else Color(1, .8, .4), HORIZONTAL_ALIGNMENT_RIGHT, 200, o)
+		o.draw_rect(Rect2(x - 188, y - 3, 376, 3), Color(1, 1, 1, .12)); o.draw_rect(Rect2(x - 188, y - 3, 376 * part, 3), Color(1, .75, .3) if u.rel[i] > 0 else Color(.5, .83, .42))
+	if not ex.is_empty(): tx(Vector2(x, y + 16), " · ".join(ex), 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 390, o)
+	return low - high
 func _shot_panel(mid: Vector2) -> void:
+	if not big: var r: Rect2 = g.sht.frame(size); var sp: float = g.sht.span(); _show_map(r, g.sht.middle(), sp); tk(Vector2(r.position.x + 6, r.end.y + 16), "%s wide · {[} {]} zoom" % km(sp), 13)
+	g.sht.draw(self, Vector2(14 if g.state == "cmd" or not help else 520, 14))
 	if g.hunt.on(): draw_set_transform(Vector2(0, 40))
 	var sh: Dictionary = g.shot; draw_style_box(_sb(PANEL), Rect2(mid.x - 260, 84, 520, 72))
 	if sh.at != Vector3.INF: tx(Vector2(mid.x, 128), sh.txt, 22, Color(.62, .96, .62) if sh.good else Color(1, .7, .66), HORIZONTAL_ALIGNMENT_CENTER, 510)
-	else: var p: Dictionary = sh.p; var t: Vector3 = p.tgt.pos if p.tgt else p.tpt; tx(Vector2(mid.x, 110), p.w.n, 21, INK, HORIZONTAL_ALIGNMENT_CENTER, 510); tx(Vector2(mid.x, 130), "%d km/h · alt %d m%s" % [p.vel.length() * 3.6, p.pos.y - Map.ghw(p.pos), (" · %s to target" % km(p.pos.distance_to(t)) if t != Vector3.INF else "") + (" · DODGING" if p.get("jk", -1.0) > g.match_t else "")], 15, INK, HORIZONTAL_ALIGNMENT_CENTER, 510); tk(Vector2(mid.x, 149), "{T} return · {Tab} next shot" + ("" if g.net.guest else " · <hold left click> to steer guided weapons"), 13, DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	else: var p: Dictionary = sh.p; var t: Vector3 = p.tgt.pos if p.tgt else p.tpt; tx(Vector2(mid.x, 110), p.w.n, 21, INK, HORIZONTAL_ALIGNMENT_CENTER, 510); tx(Vector2(mid.x, 130), "%d km/h · alt %d m%s" % [p.vel.length() * 3.6, p.pos.y - Map.ghw(p.pos), (" · %s to target" % km(p.pos.distance_to(t)) if t != Vector3.INF else "") + (" · DODGING" if p.get("jk", -1.0) > g.match_t else "")], 15, INK, HORIZONTAL_ALIGNMENT_CENTER, 510); tk(Vector2(mid.x, 149), "{T} return · {Tab} next · {1} to {9} from the list" + ("" if g.net.guest else " · <hold left click> to steer guided weapons"), 13, DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	draw_set_transform(Vector2.ZERO)
 
 func _drone_panel(mid: Vector2) -> void: # picture and instruments of the drone the player flies

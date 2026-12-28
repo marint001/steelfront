@@ -51,7 +51,7 @@ func jet(u: Ent) -> Vector3: # where a fighter steers with nothing to shoot at, 
 	if v.gnd or v.speed < u.d.minSpd * 1.15: # it cannot fly that slowly: circles around it
 		var r := 1400.0 + 250 * k; var d := q.length(); var a := q.normalized(); var tan_ := Vector3(a.z, 0, -a.x) * s; var des := (tan_ + a * clampf((d - r) / 500, -1, 3)).normalized(); des.y = clampf(up / 600, -.3, .4); u.throttle = .35 if d < r * 3 else .9; return des.normalized()
 	var f := Vector3(v.fwd.x, 0, v.fwd.z).normalized(); var side := Vector3(f.z, 0, -f.x); var to := q + side * s * (220 + 160 * (k / 2)) - f * (120 + 160 * (k / 2)); var along := to.dot(f); var off := to.length()
-	u.throttle = .95 if off > 4000 else clampf((v.speed + along * .06 - u.d.minSpd) / (u.d.maxSpd - u.d.minSpd), 0, 1)
+	var want: float = v.speed + along * .06; u.throttle = (1.2 if g.awy.dash(u, off) else .95) if off > 4000 else clampf((want - u.d.minSpd) / (u.d.maxSpd - u.d.minSpd), 0, 1) if want < u.d.maxSpd or u.speed > want + 5 else 1.2 # with the afterburner next to a fast bomber
 	var h := to.normalized() if off > 2500 and along > 0 else (f * maxf(700, along) + side * to.dot(side)).normalized(); h.y = clampf(up / 500, -.35, .4); return h.normalized()
 func waits(u: Ent) -> bool: var v = u.ord.get("esc"); return v != null and v.alive and v.dom == "jet" and v.gnd and v.op.get("st", "park") in ["park", "serve", "in"] # both are still on the ground
 func deep(u: Ent, v: Ent) -> Vector3: # a destroyer whose place is too shallow: as close as it gets to a landing craft at the beach

@@ -1,17 +1,17 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-27 (0.32.1). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-28 (0.33.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
 ## To start a new chat, paste this
 
-> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.32.0 is finished; read "Next to build" and ask me what comes next.
+> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.33.0 is finished; read "Next to build" and ask me what comes next.
 
 ## Next to build
 
 - **Howitzers fall short near their longest range** (found on 2026-12-27, older than 0.27.0, not corrected): `spd` and `g` do not reach `rng`. At 97% of the range the 2S35 lands 1,300 m short, the 2S3 320 m, the PLZ-05A 290 m, the others less than 30 m (`SIM` lines of `volley --case=2`).
 - **Guided howitzer shells at a tank that drives** often land 5 to 9 m off, the rule is 5 m (`weapons --case=7`, "it follows one that drives"): 12 of 36 checks failed on 0.27.0, 7 of 36 on 0.28.0, so it is older. Standing tanks are hit within 5 m. Not examined yet.
 
-Both lists of 2026-12-27 are in 0.29.0, the temples in 0.30.0 and 0.31.0. **In work: two players on a home network**, on the branch `two-player`, see "Plan: two commanders on one network" below: steps 1 to 3 are done and in 0.32.0, the owner tests it on two PCs. Other open ideas:
+Both lists of 2026-12-27 are in 0.29.0, the temples in 0.30.0 and 0.31.0. **In work: two players on a home network**, on the branch `two-player`, see "Plan: two commanders on one network" below: steps 1 to 3 are done and in 0.32.0. On 2026-12-28 the owner connected two devices, that works, but had no second player: how it runs late in a match on two real PCs is still open. After a long match ask for `user://network.txt` of both PCs. Other open ideas:
 
 - **Reservoirs beside the temples:** the barays of Muang Tam (1.1 km, north of it), Sdok Kok Thom (370 m, at the end of the avenue) and Banteay Chhmar (1.6 km, east) are not on the map. A basin is one more line in `pads` and in `water` of `temples.js`, but this water is only drawn: it can be waded through and boats do not know it.
 
@@ -25,10 +25,12 @@ Both lists of 2026-12-27 are in 0.29.0, the temples in 0.30.0 and 0.31.0. **In w
 
 | | Version | State |
 |---|---|---|
-| **Godot (main)** | 0.32.1, `dist/SteelFront-Godot-0.32.1.exe`, from the branch `two-player` (0.28.0 to 0.32.0 stay beside it; tags `v0.27.0`, `v0.28.0`) | Playable. All new work goes here |
+| **Godot (main)** | 0.33.0, `dist/SteelFront-Godot-0.33.0.exe`, from the branch `two-player` (older ones stay beside it; tags `v0.27.0`, `v0.28.0`) | Playable. All new work goes here |
 | Electron | 0.4.0, `dist/SteelFront-0.4.0-portable.exe` | Playable, frozen. Still the source of the shared unit tables and models |
 
 **The owner does not need Electron tests any more (2026-12-25).** Test only the Godot version.
+
+0.33.0: about 160 parts and cases were run on 2026-12-28 from the source, six at a time, `perf`, `stepperf` and `net --case=4` alone. All pass. `limits`, `keys`, `board --case=2` and `travel` had numbers of the slower planes or old limits in them, corrected; `standoff` showed that planes flew too close to a silent radar and left the map while circling, corrected in the game; `far --case=1` passed when repeated (59 of 60 missiles instead of 60). `news` and `board` fail as a whole and pass case by case. Not run: `grass`, `trees`, `temples` (all but case 17), `lateperf`, `planeperf`, `modelperf`, `calmsim` and the long simulations. `stepperf --size=128`, two runs each: 0.32.1 6.7 and 7.5 ms, 0.33.0 7.8 and 7.0 ms, no difference that can be told from chance. Two players, 40 minutes of battle at 4x with both copies on one PC (170 units): the same on both, 20 to 33 kB a second, host 139 falling to 77 frames a second, guest 200.
 
 0.32.0 (two players on a home network): the whole self-test (193 parts and cases) was run on 2026-12-27 before the last small changes. Two parts then failed now and then because of the test itself, both corrected: `forts` clicked beside the place it meant when the window is drawn smaller, `guide` let an enemy S-400 shoot at its helicopter. After that `forts`, `guide`, `command2`, `keys`, `settings` and `place` pass from the source, `core` and `net` cases 0 to 3 on the .exe (two copies on one PC, not yet two PCs). Long matches (`--case=4`, up to an hour of battle, 244 units): places, health, supply, research and fog stay the same on both PCs, 25 to 56 kB a second. In one of them the guest missed one lost drone: what came and went between two packets was never sent. `net._late` does that now and case 2 tests it; two more hours of battle had no difference, but that rare moment did not come up in them either. The game alone is as fast as before: 5.79 ms a step on the old code, 5.82 on the new, six pairs of `stepperf --size=128`.
 
@@ -230,6 +232,23 @@ Tested on 2026-12-27: the whole self-test after step 1 and after step 2, compare
 
 **Must not suffer:** the game alone. No network code runs without a second player, old saves keep loading, and the whole self-test of the Godot version runs after steps 1 and 2, because these touch the existing game. `stepperf --both` before and after for the speed.
 
+## What the owner asked for after playing 0.32.1 (0.33.0)
+
+List of 2026-12-28. Test: `wishes --case=0..7`.
+
+- **Light spy drone and NASAMS:** before, 60% of all missiles that reached one failed. Now 30% for missiles with their own radar (`act` in `motors.js`, for example the AMRAAM of NASAMS), 60% for the others (`DUD`, `DUD_ACT`, `dud(w)` in `drones.gd`). Still one missile every 30 s, and only when nothing else is in the air.
+- **Real top speeds high up:** table `MACH` in `src/js/flight.js` (`fly.mach`). `free_top(u)` changes the speed the drag is measured with, from the old top speed at the ground to the Mach number at 11 km; `never_over(u)` is the limit in a dive. `Ent.gs` and turns are as before. AI pilots now use the afterburner: `awy.dash(u, left)` on ways over 40 km (3.5 km higher, `HIGHER`), against aircraft further than 20 km, and escorts to keep up. Before they flew with 60% throttle. Measured over 347 km: F-16C Mach 1.98, F-15EX 2.46, Su-35S 2.22, J-20A 1.96, Tu-160M 2.11. The status line, the panel behind a unit and the deploy page show Mach.
+- **Planes and silent radars:** a plane with an order against a radar that is switched off used to fly on to 15 km, and at the new speeds even closer. Now it circles at the edge of its missile's reach (`sto.waits`, `sto.reach`, `pick_target`). While circling it turns round before the edge of the map (`sto._free`, `EDGE` = 14 km); outside the map planes fly back at full power instead of climbing slowly.
+- **Ships:** the AI helm sailed at 70% power, hence 49 of 70 km/h. Now full speed, 60% in sharp turns. `tr.pace(u)` keeps a ship with escorts at 97% of the slowest one, 85% while one is off station. Around a carrier the limit is its 54 km/h.
+- **Artillery stays:** types in `REAR` (`transport.gd`: howitzers, rocket launchers, drone and cruise missile trucks) never choose a flag to take. `rear(u)` says who, `behind(u)` where to: Balanced stays or goes to the nearest own flag or base, Free moves howitzers and rocket launchers up to the own flag next to the enemy. Hold and orders as before. An empty drone truck without an order returns to where it stood.
+- **Transport helicopters** wait `LINGER` = 240 s where they let soldiers out (`_linger`, `job.drop`), load them again when the flag is taken and another one lies more than 3 km away, and fly there. Only for a side that a person commands. Without an order those of Blue and of a commander fly only to flags their side does not hold (asked 2026-12-28, less risk of being shot down): `picks(u)` who, `worth(P, t)` which flags (in City defence also own cities under attack), `lift_goal` chooses and keeps one. Taken on the way: the next one; none left: home, waiting there with the soldiers. Orders of the player go anywhere. Red without a commander as before.
+- **C-RAM and height:** `harms(p, ...)` in `shield.gd` works out where unguided rockets, shells, bombs and ballistic missiles land (again every second). Nothing of ours within the blast + 40 m (`WIDE`), or too low (`LOW`, seconds before the ground): no shot. Cruise and guided missiles, neighbours and missile batteries as before. Measured: 18 of 20 rockets that would hit are shot down, none that lands 760 m beside on open ground.
+- **C-RAM limit** 6 at a base (was 4), 2 at a flag.
+- **List of missiles** (`shots.gd` = `g.sht`): own missiles in the air, grouped by weapon and place, keys 1 to 9 (again = next of the group), 0 = next page, click in Commander mode. Below it the small map around the missile with a line to its target. `sht.keydown` gets the keys first while a missile is followed.
+- **Weapons behind a unit** (`hud.arms`, `w_state`): ammunition, loading time and speed in the panel of the camera behind a unit and in the missile view.
+- **Wheel over a window or map** no longer moves the camera: `hud.keep_wheel(n)`; call it for every new window that scrolls.
+- **R is no longer "Act freely"**, only the button does it.
+
 ## Six more temples and golden marks on the maps (0.31.0)
 
 Asked on 2026-12-27: "add Ta Krabey and the other temples too", and a mark on the map to find them, "it doesn't have to be a base or a flag".
@@ -375,7 +394,7 @@ Asked for by the owner on 2026-12-27 (`scripts/volley.gd`, `g.vol`, `Ent.vol`; t
 
 **Defences**
 
-- **Limits** (`cap: [base, flag]` in `src/js/detail_forts.js`; test `limits`, `--case=0..1`): every type has its own, the common one is gone. Gun 6/3, C-RAM 4/2, HAWK class 3/1, NASAMS class 3/2, Patriot class 2/1, THAAD class 1/0, radars 1/1 each, jammer 1/1. Bridges count as flags. City defence has no limits for Blue's air defences. Older saves with more keep them. Ask `fort.cap(S, ty)`, `full_of`, `air(ty)`, `endless(S)`.
+- **Limits** (`cap: [base, flag]` in `src/js/detail_forts.js`; test `limits`, `--case=0..1`): every type has its own, the common one is gone. Gun 6/3, C-RAM 6/2 (since 0.33.0), HAWK class 3/1, NASAMS class 3/2, Patriot class 2/1, THAAD class 1/0, radars 1/1 each, jammer 1/1. Bridges count as flags. City defence has no limits for Blue's air defences. Older saves with more keep them. Ask `fort.cap(S, ty)`, `full_of`, `air(ty)`, `endless(S)`.
 - **Radars at flags**: old and new radar may stand there.
 - **Condition at a glance** (`scripts/cond.gd`, `g.cnd`; test `glance`): button <Condition> in the defences window lists every base and flag with rounds or missiles left, loading time, health and repair time; bars under the marks on close maps and under the names in the battle.
 

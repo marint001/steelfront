@@ -51,6 +51,8 @@ const FLY={
 // Cruising height in metres above the sea, for the way to the target when nobody fights (godot/scripts/airway.gd). Lower than in reality, where jets cruise at 9 to 13 km.
 const CRUISE={jet:6500,lfgt:6000,hfgt:7000,cas:2500,bomber:7000,sbomb:5500,awacs:6500,aew:5500,cargo:5000,jet_old:5500,bomber_old:6500,cas_old:3000,cargo_old:4000};
 const CRUISE_F={us:{cas_old:2000},cn:{cas:3000},ru:{}}; // the A-1 has a propeller
+// Top speed high up (11 km and more), with afterburner, as a Mach number: published figures. Near the ground the speeds in the unit tables count, the air is three times as dense there.
+const MACH={us:{jet:1.6,lfgt:2,hfgt:2.5,sbomb:1.25,jet_old:2.2},cn:{jet:2,lfgt:1.8,hfgt:2,cas:1.12,sbomb:1.6,jet_old:2,cas_old:1.12},ru:{jet:2,lfgt:2.25,hfgt:2.25,bomber:1.88,sbomb:2.05,jet_old:2.05,cas_old:1.7}};
 // Helicopters: acc = how fast it speeds up and stops, turn = how fast it turns on the spot, climb = m/s, side = share of its speed sideways and backwards (1 = as fast as forwards).
 const HELI_K=['acc','turn','climb','side','pro','con'];
 const HELI={
@@ -59,4 +61,5 @@ const HELI={
  ru:{heli:[1.1,1.45,16,.75,'two rotors, no tail rotor: turns and flies sideways best, climbs best','big target'],uh60:[.85,.85,10,.45,'strong hull','heavy and slow to stop'],heli_old:[.75,.7,12.5,.35,'fast, armoured, carries heavy rockets','turns and stops slowly'],uh60_old:[.6,.75,6,.4,'carries 8 soldiers','piston engine: slowest of all']}};
 for(const f in FLY)for(const k in FLY[f])FLY[f][k]=Object.fromEntries(FLY_K.map((q,i)=>[q,FLY[f][k][i]]));
 for(const f in HELI)for(const k in HELI[f])FLY[f][k]=Object.fromEntries(HELI_K.map((q,i)=>[q,HELI[f][k][i]]));
+for(const f in MACH)for(const k in MACH[f])FLY[f][k].mach=MACH[f][k];
 for(const f in FLY)for(const k in CRUISE)if(FLY[f][k])FLY[f][k].cru=(CRUISE_F[f][k]||CRUISE[k]);

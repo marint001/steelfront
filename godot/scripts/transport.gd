@@ -93,13 +93,41 @@ func repair(dt: float) -> void: # units near a friendly base or port
 			if near: e.hp = minf(e.d.hp, e.hp + e.d.hp * .025 * dt); break
 
 # transport helicopters: carry infantry to the goal, land, unload, fly home for the next squad
+const LINGER := 240.0; const NEXT := 3000.0 # seconds a helicopter of a commander waits where it let its soldiers out; a flag further away than this is worth a flight
+func _linger(u: Ent) -> bool: # job {drop = until when it waits, men = who got out, look}. When they go on to another flag by themselves it takes them there
+	if not u.job.has("drop"): return false
+	var J := u.job
+	if not u.ord.is_empty() or not u.cargo.is_empty() or u.rtb or g.match_t > J.drop or u.quiet_t > g.match_t: u.job = {}; return false # an order, the time is over, or somebody shoots at it
+	if g.match_t < J.look: return true
+	J.look = g.match_t + 5
+	var L: Array = J.men.filter(func(q): return soldier(q) and q.ord.is_empty() and not q.goal_p.is_empty() and q.goal_p.owner != u.team and far(q, u) < 1500 and g.ppos(q.goal_p).distance_to(q.pos) > NEXT)
+	if L.is_empty(): return true
+	var P: Dictionary = L[0].goal_p; call_up(L, [u]); if u.job.has("seat"): u.job.next = P
+	return u.job.has("drop")
+# Without an order a transport helicopter of a commander, or of Blue, flies only to flags its side does not hold. When somebody takes the flag on the way
+# it turns to the next one, and without any it waits at its base with the soldiers on board. In City defence own cities under attack count too.
+func picks(u: Ent) -> bool: return u.dom == "heli" and seats(u) > 0 and not u.extra and (u.team == 0 or g.hq.led(u.team)) and not g.demo and not g.hunt.on() and g.S.mode != "destroy"
+func worth(P: Dictionary, t: int) -> bool: return P.owner != t or g.city.on() and g.defend[t].has(P)
+func aims(u: Ent) -> Array: return g.nav.reach(u).filter(func(p): return g.city.ok(p) and worth(p, u.team))
+func lift_goal(u: Ent, had: Dictionary) -> void: # keeps its flag as long as there is something to take
+	var L := aims(u); var B := {}; var bs := 1e18
+	if u.cargo.is_empty(): L = []
+	for p in L:
+		if is_same(p, had): B = p; break
+		var s: float = (g.ppos(p).distance_to(u.pos) + 1500) * (.6 if g.focus[u.team].has(p) else 1.0); if s < bs: bs = s; B = p
+	if B.is_empty():
+		var b := home_base(u); if b.is_empty(): u.goal = u.pos
+		else: u.rtb = true; u.wt = 0; u.goal = repair_point(u, b)
+		return
+	u.goal_p = B; if not is_same(B, had) or u.goal == Vector3.INF or u.goal.distance_to(g.ppos(B)) > 200: u.goal = g.ppos(B) + Vector3(randf_range(-25, 25), 0, randf_range(-25, 25))
 func airlift(u: Ent, dt: float) -> void:
-	var full := not u.cargo.is_empty(); var free: bool = not u.ord.is_empty() or g.autonomy(u.team) > 0 and u.rest <= g.match_t
-	if not full and not u.rtb and u.ord.is_empty() and free: u.rtb = true; u.goal = Vector3.INF
+	var wait := _linger(u); var full := not u.cargo.is_empty(); var free: bool = not u.ord.is_empty() or g.autonomy(u.team) > 0 and u.rest <= g.match_t
+	if not wait and not full and not u.rtb and u.ord.is_empty() and free: u.rtb = true; u.goal = Vector3.INF
+	if full and free and not u.rtb and u.ord.is_empty() and not u.goal_p.is_empty() and not worth(u.goal_p, u.team) and picks(u) and Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z).length() > 150: rethink(u) # taken in the meantime
 	if u.goal == Vector3.INF: g.pick_goal(u)
 	var d := Vector3(u.goal.x - u.pos.x, 0, u.goal.z - u.pos.z); var dd := maxf(1, d.length()); var gr: float = Map.ghw(u.pos); var h := u.pos.y - gr; if dd > 2500: var W: Vector3 = g.awy.next(u, u.goal); d = Vector3(W.x - u.pos.x, 0, W.z - u.pos.z).normalized() * dd
 	var pick: bool = u.job.has("seat") # soldiers were called to it
-	var land: bool = dd < 150 and free and (full or u.rtb or pick) and (u.ord.is_empty() or not u.ord.keep and u.ord.pat == 0); var sp: float = 0.0 if dd < 6 else minf(u.d.spd, dd * .35)
+	var land: bool = dd < 150 and free and (full or u.rtb or pick or wait) and (u.ord.is_empty() or not u.ord.keep and u.ord.pat == 0); var sp: float = 0.0 if dd < 6 else minf(u.d.spd, dd * .35)
 	if land and dd > 40: g.col.goal(u) # not into trees or onto a hangar
 	u.vel.x += (d.x / dd * sp - u.vel.x) * minf(1, dt * .9); u.vel.z += (d.z / dd * sp - u.vel.z) * minf(1, dt * .9)
 	var alt: float = gr if land and dd < 40 else maxf(maxf(Map.ghw(u.pos + u.vel * 1.5), Map.ghw(u.pos + u.vel * 4)), gr) + (25.0 if land else 55.0)
@@ -108,16 +136,18 @@ func airlift(u: Ent, dt: float) -> void:
 	if u.tgt != null and u.tgt.alive: g.aim_at(u, u.tgt.center())
 	g.heli_move(u, dt)
 	if not (land and dd < 40 and h < 3.5): u.wt = 0; return
-	if pick: u.wt = 0; return
+	if pick or wait: u.wt = 0; return
 	u.wt += dt
 	if full and not u.rtb:
 		if u.wt > 1.5:
-			unload_all(u, true); u.wt = 0
+			var men := u.cargo.duplicate(); unload_all(u, true); u.wt = 0
 			if not u.ord.is_empty() and g.autonomy(u.team) > 0: u.ord = {}
-			if u.ord.is_empty(): u.rtb = true; g.pick_goal(u)
+			if u.ord.is_empty() and g.hq.led(u.team) and u.cargo.is_empty(): u.job = {drop = g.match_t + LINGER, men = men, look = g.match_t + 5}; u.goal = u.pos
+			elif u.ord.is_empty(): u.rtb = true; g.pick_goal(u)
 	elif u.rtb and u.wt > 10:
 		u.wt = 0
-		if load_squad(u, squad(u)) > 0: u.rtb = false; g.pick_goal(u)
+		if picks(u) and aims(u).is_empty(): return # nothing to take: it waits here
+		if full or load_squad(u, squad(u)) > 0: u.rtb = false; g.pick_goal(u)
 
 # ---------------- soldiers called to a truck, an APC or a transport helicopter ----------------
 # The transport has job {wait = who is still coming, t, go = it drives to them, still = seconds without moving, walk = it cannot get closer} and an
@@ -170,7 +200,8 @@ func _load(v: Ent, dt: float) -> void:
 		var to: Vector3 = v.pos if far(u, v) < reach else u.pos
 		if Vector2(u.ord.x - to.x - Map.ox, u.ord.z - to.z - Map.oz).length() > (8.0 if to == v.pos else 60.0): _send(u, to)
 func _loaded(v: Ent) -> void:
-	call_off(v); var n := v.cargo.size()
+	var P: Dictionary = v.job.get("next", {}); call_off(v); var n := v.cargo.size()
+	if not P.is_empty() and n > 0 and not v.is_player: v.ord = {}; v.goal_p = P; v.goal = Vector3.INF; g.pick_goal(v); return # the next flag, see _linger and lift_goal
 	if v.ord.has("back"): # they had jumped out because of a missile (squad.gd): on with what it was doing
 		v.ord = v.ord.back; if v.ord.is_empty(): rethink(v)
 		else: g.pick_goal(v)
@@ -271,6 +302,23 @@ func post(u: Ent, P: Dictionary) -> void: # stand near the flag, inside the circ
 	if u.dom != "ground": u.goal = c + Vector3(randf_range(-200, 200), 0, randf_range(-200, 200))
 	else: for i in 8: var a := randf() * TAU; var q := c + Vector3(cos(a), 0, sin(a)) * randf_range(12, 34); if Map.gh(q) > 1 and not Map.wet(q) and g.col.room(q, 4.0): u.goal = q; break
 	u.routed = false; u.path = PackedFloat64Array()
+# ---------------- artillery and drone or missile trucks without an order: they never go for a flag, they stay at one of ours or at a base ----------------
+const REAR := ["spg", "mlrs", "kam", "crz"]; const HERE := [2500.0, 5000.0] # metres around a flag and around a base that count as being there
+func rear(u: Ent) -> bool: return u.unit and u.kin in REAR and not u.extra and g.hq.led(u.team) and g.autonomy(u.team) > 0
+func behind(u: Ent) -> void: # Balanced: where it is, or the nearest place of ours. Free: guns and launchers also move up to the flag of ours that is next to the enemy
+	var me := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); var up: bool = g.autonomy(u.team) == 2 and u.kin in ["spg", "mlrs"]; var b := home_base(u); var B := {}; var bs := 1e18
+	var L: Array = g.nav.reach(u).filter(func(p): return p.owner == u.team and g.city.ok(p)); var F: Array = g.points.filter(func(p): return p.owner != u.team and g.city.ok(p)) if up else []
+	for p in L + ([b] if not b.is_empty() else []):
+		var c := Vector2(p.x, p.z); var s := c.distance_to(me)
+		if not F.is_empty(): s = s * .5 + F.map(func(q): return c.distance_to(Vector2(q.x, q.z))).min() - (15000.0 if is_same(p, u.goal_p) else 0.0)
+		if s < bs: bs = s; B = p
+	if B.is_empty(): u.goal = u.pos; return
+	var flag := not is_same(B, b); var w := Vector2(B.x, B.z); var r: float = HERE[0 if flag else 1]; u.goal_p = B if flag else {}; u.post = {}; u.gt = randf_range(60, 90)
+	if u.goal != Vector3.INF and Vector2(u.goal.x + Map.ox, u.goal.z + Map.oz).distance_to(w) < r and (me.distance_to(w) >= r or u.goal.distance_to(u.pos) < 60): return # there, or on its way
+	u.routed = false; u.path = PackedFloat64Array()
+	if me.distance_to(w) < r: u.goal = u.pos; return
+	if not flag: u.goal = repair_point(u, b); return
+	u.goal = g.ppos(B); for i in 12: var q: Vector3 = g.ppos(B) + Vector3(0, 0, 1).rotated(Vector3.UP, randf() * TAU) * randf_range(60, 160); if Map.gh(q) > 1 and not Map.wet(q) and g.col.room(q, 6.0): u.goal = q; break
 func calm(u: Ent) -> bool: # true: it has something to do and does not change its mind
 	if u.extra or u.rtb or not g.hq.led(u.team) or g.autonomy(u.team) != 1: return false
 	if u.dom == "sea":
@@ -335,9 +383,11 @@ func formation(v: Ent) -> Dictionary:
 		F = {L = L, axis = v.yaw, post = {}, since = F.since if not F.is_empty() and F.L == L else g.match_t}; for a in L.size(): F.post[L[a]] = P[at[a]]
 		fleet[v] = F
 	return F
-func pace(v: Ent) -> float: # share of its speed: a ship slows down for some minutes while its escorts come up
-	var F: Dictionary = fleet.get(v, {}); if F.is_empty() or v.rtb or g.match_t - F.since > 420: return 1.0
-	return .55 if F.post.keys().any(func(e): return e.alive and e.ord.get("esc") == v and e.pos.distance_to(v.pos) < 7000 and Vector2(e.goal.x - e.pos.x, e.goal.z - e.pos.z).length() > 600) else 1.0
+func pace(v: Ent) -> float: # share of its speed: a ship sails at full speed, with escorts a little slower than the slowest of them, or nobody could close a gap. For some minutes it waits while they come up
+	var F: Dictionary = fleet.get(v, {}); if F.is_empty() or v.rtb: return 1.0
+	var L: Array = F.post.keys().filter(func(e): return e.alive and e.ord.get("esc") == v and e.pos.distance_to(v.pos) < 7000); var k := 1.0; var late := false
+	for e in L: k = minf(k, e.d.spd * .97 / v.d.spd); late = late or Vector2(e.goal.x - e.pos.x, e.goal.z - e.pos.z).length() > 600
+	return k if not late else .55 if g.match_t - F.since <= 420 else minf(k, .85)
 func guard(u: Ent, dt: float) -> bool: # steers an escort. False when it has no such order
 	var v = u.ord.get("esc"); if v == null or not v.alive: return false
 	var F := formation(v); var k: Vector2 = F.post.get(u, Vector2(0, RING)); var to: Vector3 = v.pos; var ahead := Vector2(sin(v.yaw), cos(v.yaw))

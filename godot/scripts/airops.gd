@@ -299,7 +299,7 @@ func _inbound(u: Ent, dt: float) -> void: # to the start of the approach, and ci
 	else: des.y = maxf(des.y, -.25)
 	if u.pos.y < gr + 180: des.y = maxf(des.y, clampf((gr + 300 - u.pos.y) / 700, .3, 1.2))
 	if not u.is_player: des = g.clear_of(u, des, gr)
-	u.throttle = 1.0 if hd > 15000 and not u.d.has("radar") else .6 if hd > 6000 else .25; if u.flares > 0 and u.flare_cd <= 0 and randf() < dt * 3 and g.missile_on(u): g.drop_flares(u)
+	u.throttle = (1.2 if not u.is_player and g.awy.dash(u, hd - 15000) else 1.0) if hd > 15000 and not u.d.has("radar") else .6 if hd > 6000 else .25; if u.flares > 0 and u.flare_cd <= 0 and randf() < dt * 3 and g.missile_on(u): g.drop_flares(u)
 	o.look = o.get("look", 0.0) - dt; if o.look <= 0: o.look = randf_range(.5, .8); o.foe = hunter(u)
 	if o.get("foe") != null and hd > 15000:
 		u.throttle = 1.1 # burner on
@@ -531,7 +531,7 @@ func sail(u: Ent, dt: float) -> bool:
 		for r in [300.0, 700.0, 1200.0]: if r < d + 300 and Map.gh(u.pos + Vector3(sin(a), 0, cos(a)) * r) > -9.5: free = false; break
 		if free: des = a; break
 	if not busy(u): u.yaw += clampf(angle_difference(u.yaw, des), -u.d.turn * dt, u.d.turn * dt)
-	u.speed = move_toward(u.speed, u.d.spd * (.7 * g.tr.pace(u) if absf(angle_difference(u.yaw, des)) < .6 else .3), .4 * dt); g.ship_move(u, dt); u.stuck += dt
+	u.speed = move_toward(u.speed, u.d.spd * (g.tr.pace(u) if absf(angle_difference(u.yaw, des)) < .6 else .3), .4 * dt); g.ship_move(u, dt); u.stuck += dt
 	if u.stuck > 40: if u.pos.distance_to(u.last) < 30: g.pick_goal(u); u.side = -u.side
 	if u.stuck > 40: u.last = u.pos; u.stuck = 0
 	return true

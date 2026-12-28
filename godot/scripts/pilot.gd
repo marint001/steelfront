@@ -108,7 +108,7 @@ func fly(u: Ent, des: Vector3, push: float, stick: float, dt: float) -> void: # 
 	var net := lift * u.nz * G - up0 * G * flat; var rest := e * minf(ang * 2.4 * u.speed, 1.2 * G) - net; net += (left * rest.dot(left)).limit_length(.5 * G) * clampf(1 - ang * 4, 0, 1) # the rudder takes out what is left
 	u.gs = absf(u.nz); u.fwd += net / maxf(30, u.speed) * dt; u.fwd.y = clampf(u.fwd.y, -.97, .97); u.fwd = u.fwd.normalized()
 	u.brk = 1.0 if u.throttle <= .01 and not u.burn and u.speed > d.minSpd * 1.25 else 0.0
-	u.speed = clampf(u.speed + (push - g.drag(u, u.nz) - G * u.fwd.y - u.brk * 3.5) * dt, d.minSpd * .8, g.fastest(u) * 1.3)
+	u.speed = clampf(u.speed + (push - g.drag(u, u.nz) - G * u.fwd.y - u.brk * 3.5) * dt, d.minSpd * .8, g.never_over(u))
 	u.vel = u.fwd * u.speed; u.pos += u.vel * dt; u.yaw = atan2(u.fwd.x, u.fwd.z); u.aoa = lerpf(u.aoa, clampf(.02 + .035 * u.nz * pow(d.fly.cor / maxf(60, u.speed), 2) * 6 / maxf(3, d.g), -.05, .24), minf(1, dt * 5))
 	if g.ops.touch(u): return
 	var h := Map.ghw(u.pos)
@@ -130,7 +130,7 @@ func key_hold() -> void: # K in the air
 	var u: Ent = g.player
 	if not hold.is_empty(): let_go(u); g.hud.msg("Autopilot off, you have control"); return
 	start(u); g.hud.msg(g.opt.t("Autopilot: to the marker, %s, at %s · {I} %s" % (["straight", g.hud.km(hold.alt), "around air defence"] if g.awy.straight else ["around known air defence", g.hud.km(hold.alt), "straight"])) if hold.mark else "Autopilot: keeps course and height")
-func start(u: Ent, mark: bool = not g.guide.mark.is_empty()) -> void: hold = {yaw = atan2(u.fwd.x, u.fwd.z), alt = maxf(maxf(u.pos.y, _floor(u)), minf(g.awy.cruise(u), Vector2(g.guide.mark.x - u.pos.x - Map.ox, g.guide.mark.z - u.pos.z - Map.oz).length() * .1) if mark else 0.0), v = clampf(u.speed, u.d.minSpd * 1.4, u.d.maxSpd), mark = mark}
+func start(u: Ent, mark: bool = not g.guide.mark.is_empty()) -> void: hold = {yaw = atan2(u.fwd.x, u.fwd.z), alt = maxf(maxf(u.pos.y, _floor(u)), minf(g.awy.cruise(u), Vector2(g.guide.mark.x - u.pos.x - Map.ox, g.guide.mark.z - u.pos.z - Map.oz).length() * .1) if mark else 0.0), v = clampf(u.speed, u.d.minSpd * 1.4, maxf(u.d.maxSpd, u.speed)), mark = mark}
 func let_go(u: Ent) -> void: # the view goes back to where the plane flies, so that it does not dive after the mouse
 	hold = {}; sight = false; ahead(u)
 func ahead(u: Ent) -> void: g.cam_yaw = atan2(u.fwd.x, u.fwd.z); g.cam_pitch = clampf(asin(clampf(u.fwd.y, -1, 1)), .02, .3); u.throttle = maxf(u.throttle, .7)
@@ -152,7 +152,7 @@ func _course(u: Ent, f: float, s: float, dt: float) -> Vector3: # A and D change
 	var a := angle_difference(atan2(u.fwd.x, u.fwd.z), hold.yaw); if absf(a) > .5: var q := atan2(u.fwd.x, u.fwd.z) + signf(a) * .5; des = Vector3(sin(q) * sqrt(1 - y * y), y, cos(q) * sqrt(1 - y * y)) # an easy turn
 	return des
 func _hold(u: Ent, f: float, s: float, burner: bool, dt: float) -> void:
-	var des := _course(u, f, s, dt); if burner: hold.v = u.d.maxSpd
+	var des := _course(u, f, s, dt); if burner: hold.v = maxf(u.d.maxSpd, u.speed + 40)
 	var need: float = g.drag(u, u.nz) + g.GRAV * u.fwd.y + (hold.v - u.speed) * .5; u.burn = burner and u.d.fly.dry < 1; var top: float = g.thrust(u, u.burn); u.throttle = clampf(need / maxf(.1, top), .02, 1)
 	fly(u, des, clampf(need, 0, top), 0, dt)
 

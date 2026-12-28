@@ -38,7 +38,10 @@ func enough(u: Ent, e: Ent, w: Dictionary) -> bool: # what is on its way should 
 func away(u: Ent, c: Vector3, R: float) -> Vector3: # out of reach of the target, then around it
 	var o := Vector3(u.pos.x - c.x, 0, u.pos.z - c.z); var d := maxf(1, o.length()); o /= d; u.throttle = maxf(u.throttle, .85)
 	return g.awy.hold(u, _past(u, o) + o * clampf((R * 1.05 - d) / (R * .04), -1.5, 4))
-func _past(u: Ent, o: Vector3) -> Vector3: return o.rotated(Vector3.UP, PI / 2 if o.cross(u.fwd).y >= 0 else -PI / 2) # across, to the side it already flies to
+const EDGE := 14000.0    # metres before the edge of the map at which it turns round while it circles
+func _past(u: Ent, o: Vector3) -> Vector3: # across, to the side it already flies to, or to the other one when the map ends there
+	var s := o.rotated(Vector3.UP, PI / 2 if o.cross(u.fwd).y >= 0 else -PI / 2); return s if _free(u, s) or not _free(u, -s) else -s
+func _free(u: Ent, s: Vector3) -> bool: var p := u.pos + s * EDGE; return Map.in_bounds(p) and not g.city.shut(u, p)
 func cone(w: Dictionary) -> float: return WIDE if w.burn <= 0 and not w.glide else FACING
 func aside(u: Ent, w: Dictionary, to: Vector3) -> Vector3: # the course while it fires
 	if cone(w) == FACING: return to
@@ -51,7 +54,7 @@ func steer(u: Ent, e: Ent, c: Vector3, dt: float) -> Vector3: # where an AI pilo
 		g.ops.home(u); return away(u, c, 45000.0)
 	var w: Dictionary = u.w[i]; var R: float = w.rng * AT; var to := Vector3(c.x - u.pos.x, 0, c.z - u.pos.z); var d := to.length()
 	if u.rel[i] > 0 or u.ammo[i] <= 0 or not g.can_hit(w, e) or enough(u, e, w): u.lk = 0; return away(u, c, R)
-	if d > R: u.throttle = 1.0; return g.awy.hold(u, g.awy.next(u, c) - u.pos)
+	if d > R: u.throttle = 1.2 if g.awy.dash(u, d - R) else 1.0; return g.awy.hold(u, g.awy.next(u, c) - u.pos)
 	u.throttle = .7
 	if Vector3(u.fwd.x, 0, u.fwd.z).angle_to(to) < cone(w):
 		u.lk += dt; if e.is_player: g.lock_w = .4
@@ -60,6 +63,8 @@ func steer(u: Ent, e: Ent, c: Vector3, dt: float) -> Vector3: # where an AI pilo
 func waits(u: Ent, e: Ent) -> bool: # for the texts: it is outside and its missiles are loading or on their way
 	if u.dom != "jet" or e.cls == "air": return false
 	var i := pick(u, e); return i >= 0 and (u.rel[i] > 0 or u.ammo[i] <= 0 or not g.can_hit(u.w[i], e) or enough(u, e, u.w[i]))
+func reach(u: Ent, e: Ent) -> float: # from here on it circles while the target cannot be hit, for example a radar that is switched off
+	var i := pick(u, e); return u.w[i].rng * AT * 1.1 if i >= 0 else 0.0
 func place(u: Ent, w: Dictionary, ap: Vector3) -> Vector3: # where the player's cruise missile goes: the locked unit, the marker on the map or the crosshair. INF: too far
 	var p := ap; var m: Dictionary = g.guide.mark; if g.pil.pin == null and not m.is_empty(): p = Map.local(m.x, m.z); p.y = maxf(0, Map.ghw(p))
 	var d := Vector2(p.x - u.pos.x, p.z - u.pos.z).length(); if d <= w.rng: return p

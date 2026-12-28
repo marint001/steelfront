@@ -18,9 +18,15 @@ func level(u: Ent) -> float: # metres above the sea it holds now: its cruising h
 	var L := u.lane; if L.get("ht", -1.0) > g.match_t: return L.h
 	var top := 0.0; var v := Vector3(u.fwd.x, 0, u.fwd.z).normalized() * maxf(60, u.speed)
 	for i in 16: var q := u.pos + v * AHEAD * i / 15; top = maxf(top, Map.ghw(q))
-	var want := maxf(cruise(u), top + CLEAR); var now: float = L.get("h", want)
+	var want := maxf(cruise(u) if L.get("fast", 0.0) < g.match_t else minf(cruise(u) + HIGHER, u.d.fly.ceil * .65), top + CLEAR); var now: float = L.get("h", want)
 	if want > now or want < now - 500: now = want # up at once, down only when it is worth it
 	L.h = now; L.ht = g.match_t + 1.0; return now
+const HIGHER := 3500.0 # metres above its cruising height a fast plane flies on a long way: only in thin air it gets really fast
+func dash(u: Ent, left: float) -> bool: # left: metres until it has to be slow again. Planes that are faster than sound use the afterburner on a long way, and brake in time
+	var ok: bool = u.d.has("fly") and u.d.fly.has("mach") and u.d.fly.dry < 1 and left > maxf(0, u.speed * u.speed - 9e4) / 13 + (8000.0 if u.speed > 350 else 40000.0)
+	if ok: u.lane.fast = g.match_t + 3.0
+	else: u.lane.erase("fast")
+	return ok
 func slope(u: Ent, to: float, down := .12) -> float: # how steeply the nose goes up or down to reach a height and then stay there
 	var up := (.22 if g.fgt(u) else .12) * clampf((u.speed / u.d.minSpd - 1.3) / .4, 0, 1) # speed first: a heavy plane that climbs too steeply gets slow and stays slow
 	var y := clampf((to - u.pos.y) / maxf(900, u.speed * 11), -down, up); if u.pos.y > 2600: return y
