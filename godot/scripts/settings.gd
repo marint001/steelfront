@@ -2,7 +2,7 @@ extends Node
 # Settings: graphics, sound, mouse and keys, kept in user://settings.cfg. "High" is the look the game was made with.
 # Keys: the code everywhere asks for the standard key (KEY_T = missile camera). phys() and logic() translate to and from the key the player chose,
 # and t("{T} next") writes the chosen key into a text.
-const STD := {full = false, vsync = true, fps = 0, scale = 100, aa = 1, shadow = 3, trees = 3200, detail = 100, fx = true, fov = 65, view = 100, grass = 2, show = true, compass = true, signs = true, vol = 100, beep = 100, sens = 100, inv = false, mute = true, temple = false, rest = 120, few = true, fast = true, tip = true} # tip: the commander has not seen the first hint yet
+const STD := {full = false, vsync = true, fps = 0, scale = 100, aa = 1, shadow = 3, trees = 3200, detail = 100, fx = true, fov = 65, view = 100, grass = 2, show = true, compass = true, signs = true, vol = 100, beep = 100, sens = 100, inv = false, mute = true, temple = false, rest = 120, few = true, fast = true, cpp = true, tip = true} # tip: the commander has not seen the first hint yet
 const PRESETS := {low = {scale = 70, aa = 0, shadow = 1, trees = 1200, detail = 40, fx = false, view = 60, grass = 0}, medium = {scale = 85, aa = 1, shadow = 2, trees = 2000, detail = 70, fx = true, view = 80, grass = 1}, high = {scale = 100, aa = 1, shadow = 3, trees = 3200, detail = 100, fx = true, view = 100, grass = 2}, ultra = {scale = 100, aa = 2, shadow = 4, trees = 3200, detail = 160, fx = true, view = 130, grass = 3}}
 const SHADOW := [[], [2048, 300, 0], [4096, 450, 1], [4096, 700, 2], [8192, 1200, 3]] # atlas size, distance in metres, softness
 const KEYS := [
@@ -64,6 +64,7 @@ func apply() -> void:
 	if v.shadow > 0: var q: Array = SHADOW[v.shadow]; RenderingServer.directional_shadow_atlas_set_size(q[0], true); g.sun.directional_shadow_max_distance = q[1]; RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q[2]])
 	g.env.ssao_enabled = v.fx; g.env.glow_enabled = v.fx; g.world.see(v.trees); if g.world.grass: g.world.grass.level(v.grass)
 	g.cam.fov = v.fov
+	Native.use(v.cpp)
 	if Models.detail != v.detail / 100.0: Models.detail = v.detail / 100.0; for e in g.ents: if e.alive: Models.reach(e.m)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v.vol / 100.0, .0001))); g.fx.beeper.volume_db = linear_to_db(maxf(v.beep / 100.0, .0001)); fps_l.visible = v.show
 func put(k: String, x) -> void: v[k] = x; apply(); save_file(); show_box()
@@ -126,6 +127,7 @@ func show_box() -> void:
 	elif tab == "Speed":
 		_pick("Units and missiles far away", "few", [[true, "Every third step"], [false, "Every step"]], "Faster battles: vehicles, planes, helicopters and missiles. Speeds, travel times and hits stay the same. If something far away looks wrong, choose Every step: that is how it was before.")
 		_pick("Large battles", "fast", [[true, "Fast calculation"], [false, "As before"]], "Fast remembers who is where and how high the ground is instead of asking again and again. Both ways follow the same rules. If units behave strangely, choose As before.")
+		if Native.there(): _pick("Rules in C++", "cpp", [[true, "Fast library"], [false, "GDScript"]], "The slowest rules also exist in C++, with the same answers. If something behaves strangely, choose GDScript: that is how it was before.")
 		_limit()
 	elif tab == "Screen":
 		_slide("Field of view", "fov", 50, 100, 1, "°")

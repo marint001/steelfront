@@ -13,7 +13,11 @@ for (const f of [godot, path.join(bin, mac ? 'macos.zip' : 'windows_release_x86_
 const run = (c, a) => { const r = spawnSync(c, a, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'] }); if (r.status) process.exit(r.status || 1); };
 const make = (preset, name) => { const out = path.join(root, 'dist', name); fs.mkdirSync(path.dirname(out), { recursive: true }); fs.rmSync(out, { force: true }); if (preset) run(godot, ['--headless', '--path', 'godot', '--export-release', preset, out]); return out; };
 const done = out => { if (!fs.existsSync(out)) { console.error('Export failed: ' + out); process.exit(1); } console.log(out, Math.round(fs.statSync(out).size / 1048576) + ' MB'); };
-if (!mac) run(process.execPath, ['tools/export_godot.mjs']);
+if (!mac) {
+  run(process.execPath, ['tools/export_godot.mjs']);
+  // the C++ part: without its compiler the game is built without it and calculates everything in GDScript, slower
+  if (spawnSync(process.execPath, ['tools/build_native.mjs'], { cwd: root, stdio: 'inherit' }).status) { console.warn('WARNING: built WITHOUT the C++ library.'); fs.rmSync(path.join(root, 'godot/bin/steelfront.dll'), { force: true }); }
+}
 run(godot, ['--headless', '--path', 'godot', '--import']);
 if (!mac) done(make('Windows', `SteelFront-Godot-${version}.exe`));
 else {

@@ -33,7 +33,9 @@ func run(game) -> void:
 	g.opt.v.fast = not "--slow" in OS.get_cmdline_user_args() # --slow: without the remembered places and heights
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--step="): sim_h = float(a.substr(7))
 	g.opt.v.few = not "--every" in OS.get_cmdline_user_args() # --every: far units calculated every step, to compare
+	g.opt.v.cpp = not "--gdscript" in OS.get_cmdline_user_args(); Native.use(g.opt.v.cpp) # --gdscript: without the C++ library
 	await frames(60)
+	if part in ["all", "native"]: await native()
 	if part in ["all", "core"]: await core()
 	if part in ["all", "wishes"]: await wishes()
 	if part in ["all", "yard"]: await yard()
@@ -4735,17 +4737,29 @@ func stepperf() -> void: # milliseconds of the rules alone in a large battle, 5 
 	g.set_process(false)
 	for i in warm: g.step(.1); if i % 100 == 0: await frames(1)
 	var f := []; if g.has_method("m_"): g.set("T_", {})
-	var both := "--both" in OS.get_cmdline_user_args(); var air := "--air" in OS.get_cmdline_user_args(); var two := [[], []] # --both: the two ways in turn, in the same battle
+	var both := "--both" in OS.get_cmdline_user_args(); var cpp := "--cpp" in OS.get_cmdline_user_args(); var PF = get_node_or_null("/root/Prof"); if PF: PF.on = true # tools/profile_gd.py
+	var air := "--air" in OS.get_cmdline_user_args(); var two := [[], []] # --both: the two ways in turn, in the same battle; --cpp: C++ and GDScript in turn
 	for i in n:
 		if both: g.opt.v.fast = i / 20 % 2 == 0
+		if cpp: Native.use(i / 20 % 2 == 0)
 		if air: g.away = {heli = 6000.0, jet = 15000.0} if i / 20 % 2 == 0 else {heli = 1e9, jet = 1e9}
 		if i % 20 == 0: g.big_t = 0.0; await frames(1)
 		var a := Time.get_ticks_usec(); g.step(.025); a = Time.get_ticks_usec() - a; f.append(a); two[i / 20 % 2].append(a)
 	if air: print("SIM %d aircraft of %d far off" % [g.live.filter(func(u): return u.dom in ["heli", "jet"] and g.far_off(u)).size() if g.away.heli < 1e8 else -1, g.live.filter(func(u): return u.dom in ["heli", "jet"]).size()])
-	if both or air: for i in 2: print("SIM %s: %.2f ms" % [["fast", "as before"][i], two[i].reduce(func(x, y): return x + y, 0) / 1000.0 / two[i].size()])
+	if PF: PF.on = false; var PK: Array = PF.T.keys(); PK.sort_custom(func(a, b): return PF.T[a][0] > PF.T[b][0]); for k in PK: print("PROF %-24s self %8.3f ms  all %8.3f ms  calls %8.1f" % [k, PF.T[k][0] / 1000.0 / n, PF.T[k][1] / 1000.0 / n, float(PF.T[k][2]) / n])
+	if both or air or cpp: for i in 2: print("SIM %s: %.2f ms" % [["C++" if cpp else "fast", "as before"][i], two[i].reduce(func(x, y): return x + y, 0) / 1000.0 / two[i].size()])
 	var sum: int = f.reduce(func(a, b): return a + b, 0); f.sort(); print("SIM step %d per side: %.2f ms on average, middle %.2f, 1 of 100 over %.1f, %d alive, %d projectiles" % [big, sum / 1000.0 / n, f[n / 2] / 1000.0, f[n * 99 / 100] / 1000.0, g.live.size(), g.projs.size()])
 	if g.has_method("m_"): var K: Array = g.get("T_").keys(); K.sort_custom(func(a, b): return g.get("T_")[a] > g.get("T_")[b]); for k in K: print("SIM   %-14s %.3f" % [k, g.get("T_")[k] / 1000.0 / n])
 	ok("measured", true)
+
+# ---------------- the C++ library, scripts/native.gd, docs/CPP.md ----------------
+func native() -> void: # the library loads, and every function in it gives the same answers as the GDScript beside it
+	ok("the C++ library is loaded", Native.there()); print("SIM calculated in ", "C++" if Native.on() else "GDScript")
+	var n := [0, false]; Native.join(func(on): n[0] += 1; n[1] = on); var w := Native.want; Native.use(not w); ok("the setting switches in a running game", n[0] == 2 and n[1] == (not w and Native.there())); Native.use(w); ok("and back", n[0] == 3 and n[1] == (w and Native.there()))
+	var C := _case(); if C < 0 or C < 10: await native_map(C)
+	if C < 0 or C >= 10: await native_units(C)
+func native_map(_c: int) -> void: pass # cases 0 to 9: the ground, sf_map.cpp
+func native_units(_c: int) -> void: pass # cases 10 to 19: units and projectiles, sf_units.cpp
 
 # ---------------- a second commander, scripts/hq.gd ----------------
 func two() -> void: # a person commands Red, with orders as data. Cases can run at the same time: 0 orders, 1 supply, research, defences, 2 strikes and plans, 3 a battle of two commanders, 4 the buttons on the other PC

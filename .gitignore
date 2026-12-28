@@ -4,3 +4,6 @@ dist/
 tools/.cache/
 tools/.godot/
 godot/.godot/
+godot/bin/
+native/build/
+native/.sconsign.dblite

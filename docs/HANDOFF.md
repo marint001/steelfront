@@ -17,7 +17,7 @@ Both lists of 2026-12-27 are in 0.29.0, the temples in 0.30.0 and 0.31.0. **In w
 
 - **Houses in front of other weapons:** only the missile posts shoot over houses. Anti-tank guns, tanks and carriers with TOW or Kornet still hit houses in between; `Map.los` knows only the ground.
 - **Research:** one project at the start, one more for each of two research centres, so three at most. The owner first believed it was four and wants to keep it for now.
-- **Parts of the rules in C++** (GDExtension): asked about by the owner on 2026-12-28, not decided. Would be done piece by piece (who sees whom first), nothing starts from scratch.
+- **Parts of the rules in C++** (GDExtension): in work since 2026-12-28 on the branch `cpp`, which the owner wanted to be separate. Plan, rules and results: `docs/CPP.md`.
 - **Still faster large battles:** what way 1 did not win, and why, is in the section about 0.26.0. Drawing on its own processor (`rendering/driver/threads/thread_model=2`) made a large battle 27.1 → 20.1 ms per picture, but Godot 4.8 crashes with it (`--test=emcon --case=2`, every time) and calls it experimental itself. Try it again with a newer Godot; it needs one line in `project.godot`.
 - **Rare misses of guided rockets:** about one run in four of `weapons --case=1` has one ATACMS or GMLRS of 30 that lands 15 to 20 m off (median 1.3 m). 0.25.0 does the same. The owner's rule is 5 m. Perhaps a tree or a house in front of the random place stops it (`col.shot`); not examined yet.
 
