@@ -419,6 +419,7 @@ func _proj_fx(p: Dictionary, dt: float) -> void:
 const OVER := 45.0 # metres above the line of sight
 func lift(d: float) -> float: return .25 * clampf((d - 150) / 250, 0, 1) # how steeply the missile of an anti-tank post starts
 func _over(a: Vector3, b: Vector3, L: float) -> Vector3: # where to steer on the way from a to b to clear the hills in the next L metres
+	if Map.cpp: return Map.nat.over(a, b, L)
 	var h := Vector3(b.x - a.x, 0, b.z - a.z); var D := maxf(1, h.length()); h /= D; var top := 0.0
 	for k in 5: var q := a + h * L * k / 4; top = maxf(top, Map.raw(q.x + Map.ox, q.z + Map.oz))
 	return b if top < 3 or lerpf(a.y, b.y, L / D) > top + 150 else Vector3(a.x + h.x * L, top + 200, a.z + h.z * L)
@@ -426,6 +427,7 @@ func _above(p: Dictionary, c: Vector3) -> Vector3: # the missile of an anti-tank
 	var h := Vector3(c.x - p.pos.x, 0, c.z - p.pos.z); var dh := h.length(); var L := clampf(p.spd * .7, 50, 180); if dh < L + 40: return c
 	var q := dh - L; return p.pos + h / dh * L + Vector3(0, minf(.3 * L, lerpf(c.y, p.rise.x, minf(1, q / p.rise.y)) + minf(OVER, q * .2) - p.pos.y), 0)
 func _hug(a: Vector3, b: Vector3, L: float) -> Vector3: # a cruise missile follows the ground: the steepest climb that the next L metres ask for
+	if Map.cpp: return Map.nat.hug(a, b, L)
 	var h := Vector3(b.x - a.x, 0, b.z - a.z); var D := maxf(1, h.length()); h /= D; var up := (b.y - a.y) / D
 	for k in range(1, 17): var s := L * pow(k / 16.0, 1.6); up = maxf(up, (maxf(0, Map.raw(a.x + h.x * s + Map.ox, a.z + h.z * s + Map.oz)) + 130 - a.y) / s)
 	return a + h * L + Vector3(0, clampf(up, -.25, 2.5) * L, 0)
@@ -433,13 +435,16 @@ const SKIM := 90.0 # metres above the ground a cruise missile keeps on its way
 func _skim(p: Dictionary, b: Vector3, L: float) -> Vector3: # like _hug, but it comes down again behind every hill instead of keeping its height as far as the target. It looks at the ground ahead five times a second
 	var h := Vector3(b.x - p.pos.x, 0, b.z - p.pos.z).normalized()
 	if p.get("sk_t", -1.0) <= p.age:
-		var up := -INF; for k in range(1, 13): var s := L * pow(k / 12.0, 1.6); up = maxf(up, (maxf(0, Map.raw(p.pos.x + h.x * s + Map.ox, p.pos.z + h.z * s + Map.oz)) + SKIM - p.pos.y) / s)
+		var up := -INF
+		if Map.cpp: up = Map.nat.skim(p.pos, h, L, SKIM)
+		else: for k in range(1, 13): var s := L * pow(k / 12.0, 1.6); up = maxf(up, (maxf(0, Map.raw(p.pos.x + h.x * s + Map.ox, p.pos.z + h.z * s + Map.oz)) + SKIM - p.pos.y) / s)
 		p.sk = clampf(up, -.25, 2.5); p.sk_t = p.age + .2
 	return p.pos + h * L + Vector3(0, p.sk * L, 0)
 func _dive(p: Dictionary, dh: float) -> Vector2: # x: how far before its target a cruise missile goes down, y: how high it is there. Behind a hill it comes from above, and it turns too wide to do that late
 	if p.has("dv") and p.dv[1].distance_squared_to(p.tpt) < 2500: return p.dv[0]
 	var h := Vector2(p.pos.x - p.tpt.x, p.pos.z - p.tpt.z) / maxf(1, dh); var up := .05
-	for k in range(1, 61): var s := 60.0 * k; if s < dh: up = maxf(up, (Map.raw(p.tpt.x + h.x * s + Map.ox, p.tpt.z + h.y * s + Map.oz) + 15 + s * .03 - p.tpt.y) / s)
+	if Map.cpp: up = Map.nat.dive(p.tpt, h, dh)
+	else: for k in range(1, 61): var s := 60.0 * k; if s < dh: up = maxf(up, (Map.raw(p.tpt.x + h.x * s + Map.ox, p.tpt.z + h.y * s + Map.oz) + 15 + s * .03 - p.tpt.y) / s)
 	up = minf(up, 1.6); var R: float = p.mx * p.mx / maxf(1, p.w.gl * GRAV); var far := maxf(maxf(700, R), R * 4.0 * up / (1 + up * up)); p.dv = [Vector2(far, up * far * 1.08), p.tpt]; return p.dv[0]
 const GRAV := 9.81; const ROCKET_BURN := 1.1 # seconds; small rockets of aircraft and soldiers
 func _meet(p: Dictionary, c: Vector3, v: Vector3) -> Vector3: # where a missile that keeps its speed meets a target that keeps its course
@@ -927,6 +932,7 @@ func drop_flares(u: Ent) -> void:
 # ================= movement =================
 const REACH := 1.6 # metres over which a slope is measured: per frame, a kerb of a few centimetres would be a wall at a high frame rate
 func _steep(u: Ent, low: float, y: float) -> bool: # too steep for wheels and tracks. y: the height under it
+	if Map.cpp: return Map.nat.steep(u.pos, u.vel, REACH, low, y)
 	var v := Vector3(u.vel.x, 0, u.vel.z); if v.length_squared() < 1e-6: return false
 	return (Map.stand(u.pos + v.normalized() * REACH, low) - y) / REACH > .9
 func ground_move(u: Ent, dt: float) -> void:
@@ -1009,7 +1015,7 @@ func sync(u: Ent, dt: float) -> void:
 		"ground":
 			if u.kin == "inf": n.rotation = Vector3(0, u.yaw, 0); _legs(u, dt)
 			else:
-				var e := 3.0; var wp := Vector3(u.pos.x + Map.ox, u.pos.y, u.pos.z + Map.oz); if not fast or wp.distance_squared_to(u.nat) > (.09 if near_cam(u.pos, 1200) else 6.0): u.nat = wp; u.nn = Vector3(Map.stand(u.pos - Vector3(e, 0, 0)) - Map.stand(u.pos + Vector3(e, 0, 0)), 2 * e, Map.stand(u.pos - Vector3(0, 0, e)) - Map.stand(u.pos + Vector3(0, 0, e))).normalized()
+				var e := 3.0; var wp := Vector3(u.pos.x + Map.ox, u.pos.y, u.pos.z + Map.oz); if not fast or wp.distance_squared_to(u.nat) > (.09 if near_cam(u.pos, 1200) else 6.0): u.nat = wp; u.nn = Map.nat.slope(u.pos, e) if Map.cpp else Vector3(Map.stand(u.pos - Vector3(e, 0, 0)) - Map.stand(u.pos + Vector3(e, 0, 0)), 2 * e, Map.stand(u.pos - Vector3(0, 0, e)) - Map.stand(u.pos + Vector3(0, 0, e))).normalized()
 				u.up = u.up.lerp(u.nn, minf(1, dt * 6 + .01)).normalized(); n.basis = Basis(Quaternion(Vector3.UP, u.up)) * Basis(Vector3.UP, u.yaw)
 				_wheels(u, dt)
 				if u.speed > 5 and randf() < dt * 14 and near_cam(u.pos, 1500): fx.emit(0, u.pos - Vector3(sin(u.yaw), 0, cos(u.yaw)) * 3.5, fx.rv(.8) + Vector3(0, .8, 0), 2.2, .7, 3, Color(.55, .48, .36, .28), 1.0)
