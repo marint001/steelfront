@@ -684,6 +684,10 @@ Units, weapons and models are tables in `src/js`; `node tools/export_godot.mjs` 
 3. Create the folder `tools/.godot`. From the [official Godot 4.8 release](https://godotengine.org/download/archive/4.8-stable/) put these three files in it: `Godot_v4.8-stable_win64.exe` and `Godot_v4.8-stable_win64_console.exe` (Windows, standard version, not .NET), and `windows_release_x86_64.exe` out of the export templates (a `.tpz` file is a zip file).
 4. Double-click `build-exe.bat`, or run `npm run godot:dist`: it writes the exe into `dist/`, named after the version in `godot/project.godot`. To play without building: `npm run godot` (the first time, run `npm run godot -- --import` before it).
 
+### Watch the C-RAM at work
+
+Double-click `cram-test.bat`. Red launchers 6 km away fire at your C-RAMs again and again, and a panel counts how many rockets were shot down, how many hit and how many C-RAM ignored because they would miss. Buttons change the number of C-RAMs (1 to 6), what is fired (Grad rockets, guided rockets, howitzer shells) and the number of launchers, and move the camera behind a rocket. Your saved games are not touched.
+
 `CLAUDE.md` describes the architecture, `docs/HANDOFF.md` the current state and what comes next.
 
 ## Data credits

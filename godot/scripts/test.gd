@@ -135,6 +135,7 @@ func run(game) -> void:
 	if part in ["all", "shapes"]: await shapes()
 	if part in ["all", "losses"]: await losses()
 	if part in ["all", "salvo"]: await salvo()
+	if part in ["all", "cramshow"]: await cramshow()
 	if part == "cramsim": await cramsim()
 	if part in ["all", "drive"]: await drive_()
 	if part in ["all", "spy"]: await spysim()
@@ -3430,6 +3431,16 @@ func _range_() -> Vector2: # an empty commander's match on level ground with eve
 	var w := _flat(); g._origin(w.x, w.y); g.set_process(false); return w
 func _cruise(a: float, dist: float, to: Vector3, w: Dictionary = g.W.kalibr, t := 1) -> Dictionary: # a cruise missile on its way, from the direction a
 	var at := to + Vector3(sin(a), 0, cos(a)) * dist; at.y = maxf(0, Map.ghw(at)) + 130; var p: Dictionary = g._proj(w, null, t, at, -Vector3(sin(a), 0, cos(a)) * w.spd, "missile", 300); p.trail = true; p.mx = w.spd; p.spd = w.spd; p.age = 60.0; p.loft = .12; p.tpt = to; return p
+func cramshow() -> void: # the C-RAM test the owner starts with cram-test.bat (cram.gd)
+	var X = g.sand.cram; var old: Dictionary = g.S.duplicate(); X.start(); await frames(5); g.set_process(false)
+	ok("it starts", X.on and g.state == "cmd" and X.box.visible and not g.sand.box.visible and X.G.size() == 2 and X.L.size() == 2 and X.T.size() == 4)
+	var seen := {}; for k in X.KINDS:
+		X.kind = k; X.fresh(); var w: int = X.wave; var t := await upto(170, func(): return X.wave > w); var N: Dictionary = X.n; seen[k] = N.duplicate(); print("SHOW ", k, " ", N, " after %.0f s, " % t, X.last.text.replace("\n", ", "))
+		ok(X.KINDS[k][0] + ": all are counted once", t > 0 and N.fired > 5 and N.fired == N.stop + N.hit + N.near + N.free, str(N)); ok("some are shot down", N.stop > 0)
+	ok("full launchers fire everything", seen.grad.fired == 80 and seen.tor.fired == 24 and seen.spg.fired == 12, str(seen)); ok("it leaves rockets alone that miss", seen.grad.free > 5)
+	ok("nobody else is in the way", not g.ents.any(func(e): return e.unit and e.alive and not e in X.T + X.L and e.dom != "drone")); g.set_process(true); X.kind = "grad"; X.guns = 6; X.fresh(); g.still = false
+	var t1 := await upto(40, func(): return X.P.size() > 10 and X.P.any(func(p): return p.cram)); ok("six C-RAMs", t1 > 0 and X.G.size() == 6); await frames(20); await snap("cram_show"); X.ride(); ok("behind a rocket", g.shot != null); await frames(25); await snap("cram_ride"); X.look(true); await frames(20); await snap("cram_launchers")
+	g.hud.to_menu(); await frames(3); ok("back in the menu everything is as before", not X.on and not X.box.visible and g.state == "menu" and ["mode", "role", "fb", "fr", "side", "prog", "size", "start"].all(func(k): return g.S[k] == old[k]))
 func cramsim() -> void: # how many cruise missiles C-RAMs stop: one gun and two, single missiles and salvos of four, target close and further away
 	var w := await _range_()
 	for n in [1, 2]:

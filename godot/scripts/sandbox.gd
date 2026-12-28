@@ -7,13 +7,13 @@ const GAP := {ground = 18.0, heli = 60.0, jet = 140.0, sea = 90.0} # metres betw
 const TOOLS := ["put", "del", "rlink", "rcut", "rbend"] # cmd.armed: place a unit, take one away, change the roads (roads.gd)
 const BAD := Color(1, .69, .66)
 var g; var h; var team := 0; var fac := "us"; var gen := 1; var n := 1; var pick := ""; var act := 0; var eye := true; var was := ""
-var box: PanelContainer; var btn := {}; var info: Label; var t := 0.0
+var box: PanelContainer; var btn := {}; var info: Label; var t := 0.0; var cram = load("res://scripts/cram.gd").new() # the C-RAM test, see there
 func on() -> bool: return g.S.mode == "sandbox" and not g.demo
 func enter() -> void: # before a new match: always seen from above
 	if was == "": was = g.S.role
 	g.S.role = "command"
 func leave() -> void: # back in the menu
-	if was != "": g.S.role = was; was = ""
+	cram.leave(); if was != "": g.S.role = was; was = ""
 	if box != null: box.hide()
 func begin() -> void: team = 0; pick = ""; act = 0; eye = true; if box != null: box.show(); t = 0
 func step() -> void:
@@ -89,7 +89,7 @@ func hint() -> String: return g.rfx.hint() if g.rfx.TOOLS.has(g.cmd.armed) else 
 
 # ---------------- window ----------------
 func setup(hud) -> void:
-	h = hud; box = PanelContainer.new(); box.add_theme_stylebox_override("panel", h._sb(h.PANEL, 8, 12)); g.cmd.add_child(box); box.hide(); var v := VBoxContainer.new(); v.custom_minimum_size.x = 400; v.add_theme_constant_override("separation", 4); box.add_child(v)
+	cram.g = g; h = hud; box = PanelContainer.new(); box.add_theme_stylebox_override("panel", h._sb(h.PANEL, 8, 12)); g.cmd.add_child(box); box.hide(); var v := VBoxContainer.new(); v.custom_minimum_size.x = 400; v.add_theme_constant_override("separation", 4); box.add_child(v)
 	var top := HBoxContainer.new(); v.add_child(top); info = h._lab("", 16, h.INK); info.size_flags_horizontal = Control.SIZE_EXPAND_FILL; info.clip_text = true; top.add_child(info); _b(top, "close", "Close", toggle)
 	var a := _row(v, 2); _b(a, "t0", "Blue", func(): team = 0); _b(a, "t1", "Red", func(): team = 1)
 	a = _row(v, 5); for f in g.FACS: _b(a, "f" + f, g.FAC[f].n, func(): fac = f)
@@ -118,6 +118,7 @@ func road(k: String) -> void: pick = ""; g.rfx.pts.clear(); g.cmd.armed = "" if 
 func tick(dt: float) -> void: # every frame, from the commander
 	if box == null: return
 	if not on(): box.hide(); return
+	cram.tick(dt)
 	box.reset_size(); var S: Vector2 = g.cmd.size; box.scale = Vector2.ONE * minf(1, (S.y - 440) / maxf(1, box.size.y)); box.position = Vector2(S.x - box.size.x * box.scale.x - 14, 14)
 	t -= dt; if t > 0 or not box.visible: return
 	t = .3; var c := [0, 0]; for e in g.ents: if e.unit and e.alive and e.dom != "drone": c[e.team] += 1
@@ -129,7 +130,8 @@ func tick(dt: float) -> void: # every frame, from the commander
 	for k in [1, 4, 9, 16]: P["n%d" % k] = n == k
 	for k in g.ALL + things(): P["u" + k] = g.cmd.armed == "put" and pick == k; btn["u" + k].tooltip_text = title(k)
 	for k in P: btn[k].set_pressed_no_signal(P[k])
-func over(p: Vector2) -> bool: return box != null and box.visible and Rect2(box.position, box.size * box.scale).has_point(p)
+func wide() -> bool: return on() and (box.visible or cram.on) # a window at the upper right
+func over(p: Vector2) -> bool: return cram.over(p) or box != null and box.visible and Rect2(box.position, box.size * box.scale).has_point(p)
 
 # ---------------- saving ----------------
 func pack() -> Dictionary: return {act = act, eye = eye}

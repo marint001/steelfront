@@ -329,7 +329,7 @@ func _draw() -> void:
 	if g.tech.on() and g.shot == null: tx(Vector2(mid.x, 88), g.tech.status(), 15, KH, HORIZONTAL_ALIGNMENT_CENTER, 900)
 	if msg_t > 0: tx(Vector2(mid.x, maxf(S.y * .24, 200)), msg_s, clampi(int(32 * 960 / maxf(960, font.get_string_size(msg_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x)), 18, 32), Color(msg_c, minf(1, msg_t)), HORIZONTAL_ALIGNMENT_CENTER, 1000)
 	if g.state == "dead": tx(Vector2(mid.x, mid.y - 20), "Destroyed", 44, RED, HORIZONTAL_ALIGNMENT_CENTER, 600); tx(Vector2(mid.x, mid.y + 14), "by " + killer, 20, INK, HORIZONTAL_ALIGNMENT_CENTER, 600)
-	if not (g.state == "cmd" and g.cmd.big): for i in feeds.size(): var f: Array = feeds[i]; tx(Vector2(S.x - (444 if g.sand.box != null and g.sand.box.visible and g.state == "cmd" else 14), 300 + i * 22), "%s %s %s" % [f[0], f[4], f[2]] if f[1] >= 0 else f[2] + " lost", 15, g.TEAMCSS[f[1]].lightened(.3) if f[1] >= 0 else g.TEAMCSS[f[3]].lightened(.3), HORIZONTAL_ALIGNMENT_RIGHT, 500)
+	if not (g.state == "cmd" and g.cmd.big): for i in feeds.size(): var f: Array = feeds[i]; tx(Vector2(S.x - (444 if g.sand.box != null and g.sand.wide() and g.state == "cmd" else 14), 300 + i * 22), "%s %s %s" % [f[0], f[4], f[2]] if f[1] >= 0 else f[2] + " lost", 15, g.TEAMCSS[f[1]].lightened(.3) if f[1] >= 0 else g.TEAMCSS[f[3]].lightened(.3), HORIZONTAL_ALIGNMENT_RIGHT, 500)
 	if g.state == "cmd":
 		if g.shot != null: _shot_panel(mid)
 		elif not g.cmd.big: tk(Vector2(mid.x, 130 if g.hunt.on() else 108 if g.tech.on() else 88), "{W} {A} {S} {D} move · {Q} {E} turn · <wheel> zoom · {T} follow a shot · {C} follow a unit · {M} map · {O} units · {I} deploy · {Space} stop the battle · {F1} all keys", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER)
