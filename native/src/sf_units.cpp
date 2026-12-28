@@ -23,6 +23,7 @@ void SFUnits::_bind_methods() {
 	BIND(clear); BIND(living, "ents"); BIND(grid, "live"); BIND(fits, "d"); BIND(holders, "pts", "ox", "oz"); BIND(gone, "ents"); BIND(bury, "d");
 	BIND(far, "live", "cam", "unseen"); BIND(sort, "live", "ox", "oz"); BIND(most, "e", "m", "arm"); BIND(around, "t", "p", "r", "ox", "oz"); BIND(alone, "t", "p", "ox", "oz");
 	BIND(seers, "t", "what", "at", "f"); BIND(lookers, "live", "t", "e"); BIND(prey, "t", "p", "r", "ox", "oz", "spotted", "inview", "now", "jet"); BIND(aim); BIND(meet, "a", "b", "t");
+	BIND(sky, "shots", "foes"); BIND(shots, "team", "p", "r", "guns"); BIND(flyers, "team", "p", "r", "spy"); BIND(eyes, "team", "list"); BIND(look, "team", "p", "stl", "kind", "small", "least", "low");
 }
 void SFUnits::Cells::add(Key k, int i) {
 	auto q = at.find(k); int j;
@@ -40,6 +41,7 @@ SFUnits::Info &SFUnits::info(const Variant &e) {
 void SFUnits::clear() { // new_match: let everything go
 	list = Array(); who.clear(); near.clear(); dict = Dictionary(); first = Array(); dict_n = -1; spot.clear();
 	for (Side &S : side) { S.e = Array(); S.i.clear(); S.x.clear(); S.z.clear(); for (auto &r : S.range) r.clear(); S.far.clear(); }
+	threats = Array(); shot.clear(); for (int t = 0; t < 2; t++) { foes[t] = Array(); foe[t].clear(); eye[t].clear(); }
 	infos.clear();
 }
 
@@ -147,6 +149,44 @@ Array SFUnits::prey(int t, const Vector3 &p, double r, double ox, double oz, con
 	double q = r + 300; if (q > CLOSE_BY * 2.5) { int n = int(S.i.size()); for (int u = 0; u < n; u++) test(u); return out; }
 	double x = double(p.x) + ox, z = double(p.z) + oz; int x1 = cell(x + q, CLOSE_BY), z1 = cell(z + q, CLOSE_BY);
 	for (int i = cell(x - q, CLOSE_BY); i <= x1; i++) for (int j = cell(z - q, CLOSE_BY); j <= z1; j++) { const std::vector<int> *l = S.far.find(i, j); if (l) for (int u : *l) test(u); }
+	return out;
+}
+
+// ---------------- defences and warnings ----------------
+void SFUnits::sky(const Array &shots, const Array &f) { // shield._look: the missiles in the air and what flies or swims at each side
+	static const Variant P("pos"), T("team"), W("w"), S("stl"); NAME(H, "stealth"); NAME(Y, "type");
+	threats = shots; int n = shots.size(); shot.resize(n);
+	for (int i = 0; i < n; i++) { Dictionary p = shots[i]; Dictionary w = p[W]; shot[i] = Shot{ p[P], int(p[T]), double(w[S]) }; }
+	for (int t = 0; t < 2; t++) {
+		foes[t] = f[t]; int m = foes[t].size(); foe[t].resize(m);
+		for (int i = 0; i < m; i++) { const Variant &e = foes[t][i]; double s = fld(e, H); foe[t][i] = Foe{ pos_of(e), s > 1 ? s : 1.0, String(fld(e, Y)) == "d_lite" }; }
+	}
+}
+Array SFUnits::shots(int team, const Vector3 &p, double r, bool guns) { // _launcher, _guns: missiles of the other side within r metres, stealthy ones only closer
+	Array out; int n = int(shot.size());
+	for (int i = 0; i < n; i++) { const Shot &s = shot[i]; if (s.team != team && double(s.p.distance_to(p)) < r * (guns ? (1.0 + s.stl) / 2 : s.stl)) out.push_back(threats[i]); }
+	return out;
+}
+Array SFUnits::flyers(int team, const Vector3 &p, double r, double spy) { // the same for aircraft, drones and boats. spy: how far the light spy drones count
+	Array out; int n = int(foe[team].size());
+	for (int i = 0; i < n; i++) { const Foe &f = foe[team][i]; if (double(f.p.distance_to(p)) <= (f.spy ? spy : r * f.far)) out.push_back(foes[team][i]); }
+	return out;
+}
+void SFUnits::eyes(int team, const Array &list) { // alarm._eyes: [unit, [three distances] or null, small radar]
+	int n = list.size(); eye[team].resize(n);
+	for (int i = 0; i < n; i++) {
+		Array q = list[i]; Eye &o = eye[team][i]; o.p = pos_of(q[0]); o.small = q[2]; o.any = q[1].get_type() != Variant::NIL;
+		if (o.any) { Array r = q[1]; for (int k = 0; k < 3; k++) o.r[k] = r[k]; }
+	}
+}
+PackedInt32Array SFUnits::look(int team, const Vector3 &p, double stl, int kind, double small, double least, bool low) { // alarm._look: [] nobody, [-1] somebody for certain, else those who see it when no hill is in between
+	PackedInt32Array out; int n = int(eye[team].size());
+	for (int i = 0; i < n; i++) {
+		const Eye &o = eye[team][i]; double d = o.p.distance_to(p); bool sure = o.small && d < small * stl;
+		if (!sure) { double r = o.any && kind >= 0 ? o.r[kind] * stl : least; if (r < least) r = least; if (d > r) continue; sure = !low; }
+		if (sure) { out.resize(1); out.set(0, -1); return out; }
+		out.push_back(i);
+	}
 	return out;
 }
 

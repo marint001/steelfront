@@ -32,6 +32,12 @@ class SFUnits : public godot::RefCounted {
 	// everybody by side, four times a second
 	struct Side { godot::Array e; std::vector<const Info *> i; std::vector<float> x, z, range[3]; Cells far; } side[2];
 	void reach(Side &S);
+	// what flies at somebody, five times a second (shield.gd)
+	struct Shot { godot::Vector3 p; int team; double stl; };
+	struct Foe { godot::Vector3 p; double far; bool spy; };
+	godot::Array threats, foes[2]; std::vector<Shot> shot; std::vector<Foe> foe[2];
+	// everybody who looks out for missiles, twice a second (alarm.gd)
+	struct Eye { godot::Vector3 p; double r[3]; bool any, small; }; std::vector<Eye> eye[2];
 	bool stale = false; // new units whose range is not known yet
 protected:
 	static void _bind_methods();
@@ -52,5 +58,10 @@ public:
 	godot::Array lookers(const godot::Array &live, int t, const godot::Variant &e);
 	godot::Array prey(int t, const godot::Vector3 &p, double r, double ox, double oz, const godot::Dictionary &spotted, const godot::Dictionary &inview, double now, bool jet);
 	void aim();
+	void sky(const godot::Array &shots, const godot::Array &foes);
+	godot::Array shots(int team, const godot::Vector3 &p, double r, bool guns);
+	godot::Array flyers(int team, const godot::Vector3 &p, double r, double spy);
+	void eyes(int team, const godot::Array &list);
+	godot::PackedInt32Array look(int team, const godot::Vector3 &p, double stl, int kind, double small, double least, bool low);
 	godot::Array meet(const godot::Vector3 &a, const godot::Vector3 &b, int t);
 };

@@ -51,8 +51,13 @@ func _eyes() -> void: # [unit, places in REACH or null for eyes only, small rada
 		if o.d.has("radar"): R = [o.d.radar[0] * AWACS, o.d.radar[0], o.d.radar[0] * AWACS] if not o.gnd else null
 		elif REACH.has(o.type): R = REACH[o.type]
 		eyes[o.team].append([o, R, o.radar])
+	if g.nat != null: for t in 2: g.nat.eyes(t, eyes[t])
 func _look(p: Dictionary, tm: int) -> bool:
 	var k := kind(p.w); var c := 0 if k in ["cruise", "ship", "missile"] else 1 if k == "ballistic" else 2; var low: bool = p.pos.y < 3000
+	if g.nat != null:
+		var L: PackedInt32Array = g.nat.look(tm, p.pos, p.w.stl, c if k != "shell" else -1, SMALL, EYES, low); if L.is_empty() or L[0] < 0: return not L.is_empty()
+		for i in L: var o: Ent = eyes[tm][i][0]; if Map.los(o.pos + Vector3(0, MAST.get(o.type, o.cy + 2.5), 0), p.pos): return true
+		return false
 	for q in eyes[tm]:
 		var o: Ent = q[0]; var d: float = o.pos.distance_to(p.pos); if q[2] and d < SMALL * p.w.stl: return true
 		var r: float = maxf(q[1][c] * p.w.stl, EYES) if q[1] != null and k != "shell" else EYES; if d > r: continue
