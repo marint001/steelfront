@@ -76,6 +76,7 @@ For a Mac see [docs/MAC.md](docs/MAC.md).
 - **Drone raids.** Press F3 and choose targets: kamikaze trucks send one drone to each in turn, load again by themselves and go on until you stop them.
 - **Supply for victories.** Destroying something earns half of its price. Supply depots at flags load drone trucks and repair vehicles close to the front.
 - **Found is found.** An enemy base defence that one of your units has seen stays on the map.
+- **Flight plans.** Press F5 and click flags in the order you want them: transport helicopters load soldiers at a base, land beside the first flag, wait until it is taken, pick the soldiers up again and fly to the next one. Attack helicopters can come along, and known enemy air defence is marked on the map.
 - **Planned missile attacks.** Press F2, choose targets on the map and how many missiles each one gets, then launch: they all arrive together. Works for cruise missiles of ships and bombers, rocket launchers with guided rockets, and soldiers with guided missiles.
 - **Loadouts.** Choose air to air, air to ground, SEAD or mixed for fighters, and similar sets for bombers and ships. Bombers can also get cruise missiles against bases, 150 km (JASSM-ER, CJ-20, Kh-101), after research.
 - **Attacks from far away.** Right click an enemy ship, base or missile battery: planes with missiles that reach it fire near the end of their range, turn away before the air defence reaches them, go home when they are empty and come back.
@@ -126,7 +127,9 @@ F11 toggles fullscreen. F1 opens "How to play" at any time: short pages about so
 | Fire weapons 1 / 2 / 3                                                          | Left click / Right click / E                                                                                                                |
 | Lock a target                                                                   | Keep the crosshair on the enemy; fire when the square turns red                                                                             |
 | Lock and keep a target                                                          | Ctrl with the crosshair on the enemy: red box; Ctrl on nothing lets it go                                                                   |
-| Bomb sight                                                                      | B in a plane; hold the bomb button on a locked target and it drops by itself                                                                |
+| Bomb sight                                                                      | 4 in a plane; hold the bomb button on a locked target and it drops by itself                                                                |
+| Rocket sight of helicopters and planes                                          | 5; the rockets land at the cross, a diamond shows where to aim at an enemy that moves, wheel zooms                                          |
+| Fast forward                                                                    | 1 normal, 2 twice, 3 four times as fast; + and - too, also while you follow a missile                                                       |
 | Sniper scope, scout binoculars                                                  | Hold right click, wheel changes the magnification; the scout starts his quadcopter with E                                                   |
 | Drop unguided bombs                                                             | The yellow circle on the ground shows where they would land                                                                                 |
 | Infantry sprint, jump                                                           | Shift, Space                                                                                                                                |
@@ -172,13 +175,13 @@ F11 toggles fullscreen. F1 opens "How to play" at any time: short pages about so
 | Jump to the newest unit                 | Tab, or click it in the list beside the small map                                                                                                                      |
 | Retire a unit, trade in an old one      | Delete twice, or the buttons Retire and Upgrade                                                                                                                        |
 | Control one unit yourself, give it back | Enter, J                                                                                                                                                               |
-| Groups                                  | Ctrl+1–9 to set, 1–9 to select                                                                                                                                         |
+| Groups                                  | Ctrl+4–9 to set, 4–9 to select                                                                                                                                         |
 | Strikes                                 | X, V, then click the target                                                                                                                                            |
 | Artillery strike                        | Button Artillery, then click a place or an enemy: every free howitzer, rocket launcher and ship in range fires a salvo. With units selected only those fire, tanks too |
 | Air strike                              | Button Air strike, then click: the two nearest free aircraft go, or the aircraft you selected                                                                          |
 | Spy drone over a place                  | Button Spy drone, then click. The same place again: the drones choose for themselves, as they do without you                                                           |
 | Cancel a strike                         | Right-click or Esc before you click the target                                                                                                                         |
-| Speed                                   | + and - (1×, 2×, 4×)                                                                                                                                                   |
+| Speed                                   | 1, 2, 3 (1×, 2×, 4×), or + and -                                                                                                                                       |
 
 **Unit freedom** sets how much your units decide themselves. *Strict*: only your orders. *Balanced*: your orders first, then their own judgement; artillery, drone trucks and cruise missile trucks stay at your flags and bases. *Free*: your AI commander runs the war and you step in when you want. In all but Strict, damaged units pull back to a base for repairs.
 

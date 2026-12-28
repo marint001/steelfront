@@ -28,7 +28,7 @@ var ents: Array[Ent] = []; var live: Array[Ent] = []; var projs: Array = []; var
 var points: Array = []; var sites := [[], []]; var tickets := [2000, 2000]; var spotted := [{}, {}]; var recon := [{t = 0.0, x = 0.0, z = 0.0, r = 0.0}, {t = 0.0, x = 0.0, z = 0.0, r = 0.0}]; var spawn_t := [0.0, 0.0]; var cmd_t := [[80.0, 60.0], [80.0, 60.0]]; var intc := [0, 0]
 var state := "menu"; var demo := true; var player: Ent = null; var match_t := 0.0; var bleed := 0.0; var spot_i := 0
 var cam_yaw := 0.0; var cam_pitch := -.1; var cam_dir := Vector3(0, 0, 1); var zoom := 1.0; var aim := Vector3.ZERO; var fired := false
-var pil; var aam; var grd; var lock_c: Ent = null; var lock_t := 0.0; var lock_ok := false; var miss_w := 0.0; var lock_w := 0.0; var beep_t := 0.0; var hit_t := 0.0; var dmg_t := 0.0; var out_t := 0.0; var dead_t := 0.0; var cine := 0.0
+var pil; var rks; var aam; var grd; var lock_c: Ent = null; var lock_t := 0.0; var lock_ok := false; var miss_w := 0.0; var lock_w := 0.0; var beep_t := 0.0; var hit_t := 0.0; var dmg_t := 0.0; var out_t := 0.0; var dead_t := 0.0; var cine := 0.0
 var spawn_sel: Dictionary = {}; var abil := {x = 0.0, v = 30.0}; var shot = null; var auto_shot := false; var stats := no_stats(); var threats: Array = []
 
 const FACS := ["us", "cn", "ru"]
@@ -50,7 +50,7 @@ func _ready() -> void:
 	fx = Node3D.new(); fx.set_script(load("res://scripts/fx.gd")); add_child(fx); fx.setup(world.grain, cam)
 	for f in Map.meta.FLAGS: points.append(_flag(f))
 	var cl := CanvasLayer.new(); add_child(cl); hud = Control.new(); hud.set_script(load("res://scripts/hud.gd"))
-	hq = load("res://scripts/hq.gd").new(); hq.g = self; mis = load("res://scripts/missions.gd").new(); mis.g = self; shd = load("res://scripts/shield.gd").new(); shd.g = self; alm = load("res://scripts/alarm.gd").new(); alm.g = self; emc = load("res://scripts/emcon.gd").new(); emc.g = self; lan = load("res://scripts/lanes.gd").new(); lan.g = self; sto = load("res://scripts/standoff.gd").new(); sto.g = self; cnd = load("res://scripts/cond.gd").new(); cnd.g = self; evt = load("res://scripts/log.gd").new(); evt.g = self; pln = load("res://scripts/plan.gd").new(); pln.g = self; raid = load("res://scripts/raid.gd").new(); raid.g = self; awy = load("res://scripts/airway.gd").new(); awy.g = self; sht = load("res://scripts/shots.gd").new(); sht.g = self; aam = load("res://scripts/aam.gd").new(); aam.g = self; sqd = load("res://scripts/squad.gd").new(); sqd.g = self; cvy = load("res://scripts/convoy.gd").new(); cvy.g = self
+	hq = load("res://scripts/hq.gd").new(); hq.g = self; mis = load("res://scripts/missions.gd").new(); mis.g = self; shd = load("res://scripts/shield.gd").new(); shd.g = self; alm = load("res://scripts/alarm.gd").new(); alm.g = self; emc = load("res://scripts/emcon.gd").new(); emc.g = self; lan = load("res://scripts/lanes.gd").new(); lan.g = self; sto = load("res://scripts/standoff.gd").new(); sto.g = self; cnd = load("res://scripts/cond.gd").new(); cnd.g = self; evt = load("res://scripts/log.gd").new(); evt.g = self; pln = load("res://scripts/plan.gd").new(); pln.g = self; raid = load("res://scripts/raid.gd").new(); raid.g = self; flt = load("res://scripts/flights.gd").new(); flt.g = self; flt.clear(); awy = load("res://scripts/airway.gd").new(); awy.g = self; sht = load("res://scripts/shots.gd").new(); sht.g = self; aam = load("res://scripts/aam.gd").new(); aam.g = self; rks = load("res://scripts/rockets.gd").new(); rks.g = self; sqd = load("res://scripts/squad.gd").new(); sqd.g = self; cvy = load("res://scripts/convoy.gd").new(); cvy.g = self
 	ext = load("res://scripts/extras.gd").new(); ext.g = self; crz = load("res://scripts/cruise.gd").new(); crz.g = self; spt = load("res://scripts/spotter.gd").new(); spt.g = self; vol = load("res://scripts/volley.gd").new(); vol.g = self
 	tr = load("res://scripts/transport.gd").new(); tr.setup(self); fog = load("res://scripts/fog.gd").new(); fog.setup(self); wr = load("res://scripts/wrecks.gd").new(); wr.g = self; art = load("res://scripts/arty.gd").new(); art.setup(self); rep = load("res://scripts/repairs.gd").new(); rep.g = self; ops = load("res://scripts/airops.gd").new(); ops.g = self; haul = load("res://scripts/cargo.gd").new(); haul.g = self; nav = load("res://scripts/navy.gd").new(); nav.setup(self); yard = load("res://scripts/yard.gd").new(); yard.g = self; ros = load("res://scripts/roster.gd").new(); ros.g = self; sup_ = load("res://scripts/support.gd").new(); sup_.g = self; war = load("res://scripts/airwar.gd").new(); war.g = self; guide = load("res://scripts/guide.gd").new(); guide.g = self; pil = load("res://scripts/pilot.gd").new(); pil.g = self; grd = load("res://scripts/guard.gd").new(); grd.g = self; lit = load("res://scripts/lite.gd").new(); lit.setup(self); sat = load("res://scripts/sat.gd").new(); sat.g = self; bri = load("res://scripts/bridges.gd").new(); bri.g = self; fort = load("res://scripts/forts.gd").new(); fort.setup(self); ld = load("res://scripts/loads.gd").new(); ld.g = self; eye_ = load("res://scripts/watch.gd").new(); eye_.g = self; hunt = load("res://scripts/hunt.gd").new(); hunt.g = self; tech = load("res://scripts/tech.gd").new(); tech.setup(self); drn = load("res://scripts/drones.gd").new(); drn.g = self; save = load("res://scripts/save.gd").new(); save.setup(self); cmd = Control.new(); cmd.set_script(load("res://scripts/command.gd")); cl.add_child(cmd); cl.add_child(hud); opt = load("res://scripts/settings.gd").new(); opt.std_keys(); hud.setup(self); cmd.setup(self, hud, tr); add_child(opt); opt.setup(self, not testing())
 	col = load("res://scripts/collide.gd").new(); col.g = self; world.col = col; world.grass = load("res://scripts/grass.gd").new(); world.add_child(world.grass); world.grass.setup(self, world); opt.apply()
@@ -79,11 +79,11 @@ func ppos(P: Dictionary) -> Vector3: return Map.local(P.x, P.z, P.h)
 func new_match(is_demo: bool, fill := true) -> void: # fill = false: a saved game puts the units in
 	ORDER = ALL.filter(func(k): return FAC.us.def[k].get("side", side(0)) == side(0)); demo = is_demo; still = false; for e in ents: if is_instance_valid(e.node): e.node.queue_free()
 	for p in projs: _free_proj(p)
-	wr.clear(); rep.clear(); col.clear(); world.temple.clear(); ext.clear(); crz.clear(); spt.clear(); city.clear(); fort.clear(); ops.clear(); yard.clear(); ros.clear(); guide.clear(); pil.clear(); grd.clear(); sup_.clear(); war.clear(); bri.clear(); mis.clear(); shd.clear(); sqd.outs.clear(); cnd.clear(); evt.clear(); alm.clear(); pln.clear(); raid.clear(); tr.fleet = {}
+	wr.clear(); rep.clear(); col.clear(); world.temple.clear(); ext.clear(); crz.clear(); spt.clear(); city.clear(); fort.clear(); ops.clear(); yard.clear(); ros.clear(); guide.clear(); pil.clear(); grd.clear(); sup_.clear(); war.clear(); bri.clear(); mis.clear(); shd.clear(); sqd.outs.clear(); cnd.clear(); evt.clear(); alm.clear(); pln.clear(); raid.clear(); flt.clear(); tr.fleet = {}
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null; p.mark = null
 	if is_demo: hq.two = false
-	hq.begin(); threats = []; awy.clear(); sht.clear(); aam.clear(); grid.clear(); projs.clear(); ents.clear(); live.clear(); player = null; shot = null; match_t = 0; bleed = 0; save.mine = false; save.t = save.EVERY; tech.reset(); if hq.two: tech.auto[1] = false
+	hq.begin(); threats = []; awy.clear(); sht.clear(); aam.clear(); rks.clear(); grid.clear(); projs.clear(); ents.clear(); live.clear(); player = null; shot = null; match_t = 0; bleed = 0; save.mine = false; save.t = save.EVERY; tech.reset(); if hq.two: tech.auto[1] = false
 	tickets = [int(S.pts), int(S.pts)]; for q in recon: q.t = 0.0
 	fog.contacts.clear(); fog.inview = [{}, {}]; fog.t = 0; hunt.clear(); drn.clear(); lit.clear(); emc.clear(); lan.clear(); sto.clear(); spotted = [{}, {}]; view[1] = FACS[randi() % 3]; DF = DIFFS[S.diff]; abil = {x = 0.0, v = 30.0}; stats = no_stats(); spawn_sel = {}; intc = [0, 0]
 	cmd_t = [[randf_range(60, 100), randf_range(40, 80)], [randf_range(60, 100), randf_range(40, 80)]]
@@ -111,7 +111,7 @@ func _notification(what: int) -> void: # closing the window or Alt+F4 keeps the 
 func _exit_tree() -> void: # drop every reference that forms a loop, so nothing outlives the engine
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null; p.mark = null
-	hq.drop(); hq.g = null; sht.clear(); sht.g = null; aam.clear(); aam.g = null; sqd.outs.clear(); mis.clear(); mis.g = null; vol.g = null; shd.clear(); shd.g = null; alm.clear(); alm.g = null; emc.clear(); emc.g = null; lan.clear(); lan.g = null; sto.clear(); sto.g = null; cnd.clear(); cnd.g = null; evt.clear(); evt.g = null; tr.fleet = {}; pln.clear(); pln.g = null; raid.clear(); raid.g = null; awy.clear(); awy.g = null; sqd.g = null; cvy.clear(); cvy.g = null; ext.clear(); ext.g = null; crz.clear(); crz.g = null; spt.clear(); spt.g = null; threats = []; projs = []; ents = []; live = []; wr.clear(); wr.g = null; rep.clear(); rep.g = null; ops.clear(); ops.g = null; haul.g = null; nav.clear(); nav.g = null; yard.clear(); yard.g = null; ros.clear(); ros.g = null; sup_.clear(); sup_.g = null; war.clear(); war.g = null; guide.clear(); guide.g = null; pil.clear(); pil.g = null; grd.clear(); grd.g = null; lit.clear(); lit.g = null; bri.g = null; sat.clear(); sat.g = null; world.grass.g = null; city.g = null; sand.cram.clear(); sand.g = null; fort.clear(); fort.g = null; eye_.clear(); eye_.g = null; col.clear(); col.g = null; world.col = null; opt.g = null; art.g = null; art.tgt = null; grid = {}; pool = {}; sites = [[], []]; spotted = [{}, {}]; points = []; focus = [[], []]; defend = [[], []]; spawn_sel = {}; player = null; shot = null; lock_c = null; cmd.sel = []; cmd.groups = {}; tr.g = null; hunt.clear(); hunt.g = null; fog.contacts = {}; fog.g = null; tech.g = null; save.g = null; drn.clear(); drn.g = null
+	hq.drop(); hq.g = null; sht.clear(); sht.g = null; aam.clear(); aam.g = null; rks.clear(); rks.g = null; sqd.outs.clear(); mis.clear(); mis.g = null; vol.g = null; shd.clear(); shd.g = null; alm.clear(); alm.g = null; emc.clear(); emc.g = null; lan.clear(); lan.g = null; sto.clear(); sto.g = null; cnd.clear(); cnd.g = null; evt.clear(); evt.g = null; tr.fleet = {}; pln.clear(); pln.g = null; raid.clear(); raid.g = null; flt.clear(); flt.g = null; awy.clear(); awy.g = null; sqd.g = null; cvy.clear(); cvy.g = null; ext.clear(); ext.g = null; crz.clear(); crz.g = null; spt.clear(); spt.g = null; threats = []; projs = []; ents = []; live = []; wr.clear(); wr.g = null; rep.clear(); rep.g = null; ops.clear(); ops.g = null; haul.g = null; nav.clear(); nav.g = null; yard.clear(); yard.g = null; ros.clear(); ros.g = null; sup_.clear(); sup_.g = null; war.clear(); war.g = null; guide.clear(); guide.g = null; pil.clear(); pil.g = null; grd.clear(); grd.g = null; lit.clear(); lit.g = null; bri.g = null; sat.clear(); sat.g = null; world.grass.g = null; city.g = null; sand.cram.clear(); sand.g = null; fort.clear(); fort.g = null; eye_.clear(); eye_.g = null; col.clear(); col.g = null; world.col = null; opt.g = null; art.g = null; art.tgt = null; grid = {}; pool = {}; sites = [[], []]; spotted = [{}, {}]; points = []; focus = [[], []]; defend = [[], []]; spawn_sel = {}; player = null; shot = null; lock_c = null; cmd.sel = []; cmd.groups = {}; tr.g = null; hunt.clear(); hunt.g = null; fog.contacts = {}; fog.g = null; tech.g = null; save.g = null; drn.clear(); drn.g = null
 func cap(t: int) -> int: return sand.MOST if sand.on() else maxi(0, tech.limit(t) - (0 if t == 1 or demo or S.role == "command" else 1))
 var city # City defence, see city.gd
 var sand # Sandbox, see sandbox.gd
@@ -128,6 +128,7 @@ var awy # cruising height and the way around air defence, see airway.gd
 var cvy # escorts and formations, see convoy.gd
 var sqd # how soldiers fight, see squad.gd
 var raid # kamikaze drones against a list of targets, see raid.gd
+var flt # transport helicopters that carry soldiers from flag to flag, see flights.gd
 var pln # attacks with many missiles, planned before the first one flies, see plan.gd
 var sat # maps that are zoomed in, see sat.gd
 var nav # boats, landing craft, sea drones, see navy.gd
@@ -284,7 +285,7 @@ func deploy(ty: String) -> void:
 	if tech.personal(): player.paid = tech.fee(ty); tech.pts -= player.paid
 	if eye_.want and eye_.can(player) and (not tech.personal() or tech.pts >= eye_.COST): eye_.fit(player); player.paid += eye_.COST if tech.personal() else 0; tech.pts -= eye_.COST if tech.personal() else 0
 	ext.deploy(player)
-	cam_yaw = r[1]; cam_pitch = -.12; zoom = 1; lock_c = null; lock_t = 0; out_t = 0; state = "play"; hud.span = 40000.0 if player.dom == "jet" or player.cls == "air" or player.dom == "sea" else 10000.0; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; hud.msg(player.d.n + nav.hint(player))
+	cam_yaw = r[1]; cam_pitch = -.12; zoom = 1; lock_c = null; lock_t = 0; out_t = 0; state = "play"; cmd.speed = 1; hud.span = 40000.0 if player.dom == "jet" or player.cls == "air" or player.dom == "sea" else 10000.0; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; hud.msg(player.d.n + nav.hint(player))
 	if tr.seats(player) > 0: player.men = tr.wanted(ty)
 	if (tr.seats(player) > 0 or ty == "cargo") and (tr.load_squad(player, tr.squad(player)) > 0 or tr.lack != ""): hud.msg("%s · %s" % [player.d.n, opt.t("%d soldiers on board, {G} to unload") % player.cargo.size() if tr.lack == "" else tr.lack])
 func redeploy() -> void:
@@ -378,7 +379,7 @@ func fire(u: Ent, i: int, ap: Vector3, tgt: Ent, alt := {}, tm := 0.0) -> bool: 
 			if near_cam(mp, 3000): for k in 8: fx.emit(0, mp, fx.rv(3) + Vector3(0, 1, 0), 2, 1, 4, Color(.8, .8, .78, .5), 1.5, .6)
 		"bomb":
 			o = _proj(w, u, u.team, mp, u.vel + Vector3(0, -3, 0), "bomb", 60); o.g = 9.8; if w.guide == "point": o.tpt = ap; o.gb = true
-	u.cool[i] = w.rof * (1.0 if u.is_player else DF.rof)
+	u.cool[i] = w.rof * (1.0 if u.is_player else DF.rof) + (maxf(u.cool[i], -each_dt) if each_dt > .034 and not u.is_player else 0.0) # with the long steps of fast forward what is over counts for the next shot, or quick guns would fire less
 	if w.rel > 0: u.ammo[i] -= 1; if u.ammo[i] <= 0: u.rel[i] = w.rel if not w.base else INF
 	if w.smart: u.ammo[i] -= 1; u.cool[0] = maxf(u.cool[0], u.cool[i]) # nobody makes new ones
 	elif w.indirect or w.scatter > 0: spt.shot(u, w, ap, tm)
@@ -396,7 +397,7 @@ func upd_projs(dt: float) -> void:
 	var keep := []
 	for p in projs:
 		if few and not p.dead and far_shot(p):
-			if (tick + p.no) % EACH != 0: p.due += dt; keep.append(p); continue
+			if (tick + p.no) % each != 0: p.due += dt; keep.append(p); continue
 		var dt1: float = dt + p.due; p.due = 0.0
 		if not p.dead and _step_proj(p, dt1): keep.append(p); _proj_fx(p, dt1)
 		else: _free_proj(p)
@@ -1098,6 +1099,7 @@ func player_update(dt: float) -> void:
 		if not kt.is_empty(): if fire(u, i, kt[0], kt[1]): hud.msg(opt.t("On its way to %s, %s · {T} follows it") % [kt[2], hud.km(kt[0].distance_to(u.pos))])
 		if not kt.is_empty(): continue
 		if u.dom == "jet" and sto.land(w): ap = sto.place(u, w, ap); if ap == Vector3.INF: continue
+		ap = rks.point(u, w, ap)
 		if u.dom == "sea" and w.k == "shell": ap = nav.gun(u, w, ap); if not shd.table(u).is_empty(): shd.state(u).hand = match_t
 		if fire(u, i, ap, lock_c if w.lock != "" and lock_ok and can_hit(w, lock_c) and lock_c.pos.distance_to(u.pos) <= w.rng else null):
 			if w.lock != "": lock_t = 0
@@ -1168,12 +1170,13 @@ func _unhandled_input(e: InputEvent) -> void:
 			var tp: Vector3 = shot.p.tpt
 			if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and tp != Vector3.INF and shot.p.w.guide == "point" and shot.p.w.gl > 0: var k: float = tp.distance_to(shot.p.pos) * .0011; var y: float = atan2(shot.dir.x, shot.dir.z) + shot.oy; tp += Vector3(sin(y), 0, cos(y)) * -rel.y * k * 2 + Vector3(-cos(y), 0, sin(y)) * rel.x * k; tp.y = Map.ghw(tp); shot.p.tpt = tp
 			else: shot.oy -= rel.x * .004; shot.op = clampf(shot.op - rel.y * .004, -1.2, 1.2)
-		elif state == "play": var s: float = .0022 * (.6 if zoom < 1 and not scp.on else 1.0) * scp.slow(); cam_yaw -= rel.x * s; cam_pitch = clampf(cam_pitch - rel.y * s, -1.45, 1.2)
+		elif state == "play": var s: float = .0022 * (.6 if zoom < 1 and not scp.on and not rks.on else 1.0) * scp.slow() * rks.slow(); cam_yaw -= rel.x * s; cam_pitch = clampf(cam_pitch - rel.y * s, -1.45, 1.2)
 	elif e is InputEventMouseButton and e.pressed and state == "play":
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP or e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			var f := .89 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.12; if shot: shot.d = clampf(shot.d * f, 6, 120)
 			elif scp.on: scp.wheel(f)
 			elif pil.sight: pil.wheel(f)
+			elif rks.active(): rks.wheel(f)
 			else: zoom = clampf(zoom * f, .45, 2.5)
 	elif e is InputEventKey and e.pressed and not e.echo: _keydown(opt.logic(e.physical_keycode))
 func _keydown(k: Key) -> void:
@@ -1184,6 +1187,7 @@ func _keydown(k: Key) -> void:
 	if k == KEY_O and state in ["play", "cmd"] and not get_tree().paused: hud.army.toggle(); return
 	if k == KEY_F2 and state in ["play", "cmd"] and not get_tree().paused: hud.plan.toggle(); return
 	if k == KEY_F3 and state in ["play", "cmd"] and not get_tree().paused: hud.raid.toggle(); return
+	if k == KEY_F5 and state in ["play", "cmd"] and not get_tree().paused: hud.flights.toggle(); return
 	if k == KEY_F4 and state in ["play", "cmd", "spawn", "end"] and not get_tree().paused: hud.evts.toggle(); return
 	if k == KEY_ESCAPE and hud.evts.box.visible: hud.evts.close(); return
 	if k == KEY_I and state == "cmd" and not get_tree().paused: cmd.deploy(); return
@@ -1196,6 +1200,7 @@ func _keydown(k: Key) -> void:
 			elif hud.army.box.visible: hud.army.close()
 			elif hud.plan.box.visible: hud.plan.close()
 			elif hud.raid.box.visible: hud.raid.close()
+			elif hud.flights.box.visible: hud.flights.close()
 			elif hud.intel.box.visible: hud.intel.close()
 			elif shot != null: shot = null
 			elif cmd.armed != "": cmd.armed = ""
@@ -1224,8 +1229,13 @@ func _keydown(k: Key) -> void:
 			if key(KEY_SHIFT): lit.send(Vector2(guide.mark.x, guide.mark.z) if not guide.mark.is_empty() else Vector2(aim.x + Map.ox, aim.z + Map.oz))
 			else: sup_.call_in(aim)
 		KEY_CTRL: pil.key()
-		KEY_B: if player.dom == "jet": pil.toggle_sight()
+		KEY_B: if player.dom == "jet": hud.msg("4 bomb sight · 5 rocket sight")
 		else: art.toggle()
+		KEY_1, KEY_2, KEY_3: cmd.fast(k - KEY_0)
+		KEY_EQUAL, KEY_KP_ADD: cmd.faster(1)
+		KEY_MINUS, KEY_KP_SUBTRACT: cmd.faster(-1)
+		KEY_4: rks.clear(); pil.toggle_sight()
+		KEY_5: rks.toggle()
 		KEY_Z: vol.toggle()
 		KEY_M: guide.open_map(not hud.big)
 		KEY_H: hud.help = not hud.help
@@ -1250,10 +1260,25 @@ func order_allies() -> void: # Q: the transport you ride in, or every ally withi
 	hud.msg("%d allies moving to your crosshair" % n)
 
 # ================= main loop =================
+var long := {cmd = .1, play = .05} # seconds: the longest step while the time runs faster
+const HEAVY := 45.0 # milliseconds: fast forward gives up speed before a picture takes longer
+var ran := [1, 0.0, 0] # steps in the last picture, milliseconds one takes, when it began
+func _run(dt: float) -> void: # the battle goes on by dt, or by 2 or 4 times that. Faster means longer steps before it means more of them: four steps for every picture made 4x four times as heavy
+	var now := Time.get_ticks_usec(); var last: float = (now - ran[2]) / 1000.0; ran[2] = now
+	if still or net.wait: return
+	var k: int = cmd.speed if long.has(state) else 1
+	if k == 1: ran[0] = 1; step(dt); return
+	var n := paces(dt * k, long[state], k, last, ran[0], ran[1]); var h := minf(dt * k / n, long[state]); var a := Time.get_ticks_usec()
+	for i in n: if state != "end": step(h)
+	ran[0] = n; ran[1] = lerpf(ran[1], (Time.get_ticks_usec() - a) / 1000.0 / n, .1 if ran[1] > 0 else 1.0)
+static func paces(all: float, most: float, k: int, last: float, before: int, ms: float) -> int: # how many steps. With fewer of them the next picture is ready sooner, so there is less time to catch up with: that is why it looks at what would be, not only at what was
+	var n := 1; while n < k and n * most < minf(all, k * maxf(1.0, last - (before - n) * ms) / 1000.0): n += 1
+	while n > 1 and last - (before - n) * ms > HEAVY: n -= 1 # it cannot keep up: a second step would halve the pictures and win hardly any speed
+	return n
 func _process(dt: float) -> void:
 	save.tick(dt); dt = minf(dt, .05); if net.on and net.guest: net.play(dt) # the other PC calculates the battle
 	elif state != "end":
-		for i in (0 if still or net.wait else cmd.speed if state == "cmd" else 1): if state != "end": step(dt)
+		_run(dt)
 	fx.run = 0.0 if still or net.wait else 1.0
 	if player and player.alive and Vector2(player.pos.x, player.pos.z).length() > 4000: _origin(player.pos.x + Map.ox, player.pos.z + Map.oz)
 	ops.show(dt); update_camera(dt); var cw := cam.position + Vector3(Map.ox, 0, Map.oz); var alt := cam.position.y - Map.ghw(cam.position); var far: float = clampf(22000 + alt * 22, 22000, 90000) * opt.v.view / 100.0; cam.far = far * 1.1; env.fog_depth_end = far; env.fog_depth_begin = minf(1500 + alt * 3, far * .3); world.update(cw, far, dt)
@@ -1261,6 +1286,7 @@ func _process(dt: float) -> void:
 	world.tmat.set_shader_parameter("fog_on", 1.0 if state == "cmd" and shot == null else 0.0); _rwr(dt); hud.queue_redraw()
 func update_camera(dt: float) -> void:
 	scp.look()
+	if (shot != null or drn.fly != null) and (rks.on or pil.sight): cam.fov = opt.v.fov # those look without the zoom of a sight
 	if shot != null: shot_camera(dt); if shot != null: return
 	if drn.fly != null and state == "play": # on board the drone
 		cam_dir = Vector3(sin(cam_yaw) * cos(cam_pitch), sin(cam_pitch), cos(cam_yaw) * cos(cam_pitch)); cam.position = drn.fly.pos + Vector3(0, .25, 0); cam.look_at(cam.position + cam_dir); return
@@ -1268,7 +1294,7 @@ func update_camera(dt: float) -> void:
 		var d: Dictionary = player.in_v.d if player.in_v != null else player.d; cam_dir = Vector3(sin(cam_yaw) * cos(cam_pitch), sin(cam_pitch), cos(cam_yaw) * cos(cam_pitch)); var c := player.pos + Vector3(0, d.camH + player.cy * .5, 0); if player.kin == "inf" and player.in_v == null: c += Vector3(-cos(cam_yaw), 0, sin(cam_yaw)) * .9
 		cam.position = c - cam_dir * d.camD * zoom; cam.position = ops.view(player, cam.position); cam.position.y = maxf(cam.position.y, Map.ghw(cam.position) + 1.5)
 		if scp.on: scp.view()
-		elif pil.view(): return
+		elif pil.view() or rks.view(): return
 		elif cam.fov != opt.v.fov: cam.fov = opt.v.fov
 	elif state == "cmd": cmd.camera(dt)
 	elif state == "dead" and player: cine += dt * .3; var p := player.pos + Vector3(sin(cine), 0, cos(cine)) * 60; p.y = maxf(player.pos.y, Map.ghw(p)) + 40; cam.position = p; cam_dir = (player.pos - p).normalized()
@@ -1289,11 +1315,12 @@ func _rwr(dt: float) -> void: # missile warning: beeps speed up as the missile c
 	if n < 1e9: fx.beep(2100 if n < 400 else 1700); beep_t = clampf(n / 1600, .07, .5)
 	elif lock_w > 0: fx.beep(950); beep_t = .55
 # ---------------- far from everybody: calculated every third step, with the time added up (setting "few", off = everything every step as before) ----------------
-const EACH := 3          # so many steps in one
+const EACH := 3          # so many steps in one, 2 when the steps are long already
+var away := {heli = 6000.0, jet = 15000.0} # metres from the camera: closer aircraft are always calculated. They are drawn further than that, but there three steps at once are a pixel or two
 const UNSEEN := 3500.0   # metres from the camera: closer units are always calculated
 const HIDDEN := 9000.0   # the same for missiles, whose smoke is seen further
 const CLOSE_BY := 5000.0 # size of the squares in `big`: a missile with an enemy in its square or the next ones is calculated every step
-var tick := 0; var few := true; var big := [{}, {}]; var sides := [[], []]; var big_t := 0.0 # by team: 5 km square: its units and buildings; all of them
+var tick := 0; var each := EACH; var each_dt := 0.0; var few := true; var big := [{}, {}]; var sides := [[], []]; var big_t := 0.0 # by team: 5 km square: its units and buildings; all of them
 var fast := true; var pp := [PackedVector2Array(), PackedVector2Array()]; var pr := [[], []] # packed lists in the order of `sides`: places in world metres, and how far each one could see at most (squared): aircraft, ships, the rest. Running through them costs a tenth of asking the units themselves (setting "fast")
 func _sort_big(dt: float) -> void: # who is where, roughly, four times a second
 	big_t -= dt; if big_t > 0: return
@@ -1327,7 +1354,13 @@ func around(t: int, p: Vector3, r: float) -> Array: # everybody of team t who ma
 	var x := p.x + Map.ox; var z := p.z + Map.oz; var L := []
 	for i in range(floori((x - r) / CLOSE_BY), floori((x + r) / CLOSE_BY) + 1): for j in range(floori((z - r) / CLOSE_BY), floori((z + r) / CLOSE_BY) + 1): var c = big[t].get(Vector2i(i, j)); if c != null: L.append_array(c)
 	return L
+func far_air(u: Ent) -> bool: # a plane or helicopter on its way, with nothing after it
+	if u.tgt != null or u.is_player or u.quiet_t >= match_t: return false
+	var r: float = away[u.dom] * maxf(1.0, opt.v.fov / cam.fov); if near_cam(u.pos, r) or shd.claims.has(u) or mis.jobs.has(u) or pln.busy(u) or net.live and net.watched(u.pos, r): return false
+	if u.dom == "heli": return u.goal != Vector3.INF and (Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z).length_squared() > 2.5e5 or u.vel.length_squared() < 1)
+	return u.op.is_empty() and not u.gnd and u.type != "cargo" and u.egress <= 0 and u.ord.get("esc") == null and not aam.chase.has(u) and u.pos.y > Map.ghw(u.pos) + 400
 func far_off(u: Ent) -> bool: # nobody looks at it and it has nothing to shoot at
+	if away.has(u.dom): return far_air(u)
 	return (u.dom == "ground" or not u.unit) and u.tgt == null and not u.is_player and u.fall.is_empty() and not near_cam(u.pos, UNSEEN) and u.quiet_t < match_t and not mis.jobs.has(u) and not pln.busy(u) and not (net.live and net.watched(u.pos, UNSEEN))
 func far_shot(p: Dictionary) -> bool: # a guided missile on its way, with nothing near that could stop it or be hit by it
 	if p.w.k != "missile" or p.arc or p.itgt != null or p.cos or p.hot > match_t or p == shot or near_cam(p.pos, HIDDEN) or net.live and net.watched(p.pos, HIDDEN): return false
@@ -1336,7 +1369,7 @@ func far_shot(p: Dictionary) -> bool: # a guided missile on its way, with nothin
 	for i in range(-1, 2): for j in range(-1, 2): if B.has(Vector2i(x + i, z + j)): return false
 	return true
 func step(dt: float) -> void:
-	match_t += dt; live = ents.filter(func(e): return e.alive and e.in_v == null); awy.update(); ops.update(); haul.update(dt); sqd.bail(); tr.loading(dt); nav.update(dt); grid.clear(); tick += 1; few = opt.v.few; fast = opt.v.fast; _sort_big(dt)
+	match_t += dt; live = ents.filter(func(e): return e.alive and e.in_v == null); awy.update(); ops.update(); haul.update(dt); sqd.bail(); tr.loading(dt); nav.update(dt); grid.clear(); tick += 1; each_dt = dt; each = EACH if dt <= .05 else 2; few = opt.v.few; fast = opt.v.fast; _sort_big(dt)
 	for e in live: var g := Vector2i(floori(e.pos.x / 800), floori(e.pos.z / 800)); if grid.has(g): grid[g].append(e)
 	else: grid[g] = [e]
 	for t in 2:
@@ -1349,7 +1382,7 @@ func step(dt: float) -> void:
 	if hunt.on(): hunt.update(dt)
 	if sand.on(): sand.step()
 	if city.on(): city.update(dt)
-	tech.update(dt); bri.update(dt); yard.update(dt); guide.update(dt); pil.update(dt); grd.update(dt); sup_.update(dt); war.update(dt); fort.update(dt); drn.update(dt); lit.update(dt); ext.update(dt); crz.update(dt); spt.update(dt); vol.update(); aam.update(dt); eye_.update(dt); cnd.update(dt); evt.update(dt)
+	tech.update(dt); bri.update(dt); yard.update(dt); guide.update(dt); pil.update(dt); rks.update(); grd.update(dt); sup_.update(dt); war.update(dt); fort.update(dt); drn.update(dt); lit.update(dt); ext.update(dt); crz.update(dt); spt.update(dt); vol.update(); aam.update(dt); eye_.update(dt); cnd.update(dt); evt.update(dt)
 	if not demo: fog.update(dt)
 	_spot(dt); hq.update(dt); for k in abil: abil[k] = maxf(0, abil[k] - dt)
 	miss_w = maxf(0, miss_w - dt); hit_t -= dt; dmg_t = maxf(0, dmg_t - dt * .8)
@@ -1358,7 +1391,7 @@ func step(dt: float) -> void:
 		if not u.alive or u.in_v != null: continue
 		dt = dt1; turn += 1
 		if few and far_off(u):
-			u.due += dt; if (tick + turn) % EACH != 0: continue
+			u.due += dt; if (tick + turn) % each != 0: continue
 			dt = u.due; u.due = 0.0
 		elif u.due > 0: dt += u.due; u.due = 0.0
 		if not u.fall.is_empty(): haul.falling(u, dt); if u.alive: sync(u, dt); continue
@@ -1406,7 +1439,8 @@ func step(dt: float) -> void:
 		for i in g.size():
 			var a: Ent = g[i]; if a.dom != "ground": continue
 			for j in range(i + 1, g.size()): var b: Ent = g[j]; if b.dom != "ground": continue; var dx := b.pos.x - a.pos.x; var dz := b.pos.z - a.pos.z; var r := a.r + b.r; var d2 := dx * dx + dz * dz; if d2 < r * r and d2 > .001: var d := sqrt(d2); var q := (r - d) / 2 / d; a.pos.x -= dx * q; a.pos.z -= dz * q; b.pos.x += dx * q; b.pos.z += dz * q
-	tr.carry(); upd_defence(dt); alm.update(dt); emc.update(dt); hq.each(func(): pln.step(dt); raid.step(dt)); cvy.step(dt); upd_projs(dt); sand.cram.step(); _capture(dt)
+	tr.carry(); upd_defence(dt); alm.update(dt); emc.update(dt); hq.each(func(): pln.step(dt); raid.step(dt); flt.step(dt)); cvy.step(dt); for i in (1 if dt <= .05 else 2): upd_projs(dt if dt <= .05 else dt / 2)
+	sand.cram.step(); _capture(dt)
 	wr.update(dt); rep.update(dt); col.update(dt)
 	for t in 2: for e in spotted[t].keys(): if not e.alive: spotted[t].erase(e)
 	for e in ents: if not e.alive and e.unit and not e.is_player: e.release()

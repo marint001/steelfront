@@ -4,7 +4,7 @@ const BLUE := Color(.36, .65, 1); const RED := Color(1, .36, .3); const KH := Co
 const Keys := preload("res://scripts/keys.gd")
 var g; var font: Font; var bold: FontVariation; var map_tex: Texture2D; var span := 10000.0; var big := false; var help := false; var killer := ""; var block_fire := false
 var msg_t := 0.0; var msg_s := ""; var msg_c := INK; var feeds: Array = []; var menu: Control; var spawn_box: Control; var pause_box: Control; var end_box: Control; var end_l: Label; var end_t: VBoxContainer; var pause_t: VBoxContainer; var spawn_n: Label; var sm_t := 0.0; var lic_box: PanelContainer; var spawn_l: Label; var unit_grid: GridContainer; var kit_row: GridContainer; var smap: Control; var sv := {x = 0.0, z = 0.0, span = 0.0}
-var howto; var netv; var fort; var army; var plan; var raid; var intel; var evts; var fort_b: Button; var tech_box: PanelContainer; var tb := {}; var tech_l: Label; var tech_n: Label; var tech_a: Button; var tech_t := 0.0; var saves_box: PanelContainer; var save_b: Button; var tech_b: Button; var tech_c: Button
+var howto; var netv; var fort; var army; var plan; var raid; var flights; var intel; var evts; var fort_b: Button; var tech_box: PanelContainer; var tb := {}; var tech_l: Label; var tech_n: Label; var tech_a: Button; var tech_t := 0.0; var saves_box: PanelContainer; var save_b: Button; var tech_b: Button; var tech_c: Button
 func keys_changed() -> void: # buttons that show a key
 	tech_b.text = g.opt.t("Research  {U}"); tech_c.text = g.opt.t("Close  {U}"); fort_b.text = g.opt.t("Defences  {L}"); fort.keys_changed(); g.cmd.keys_changed()
 func kmh(u: Ent) -> int: return roundi(absf(u.speed if u.dom == "sea" or (u.dom == "ground" and u.kin != "inf") else u.vel.length()) * 3.6)
@@ -12,7 +12,7 @@ func km(m: float) -> String: return "%d m" % roundi(m) if m < 1000 else "%.1f km
 func setup(game) -> void:
 	g = game; set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; font = load("res://data/font.woff2"); var im := Image.new(); im.load_png_from_buffer(FileAccess.get_file_as_bytes("res://data/map.bin")); _paint_rivers(im); map_tex = ImageTexture.create_from_image(im); sv.span = 2 * maxf(Map.hx, Map.hz)
 	bold = FontVariation.new(); bold.base_font = font; bold.variation_embolden = .8
-	var th := Theme.new(); th.default_font = font; th.default_font_size = 18; theme = th; mm = Control.new(); mm.clip_contents = true; mm.mouse_filter = MOUSE_FILTER_IGNORE; mm.hide(); mm.draw.connect(func(): draw_map(mm, Rect2(Vector2.ZERO, mm.size), mm_c.x, mm_c.y, mm_s, true); if g.shot != null and not big: g.sht.mark(mm, mm_s)); add_child(mm); _menu(); _spawn(); _boxes(); _tech(); fort = load("res://scripts/fort_view.gd").new(); fort.setup(self); army = load("res://scripts/army_view.gd").new(); army.setup(self); plan = load("res://scripts/plan_view.gd").new(); plan.setup(self); raid = load("res://scripts/raid_view.gd").new(); raid.setup(self); intel = load("res://scripts/intel.gd").new(); intel.setup(self); evts = load("res://scripts/log_view.gd").new(); evts.setup(self); netv = load("res://scripts/net_view.gd").new(); netv.setup(self); howto = load("res://scripts/howto.gd").new(); add_child(howto); howto.setup(self); process_mode = PROCESS_MODE_ALWAYS; keep_wheel(self)
+	var th := Theme.new(); th.default_font = font; th.default_font_size = 18; theme = th; mm = Control.new(); mm.clip_contents = true; mm.mouse_filter = MOUSE_FILTER_IGNORE; mm.hide(); mm.draw.connect(func(): draw_map(mm, Rect2(Vector2.ZERO, mm.size), mm_c.x, mm_c.y, mm_s, true); if g.shot != null and not big: g.sht.mark(mm, mm_s)); add_child(mm); _menu(); _spawn(); _boxes(); _tech(); fort = load("res://scripts/fort_view.gd").new(); fort.setup(self); army = load("res://scripts/army_view.gd").new(); army.setup(self); plan = load("res://scripts/plan_view.gd").new(); plan.setup(self); raid = load("res://scripts/raid_view.gd").new(); raid.setup(self); flights = load("res://scripts/flight_view.gd").new(); flights.setup(self); intel = load("res://scripts/intel.gd").new(); intel.setup(self); evts = load("res://scripts/log_view.gd").new(); evts.setup(self); netv = load("res://scripts/net_view.gd").new(); netv.setup(self); howto = load("res://scripts/howto.gd").new(); add_child(howto); howto.setup(self); process_mode = PROCESS_MODE_ALWAYS; keep_wheel(self)
 func keep_wheel(n: Node) -> void: # the wheel over a window or a map is only for that window: without this Godot hands it on to the game behind it, which zooms too
 	for c in n.get_children():
 		if not c is Control: continue
@@ -134,11 +134,12 @@ func escape() -> void:
 	elif army.box.visible: army.close()
 	elif plan.box.visible: plan.close()
 	elif raid.box.visible: raid.close()
+	elif flights.box.visible: flights.close()
 	elif evts.box.visible: evts.close()
 	elif intel.box.visible: intel.close()
 	else: toggle_pause()
 func to_menu() -> void: # the menu is made again because a loaded game may have changed the settings
-	g.net.close(); netv.box.hide(); g.sand.leave(); menu.free(); _menu(); move_child(menu, 0); tech_box.hide(); fort.box.hide(); army.close(); plan.close(); raid.close(); intel.close(); evts.close(); end_box.hide(); spawn_box.hide(); pause_box.hide(); g.new_match(true); g.state = "menu"; menu.show(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	g.net.close(); netv.box.hide(); g.sand.leave(); menu.free(); _menu(); move_child(menu, 0); tech_box.hide(); fort.box.hide(); army.close(); plan.close(); raid.close(); flights.close(); intel.close(); evts.close(); end_box.hide(); spawn_box.hide(); pause_box.hide(); g.new_match(true); g.state = "menu"; menu.show(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 func end_text(win: bool) -> void: end_l.text = "%s\n%d min" % ["Victory" if win else "Defeat", int(g.match_t / 60)] + ("\n%d of %d launchers destroyed · %d of %d cities standing\n%d missiles fired, %d stopped" % [g.hunt.total - g.hunt.left(), g.hunt.total, g.hunt.standing(), g.hunt.cities.size(), g.hunt.fired, g.hunt.stopped] if g.hunt.on() else "\n%d of %d cities held" % [g.city.held(), g.city.towns().size()] if g.city.on() else ""); end_l.add_theme_font_size_override("font_size", 26); losses(end_t, true); spawn_box.hide(); tech_box.hide(); end_box.show(); fit(end_box)
 func losses(v: VBoxContainer, all: bool) -> void: # table of what both sides lost, counted in g.lost. During the match (all = false) only the enemy losses Blue knows about
 	for c in v.get_children(): v.remove_child(c); c.queue_free()
@@ -158,7 +159,7 @@ func _process(dt: float) -> void:
 	if g and g.state != "spawn" and spawn_box.visible: spawn_box.hide()
 	sm_t -= dt; if spawn_box.visible and sm_t < 0: sm_t = .4; smap.queue_redraw()
 	tech_t -= dt; if tech_box.visible and tech_t < 0: tech_t = .25; _tech_refresh()
-	if g: fort.tick(dt); army.tick(dt); plan.tick(dt); raid.tick(dt); intel.tick(dt); evts.tick(dt); netv.tick(dt)
+	if g: fort.tick(dt); army.tick(dt); plan.tick(dt); raid.tick(dt); flights.tick(dt); intel.tick(dt); evts.tick(dt); netv.tick(dt)
 	if big and g and g.state != "play": big = false
 	if big and not get_tree().paused and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	block_fire = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
@@ -338,13 +339,13 @@ func _draw() -> void:
 	var near := []
 	near = g.pil.link(self, self, u.pos, mid, u)
 	marks(self, near.filter(func(e): return e != g.pil.pin), u.pos, mid, [], g.art.marks())
-	defences(self, u.pos); g.alm.draw(self, self); draw_leads(self); g.art.draw(self); g.pil.draw(self); g.aam.draw(self)
+	defences(self, u.pos); g.alm.draw(self, self); draw_leads(self); g.art.draw(self); g.pil.draw(self); g.rks.draw(self); g.aam.draw(self)
 	if g.scp.on: g.scp.draw(self)
 	var to: Array = g.guide.targets(); if g.opt.v.signs and g.shot == null and g.drn.fly == null: g.guide.signs(self, to)
 	if g.opt.v.compass and g.shot == null and g.drn.fly == null: g.guide.compass(self, mid.x, _top(), to)
 	if g.shot == null and g.drn.fly == null: var gl: String = g.guide.line(); if gl != "": tx(Vector2(mid.x, _top() + (62 if g.opt.v.compass else 16)), gl, 15, g.guide.YEL, HORIZONTAL_ALIGNMENT_CENTER, 900)
 	if g.shot == null:
-		var x0 := Color(1, 1, 1, 0.0 if g.scp.on else .9); draw_circle(mid, 1.6, x0); for v in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]: draw_line(mid + v * 7, mid + v * 15, x0, 1.8, true)
+		var x0 := Color(1, 1, 1, 0.0 if g.scp.on or g.rks.active() else .9); draw_circle(mid, 1.6, x0); for v in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]: draw_line(mid + v * 7, mid + v * 15, x0, 1.8, true)
 		if g.hit_t > 0: for a in 4: var v := Vector2.from_angle(PI / 4 + a * PI / 2); draw_line(mid + v * 9, mid + v * 19, Color.WHITE, 2.5, true)
 		if g.lock_c and g.lock_c != g.pil.pin: var c := proj(g.lock_c.center()); if c != Vector2.INF: var s := maxf(24, half(g.lock_c) + 5); draw_rect(Rect2(c - Vector2(s, s), Vector2(s, s) * 2), RED if g.lock_ok else Color(1, .82, .3), false, 2.5)
 		if u.dom == "jet" and g.drn.fly == null: var c := proj(u.pos + u.fwd * 600); if c != Vector2.INF: draw_arc(c, 8, 0, TAU, 20, Color(.6, .95, .6), 2, true)
@@ -386,6 +387,7 @@ func _draw() -> void:
 	if u.d.has("orbit"): tx(Vector2(S.x - 26, S.y - 28), "JAMMED, sees nothing" if u.jam > 0 else "shows enemies within " + km(u.d.sight) if not u.d.has("radar") else "shows aircraft within %s, ships within %s" % [km(u.d.radar[0]), km(u.d.radar[1])], 16, RED if u.jam > 0 else INK, HORIZONTAL_ALIGNMENT_RIGHT, 380)
 	if u.dom == "sea": var dl: String = g.shd.line(u); if dl != "": tx(Vector2(S.x - 392, S.y - 4 - (n + 1) * 26), dl, 13, DIM)
 	for i in n: var w: Dictionary = u.w[i]; var y := S.y - 4 - (n - i) * 26; tx(Vector2(S.x - 392, y), g.scp.names(u)[i], 13, KH); tx(Vector2(S.x - 350, y), g.art.gun(u, i).n if g.art.ready(i) else w.n, 16); tx(Vector2(S.x - 26, y), w_state(u, i), 15, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 200)
+	if g.cmd.speed > 1: tx(Vector2(mid.x, S.y - 70), "Fast forward %d× · 1 normal speed" % g.cmd.speed, 15, Color(1, .85, .35), HORIZONTAL_ALIGNMENT_CENTER, 500)
 	var ab := [["X", "Satellite recon", "x"], ["V", "Cruise salvo", "v"], ["P", "Air support", "p"]]
 	for i in 3: var r := Rect2(mid.x - 228 + i * 154, S.y - 62, 148, 48); draw_style_box(_sb(PANEL), r); var cd: float = g.abil[ab[i][2]] if i < 2 else g.sup_.cd; var lk: bool = i < 2 and not g.tech.strike_ok(0, ab[i][2]); tx(r.position + Vector2(74, 21), g.opt.t("{%s}  %s" % [ab[i][0], ab[i][1]]), 14, DIM if cd > 0 or lk else INK, HORIZONTAL_ALIGNMENT_CENTER, 146); tx(r.position + Vector2(74, 39), "not researched" if lk else "%ds" % ceili(cd) if cd > 0 else "ready", 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, 146)
 	var wp := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); if g.drn.fly != null: _drone_panel(mid); wp = Vector2(g.drn.fly.pos.x + Map.ox, g.drn.fly.pos.z + Map.oz)
@@ -489,7 +491,7 @@ func _tech_refresh() -> void:
 		for q in ["normal", "disabled"]: b.get_theme_stylebox(q).bg_color = bg
 func _mins(s: float) -> String: return "%d:%02d" % [int(s) / 60, int(s) % 60]
 func toggle_tech() -> void:
-	army.close(); plan.close(); raid.close(); evts.close()
+	army.close(); plan.close(); raid.close(); flights.close(); evts.close()
 	if fort.box.visible: fort.toggle()
 	tech_box.visible = not tech_box.visible
 	if tech_box.visible: _pickers(); _tech_refresh(); tech_box.move_to_front(); fit(tech_box)
