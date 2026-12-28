@@ -936,6 +936,17 @@ func _steep(u: Ent, low: float, y: float) -> bool: # too steep for wheels and tr
 	var v := Vector3(u.vel.x, 0, u.vel.z); if v.length_squared() < 1e-6: return false
 	return (Map.stand(u.pos + v.normalized() * REACH, low) - y) / REACH > .9
 func ground_move(u: Ent, dt: float) -> void:
+	if Map.cpp and (u.team != 0 or not city.on()): # the same in one call
+		var man := u.kin == "inf"; var q: Vector4 = Map.nat.drive(u.pos, u.vel, dt, bri.wade(u) if u.is_player else -1.0, u.speed, man, u.vy, u.at_x if fast else INF, u.at_z, REACH); var s := int(q.w)
+		if s & 1: u.speed *= .5
+		u.pos.x = q.x; u.pos.z = q.z; u.vel.y = 0; u.ct -= dt; if u.ct <= 0: col.ground(u, dt)
+		u.at_x = u.pos.x + Map.ox; u.at_z = u.pos.z + Map.oz
+		if u.pos.x == q.x and u.pos.z == q.z:
+			u.pos.y = q.y; if man: u.vy = 0.0 if s & 2 else u.vy - 22 * dt
+		else: # pushed out of a house: the ground is another one
+			var h0 := Map.stand(u.pos, 1.2 if man else .9); if man: u.vy -= 22 * dt; u.pos.y += u.vy * dt; if u.pos.y <= h0: u.pos.y = h0; u.vy = 0
+			if not man: u.pos.y = h0
+		return
 	var inf := u.kin == "inf"; var low := 1.2 if inf else .9; var slow: float = bri.wade(u); var n: Vector3 = u.pos + Vector3(u.vel.x, 0, u.vel.z) * dt * slow; n.y = u.pos.y; var h := Map.stand(n, low)
 	if city.bars(u, n): u.speed *= .5
 	elif (h > (-.6 if inf else .4) or Map.open(n)) and (inf or not _steep(u, low, u.pos.y if fast and u.pos.x + Map.ox == u.at_x and u.pos.z + Map.oz == u.at_z else Map.stand(u.pos, low))): u.pos.x = n.x; u.pos.z = n.z

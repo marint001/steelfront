@@ -156,11 +156,125 @@ double SFMap::dive(const Vector3 &t, const Vector2 &h, double dh) const { // _di
 	return up;
 }
 
+Vector4 SFMap::drive(const Vector3 &p, const Vector3 &vel, double dt, double slow, double speed, bool inf, double vy, double at_x, double at_z, double reach) const {
+	// ground_move without the collisions: the new place, and in w 1 = it could not go on, 2 = it stands on the ground (soldiers fall). slow: what bridges.gd wade() says, below 0 = work it out here
+	double low = inf ? 1.2 : .9, x = p.x + ox, z = p.z + oz;
+	if (slow < 0) {
+		double y = river(x, z);
+		if (y == NONE || y - height(x, z) < .9 || deck_(x, z, p.y) > NONE) slow = 1.0; else slow = inf ? .35 : clamp(1.3 / mx(.1, ab(speed)), .1, 1.0);
+	}
+	Vector3 n = p + Vector3(vel.x, 0, vel.z) * (real_t)dt * (real_t)slow, q = p; n.y = p.y; double h = stand(n, low), g; int state = 0;
+	if ((h > (inf ? -.6 : .4) || open(n)) && (inf || !steep(p, vel, reach, low, x == at_x && z == at_z ? (double)p.y : stand(p, low)))) { q.x = n.x; q.z = n.z; g = h; }
+	else { state = 1; g = q.x == n.x && q.z == n.z ? h : stand(p, low); }
+	if (inf) { vy -= 22 * dt; q.y = (real_t)(p.y + vy * dt); if (q.y <= g) { q.y = (real_t)g; state |= 2; } }
+	else { q.y = (real_t)g; state |= 2; }
+	return Vector4(q.x, q.y, q.z, (real_t)state);
+}
+
+// ---------------- collide.gd ----------------
+void SFMap::set_tile(const Vector2i &k, const PackedFloat32Array &o, const PackedInt32Array &start, const PackedInt32Array &ids, int64_t nw, double used) { tiles[key(k.x, k.y)] = Tile{ o, start, ids, nw, used }; }
+double SFMap::tile_used(const Vector2i &k) const { auto t = tiles.find(key(k.x, k.y)); return t == tiles.end() ? 0.0 : t->second.used; }
+void SFMap::add_box(const PackedFloat64Array &o, const PackedInt32Array &cells, double top) { // the next box, and the cells of 25 m it is listed in
+	int32_t n = (int32_t)(bo.size() / 8); for (int i = 0; i < 8; i++) bo.push_back(o[i]);
+	for (int64_t i = 0; i + 1 < cells.size(); i += 2) { int64_t a = cells[i], b = cells[i + 1]; bc[key(a, b)].push_back(n); double &t = bt.try_emplace(key(flo(a / (double)N), flo(b / (double)N)), 0.0).first->second; t = mx(t, top); }
+}
+template <class F> static inline bool near_box(const F *o, double x, double z, double r, double hl) { // could _out() push a unit out of this box, whichever way it stands?
+	double c = o[4], s = o[5], ax = o[2] + r, az = o[3] + r, dx = x - o[0], dz = z - o[1]; if (dx * dx + dz * dz > (ax + az + hl) * (ax + az + hl)) return false;
+	return ab(dx * c - dz * s) < ax + hl + .001 && ab(dx * s + dz * c) < az + hl + .001;
+}
+int64_t SFMap::free_at(double x, double z, double y, double hw, double hl, bool near, bool want, double clock) { // for ground(): 0 = the script has to look, 1 = nothing to run into, 2 = and nothing for some metres. want: a tile that is not there has to be asked for
+	if (!same()) return 0;
+	int64_t kx = flo(x / T), kz = flo(z / T); auto it = tiles.find(key(kx, kz)); bool base = bt.count(key(kx, kz)) > 0, empty = false;
+	if (it != tiles.end()) {
+		Tile &t = it->second; double lx = x - kx * T, lz = z - kz * T, reach = hw + hl; int64_t c = std::min<int64_t>(N - 1, (int64_t)(lz / C)) * N + std::min<int64_t>(N - 1, (int64_t)(lx / C));
+		if (c < 0 || c + 1 >= t.start.size()) return 0;
+		const float *O = t.o.ptr(); const int32_t *ids = t.ids.ptr(); int32_t a = t.start.ptr()[c], b = t.start.ptr()[c + 1]; empty = a == b;
+		for (; a < b; a++) {
+			const float *o = O + (int64_t)ids[a] * 8;
+			if (o[3] < 0) { double dx = lx - o[0], dz = lz - o[1]; if (hl != 0 && !(o[6] > 1e8) && dx * dx + dz * dz <= (reach + 1) * (reach + 1)) return 0; }
+			else if (o[6] < (ids[a] < t.nw ? 1e8 : y + 2.5) && near_box(o, lx, lz, hw, hl)) return 0;
+		}
+		t.used = clock;
+	} else if (want) return 0;
+	if (base) {
+		auto l = bc.find(key(flo(x / C), flo(z / C)));
+		if (l != bc.end()) for (int32_t b : l->second) { const double *o = &bo[(int64_t)b * 8]; if (!(o[6] > y + 2.5 || o[7] < y + .6) && near_box(o, x, z, hw, hl)) return 0; }
+	}
+	return near && empty && !base ? 2 : 1;
+}
+bool SFMap::free_path(const Vector3 &a, const Vector3 &b, double h, double clock) { // for shot(): nothing between a and b. h: ground height at b
+	if (!same()) return false;
+	double x = a.x + ox, z = a.z + oz, low = mn(a.y, b.y); auto pa = bt.find(key(flo(x / T), flo(z / T))), pb = bt.find(key(flo((b.x + ox) / T), flo((b.z + oz) / T)));
+	bool base = (pb != bt.end() && low < pb->second) || (pa != bt.end() && low < pa->second); if (low > h + TALL && !base) return true;
+	Vector3 d = b - a; double dx = d.x, dy = d.y, dz = d.z, l = dx * dx + dz * dz; int64_t n = (int64_t)std::ceil(std::sqrt(l) / 12.0), lx0 = INT64_MIN, lz0 = 0;
+	for (int64_t s = 0; s <= n; s++) {
+		double f = (double)s / std::max<int64_t>(n, 1), px = x + dx * f, pz = z + dz * f; int64_t cx = flo(px / C), cz = flo(pz / C); if (cx == lx0 && cz == lz0) continue;
+		lx0 = cx; lz0 = cz; int64_t kx = flo(px / T), kz = flo(pz / T);
+		if (base) { // which side and whether the building still stands is decided by the script
+			auto L = bc.find(key(cx, cz));
+			if (L != bc.end()) for (int32_t q : L->second) {
+				const double *o = &bo[(int64_t)q * 8]; double X = x - o[0], Z = z - o[1], P[3] = { X * o[4] - Z * o[5], X * o[5] + Z * o[4], a.y }, V[3] = { dx * o[4] - dz * o[5], dx * o[5] + dz * o[4], dy }, lo[3] = { -o[2], -o[3], o[6] }, up[3] = { o[2], o[3], o[7] }, t0 = 0, t1 = 1; bool hit = true;
+				for (int k = 0; k < 3 && hit; k++) {
+					if (ab(V[k]) < 1e-6) { if (P[k] < lo[k] || P[k] > up[k]) hit = false; continue; }
+					double u = (lo[k] - P[k]) / V[k], v = (up[k] - P[k]) / V[k]; t0 = mx(t0, mn(u, v)); t1 = mn(t1, mx(u, v));
+				}
+				if (hit && t0 < t1) return false;
+			}
+		}
+		auto it = tiles.find(key(kx, kz)); if (it == tiles.end()) { if (low < h + TALL) return false; continue; }
+		Tile &t = it->second; t.used = clock; int64_t i = (cz - kz * N) * N + cx - kx * N; if (i < 0 || i >= N * N) return false;
+		double lx = x - kx * T, lz = z - kz * T; const float *O = t.o.ptr(); const int32_t *ids = t.ids.ptr();
+		for (int32_t q = t.start.ptr()[i], e = t.start.ptr()[i + 1]; q < e; q++) {
+			const float *o = O + (int64_t)ids[q] * 8; if (o[6] > 1e8 || (double)o[7] + 6 < low) continue;
+			if (o[3] < 0) {
+				if (o[4] < 1.0 || l < .01) continue; // FELL
+				double tx = o[0] - lx, tz = o[1] - lz, m = clamp((tx * dx + tz * dz) / l, 0, 1), y = a.y + dy * m, r = (double)o[2] + .25; if (m >= 1 || m <= 0 || y > o[7] || y < (double)o[6] - 1) continue;
+				tx -= dx * m; tz -= dz * m; if (tx * tx + tz * tz < r * r) return false;
+			} else {
+				double c = o[4], w = o[5], X = lx - o[0], Z = lz - o[1], P[3] = { X * c - Z * w, X * w + Z * c, a.y }, V[3] = { dx * c - dz * w, dx * w + dz * c, dy }, lo[3] = { -o[2], -o[3], o[6] }, up[3] = { o[2], o[3], o[7] }, t0 = 0, t1 = 1; bool hit = true;
+				for (int k = 0; k < 3 && hit; k++) {
+					if (ab(V[k]) < 1e-6) { if (P[k] < lo[k] || P[k] > up[k]) hit = false; continue; }
+					double u = (lo[k] - P[k]) / V[k], v = (up[k] - P[k]) / V[k]; t0 = mx(t0, mn(u, v)); t1 = mn(t1, mx(u, v));
+				}
+				if (hit && t0 > 0 && t0 < t1) return false;
+			}
+		}
+	}
+	return true;
+}
+template <class F> static inline bool slab(const F *o, double x, double z, double dx, double dz, double r, double hd) { // _slab
+	double c = o[4], s = o[5], px = x - o[0], pz = z - o[1], X = px * c - pz * s, Z = px * s + pz * c, U = dx * c - dz * s, V = dx * s + dz * c, hx = o[2] + r, hz = o[3] + r, t0 = -1e9, t1 = 1e9;
+	if (ab(U) > 1e-6) { double a = (-hx - X) / U, b = (hx - X) / U; t0 = mn(a, b); t1 = mx(a, b); } else if (ab(X) > hx) return false;
+	if (ab(V) > 1e-6) { double a = (-hz - Z) / V, b = (hz - Z) / V; t0 = mx(t0, mn(a, b)); t1 = mn(t1, mx(a, b)); } else if (ab(Z) > hz) return false;
+	if (t0 >= t1 || t1 <= 0 || t0 >= hd) return false;
+	return !(t0 < 0 && (ab(X) - hx > ab(Z) - hz ? X * U : Z * V) >= 0);
+}
+bool SFMap::free_ray(double x, double z, double dx, double dz, double D, double r, double y, bool road) const { // for _ray(), without the wrecks
+	if (!same()) return false;
+	int64_t lx = INT64_MIN, lz = 0;
+	for (double s = 5.0;; s += 12.0) {
+		double px = x + dx * mn(s, D), pz = z + dz * mn(s, D); int64_t kx = flo(px / T), kz = flo(pz / T), cx = flo(px / C), cz = flo(pz / C);
+		if (cx != lx || cz != lz) {
+			lx = cx; lz = cz;
+			if (!road) {
+				auto it = tiles.find(key(kx, kz)); if (it == tiles.end()) return false;
+				const Tile &t = it->second; int64_t i = (cz - kz * N) * N + cx - kx * N; if (i < 0 || i >= N * N) return false;
+				for (int32_t q = t.start.ptr()[i], e = t.start.ptr()[i + 1]; q < e; q++) { int32_t n = t.ids.ptr()[q]; const float *o = t.o.ptr() + (int64_t)n * 8; if (o[3] > 0 && o[6] < (n < t.nw ? 1e8 : y + 2.5) && slab(o, x - kx * T, z - kz * T, dx, dz, r, D)) return false; }
+			}
+			if (bt.count(key(kx, kz))) { auto l = bc.find(key(cx, cz)); if (l != bc.end()) for (int32_t b : l->second) { const double *o = &bo[(int64_t)b * 8]; if (o[6] < y + 2.5 && o[7] > y + .6 && slab(o, x, z, dx, dz, r, D)) return false; } }
+		}
+		if (s >= D) return true;
+	}
+}
+
 void SFMap::_bind_methods() {
 #define F(n, ...) ClassDB::bind_method(D_METHOD(#n, ##__VA_ARGS__), &SFMap::n)
 	F(set_ground, "heights", "cover", "cells", "noise", "sizes", "hx", "hz"); F(set_zones, "zw", "n", "zcell"); F(set_rivers, "riv", "vhash", "vw"); F(set_bridges, "list", "bhash", "vmask"); F(set_up, "id", "up"); F(set_origin, "x", "z"); F(set_pows, "a", "b");
 	F(raw, "x", "z"); F(noise, "x", "z"); F(ground, "x", "z"); F(height, "x", "z"); F(river, "x", "z"); F(wet, "p"); F(bridge, "x", "z", "m"); F(deck, "p"); F(stand, "p", "draught"); F(open, "p"); F(gh, "p"); F(ghw, "p");
 	F(cover, "x", "z", "ch"); F(cell, "x", "z"); F(in_bounds, "p"); F(los, "a", "b");
 	F(slope, "p", "e"); F(steep, "p", "vel", "reach", "low", "y"); F(hug, "a", "b", "L"); F(over, "a", "b", "L"); F(skim, "p", "h", "L", "high"); F(dive, "t", "h", "dh");
+	F(drive, "p", "vel", "dt", "slow", "speed", "inf", "vy", "at_x", "at_z", "reach");
+	F(set_tiles, "d"); F(set_tile, "k", "o", "start", "ids", "nw", "used"); F(drop_tile, "k"); F(tile_used, "k"); F(knows_tiles); F(clear_boxes); F(add_box, "o", "cells", "top"); F(drop_box, "n");
+	F(free_at, "x", "z", "y", "hw", "hl", "near", "want", "clock"); F(free_path, "a", "b", "h", "clock"); F(free_ray, "x", "z", "dx", "dz", "D", "r", "y", "road");
 #undef F
 }

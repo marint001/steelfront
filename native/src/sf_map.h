@@ -5,6 +5,7 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <unordered_map>
 #include <vector>
 
 namespace sf {
@@ -41,6 +42,14 @@ class SFMap : public godot::RefCounted {
 	std::vector<int32_t> zstart; std::vector<Zone> zones; // level ground per km
 	std::vector<Seg> segs; sf::Cells rcell; // rcell: numbers of segs
 	std::vector<Bridge> br; sf::Cells bcell;
+
+	// what stands in the way, collide.gd: tiles of 500 m with houses and trees, and the boxes of the base buildings
+	struct Tile { godot::PackedFloat32Array o; godot::PackedInt32Array start, ids; int64_t nw; double used; };
+	static constexpr double T = 500.0, C = 25.0, TALL = 29.0; static constexpr int64_t N = 20;
+	std::unordered_map<int64_t, Tile> tiles; godot::Dictionary script_tiles; // the same tiles in the script. temple.gd takes some out there by itself, then the numbers differ and the script does the work until `tiles` is filled again
+	std::unordered_map<int64_t, std::vector<int32_t>> bc; std::unordered_map<int64_t, double> bt; std::vector<double> bo;
+	static int64_t key(int64_t x, int64_t z) { return x * (int64_t(1) << 32) + z; }
+	bool same() const { return (int64_t)tiles.size() == script_tiles.size(); }
 
 	inline int64_t h16(int64_t i) const { return hb[i] | hb[i + 1] << 8; }
 	inline int64_t vc(double x, double z) const;
@@ -84,4 +93,17 @@ public:
 	godot::Vector3 over(const godot::Vector3 &a, const godot::Vector3 &b, double L) const;
 	double skim(const godot::Vector3 &p, const godot::Vector3 &h, double L, double high) const;
 	double dive(const godot::Vector3 &t, const godot::Vector2 &h, double dh) const;
+	godot::Vector4 drive(const godot::Vector3 &p, const godot::Vector3 &vel, double dt, double slow, double speed, bool inf, double vy, double at_x, double at_z, double reach) const;
+	// collide.gd: the script asks these first, true or more than 0 = certainly nothing there. Only the main thread calls them
+	void set_tiles(const godot::Dictionary &d) { script_tiles = d; tiles.clear(); }
+	void set_tile(const godot::Vector2i &k, const godot::PackedFloat32Array &o, const godot::PackedInt32Array &start, const godot::PackedInt32Array &ids, int64_t nw, double used);
+	void drop_tile(const godot::Vector2i &k) { tiles.erase(key(k.x, k.y)); }
+	double tile_used(const godot::Vector2i &k) const;
+	bool knows_tiles() const { return same(); }
+	void clear_boxes() { bc.clear(); bt.clear(); bo.clear(); }
+	void add_box(const godot::PackedFloat64Array &o, const godot::PackedInt32Array &cells, double top);
+	void drop_box(int64_t n) { if (n >= 0 && n * 8 < (int64_t)bo.size()) bo[n * 8] = 1e12; }
+	int64_t free_at(double x, double z, double y, double hw, double hl, bool near, bool want, double clock);
+	bool free_path(const godot::Vector3 &a, const godot::Vector3 &b, double h, double clock);
+	bool free_ray(double x, double z, double dx, double dz, double D, double r, double y, bool road) const;
 };

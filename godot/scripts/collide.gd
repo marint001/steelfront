@@ -21,6 +21,21 @@ var bc := {}; var bt := {}; var bo := PackedFloat64Array(); var be: Array[Ent] =
 var wk := {}; var wt := 0.0; var falls: Array = []; var clock := 0.0; var dims := {}; var stats := {crash = 0, touch = 0, let = 0, tree = 0, house = 0} # crashed aircraft, damaged helicopters, units let through
 var hd := 0.0; var hs := 0; var hb := PackedFloat64Array(); var hk := Vector2i.ZERO; var hi := -1 # the last hit: distance, what (1 base, 2 scenery, 3 wreck), box, tile, number
 
+# ---------------- the same tiles and boxes in C++ (SFMap, docs/CPP.md) ----------------
+# C++ only answers "certainly nothing in the way", which is nearly always so. Whatever could be hit is worked out here, as without it.
+var cpp := false; var told := false
+func _init() -> void: Native.join(_native)
+func _native(on: bool) -> void:
+	if on and not told: told = true; _tell()
+	cpp = on
+func _tell() -> void: # everything new
+	Map.nat.set_tiles(tiles); for k in tiles: _give(k)
+	Map.nat.clear_boxes(); if be.is_empty(): return
+	var L := []; for i in be.size(): L.append(PackedInt32Array())
+	for k in bc: for n in bc[k]: L[n].append(k.x); L[n].append(k.y)
+	for n in be.size(): Map.nat.add_box(bo.slice(n * 8, n * 8 + 8), L[n], bo[n * 8 + 7])
+func _give(k: Vector2i) -> void: var t: Tile = tiles[k]; Map.nat.set_tile(k, t.o, t.start, t.ids, t.nw, t.used)
+
 # ---------------- the obstacles ----------------
 func clear() -> void:
 	for k in wait: WorkerThreadPool.wait_for_task_completion(wait[k][0])
@@ -28,21 +43,24 @@ func clear() -> void:
 	for k in redo: WorkerThreadPool.wait_for_task_completion(redo[k][0])
 	wait = {}; old = {}; redo = {}; gone = {}; hurt = {}; bc = {}; bt = {}; bo = PackedFloat64Array(); be = []; wk = {}; falls = []; for k in stats: stats[k] = 0
 	for k in tiles.keys(): if tiles[k].bad: tiles.erase(k) # something fell there in the last match
+	if told: _tell()
 func begin() -> void: # a new match: everybody appears at once, so the ground around the flags is worked out first, on all processors
 	for P in g.points: for i in 4: ask(Vector2i(floori((P.x + (i & 1) * 360 - 180) / T), floori((P.z + (i >> 1) * 360 - 180) / T)))
 	for k in wait.keys(): tile(k)
 func add(e: Ent) -> void: # a new base building
 	for b in Map.meta.get("BOX", {}).get(e.fac, {}).get(e.type, []):
-		var p := Vector2(b[0], b[1]).rotated(-e.yaw); var x: float = e.pos.x + Map.ox + p.x; var z: float = e.pos.z + Map.oz + p.y; var yaw: float = e.yaw + b[4]; var c := cos(yaw); var s := sin(yaw); var n := be.size()
-		bo.append_array(PackedFloat64Array([x, z, b[2], b[3], c, s, e.pos.y + b[5], e.pos.y + b[6]])); be.append(e)
+		var p := Vector2(b[0], b[1]).rotated(-e.yaw); var x: float = e.pos.x + Map.ox + p.x; var z: float = e.pos.z + Map.oz + p.y; var yaw: float = e.yaw + b[4]; var c := cos(yaw); var s := sin(yaw); var n := be.size(); var B := PackedFloat64Array([x, z, b[2], b[3], c, s, e.pos.y + b[5], e.pos.y + b[6]]); var L := PackedInt32Array()
+		bo.append_array(B); be.append(e)
 		var ex: float = absf(b[2] * c) + absf(b[3] * s) + M; var ez: float = absf(b[2] * s) + absf(b[3] * c) + M
 		for i in range(floori((x - ex) / C), floori((x + ex) / C) + 1): for j in range(floori((z - ez) / C), floori((z + ez) / C) + 1):
 			if not _touch(bo, n * 8, (i + .5) * C, (j + .5) * C, C / 2 + M): continue
 			var k := Vector2i(i, j); var t := Vector2i(floori(i / float(N)), floori(j / float(N))); bt[t] = maxf(bt.get(t, 0.0), e.pos.y + b[6])
 			if not bc.has(k): bc[k] = PackedInt32Array()
-			bc[k].append(n)
+			bc[k].append(n); L.append(i); L.append(j)
+		if told: Map.nat.add_box(B, L, B[7])
 func drop(e: Ent) -> void: # a building that is taken away
-	for n in be.size(): if be[n] == e: bo[n * 8] = 1e12
+	for n in be.size(): if be[n] == e:
+		bo[n * 8] = 1e12; if told: Map.nat.drop_box(n)
 func fell(x: float, z: float, r: float) -> void: # clear a building site of trees
 	for i in range(floori((x - r) / T), floori((x + r) / T) + 1): for j in range(floori((z - r) / T), floori((z + r) / T) + 1):
 		var k := Vector2i(i, j); var t := tile(k)
@@ -79,6 +97,7 @@ func _build(k: Vector2i, W: PackedFloat32Array) -> Tile: # runs on any thread: o
 func _keep(k: Vector2i, t: Tile) -> Tile:
 	tiles[k] = t; t.used = clock
 	if gone.has(k): for i in gone[k]: _off(t, i)
+	if told: _give(k)
 	return t
 func _off(t: Tile, i: int) -> void: t.o[i * 8 + 6] = 1e9; t.o[i * 8 + 7] = -1e9; t.bad = true
 func ask(k: Vector2i) -> Tile: # the tile if it is there, otherwise it comes in a moment
@@ -103,11 +122,13 @@ func update(dt: float) -> void:
 	if not wait.is_empty(): for k in wait.keys(): if WorkerThreadPool.is_task_completed(wait[k][0]): tile(k)
 	if not falls.is_empty(): _falling(dt)
 	if not old.is_empty() or not redo.is_empty(): _renew()
+	if told and not Map.nat.knows_tiles(): _tell() # temple.gd took one away
 	if wt > 0: return
 	wt = .5; _wrecks()
 	if tiles.size() > MOST: # the ones nobody used for the longest time go; what fell there is in `gone`
-		var K := tiles.keys(); K.sort_custom(func(a, b): return tiles[a].used < tiles[b].used)
-		for i in tiles.size() - MOST * 4 / 5: tiles.erase(K[i])
+		var K := tiles.keys(); if told: for k in K: tiles[k].used = maxf(tiles[k].used, Map.nat.tile_used(k))
+		K.sort_custom(func(a, b): return tiles[a].used < tiles[b].used)
+		for i in tiles.size() - MOST * 4 / 5: tiles.erase(K[i]); if told: Map.nat.drop_tile(K[i])
 
 # ---------------- things that fall over ----------------
 func _lay(X: Transform3D, a: float, k: float) -> Transform3D: # a tree on its way down in direction a, k from 0 to 1
@@ -136,7 +157,8 @@ func drawn(k: Vector2i, n: Node3D) -> void: # world.gd has just drawn this tile 
 func fall(k: Vector2i, i: int, a: float) -> void:
 	if not gone.has(k): gone[k] = {}
 	if gone[k].has(i): return
-	gone[k][i] = a; var t := tile(k); var p := Map.local(k.x * T + t.o[i * 8], k.y * T + t.o[i * 8 + 1], t.o[i * 8 + 6]); var tree := t.o[i * 8 + 3] < 0; _off(t, i); stats["tree" if tree else "house"] += 1
+	gone[k][i] = a; var t := tile(k); var p := Map.local(k.x * T + t.o[i * 8], k.y * T + t.o[i * 8 + 1], t.o[i * 8 + 6]); var tree := t.o[i * 8 + 3] < 0; _off(t, i); if told: _give(k)
+	stats["tree" if tree else "house"] += 1
 	if not g.near_cam(p, 900): change(k, i); return
 	if tree: falls.append([k, i, 0.0]); for n in 5: g.fx.emit(0, p + g.fx.rv(1), g.fx.rv(1.5) + Vector3(0, 1.5, 0), 2.2, .8, 3.2, Color(.5, .44, .33, .4), 1.2); return
 	change(k, i); g.fx.sfx("boom", p, .7)
@@ -182,6 +204,12 @@ func ground(u: Ent, dt: float) -> void: # called after a move, when u.ct has run
 	var x := u.pos.x + Map.ox; var z := u.pos.z + Map.oz; if absf(x - u.cx) + absf(z - u.cz) < .02: return # parked
 	if u.hw == 0: _size(u)
 	var fx := sin(u.yaw); var fz := cos(u.yaw); var push := Vector3.ZERO; var reach := u.hw + u.hl; var n := 1 if u.hl == 0 else 2
+	if cpp and u.thru <= 0 and (n == 1 or wk.is_empty() or not wk.has(Vector2i(floori(x / WC), floori(z / WC)))):
+		var s: int = Map.nat.free_at(x, z, u.pos.y, u.hw, u.hl, near, near or not road, clock)
+		if s > 0:
+			if s == 2: u.ct = .05; u.cd = .05
+			if u.bump > 0: u.bump = maxf(0, u.bump - dt * .5)
+			u.cx = x; u.cz = z; return
 	if u.thru > 0: u.thru -= dt
 	var k := Vector2i(floori(x / T), floori(z / T)); var t: Tile = tiles.get(k)
 	if t == null and (near or not road): t = ask(k) # nothing stands on a road, so nobody has to look
@@ -256,7 +284,8 @@ func _ways(x: float, z: float, des: float, r: float) -> Array: # past the left a
 	for i in 4: var px := (hx if i & 1 else -hx) - X; var pz := (hz if i & 2 else -hz) - Z; var a := angle_difference(des, atan2(px * c + pz * s, -px * s + pz * c)); lo = minf(lo, a); up = maxf(up, a)
 	return [lo, up]
 func _ray(x: float, z: float, dx: float, dz: float, D: float, r: float, u: Ent, road := false) -> bool: # does a unit of this width hit a house, a building or a wreck within D? fills hd and hb
-	hd = D; hs = 0; var s := 5.0; var last := Vector2i(1 << 30, 0); var lw := last; var y := u.pos.y
+	hd = D; hs = 0; if cpp and (wk.is_empty() or u.heavy or u.hl <= 0) and Map.nat.free_ray(x, z, dx, dz, D, r, u.pos.y, road): return false
+	var s := 5.0; var last := Vector2i(1 << 30, 0); var lw := last; var y := u.pos.y
 	while true:
 		var px := x + dx * minf(s, D); var pz := z + dz * minf(s, D); var k := Vector2i(floori(px / T), floori(pz / T)); var c := Vector2i(floori(px / C), floori(pz / C))
 		if c != last:
@@ -307,6 +336,7 @@ func goal(u: Ent) -> void: # nobody drives or lands inside a building
 
 # ---------------- shells, missiles and bombs ----------------
 func shot(p: Dictionary, a: Vector3, b: Vector3, h: float) -> Vector3: # where this step's path meets something first, or INF. h: ground height at b
+	if cpp and Map.nat.free_path(a, b, h, clock): hs = 0; hi = -1; return Vector3.INF
 	var x := a.x + Map.ox; var z := a.z + Map.oz; var kb := Vector2i(floori((b.x + Map.ox) / T), floori((b.z + Map.oz) / T)); var ka := Vector2i(floori(x / T), floori(z / T)); var low := minf(a.y, b.y); var base: bool = (bt.has(kb) and low < bt[kb]) or (bt.has(ka) and low < bt[ka])
 	hs = 0; hi = -1; if low > h + TALL and not base: return Vector3.INF
 	var d := b - a; hd = 1.0; var n := ceili(sqrt(d.x * d.x + d.z * d.z) / 12.0); var last := Vector2i(1 << 30, 0); var own: bool = p.owner is Ent and not p.owner.unit or p.has("base"); var fat := 0.0 if p.w.k == "bullet" else .25

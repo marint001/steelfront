@@ -4759,12 +4759,13 @@ func native() -> void: # the library loads, and every function in it gives the s
 	var C := _case(); if C < 0 or C < 10: await native_map(C)
 	if C < 0 or C >= 10: await native_units(C)
 func _equal(n: int, f: Callable) -> String: # f(0) to f(n - 1) in C++ and in GDScript: "" when every answer is the same to the last bit
-	var A := []; A.resize(n); var w: bool = Map.cpp; Map.cpp = true; for i in n: A[i] = f.call(i)
-	Map.cpp = false; var bad := 0; var s := ""
+	var A := []; A.resize(n); Native.use(true); for i in n: A[i] = f.call(i)
+	Native.use(false); var bad := 0; var s := ""
 	for i in n:
 		var b = f.call(i); if typeof(A[i]) == typeof(b) and A[i] == b: continue
+		if bad == 0 and b is Array and A[i] is Array and b.size() == A[i].size(): for k in b.size(): if A[i][k] != b[k]: s = "number %d, part %d: C++ %s, GDScript %s" % [i, k, var_to_str(A[i][k]), var_to_str(b[k])]; break
 		bad += 1; if s == "": s = "number %d: C++ %s, GDScript %s" % [i, var_to_str(A[i]).left(160), var_to_str(b).left(160)]
-	Map.cpp = w; return s if bad == 0 else "%d of %d differ, %s" % [bad, n, s]
+	Native.use(true); return s if bad == 0 else "%d of %d differ, %s" % [bad, n, s]
 func _same(name: String, n: int, f: Callable) -> void: var s := _equal(n, f); ok("%s, %d times" % [name, n], s == "", s)
 func _places(n: int, r: RandomNumberGenerator) -> Array: # x, z, x, z ...: everywhere on and outside the map, at rivers, bridges, bases, coasts and towns, on the corners of the cells
 	var L := PackedFloat64Array(); var add := func(x: float, z: float) -> void: L.append(x); L.append(z)
@@ -4781,8 +4782,62 @@ func _places(n: int, r: RandomNumberGenerator) -> Array: # x, z, x, z ...: every
 func native_map(c: int) -> void: # cases 0 to 9: the ground, sf_map.cpp. Every function against its GDScript version
 	if not Map.cpp: ok("the ground is calculated in C++", false); return
 	ok("a difference would be found", _equal(3, func(i): return Map.cpp and i == 1).begins_with("1 of 3 differ, number 1"))
-	for k in 3: if c in [-1, k]: await call(["_nat_ground", "_nat_bridges", "_nat_ways"][k])
+	for k in 5: if c in [-1, k]: await call(["_nat_ground", "_nat_bridges", "_nat_ways", "_nat_walls", "_nat_drive"][k])
 	if c == 9: _nat_speed()
+func _nat_spots(r: RandomNumberGenerator, n: int, wide: float) -> Array: # places in world metres with something in the way: bases, houses, woods, temples; the tiles around them are ready
+	var K = g.col; var P := []; var S: Array = g.sites[0] + g.sites[1]; var T: Array = g.world.temple.by.keys(); var C: Array[Vector2] = []
+	for i in 6: var s: Dictionary = S[i % S.size()]; C.append(Vector2(s.x, s.z)); var k: Vector2i = T[i * 7 % T.size()]; C.append(Vector2(k) * 500 + Vector2(250, 250)); var F: Dictionary = g.points[i * 9 % g.points.size()]; C.append(Vector2(F.x, F.z)); C.append(Vector2(F.x + 2500, F.z - 1800))
+	for c in C: for i in range(-3, 3): for j in range(-3, 3): K.tile(Vector2i(floori(c.x / 500) + i, floori(c.y / 500) + j))
+	for i in n:
+		var c: Vector2 = C[i % C.size()]; var q := c + Vector2(r.randfn(0, wide), r.randfn(0, wide)).limit_length(900)
+		if i % 3 > 0: # right beside something
+			var k: Vector2i = K.at(q.x, q.y); var t = K.tile(k); if t.o.size() > 0: var o: int = r.randi() % (t.o.size() / 8) * 8; q = Vector2(k) * 500 + Vector2(t.o[o], t.o[o + 1]) + Vector2(r.randfn(0, 6), r.randfn(0, 6))
+		if i % 3 == 2 and K.be.size() > 0 and i % 4 < 2: var b: int = r.randi() % K.be.size(); var e: Vector2 = Vector2(K.bo[b * 8], K.bo[b * 8 + 1]); c = e; q = e + Vector2(r.randfn(0, 25), r.randfn(0, 25)); K.tile(K.at(q.x, q.y))
+		P.append([q, c])
+	return P
+func _nat_walls() -> void: # 3: houses, trees, temples, base buildings and wrecks in the way of shots, drivers and rays
+	g.hud.menu.hide(); g.start(); await frames(5); g.set_process(false); var K = g.col; var r := RandomNumberGenerator.new(); r.seed = 14; var n := 24000; var P := _nat_spots(r, n, 260.0); ok("the C++ side knows the same tiles and boxes", Map.nat.knows_tiles() and K.told and K.be.size() > 50, "%d tiles, %d boxes" % [K.tiles.size(), K.be.size()]); var R := []; var hit := [0, 0, 0, 0]
+	for i in n: var a := r.randf() * TAU; R.append([a, r.randf_range(-3, 1), r.randf(), r.randf_range(1, 260) if i % 2 else r.randf_range(1, 25)])
+	var place := func(i: int, up: float) -> Vector3: var q: Vector2 = P[i][0]; var c: Vector2 = P[i][1]; Map.ox = c.x; Map.oz = c.y; return Map.local(q.x, q.y, Map.height(q.x, q.y) + up)
+	var own: Ent = K.be[0]
+	var shots_ := func(i: int) -> Array:
+		var a: Vector3 = place.call(i, R[i][2] * [3.0, 8.0, 30.0][i % 3]); var b: Vector3 = a + Vector3(sin(R[i][0]), R[i][1] * .2, cos(R[i][0])) * R[i][3]; if i % 7 == 0: b = a + Vector3(0, -30, 0)
+		var q: Vector3 = K.shot({owner = own if i % 5 == 0 else null, team = i % 2, w = {k = "bullet" if i % 4 else "shell"}}, a, b, Map.gh(b)); hit[K.hs] += 1; return [q, K.hs, K.hi, K.hk if K.hs == 2 else null]
+	_same("shot", n, shots_); ok("walls, trees and bases are hit", hit[0] > 4000 and hit[1] > 300 and hit[2] > 1000, str(hit)); hit.fill(0)
+	var U := []; for ty in ["hmv", "tank", "inf"]: var e: Ent = g.make_unit(ty, 0, Vector3(0, Map.gh(Vector3.ZERO), 0), 0.0); K._size(e); U.append(e)
+	var look := func(i: int) -> Array: var u: Ent = U[i % 3]; u.pos = place.call(i, 0.0); var y: bool = K._ray(u.pos.x + Map.ox, u.pos.z + Map.oz, sin(R[i][0]), cos(R[i][0]), 3 + R[i][2] * 31, u.hw + .7, u, i % 5 == 0); hit[K.hs] += 1; return [y, K.hs, K.hd, K.hb if y else null]
+	_same("_ray", n, look); ok("rays hit something", hit[1] > 200 and hit[2] > 1000, str(hit)); hit.fill(0)
+	U[1] = g.make_unit("apc", 0, Vector3(0, Map.gh(Vector3.ZERO), 0), 0.0); K._size(U[1]); U[1].heavy = false # a tank fells trees, that would change the next answers
+	var push := func(i: int) -> Array:
+		var u: Ent = U[i % 3]; u.pos = place.call(i, 0.0); var p := u.pos; u.yaw = R[i][0]; u.speed = R[i][1] * 4; u.hl = u.hl; u.ct = 0.0; u.cd = .1 * (i % 3); u.cx = INF; u.cz = INF; u.bump = .3 * (i % 2); u.bx = 0; u.bz = 0; u.thru = .2 if i % 11 == 0 else 0.0; u.av_t = 1.0; g.cam.position = p + Vector3(0, 50 if i % 2 else 9000, 0)
+		K.ground(u, .05); if u.pos != p: hit[0] += 1
+		return [u.pos, u.yaw, u.speed, u.ct, u.cd, u.cx, u.cz, u.bump, u.bx, u.bz, u.thru, u.av_t]
+	_same("ground", n, push); ok("units are pushed out of walls", hit[0] > 1000, str(hit[0])); hit.fill(0)
+	for i in range(0, n, 12): var q: Vector2 = P[i][0]; var c := Vector2i(floori(q.x / 32), floori(q.y / 32)); K.wk[c] = K.wk.get(c, []) + [[PackedFloat64Array([q.x, q.y, 1.6, 3.4, cos(R[i][0]), sin(R[i][0]), -1e3, 1e3]), {}]]
+	_same("_ray with wrecks", n, look); _same("ground with wrecks", n, push); K.wk = {}
+	# things that change: a tree and a house fall, a tile goes, a building is taken away, a new one is built
+	var f := 0; for i in range(0, n, 40): var q: Vector2 = P[i][0]; var k: Vector2i = K.at(q.x, q.y); var t = K.tile(k); if t.nw > 0: K.fall(k, r.randi() % t.nw, 1.0); f += 1
+	for i in range(0, n, 900): K.tiles.erase(K.at(P[i][0].x, P[i][0].y))
+	ok("a tile that the temples took away is noticed", not Map.nat.knows_tiles()); _same("shot before it is told", 3000, shots_); K.wt = 9.0; K.update(.01); for k in K.wait.keys(): K.tile(k)
+	ok("and put right", Map.nat.knows_tiles()); var e0: Ent = K.be[7]; K.drop(e0); _same("shot after %d trees and houses fell" % f, n, shots_); _same("_ray after that", n, look); _same("ground after that", n, push)
+	K.drop(own); own.pos += Vector3(40, 0, 30); K.add(own); _same("shot with a new building", n, shots_); K.clear(); ok("nothing left of the bases", K.be.is_empty() and Map.nat.knows_tiles()); _same("shot without bases", n, shots_)
+func _nat_drive() -> void: # 4: ground_move, whole ways: over hills, through rivers, over bridges, into houses
+	g.hud.menu.hide(); g.start(); await frames(5); g.set_process(false); var r := RandomNumberGenerator.new(); r.seed = 15; var P := []; for q in _nat_spots(r, 240, 260.0): P.append(q[0])
+	for i in 500: var B: Dictionary = Map.br[i % Map.br.size()]; var q: Vector2 = B.a + B.d * r.randf_range(-40, B.L + 40) + B.d.orthogonal() * r.randfn(0, B.w); P.append(q)
+	for i in 160: P.append(Vector2(r.randf_range(-.8, .8) * Map.hx, r.randf_range(-.8, .8) * Map.hz))
+	for k in range(0, Map.br.size(), 4): g.bri._down(Map.br[k])
+	var U := []; for ty in ["hmv", "inf", "apc"]: var e: Ent = g.make_unit(ty, 1, Vector3(0, Map.gh(Vector3.ZERO), 0), 0.0); g.col._size(e); e.heavy = false; U.append(e)
+	for q in P: for i in range(-1, 2): for j in range(-1, 2): g.col.tile(g.col.at(q.x, q.y) + Vector2i(i, j))
+	var R := []; for i in P.size(): R.append([r.randf() * TAU, r.randf_range(2, 25), [.025, .05, .1, .3][i % 4]])
+	var seen := [0, 0, 0, 0]
+	var run_ := func(i: int) -> Array:
+		var u: Ent = U[i % 3]; Map.ox = P[i].x; Map.oz = P[i].y; u.pos = Vector3.ZERO; u.pos.y = Map.gh(u.pos) + (8.0 if i % 5 == 0 else 0.0); u.yaw = R[i][0]; u.speed = R[i][1]; u.vy = 0; u.ct = 0; u.cd = 0; u.cx = INF; u.cz = INF; u.at_x = INF; u.bump = 0; u.thru = 0; g.fast = i % 7 > 0; g.cam.position = Vector3(0, 100 if i % 2 else 9000, 0); var out := []; var dt: float = R[i][2]
+		for s in 60:
+			u.speed += (R[i][1] - u.speed) * .1; u.vel = Vector3(sin(u.yaw), 0, cos(u.yaw)) * u.speed; if g.bri.wade(u) < 1: seen[0] += 1
+			g.ground_move(u, dt); if Map.deck(u.pos) > Map.NONE: seen[1] += 1
+			out.append_array([u.pos, u.speed, u.yaw, u.vy, u.ct, u.cx, u.at_x, u.at_z, u.bump])
+		return out
+	_same("ways of 60 steps", P.size(), run_); ok("through rivers and over bridges", seen[0] > 500 and seen[1] > 500, str(seen)); g.fast = true
 func _nat_speed() -> void: # 9: microseconds for one call, the loop included
 	var u := Ent.new(); u.kin = "tank"; u.vel = Vector3(3, 0, 8); var K := {"nothing": func(_x, _z, _p): return 0, "raw": func(x, z, _p): return Map.raw(x, z), "height": func(x, z, _p): return Map.height(x, z), "gh": func(_x, _z, p): return Map.gh(p), "ghw": func(_x, _z, p): return Map.ghw(p), "river": func(x, z, _p): return Map.river(x, z), "stand": func(_x, _z, p): return Map.stand(p), "deck": func(_x, _z, p): return Map.deck(p), "cover": func(x, z, _p): return Map.cover(x, z, 0), "in_bounds": func(_x, _z, p): return Map.in_bounds(p), "bridge": func(x, z, _p): return Map.bridge(x, z),
 		"los": func(_x, _z, p): return Map.los(p + Vector3(0, 900, 0), p + Vector3(1500, 900, 900)), "_steep": func(_x, _z, p): u.pos = p; return g._steep(u, .9, p.y), "_hug": func(_x, _z, p): return g._hug(p, p + Vector3(9000, 0, 4000), 2000)}
