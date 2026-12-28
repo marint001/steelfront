@@ -14,7 +14,7 @@ func wipe() -> void: # nothing here may point to a bridge or road any more: they
 	nodes = {}; proxies = {}; roads = {}; legs = {}; _now = [[], []]; share = {}; feed = [{}, {}]; base = [{}, {}]; jobs = []; sig = ""; told = {}; hint = 0.0; full = true; t = 1.0
 func clear() -> void:
 	wipe()
-	for B in Map.br: B.up = true; B.hp = most(B); B.quiet = 1e9; B.fix = 0.0; Map.re[B.e].gap = 0
+	for B in Map.br: B.up = true; B.hp = most(B); B.quiet = 1e9; B.fix = 0.0; Map.re[B.e].gap = 0; Map.stands(B)
 	Map.rcache.clear(); posts = []; _posts()
 func most(B: Dictionary) -> float: return TOUGH + minf(2400, B.L * 6)
 func river_name(B: Dictionary) -> String: return Map.riv[B.r].n
@@ -193,12 +193,12 @@ func fall(B: Dictionary, by = null) -> void:
 	if by and by.is_player: g.rep.note = "bridge destroyed"; if g.tech.on() and feed[1].has(B.id): g.tech.reward(proxy(B, 1))
 	if not g.demo and (by and by.team == 0 or feed[0].has(B.id) or g.near_cam(c, 15000)): g.hud.msg("%s%s destroyed" % [name_of(B), place(B)], RED if feed[0].has(B.id) and not feed[1].has(B.id) else GREEN)
 	if proxies.has(B.id): proxies[B.id].alive = false
-func _down(B: Dictionary) -> void: B.up = false; B.hp = 0.0; B.fix = FIX; Map.re[B.e].gap += 1; _changed(B)
+func _down(B: Dictionary) -> void: B.up = false; B.hp = 0.0; B.fix = FIX; Map.re[B.e].gap += 1; Map.stands(B); _changed(B)
 func _changed(B: Dictionary) -> void:
 	Map.rcache.clear(); if nodes.has(B.id): nodes[B.id].queue_free(); nodes.erase(B.id)
 	recount(); for u in g.live: if u.unit and u.dom == "ground" and u.path.size() > 0 and u.pi < u.path.size(): u.routed = false # everybody looks for a new way
 func mend(B: Dictionary) -> void:
-	B.up = true; B.hp = most(B); Map.re[B.e].gap -= 1; proxies.erase(B.id); _changed(B)
+	B.up = true; B.hp = most(B); Map.re[B.e].gap -= 1; Map.stands(B); proxies.erase(B.id); _changed(B)
 	if not g.demo and (feed[0].has(B.id) or feed[1].has(B.id)): g.hud.msg("%s%s rebuilt" % [name_of(B), place(B)], GREEN); g.evt.note("land", "%s%s rebuilt" % [name_of(B), place(B)], mid(B), -1)
 func proxy(B: Dictionary, team: int) -> Ent: # stands in for a bridge where a weapon or a pilot needs a target
 	if not proxies.has(B.id): var e := Ent.new(); e.unit = false; e.type = "bridge"; e.cls = "struct"; e.dom = "struct"; e.aux = true; e.d = {n = name_of(B), hp = most(B), cost = 8}; e.hp = B.hp; e.r = 8.0; e.cy = 0.0; e.site = {n = name_of(B)}; e.px = {}; proxies[B.id] = e

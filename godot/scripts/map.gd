@@ -13,8 +13,10 @@ var hb: PackedByteArray      # uint16 quarter metres + 32768
 var cov: PackedByteArray     # forest, town per 200 m
 var code: PackedByteArray
 var nb: PackedByteArray      # 256x256 value noise, shared with the terrain shader
-var ox := 0.0
-var oz := 0.0
+var ox := 0.0:
+	set(v): ox = v; if nat != null: nat.set_origin(ox, oz)
+var oz := 0.0:
+	set(v): oz = v; if nat != null: nat.set_origin(ox, oz)
 var rn: Array
 var re: Array = []           # {a,b,cls,len,p:PackedFloat64Array,cum,x0,x1,z0,z1}
 var radj: Array = []
@@ -35,6 +37,19 @@ var zcell := {}
 const ROADW := [11.0, 8.5, 7.0]
 const ROADCOST := [1.0, 1.08, 1.2]
 const GAP := 4000.0 # drivers rather go this many metres further than cross a river where the bridge is down
+
+# The same in C++ (native/src/sf_map.cpp, docs/CPP.md). `cpp` says which way is used; the object is made once, stays and hears of every change, because other threads may be in the middle of a tile when the setting changes
+var nat = null
+var cpp := false
+func _native(on: bool) -> void:
+	if on and nat == null:
+		var n = ClassDB.instantiate("SFMap"); n.set_ground(hb, cov, code, nb, PackedInt64Array([gw, ghh, int(meta.cw), int(meta.ch), int(meta.lw), int(meta.lh)]), hx, hz)
+		n.set_zones(zw, zmask.size(), zcell); n.set_rivers(riv, vhash, _vw); n.set_origin(ox, oz); nat = n; _tell()
+		var P := [PackedFloat64Array(), PackedFloat64Array()]; for i in 2: for k in [17, 13][i]: P[i].append(pow(k / [16.0, 12.0][i], 1.6)) # not worked out in C++, another library may round differently
+		n.set_pows(P[0], P[1])
+	cpp = on
+func _tell() -> void: if nat != null: nat.set_bridges(br, bhash, vmask) # bridges and roads are new
+func stands(B: Dictionary) -> void: if nat != null: nat.set_up(B.id, B.up) # call it when a bridge fell or was rebuilt
 
 func _bytes(n: String) -> PackedByteArray:
 	return FileAccess.get_file_as_bytes("res://data/" + n)
@@ -67,9 +82,10 @@ func _ready() -> void:
 			for j in range(floori((Z[1] + hz - Z[3] - Z[5]) * .001), floori((Z[1] + hz + Z[3] + Z[5]) * .001) + 1):
 				var c := j * zw + i; zmask[c] = 255
 				var q: PackedFloat64Array = zcell.get(c, PackedFloat64Array()); q.append_array(PackedFloat64Array(Z)); zcell[c] = q
-	_load_rivers(); _load_roads()
+	_load_rivers(); _load_roads(); Native.join(_native)
 
 func raw(x: float, z: float) -> float:
+	if cpp: return nat.raw(x, z)
 	var fx := clampf((x + hx) * .01, 0.0, gw - 1.001)
 	var fz := clampf((z + hz) * .01, 0.0, ghh - 1.001)
 	var ix := int(fx); var iz := int(fz)
@@ -79,6 +95,7 @@ func raw(x: float, z: float) -> float:
 	var c := hb.decode_u16(i + gw * 2); var d := hb.decode_u16(i + gw * 2 + 2)
 	return (a + (b - a) * tx + (c - a) * tz + (a - b - c + d) * tx * tz - 32768.0) * .25
 func noise(x: float, z: float) -> float:
+	if cpp: return nat.noise(x, z)
 	var ix := floori(x); var iz := floori(z)
 	var u := x - ix; var v := z - iz
 	u = u * u * (3.0 - 2.0 * u); v = v * v * (3.0 - 2.0 * v)
@@ -88,6 +105,7 @@ func noise(x: float, z: float) -> float:
 	return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) / 255.0
 # world height; the terrain shader computes exactly the same
 func height(x: float, z: float) -> float:
+	if cpp: return nat.height(x, z)
 	var c := int((z + hz) * .001) * zw + int((x + hx) * .001)
 	if c < 0 or c >= zmask.size() or zmask[c] == 0: return _ground(x, z)
 	var q: PackedFloat64Array = zcell[c]; var part := false # some level area only partly covers this point
@@ -106,8 +124,9 @@ func _ground(x: float, z: float) -> float: # without the level areas
 	var h := raw(x, z)
 	if h < 1.2: return h
 	return h + (noise(x * .0061, z * .0061) * .62 + noise(x * .0137, z * .0137) * .38 - .5) * smoothstep(1.2, 7.0, h) * (3.4 + minf(h * .006, 5.0))
-func gh(p: Vector3) -> float: return height(p.x + ox, p.z + oz)
+func gh(p: Vector3) -> float: return nat.gh(p) if cpp else height(p.x + ox, p.z + oz)
 func ghw(p: Vector3) -> float: # ground or water
+	if cpp: return nat.ghw(p)
 	var x := p.x + ox; var z := p.z + oz; return maxf(maxf(height(x, z), 0.0), river(x, z))
 
 # ---------------- rivers and bridges ----------------
@@ -128,6 +147,7 @@ func _load_rivers() -> void:
 		var p := PackedFloat64Array(r.p); var k := riv.size(); riv.append({n = r.n, p = p})
 		for i in p.size() / 4 - 1: _mark(vhash, Vector2(p[i * 4], p[i * 4 + 1]), Vector2(p[i * 4 + 4], p[i * 4 + 5]), maxf(p[i * 4 + 2], p[i * 4 + 6]), [k, i], 1)
 func river(x: float, z: float) -> float: # height of the river water here, NONE where there is no river. The water sheet reaches into the banks: compare with height()
+	if cpp: return nat.river(x, z)
 	var i := _vc(x, z)
 	if i < 0 or vmask[i] & 1 == 0: return NONE
 	var l: PackedInt32Array = vhash[Vector2i(floori(x / RC), floori(z / RC))]; var y := NONE; var bd := 1e18
@@ -136,9 +156,12 @@ func river(x: float, z: float) -> float: # height of the river water here, NONE 
 		var t := clampf(((x - ax) * dx + (z - az) * dz) / maxf(1.0, dx * dx + dz * dz), 0.0, 1.0); var ex := ax + dx * t - x; var ez := az + dz * t - z; var d := ex * ex + ez * ez; var w := lerpf(p[o + 2], p[o + 6], t)
 		if d < w * w and d < bd: bd = d; y = lerpf(p[o + 3], p[o + 7], t)
 	return y
-func wet(p: Vector3) -> bool: var x := p.x + ox; var z := p.z + oz; return river(x, z) > height(x, z) # in a river, not in the sea
+func wet(p: Vector3) -> bool: # in a river, not in the sea
+	if cpp: return nat.wet(p)
+	var x := p.x + ox; var z := p.z + oz; return river(x, z) > height(x, z)
 func deck_y(B: Dictionary, s: float) -> float: var t: float = s / B.L; return lerpf(B.ya, B.yb, t) + .25 * clampf(minf(s, B.L - s) / 6.0, 0, 1) + 4.0 * minf(3.0, B.L * .012) * t * (1 - t) # rises from the road without a step
 func bridge(x: float, z: float, m := 0.0) -> Dictionary: # the standing bridge above or below this place
+	if cpp: var n: int = nat.bridge(x, z, m); return br[n] if n >= 0 else {}
 	var i := _vc(x, z)
 	if i < 0 or vmask[i] & 2 == 0: return {}
 	for k in bhash[Vector2i(floori(x / RC), floori(z / RC))]:
@@ -146,6 +169,7 @@ func bridge(x: float, z: float, m := 0.0) -> Dictionary: # the standing bridge a
 		var q: Vector2 = Vector2(x, z) - B.a; var s: float = q.dot(B.d); if s >= -m and s <= B.L + m and absf(q.cross(B.d)) <= B.w + m: return B
 	return {}
 func deck(p: Vector3) -> float: # height of the bridge a unit at p stands on, NONE when it stands on the ground or drives below the bridge
+	if cpp: return nat.deck(p)
 	var x := p.x + ox; var z := p.z + oz; var i := _vc(x, z); var top := NONE
 	if i < 0 or vmask[i] & 2 == 0: return NONE
 	for k in bhash[Vector2i(floori(x / RC), floori(z / RC))]: # where two bridges lie side by side, the higher deck carries it
@@ -154,23 +178,27 @@ func deck(p: Vector3) -> float: # height of the bridge a unit at p stands on, NO
 		var y := deck_y(B, s); if y - p.y < 1.6: top = maxf(top, y)
 	return top
 func stand(p: Vector3, draught := 1.0) -> float: # where the wheels or feet of a unit at p are: on a bridge, on the ground, or floating across a river
+	if cpp: return nat.stand(p, draught)
 	var y := gh(p); var x := p.x + ox; var z := p.z + oz; var i := _vc(x, z)
 	if i < 0 or vmask[i] == 0: return y
 	return maxf(maxf(y, deck(p)), river(x, z) - draught)
-func open(p: Vector3) -> bool: return gh(p) > .6 or river(p.x + ox, p.z + oz) > NONE # vehicles can go here: land, or a river they cross slowly
+func open(p: Vector3) -> bool: return nat.open(p) if cpp else gh(p) > .6 or river(p.x + ox, p.z + oz) > NONE # vehicles can go here: land, or a river they cross slowly
 func cover(x: float, z: float, ch: int) -> float:
+	if cpp: return nat.cover(x, z, ch)
 	var cw := int(meta.cw)
 	var ix := clampi(int((x + hx) / 200.0 + .5), 0, cw - 1); var iz := clampi(int((z + hz) / 200.0 + .5), 0, int(meta.ch) - 1)
 	return cov[(iz * cw + ix) * 2 + ch] / 255.0
 func cell(x: float, z: float) -> int:
+	if cpp: return nat.cell(x, z)
 	var gx := floori((x + hx) / 500.0); var gz := floori((z + hz) / 500.0)
 	if gx < 0 or gz < 0 or gx >= meta.lw or gz >= meta.lh: return 0
 	return code[gz * int(meta.lw) + gx]
 func hold(c: Vector2, w: float, h: float) -> Vector2: # centre of a map view of w x h metres that does not slide off the land and sea
 	var m := Vector2(maxf(0, hx - w / 2), maxf(0, (hz + hs - h) / 2)); return c.clamp(mid - m, mid + m)
-func in_bounds(p: Vector3) -> bool: return cell(p.x + ox, p.z + oz) & 16 != 0
+func in_bounds(p: Vector3) -> bool: return nat.in_bounds(p) if cpp else cell(p.x + ox, p.z + oz) & 16 != 0
 func local(x: float, z: float, y := 0.0) -> Vector3: return Vector3(x - ox, y, z - oz)
 func los(a: Vector3, b: Vector3) -> bool:
+	if cpp: return nat.los(a, b)
 	var d := Vector2(b.x - a.x, b.z - a.z).length()
 	if d < 60.0: return true
 	var n := mini(48, ceili(d / 60.0))
@@ -215,7 +243,7 @@ func lay_roads(own: Array) -> Array: # all roads and bridges, with these correct
 		var B := {e = int(q.e), s0 = E.cum[i], s1 = E.cum[i + 1], a = a, b = b, d = (b - a).normalized(), L = a.distance_to(b), r = int(q.r), w = ROADW[E.cls] * .5 + 1.0, ya = height(a.x, a.y), yb = height(b.x, b.y), up = true, id = br.size()}
 		if not E.has("br"): E.br = {} # stretch of road: bridge
 		E.br[i] = br.size(); _mark(bhash, a, b, 30, [br.size()], 2); br.append(B)
-	return bad
+	_tell(); return bad
 func _seg(k: int, i: int, x: float, z: float) -> Array: # [dist, px, pz, along]
 	var E: Dictionary = re[k]; var p: PackedFloat64Array = E.p; var o := i * 2
 	var ax := p[o]; var az := p[o + 1]; var dx := p[o + 2] - ax; var dz := p[o + 3] - az; var L := dx * dx + dz * dz

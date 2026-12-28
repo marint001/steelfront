@@ -4758,7 +4758,81 @@ func native() -> void: # the library loads, and every function in it gives the s
 	var n := [0, false]; Native.join(func(on): n[0] += 1; n[1] = on); var w := Native.want; Native.use(not w); ok("the setting switches in a running game", n[0] == 2 and n[1] == (not w and Native.there())); Native.use(w); ok("and back", n[0] == 3 and n[1] == (w and Native.there()))
 	var C := _case(); if C < 0 or C < 10: await native_map(C)
 	if C < 0 or C >= 10: await native_units(C)
-func native_map(_c: int) -> void: pass # cases 0 to 9: the ground, sf_map.cpp
+func _equal(n: int, f: Callable) -> String: # f(0) to f(n - 1) in C++ and in GDScript: "" when every answer is the same to the last bit
+	var A := []; A.resize(n); var w: bool = Map.cpp; Map.cpp = true; for i in n: A[i] = f.call(i)
+	Map.cpp = false; var bad := 0; var s := ""
+	for i in n:
+		var b = f.call(i); if typeof(A[i]) == typeof(b) and A[i] == b: continue
+		bad += 1; if s == "": s = "number %d: C++ %s, GDScript %s" % [i, var_to_str(A[i]).left(160), var_to_str(b).left(160)]
+	Map.cpp = w; return s if bad == 0 else "%d of %d differ, %s" % [bad, n, s]
+func _same(name: String, n: int, f: Callable) -> void: var s := _equal(n, f); ok("%s, %d times" % [name, n], s == "", s)
+func _places(n: int, r: RandomNumberGenerator) -> Array: # x, z, x, z ...: everywhere on and outside the map, at rivers, bridges, bases, coasts and towns, on the corners of the cells
+	var L := PackedFloat64Array(); var add := func(x: float, z: float) -> void: L.append(x); L.append(z)
+	for i in n:
+		match i % 8:
+			0, 1: add.call(r.randf_range(-1.1, 1.1) * Map.hx, r.randf_range(-1.1 * Map.hz, 1.1 * Map.hs))
+			2: var p: PackedFloat64Array = Map.riv[r.randi() % Map.riv.size()].p; var o := r.randi() % (p.size() / 4) * 4; add.call(p[o] + r.randfn(0, p[o + 2] + 5), p[o + 1] + r.randfn(0, p[o + 2] + 5))
+			3: var B: Dictionary = Map.br[r.randi() % Map.br.size()]; var q: Vector2 = B.a + B.d * r.randf_range(-20, B.L + 20) + B.d.orthogonal() * r.randfn(0, B.w); add.call(q.x, q.y)
+			4, 5: var Z: Array = Map.meta.ZONES[r.randi() % Map.meta.ZONES.size()]; add.call(Z[0] + r.randf_range(-1.1, 1.1) * (Z[2] + Z[5]), Z[1] + r.randf_range(-1.1, 1.1) * (Z[3] + Z[5]))
+			6: add.call(roundf(r.randf_range(-1.02, 1.02) * Map.hx / 500) * 500 + [0.0, 1e-9, -1e-9][r.randi() % 3], roundf(r.randf_range(-1.02 * Map.hz, 1.02 * Map.hs) / 100) * 100)
+			7: var P: Dictionary = g.points[r.randi() % g.points.size()]; add.call(P.x + r.randfn(0, 1500), P.z + r.randfn(0, 1500))
+	for x in [-1e7, -Map.hx, Map.hx, 0.0, 1e7]: for z in [-1e7, -Map.hz, Map.hs, 0.0, 1e7]: for d in [-.5, 0.0, .5]: add.call(x + d, z + d)
+	return [L, L.size() / 2]
+func native_map(c: int) -> void: # cases 0 to 9: the ground, sf_map.cpp. Every function against its GDScript version
+	if not Map.cpp: ok("the ground is calculated in C++", false); return
+	ok("a difference would be found", _equal(3, func(i): return Map.cpp and i == 1).begins_with("1 of 3 differ, number 1"))
+	for k in 3: if c in [-1, k]: await call(["_nat_ground", "_nat_bridges", "_nat_ways"][k])
+	if c == 9: _nat_speed()
+func _nat_speed() -> void: # 9: microseconds for one call, the loop included
+	var u := Ent.new(); u.kin = "tank"; u.vel = Vector3(3, 0, 8); var K := {"nothing": func(_x, _z, _p): return 0, "raw": func(x, z, _p): return Map.raw(x, z), "height": func(x, z, _p): return Map.height(x, z), "gh": func(_x, _z, p): return Map.gh(p), "ghw": func(_x, _z, p): return Map.ghw(p), "river": func(x, z, _p): return Map.river(x, z), "stand": func(_x, _z, p): return Map.stand(p), "deck": func(_x, _z, p): return Map.deck(p), "cover": func(x, z, _p): return Map.cover(x, z, 0), "in_bounds": func(_x, _z, p): return Map.in_bounds(p), "bridge": func(x, z, _p): return Map.bridge(x, z),
+		"los": func(_x, _z, p): return Map.los(p + Vector3(0, 900, 0), p + Vector3(1500, 900, 900)), "_steep": func(_x, _z, p): u.pos = p; return g._steep(u, .9, p.y), "_hug": func(_x, _z, p): return g._hug(p, p + Vector3(9000, 0, 4000), 2000)}
+	for k in K:
+		var f: Callable = K[k]; var t := []
+		for w in [true, false]:
+			Map.cpp = w; var a := Time.get_ticks_usec()
+			for i in 40000: var x := 20000.0 + i % 200 * 13; var z := 30000.0 + i / 200 * 17; f.call(x, z, Vector3(x, 50, z))
+			t.append((Time.get_ticks_usec() - a) / 40000.0)
+		print("SIM %-10s C++ %.2f us, GDScript %.2f us" % [k, t[0], t[1]])
+	Map.cpp = true
+func _nat_ground() -> void: # 0: heights, rivers, cover, borders at a point
+	var r := RandomNumberGenerator.new(); r.seed = 11; var W := _places(40000, r); var L: PackedFloat64Array = W[0]; var n: int = W[1]; var o0 := Vector2(Map.ox, Map.oz)
+	for q in ["raw", "height", "_ground", "river", "cell"]: var f := Callable(Map, q); _same(q, n, func(i): return f.call(L[i * 2], L[i * 2 + 1]))
+	_same("noise", n, func(i): return Map.noise(L[i * 2] * .0137, L[i * 2 + 1] * .0137)); for ch in 2: _same("cover %d" % ch, n, func(i): return Map.cover(L[i * 2], L[i * 2 + 1], ch))
+	var many := func(f: Callable) -> int: return range(n).filter(func(i): return f.call(L[i * 2], L[i * 2 + 1])).size()
+	ok("rivers, bridges and level ground are among them", many.call(func(x, z): return Map.river(x, z) > Map.NONE) > 2000 and many.call(func(x, z): return not Map.bridge(x, z).is_empty()) > 1000 and many.call(func(x, z): return Map.height(x, z) != Map._ground(x, z)) > 5000)
+	var y := PackedFloat32Array(); for i in n: y.append(Map.height(L[i * 2], L[i * 2 + 1]) + [0.0, .3, -3.0, 6.0, 40.0][i % 5])
+	for o in [Vector2.ZERO, Vector2(123456.7, -98765.4)]: # with the origin somewhere else; most places are far from it, where a Vector3 is coarse
+		Map.ox = o.x; Map.oz = o.y
+		for q in ["gh", "ghw", "wet", "open", "in_bounds", "deck"]: var f := Callable(Map, q); _same("%s from %.0f" % [q, o.x], n, func(i): return f.call(Map.local(L[i * 2], L[i * 2 + 1], y[i])))
+		for d in [1.0, 1.2, .9]: _same("stand %.1f from %.0f" % [d, o.x], n, func(i): return Map.stand(Map.local(L[i * 2], L[i * 2 + 1], y[i]), d))
+	for i in 400: # and close to it, as in a match
+		var k := i * 97 % n; Map.ox = L[k * 2]; Map.oz = L[k * 2 + 1]; var s := _equal(40, func(j): var p := Vector3(sin(j * 2.4) * j * j, y[k], cos(j * 2.4) * j * j); return [Map.gh(p), Map.ghw(p), Map.wet(p), Map.open(p), Map.deck(p), Map.stand(p), Map.in_bounds(p)])
+		if s != "": ok("around a place", false, "%.1f, %.1f: %s" % [L[k * 2], L[k * 2 + 1], s]); break
+	Map.ox = o0.x; Map.oz = o0.y
+func _nat_bridges() -> void: # 1: on, under and beside every bridge, standing, destroyed and rebuilt, and with other roads
+	var r := RandomNumberGenerator.new(); r.seed = 12; var o0 := Vector2(Map.ox, Map.oz); var N: int = Map.br.size()
+	var look := func(name: String) -> void:
+		var P := []; for B in Map.br: for i in 40: var q: Vector2 = B.a + B.d * r.randf_range(-25, B.L + 25) + B.d.orthogonal() * r.randf_range(-1.6, 1.6) * B.w; P.append([B, Vector3(q.x, Map.height(q.x, q.y) + r.randf_range(-2, 14), q.y)])
+		for B in Map.br: for q in [B.a, B.b]: P.append([B, Vector3(q.x, B.ya, q.y)])
+		_same(name, P.size(), func(i): var p: Vector3 = P[i][1]; var B: Dictionary = P[i][0]; Map.ox = B.a.x; Map.oz = B.a.y; var l := Map.local(p.x, p.z, p.y); return [Map.bridge(p.x, p.z).get("id", -1), Map.bridge(p.x, p.z, 8).get("id", -1), Map.deck(l), Map.stand(l), Map.stand(l, .9), Map.river(p.x, p.z)])
+	look.call("bridges standing"); for k in range(0, N, 3): g.bri._down(Map.br[k])
+	look.call("every third one down"); for k in range(0, N, 6): g.bri.mend(Map.br[k])
+	look.call("some rebuilt"); g.bri.clear(); look.call("a new match")
+	ok("all stand again", range(N).all(func(k): return Map.br[k].up)); var B0: Dictionary = Map.br[5]; var m: Vector2 = g.bri.mid(B0); var w: Vector3 = Map.local(m.x, m.y, B0.ya)
+	var bad: Array = Map.lay_roads([{op = "cut", p = [m.x, m.y], id = "x1"}]); g.bri.wipe(); g.bri.clear(); look.call("a road and its bridge taken away, %d bridges, before %d" % [Map.br.size(), N]); Map.ox = 0.0; Map.oz = 0.0; ok("the bridge is gone", bad.is_empty() and Map.br.size() < N and Map.deck(Map.local(m.x, m.y, w.y)) == Map.NONE, str(bad))
+	Map.lay_roads([]); g.bri.wipe(); g.bri.clear(); look.call("and back"); Map.ox = o0.x; Map.oz = o0.y
+func _nat_ways() -> void: # 2: lines and paths over the ground
+	var r := RandomNumberGenerator.new(); r.seed = 13; var W := _places(12000, r); var L: PackedFloat64Array = W[0]; var n: int = W[1]; var o0 := Vector2(Map.ox, Map.oz); var D := []
+	for i in n: var a := r.randf() * TAU; var l: float = [80.0, 900.0, 5000.0, 60000.0][i % 4] * r.randf_range(.02, 1); D.append([Vector3(sin(a) * l, r.randfn(0, 60), cos(a) * l), Map.height(L[i * 2], L[i * 2 + 1]) + [2.0, 30.0, 150.0, 900.0][i / 4 % 4], r.randf_range(200, 6000)])
+	var at_ := func(i: int) -> Vector3: Map.ox = L[i * 2] - 700.0; Map.oz = L[i * 2 + 1] + 300.0; return Map.local(L[i * 2], L[i * 2 + 1], D[i][1])
+	_same("los", n, func(i): var a: Vector3 = at_.call(i); return Map.los(a, a + D[i][0]))
+	_same("_hug", n, func(i): var a: Vector3 = at_.call(i); return g._hug(a, a + D[i][0], D[i][2])); _same("_over", n, func(i): var a: Vector3 = at_.call(i); return g._over(a, a + D[i][0], D[i][2]))
+	_same("_skim", n, func(i): var a: Vector3 = at_.call(i); var p := {pos = a, age = 1.0}; return [g._skim(p, a + D[i][0], D[i][2]), p.sk, p.sk_t])
+	_same("_dive", n, func(i): var a: Vector3 = at_.call(i); var p := {pos = a + D[i][0], tpt = a, mx = 250.0, w = {gl = 9.0}}; return [g._dive(p, Vector2(D[i][0].x, D[i][0].z).length()), p.dv])
+	var u := Ent.new(); u.kin = "tank"
+	_same("_steep", n, func(i): u.pos = at_.call(i); u.vel = D[i][0].normalized() * (i % 3) * 7; return g._steep(u, .9, Map.stand(u.pos, .9)))
+	_same("the slope under a vehicle", n, func(i): var a: Vector3 = at_.call(i); var e := 3.0; a.y = Map.gh(a); return Map.nat.slope(a, e) if Map.cpp else Vector3(Map.stand(a - Vector3(e, 0, 0)) - Map.stand(a + Vector3(e, 0, 0)), 2 * e, Map.stand(a - Vector3(0, 0, e)) - Map.stand(a + Vector3(0, 0, e))).normalized())
+	Map.ox = o0.x; Map.oz = o0.y
 func native_units(_c: int) -> void: pass # cases 10 to 19: units and projectiles, sf_units.cpp
 
 # ---------------- a second commander, scripts/hq.gd ----------------
