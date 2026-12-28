@@ -51,8 +51,8 @@ Array SFUnits::living(const Array &ents) { // step: live = ents.filter(alive and
 	for (int i = 0; i < n; i++) { const Variant &e = ents[i]; if (alive(e) && !aboard(e)) r.push_back(e); }
 	return r;
 }
-Dictionary SFUnits::grid(const Array &live) { // step: grid
-	list = live; near.clear(); who.clear(); int n = live.size(); who.reserve(n);
+Dictionary SFUnits::grid(const Array &live) { // step: grid. Every list is kept as a copy: the script may change its own at any time (live.append when somebody jumps out), and the numbers in `near` would not fit any more
+	list = live.duplicate(); near.clear(); who.clear(); int n = live.size(); who.reserve(n);
 	for (int i = 0; i < n; i++) { const Variant &e = live[i]; Vector3 p = pos_of(e); near.add(Key{ cell(p.x, NEAR), cell(p.z, NEAR) }, i); who.push_back(&info(e)); }
 	dict = Dictionary(); first = Array();
 	for (size_t j = 0; j < near.n; j++) { Array a; for (int i : near.c[j].u) a.push_back(live[i]); if (j == 0) first = a; dict[Vector2i(near.c[j].k.x, near.c[j].k.z)] = a; }
@@ -152,10 +152,10 @@ Array SFUnits::prey(int t, const Vector3 &p, double r, double ox, double oz, con
 // ---------------- defences and warnings ----------------
 void SFUnits::sky(const Array &shots, const Array &f) { // shield._look: the missiles in the air and what flies or swims at each side
 	static const Variant P("pos"), T("team"), W("w"), S("stl"); NAME(H, "stealth"); NAME(Y, "type");
-	threats = shots; int n = shots.size(); shot.resize(n);
+	threats = shots.duplicate(); int n = shots.size(); shot.resize(n);
 	for (int i = 0; i < n; i++) { Dictionary p = shots[i]; Dictionary w = p[W]; shot[i] = Shot{ p[P], int(p[T]), double(w[S]) }; }
 	for (int t = 0; t < 2; t++) {
-		foes[t] = f[t]; int m = foes[t].size(); foe[t].resize(m);
+		foes[t] = Array(f[t]).duplicate(); int m = foes[t].size(); foe[t].resize(m);
 		for (int i = 0; i < m; i++) { const Variant &e = foes[t][i]; double s = fld(e, H); foe[t][i] = Foe{ pos_of(e), s > 1 ? s : 1.0, String(fld(e, Y)) == "d_lite" }; }
 	}
 }

@@ -4782,7 +4782,7 @@ func _places(n: int, r: RandomNumberGenerator) -> Array: # x, z, x, z ...: every
 func native_map(c: int) -> void: # cases 0 to 9: the ground, sf_map.cpp. Every function against its GDScript version
 	if not Map.cpp: ok("the ground is calculated in C++", false); return
 	ok("a difference would be found", _equal(3, func(i): return Map.cpp and i == 1).begins_with("1 of 3 differ, number 1"))
-	for k in 6: if c in [-1, k]: await call(["_nat_ground", "_nat_bridges", "_nat_ways", "_nat_walls", "_nat_drive", "_nat_roads"][k])
+	for k in 7: if c in [-1, k]: await call(["_nat_ground", "_nat_bridges", "_nat_ways", "_nat_walls", "_nat_drive", "_nat_roads", "_nat_threads"][k])
 	if c == 9: _nat_speed()
 func _nat_spots(r: RandomNumberGenerator, n: int, wide: float) -> Array: # places in world metres with something in the way: bases, houses, woods, temples; the tiles around them are ready
 	var K = g.col; var P := []; var S: Array = g.sites[0] + g.sites[1]; var T: Array = g.world.temple.by.keys(); var C: Array[Vector2] = []
@@ -4795,6 +4795,19 @@ func _nat_spots(r: RandomNumberGenerator, n: int, wide: float) -> Array: # place
 		if i % 3 == 2 and K.be.size() > 0 and i % 4 < 2: var b: int = r.randi() % K.be.size(); var e: Vector2 = Vector2(K.bo[b * 8], K.bo[b * 8 + 1]); c = e; q = e + Vector2(r.randfn(0, 25), r.randfn(0, 25)); K.tile(K.at(q.x, q.y))
 		P.append([q, c])
 	return P
+func _nat_threads() -> void: # 6: other threads work out houses and walls (world.scenery, collide._build) while the main thread moves the origin, breaks bridges, drives, shoots and changes the setting
+	g.hud.menu.hide(); g.start(); await frames(5); g.set_process(false); var r := RandomNumberGenerator.new(); r.seed = 17; var K := []; var none := PackedFloat32Array(); var full := func(t) -> Array: return [t.o, t.start, t.ids, t.nw]
+	for i in 160: var P: Dictionary = g.points[i % g.points.size()]; var B: Dictionary = Map.br[r.randi() % Map.br.size()]; var q: Vector2 = Vector2(P.x, P.z) + Vector2(r.randfn(0, 2500), r.randfn(0, 2500)) if i % 2 else B.a + Vector2(r.randfn(0, 400), r.randfn(0, 400)); K.append(g.col.at(q.x, q.y))
+	Native.use(false); var A := K.map(func(k): return full.call(g.col._build(k, none))); Native.use(true); var bad := 0; var n := 0; var until := Time.get_ticks_msec() + 25000; var turns := 0; var u: Ent = g.make_unit("hmv", 1, Vector3(0, Map.gh(Vector3.ZERO), 0), 0.0)
+	while Time.get_ticks_msec() < until:
+		var out := []; out.resize(K.size()); var job := WorkerThreadPool.add_group_task(func(i: int) -> void: out[i] = g.col._build(K[i], none), K.size(), 10)
+		while not WorkerThreadPool.is_group_task_completed(job):
+			turns += 1; Map.ox = r.randf_range(-2e5, 2e5); Map.oz = r.randf_range(-2e5, 2e5); if turns % 5 == 0: Native.use(turns % 10 == 0)
+			var B: Dictionary = Map.br[turns % Map.br.size()]; B.up = not B.up; Map.stands(B); u.pos = Map.local(B.a.x, B.a.y, B.ya); u.vel = Vector3(9, 0, 4); g.ground_move(u, .05); g.col.shot({owner = null, team = 0, w = {k = "bullet"}}, u.pos, u.pos + u.vel * 20, u.pos.y)
+			Map.nearest_road(B.a.x, B.a.y, 3000)
+		WorkerThreadPool.wait_for_group_task_completion(job); Native.use(true); n += K.size(); for i in K.size(): bad += int(full.call(out[i]) != A[i])
+		await frames(1)
+	ok("%d tiles on other threads, all as in GDScript on one" % n, bad == 0 and n > 1000 and turns > 1000, "%d differ, %d changes meanwhile" % [bad, turns])
 func _nat_walls() -> void: # 3: houses, trees, temples and base buildings in the way of shots
 	g.hud.menu.hide(); g.start(); await frames(5); g.set_process(false); var K = g.col; var r := RandomNumberGenerator.new(); r.seed = 14; var n := 24000; var P := _nat_spots(r, n, 260.0); ok("the C++ side knows the same tiles and boxes", Map.nat.knows_tiles() and K.told and K.be.size() > 50, "%d tiles, %d boxes" % [K.tiles.size(), K.be.size()]); var R := []; var hit := [0, 0, 0, 0]
 	for i in n: var a := r.randf() * TAU; R.append([a, r.randf_range(-3, 1), r.randf(), r.randf_range(1, 260) if i % 2 else r.randf_range(1, 25)])

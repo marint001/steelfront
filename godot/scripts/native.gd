@@ -14,20 +14,21 @@ static func use(w: bool) -> void: # may be called in the middle of a match
 	if w == want: return
 	want = w; for f in users: if f.is_valid(): f.call(on())
 	users = users.filter(func(f): return f.is_valid())
+static func _put(path: String, b: PackedByteArray) -> bool: # written under another name first: a second copy of the game that starts now must never see half a file
+	if FileAccess.file_exists(path) and FileAccess.get_file_as_bytes(path) == b: return true
+	var tmp := "%s.%d" % [path, OS.get_process_id()]; var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null: return false
+	f.store_buffer(b); f.close(); DirAccess.rename_absolute(tmp, path)
+	if FileAccess.file_exists(tmp): DirAccess.remove_absolute(tmp)
+	return FileAccess.get_file_as_bytes(path) == b
 static func _load() -> bool:
 	if OS.get_name() != "Windows": return false
 	var b := FileAccess.get_file_as_bytes("res://bin/steelfront.dll") if FileAccess.file_exists("res://bin/steelfront.dll") else PackedByteArray(); if b.is_empty(): return false
 	var h := HashingContext.new(); h.start(HashingContext.HASH_MD5); h.update(b); var dir := "user://native"; var dll := "%s/%s.dll" % [dir, h.finish().hex_encode()] # one file for each version: a second copy of the game keeps its own open
 	DirAccess.make_dir_recursive_absolute(dir)
-	if not FileAccess.file_exists(dll) or FileAccess.get_file_as_bytes(dll) != b:
-		var f := FileAccess.open(dll, FileAccess.WRITE)
-		if f == null: return false
-		f.store_buffer(b); f.close()
+	if not _put(dll, b): return false
 	var ext := dll.trim_suffix(".dll") + ".gdextension"; var s := "[configuration]\nentry_symbol = \"steelfront_init\"\ncompatibility_minimum = \"4.8\"\n[libraries]\nwindows.x86_64 = \"%s\"\n" % ProjectSettings.globalize_path(dll)
-	if not FileAccess.file_exists(ext) or FileAccess.get_file_as_string(ext) != s:
-		var f := FileAccess.open(ext, FileAccess.WRITE)
-		if f == null: return false
-		f.store_string(s); f.close()
+	if not _put(ext, s.to_utf8_buffer()): return false
 	var r := GDExtensionManager.load_extension(ext)
 	if r != GDExtensionManager.LOAD_STATUS_OK and r != GDExtensionManager.LOAD_STATUS_ALREADY_LOADED: push_warning("The C++ library could not be loaded (%d), the game calculates without it" % r); return false
 	var i = ClassDB.instantiate("SFInfo"); return i != null and i.api() == API
