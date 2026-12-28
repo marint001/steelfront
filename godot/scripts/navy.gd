@@ -1,30 +1,29 @@
 extends RefCounted
 # Boats (g.nav): the way over the sea and along rivers, landing craft, river boats and sea drones. Tables: src/js/navy.js, models: src/js/detail_sea.js.
-# d.draft marks what may sail up rivers and close to a beach. Destroyers use only the sea routes, aircraft carriers have their own (airops.gd).
+# d.draft marks what may sail up rivers and close to a beach. Destroyers and aircraft carriers use only the sea routes, carriers in deeper water.
 # data/sea.bin has one byte for every 500 m: 0 nothing, 1 deep sea, 2 + n land of island n (meta.SEAG.isles). Made by tools/export_godot.mjs.
+# data/ways.bin (tools/sea_ways.mjs) has the corners of all coasts and islands and which of them see each other, for ships and for carriers (nets): the shortest way (sea) turns only there.
 # Rivers are polylines (Map.riv: x, z, half width, water level); a boat stays on its river, and gets to the sea only where one really reaches it.
 # Ent.path, routed and pi work like for vehicles. Ent.ord.board: the landing craft a vehicle or soldier is going to; Ent.job on the craft: {wait, t} while it waits for them.
-const C := 500.0; const NEAR := 130.0      # how close they come to a landing craft to board
+const C := 500.0; const F := 250.0; const NEAR := 130.0      # how close they come to a landing craft to board
 const LOADING := 12.0                       # seconds at the port
 const SEES := [4000.0, 4500.0, 9000.0]      # radar of a ship against sea drones, small drones and kamikaze drones
 const CLOSE := 500.0                       # nearer than this the big gun of a ship cannot follow a sea drone
 const FUSE := .3                            # share of the missiles of a ship that fail against a kamikaze drone
 const LAY := 2.0                            # a sea drone is small and fast: the AI lays its guns that much worse
 const UP := Vector3(0, 2.5, 0) # where the bow of a sea drone meets a hull
-var g; var grid: AStarGrid2D; var cells := PackedByteArray(); var w := 0; var h := 0; var x0 := 0.0; var z0 := 0.0; var isles: Array = []
+var g; var nets: Array = []; var cells := PackedByteArray(); var w := 0; var h := 0; var x0 := 0.0; var z0 := 0.0; var isles: Array = []
 var mouths := {}                            # river: true when it flows into the deep sea
 var t := 0.0; var was := {}
 
 func setup(game) -> void:
 	g = game; var G: Dictionary = Map.meta.SEAG; w = int(G.w); h = int(G.h); x0 = G.x; z0 = G.z; isles = G.isles
 	cells = Map._bytes("sea.bin").decompress(w * h, FileAccess.COMPRESSION_DEFLATE)
-	grid = AStarGrid2D.new(); grid.region = Rect2i(0, 0, w, h); grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES; grid.jumping_enabled = true; grid.update()
-	for j in h: # runs of land at once, a cell at a time takes too long
-		var a := -1; var o := j * w
-		for i in w:
-			if cells[o + i] != 1: a = i if a < 0 else a; continue
-			if a >= 0: grid.fill_solid_region(Rect2i(a, j, i - a, 1)); a = -1
-		if a >= 0: grid.fill_solid_region(Rect2i(a, j, w - a, 1))
+	var B: PackedByteArray = Map._bytes("ways.bin").decompress_dynamic(-1, FileAccess.COMPRESSION_DEFLATE); var o := 16; nets = []
+	for k in 2:
+		var c := B.decode_s32(k * 8); var m := B.decode_s32(k * 8 + 4); var N := {k = k, room = B.slice(o, o + w * h * 4)}; o += w * h * 4
+		N.at = PackedVector2Array(); for s in B.slice(o, o + c * 4).to_int32_array(): N.at.append(_fine(s))
+		o += c * 4; N.first = B.slice(o, o + c * 4 + 4).to_int32_array(); o += c * 4 + 4; N.to = B.slice(o, o + m * 2); o += (m * 2 + 3) / 4 * 4; nets.append(N)
 
 # ---------------- where ----------------
 func boat(u: Ent) -> bool: return u.dom == "sea" and u.d.has("draft")
@@ -67,43 +66,91 @@ func on_river(u: Ent) -> Array: # [river, point] while it is on one
 
 # ---------------- the way ----------------
 func _mid(c: Vector2i) -> Vector2: return Vector2(x0 + (c.x + .5) * C, z0 + (c.y + .5) * C)
+func _fine(s: int) -> Vector2: return Vector2(x0 + (s % (w * 2) + .5) * F, z0 + (s / (w * 2) + .5) * F) # the middle of a cell of the nets, which are 250 m
+func _fcell(q: Vector2) -> int: return floori((q.y - z0) / F) * w * 2 + floori((q.x - x0) / F)
 func _snap(q: Vector2, r: int) -> Vector2i: # the nearest cell of deep sea, (-1, -1) when there is none
 	var a := Vector2i(floori((q.x - x0) / C), floori((q.y - z0) / C)); var b := Vector2i(-1, -1); var bd := 1e18
 	for i in range(maxi(0, a.x - r), mini(w, a.x + r + 1)): for j in range(maxi(0, a.y - r), mini(h, a.y + r + 1)):
 		if cells[j * w + i] == 1: var d := _mid(Vector2i(i, j)).distance_squared_to(q); if d < bd: bd = d; b = Vector2i(i, j)
 	return b
-func sea(a: Vector2, b: Vector2) -> PackedFloat64Array: # around coasts and islands
-	var out := PackedFloat64Array(); var p := _snap(a, 14); var q := _snap(b, 14); if p.x < 0 or q.x < 0 or p == q: return out
-	var L := grid.get_id_path(p, q); if L.is_empty(): return out
-	var at := a; var i := 0
-	while i < L.size() - 1: # as far as one can sail straight on
-		var k := mini(L.size() - 1, i + 40)
-		while k > i + 1 and not _clear(at, _mid(L[k])): k = i + (k - i) / 2
-		i = maxi(i + 1, k); at = _mid(L[i]); out.append(at.x); out.append(at.y)
-	return out
-func _clear(a: Vector2, b: Vector2) -> bool:
-	var n := ceili(a.distance_to(b) / 250)
-	for i in range(1, n + 1): var q := a.lerp(b, float(i) / n); if cell(q.x, q.y) != 1: return false
+func sea(a: Vector2, b: Vector2, k := 0, top := 0.0) -> PackedFloat64Array: # the shortest way around coasts and islands, for a carrier with k = 1. Ends at b, or at the deep water nearest to it. top: height of the ground over which it can still float, 0 = as usual
+	var out := PackedFloat64Array(); var p := _off(a, k, top); var q := _off(b, k, top); if p == Vector2.INF or q == Vector2.INF or q != b and _fcell(p) == _fcell(q): return out # already there: only the last stretch is left
+	if p != a: out.append(p.x); out.append(p.y)
+	if not free_way(p, q, k): for c in _around(p, q, nets[k]): out.append(c.x); out.append(c.y)
+	out.append(q.x); out.append(q.y); return out
+func _around(a: Vector2, b: Vector2, N: Dictionary) -> PackedVector2Array: # the corners between a and b. They are tried in the order of how long the way over them can be at best (A*)
+	var P: PackedVector2Array = N.at; var n := P.size(); var way := PackedVector2Array(); var from := PackedInt32Array(); from.resize(n); from.fill(-1); var len := PackedFloat32Array(); len.resize(n); len.fill(INF); var done := PackedByteArray(); done.resize(n)
+	var open := PackedVector2Array(); open.resize(n); for i in n: open[i] = Vector2(-(a.distance_to(P[i]) + P[i].distance_to(b)), i) # the best at the end; from n on: a way there is known, below: nobody has looked yet
+	open.sort()
+	while not open.is_empty():
+		var i := int(open[-1].y); open.remove_at(open.size() - 1); var c := i % n; if done[c]: continue
+		if i < n: # straight from the start
+			var d := a.distance_to(P[c]); if d >= len[c] or not free_way(a, P[c], N.k): continue
+			len[c] = d; from[c] = -1
+		done[c] = 1; var o := P[c]
+		if free_way(o, b, N.k): # nothing left can be shorter
+			while c >= 0: way.append(P[c]); c = from[c]
+			way.reverse(); return way
+		var l := len[c]; var to: PackedByteArray = N.to
+		for e in range(N.first[c], N.first[c + 1]):
+			var j := to.decode_u16(e * 2); if done[j]: continue
+			var d := l + o.distance_to(P[j]); if d < len[j]: len[j] = d; from[j] = c; var x := Vector2(-(d + P[j].distance_to(b)), j + n); open.insert(open.bsearch(x), x)
+	return way
+func free_way(a: Vector2, b: Vector2, k := 0) -> bool: # deep water all the way? Long steps where the coast is far. The same as in tools/sea_ways.mjs
+	var R: PackedByteArray = nets[k].room; var l := a.distance_to(b); var s := 0.0; var dx := (b.x - a.x) / maxf(l, .001); var dz := (b.y - a.y) / maxf(l, .001); var ax := a.x - x0; var az := a.y - z0
+	while true:
+		var x := ax + dx * s; var z := az + dz * s; if x < 0 or z < 0 or x >= w * C or z >= h * C: return false
+		var d := R[int(z / F) * w * 2 + int(x / F)]; if d == 0: return false
+		if s >= l: return true
+		s = minf(l, s + maxf(100.0, (d - 1) * F))
+	return false
+func room(q: Vector2, k := 0) -> int: # cells to the nearest shallow place, 0 = too shallow here
+	return nets[k].room[_fcell(q)] if q.x >= x0 and q.y >= z0 and q.x < x0 + w * C and q.y < z0 + h * C else 0
+func _off(q: Vector2, k: int, top := 0.0) -> Vector2: # q itself in deep water, else the nearest deep water, if possible with an open way there
+	if room(q, k) > 0: return q
+	var R: PackedByteArray = nets[k].room; var a := Vector2i(floori((q.x - x0) / F), floori((q.y - z0) / F)); if top == 0: top = -9.2 if k else -5.5
+	for r in [28, 120]:
+		var L := PackedVector2Array()
+		for j in range(maxi(0, a.y - r), mini(h * 2, a.y + r + 1)): for i in range(maxi(0, a.x - r), mini(w * 2, a.x + r + 1)): if R[j * w * 2 + i]: L.append(Vector2(_fine(j * w * 2 + i).distance_squared_to(q), j * w * 2 + i))
+		if L.is_empty(): continue
+		L.sort()
+		for i in mini(L.size(), 80): var m := _fine(int(L[i].y)); if _deep_line(q, m, top): return m
+		return _fine(int(L[0].y))
+	return Vector2.INF
+func _deep_line(a: Vector2, b: Vector2, top: float) -> bool: # a short stretch in shallow water: the ground is lower than top everywhere
+	var n := ceili(a.distance_to(b) / 50); for i in range(0, n + 1): var q := a.lerp(b, float(i) / maxi(1, n)); if Map.height(q.x, q.y) > top: return false
 	return true
+func anchor(u: Ent, q: Vector2) -> Vector2: # the place nearest to q where a destroyer or carrier can go
+	var k := int(u.type == "cv"); if room(q, k) > 0: return q
+	var m := _off(q, k); if m != Vector2.INF: return q if Map.height(q.x, q.y) < -8 and _deep_line(q, m, -9.2 if k else -5.5) and (k == 0 or g.ops.deep(Map.local(q.x, q.y))) else m
+	var bd := 1e18; for s in Map.meta.SEA: var c := Vector2(s[0], s[1]); var e := c.distance_squared_to(q); if e < bd and room(c, k) > 0: bd = e; m = c # a click far inland
+	return m if m != Vector2.INF else wd(u.pos)
+func turn(u: Ent, des: float) -> float: # around shallows close ahead, first on one side, then on the other. Nothing free: straight on
+	for k in 9: var a := des + ((k + 1) / 2) * .35 * (u.side if k % 2 else -u.side); var p := u.pos + Vector3(sin(a), 0, cos(a)) * 160; if Map.gh(p) < -6 and Map.in_bounds(p): return a
+	return des
 func _along(k: int, i: int, j: int) -> PackedFloat64Array: # down or up the river
 	var out := PackedFloat64Array(); var s := 1 if j >= i else -1; var a := i
 	while a != j: a += s; var q := riv_pt(k, a); out.append(q.x); out.append(q.y)
 	return out
 func route(u: Ent, b: Vector2) -> PackedFloat64Array:
-	var a := wd(u.pos); if not boat(u): return sea(a, b) if a.distance_to(b) > 700 else PackedFloat64Array()
+	var a := wd(u.pos); if not boat(u): return sea(a, b, int(u.type == "cv")) if a.distance_to(b) > 700 else PackedFloat64Array()
 	var A := on_river(u); var B := [] if cell(b.x, b.y) == 1 or Map.river(b.x, b.y) == Map.NONE else riv_at(b, 900.0)
 	if not A.is_empty() and not B.is_empty() and A[0] == B[0]: return _along(A[0], A[1], B[1])
 	var out := PackedFloat64Array()
 	if not A.is_empty(): var e := riv_n(A[0]) - 1; out.append_array(_along(A[0], A[1], e)); a = riv_pt(A[0], e)
 	var to := riv_pt(B[0], riv_n(B[0]) - 1) if not B.is_empty() else b
-	if a.distance_to(to) > 700: out.append_array(sea(a, to))
+	var d := a.distance_to(to); if d > 700 and (d > 4000 or not _deep_line(a, to, -u.d.draft - .1)): out.append_array(sea(a, to, 0, -u.d.draft - .1))
 	if not B.is_empty(): out.append_array(_along(B[0], riv_n(B[0]) - 1, B[1]))
 	return out
 func next(u: Ent) -> Vector3: # where to steer now
 	if not u.routed: u.routed = true; u.pi = 0; u.path = route(u, wd(u.goal))
-	var near := 45.0 if boat(u) and Map.river(u.pos.x + Map.ox, u.pos.z + Map.oz) > Map.NONE else maxf(120, u.r * 6)
+	var riv := boat(u) and Map.river(u.pos.x + Map.ox, u.pos.z + Map.oz) > Map.NONE; var near := 45.0 if riv else 120.0; var me := wd(u.pos); var k := int(u.type == "cv")
 	while u.pi < u.path.size():
-		var q := Map.local(u.path[u.pi], u.path[u.pi + 1]); if Vector2(q.x - u.pos.x, q.z - u.pos.z).length() > near: return q
+		var q := Vector2(u.path[u.pi], u.path[u.pi + 1]); var d := q.distance_to(me); var end := u.pi + 2 >= u.path.size()
+		if d > near: # not there yet. A ship turns a little earlier when nothing is in the way, and never goes back for a corner it has passed
+			if riv or d > (900.0 if k else 400.0): return Map.local(q.x, q.y)
+			var to := wd(u.goal) if end else Vector2(u.path[u.pi + 2], u.path[u.pi + 3]); var past := u.pi > 0 and (me - q).dot(q - Vector2(u.path[u.pi - 2], u.path[u.pi - 1])) > 0
+			if not past and (end or not free_way(me, to, k)): return Map.local(q.x, q.y)
 		u.pi += 2
 	return u.goal
 func fit(u: Ent, q: Vector2) -> Vector2: # the place nearest to q that this boat can sail to
@@ -154,11 +201,11 @@ func sail(u: Ent, dt: float) -> void: # the AI at the helm
 	if u.stuck > 8:
 		if not stay and u.pos.distance_to(u.last) < 12: u.side = -u.side; u.routed = false; u.speed = -4
 		u.last = u.pos; u.stuck = 0
-func helm(u: Ent, dt: float, stop: bool) -> void: # the player's autopilot, for destroyers too
-	var q := next(u); var des := atan2(q.x - u.pos.x, q.z - u.pos.z); var look := maxf(30, u.r * 3) if boat(u) else 160.0
-	for k in 9:
-		var a := des + ((k + 1) / 2) * .35 * (u.side if k % 2 else -u.side); var p := u.pos + Vector3(sin(a), 0, cos(a)) * look
-		if (floats(u, p) if boat(u) else Map.gh(p) < -6) and Map.in_bounds(p): des = a; break
+func helm(u: Ent, dt: float, stop: bool) -> void: # the player's autopilot, for destroyers and carriers too
+	if u.type == "cv": g.ops.sail(u, dt); return
+	var q := next(u); var des := atan2(q.x - u.pos.x, q.z - u.pos.z)
+	if not boat(u): des = turn(u, des)
+	else: for k in 9: var a := des + ((k + 1) / 2) * .35 * (u.side if k % 2 else -u.side); var p := u.pos + Vector3(sin(a), 0, cos(a)) * maxf(30, u.r * 3); if floats(u, p) and Map.in_bounds(p): des = a; break
 	var df := angle_difference(u.yaw, des); u.yaw += clampf(df, -u.d.turn * dt, u.d.turn * dt); var end := Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z).length()
 	u.speed += ((0.0 if stop else u.d.spd * (.35 if absf(df) > .9 else 1.0) * clampf(end / 90, .25, 1)) - u.speed) * minf(1, dt * .4); g.ship_move(u, dt); u.stuck += dt
 	if u.stuck > 8: if not stop and u.pos.distance_to(u.last) < 12: u.side = -u.side

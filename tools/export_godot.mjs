@@ -1,5 +1,5 @@
 // Exports map, tables, layout, roads and models from the Electron game into godot/data. Usage: node tools/export_godot.mjs
-import { carve } from './carve_rivers.mjs'; import { withSea } from './sea.mjs';
+import { carve } from './carve_rivers.mjs'; import { withSea } from './sea.mjs'; import { seaWays } from './sea_ways.mjs';
 import { chromium } from 'playwright-core';
 import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -131,6 +131,6 @@ function detail() {
   for (const f in D.detail) for (const t in D.detail[f]) { const m = D.detail[f][t]; for (const n of m.nodes) { n.hi = add(n.hi); n.lo = add(n.lo); } const tri = k => m.nodes.reduce((s, n) => s + n[k][1] / 3, 0); console.log(`detail ${f} ${t}: ${tri('hi')} triangles close, ${tri('lo')} far`); }
   return [put('detail.bin', zlib.deflateSync(Buffer.concat(parts), { level: 9 })), put('detail.json', JSON.stringify({ size: at, models: D.detail }))];
 }
-const log = [put('sea.bin', zlib.deflateSync(D.seag)), put('height.bin', zlib.deflateSync(Buffer.from(H.buffer), { level: 6 })), put('cover.bin', zlib.deflateSync(Buffer.from(D.cov, 'base64'))), put('code.bin', zlib.deflateSync(Buffer.from(D.code, 'base64'))), put('map.bin', Buffer.from(D.map, 'base64')),
+const log = [put('sea.bin', zlib.deflateSync(D.seag)), put('ways.bin', seaWays(H, D.meta, Buffer.from(D.code, 'base64'))), put('height.bin', zlib.deflateSync(Buffer.from(H.buffer), { level: 6 })), put('cover.bin', zlib.deflateSync(Buffer.from(D.cov, 'base64'))), put('code.bin', zlib.deflateSync(Buffer.from(D.code, 'base64'))), put('map.bin', Buffer.from(D.map, 'base64')),
   fs.copyFileSync(path.join(root, 'src/vendor/fonts/LICENSE-OFL.txt'), path.join(out, 'font-licence.txt')), put('roads.json', JSON.stringify(roads)), put('rivers.json', JSON.stringify(rivers)), put('models.json', JSON.stringify(D.models)), ...detail(), put('meta.json', JSON.stringify({ ...D.meta, POWER: power(D.meta), DEFS: defences(D.meta, root) }))];
 console.log(log.join('\n'));

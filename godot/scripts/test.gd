@@ -93,6 +93,7 @@ func run(game) -> void:
 	if part in ["all", "special"]: await special()
 	if part in ["all", "special2"]: await special2()
 	if part in ["all", "navy"]: await navy()
+	if part in ["all", "ways"]: await ways()
 	if part in ["all", "navy2"]: await navy2()
 	if part == "shipsim": await shipsim()
 	if part in ["all", "shield"]: await shield()
@@ -264,7 +265,7 @@ func command() -> void:
 	# strikes, and following them with the camera
 	C.arm("v"); C._strike(Vector2(C.x + 30000, C.z)); await frames(5); ok("strike", g.abil.v > 0 and g.my_shots().size() > 0); g.cycle_shot(); await frames(40); ok("follow a strike", g.shot != null); await snap("command_shot"); g.shot = null
 	# badly damaged units go home by themselves, except in strict
-	C.set_auto(1); var hurt: Ent = g.make_unit("tank", 0, g.near_st(0, "hq", Vector3.ZERO).pos + Vector3(900, 0, 0), 0); hurt.pos.y = Map.gh(hurt.pos); hurt.hp = hurt.d.hp * .2; await sim(3); ok("retreat to repair", not hurt.ord.is_empty() and hurt.ord.ret)
+	C.set_auto(1); var hurt: Ent = g.make_unit("tank", 0, g.near_st(0, "hq", Vector3.ZERO).pos + Vector3(900, 0, 0), 0); hurt.pos.y = Map.gh(hurt.pos); hurt.hp = hurt.d.hp * .2; await sim(3); ok("retreat to repair", not hurt.ord.is_empty() and hurt.ord.ret, "alive %s, health %.0f of %.0f, order %s, in %s, auto %d, state %s, no way home %s" % [hurt.alive, hurt.hp, hurt.d.hp, hurt.ord, hurt.in_v, g.autonomy(0), g.state, hurt.no_ret])
 	C.set_auto(2); own = own.filter(func(q): return q.alive); from = own.map(func(q): return Vector2(q.pos.x + Map.ox, q.pos.z + Map.oz)); await sim(40); ok("free moves", moved.call() > own.size() / 2.0, "%d/%d moved" % [moved.call(), own.size()])
 	C.big = true; C.vspan = 200000.0; C._clamp_view(); C.pick_type("*"); await frames(40); await snap("command_map"); C.big = false
 
@@ -1225,6 +1226,7 @@ func navy() -> void: # island flags, landing craft with a commander and a player
 	var K: Dictionary = I.filter(func(p): return p.n == "Koh Kut")[0]; g.cmd.sel = U.duplicate(); g.cmd.sel = [v]; g.cmd.order(Vector2(K.x, K.z)); var go: Vector2 = N.wd(v.goal); ok("it heads for the beach of the island", go.distance_to(Vector2(K.x, K.z)) < 2500 and N.depth(go.x, go.y) < 4.1, "%.0f m from the flag, %.1f m deep" % [go.distance_to(Vector2(K.x, K.z)), N.depth(go.x, go.y)])
 	N.next(v); ok("by a way over the sea", v.path.size() >= 4); await snapsea("navy_out", v)
 	var last := Vector2(v.path[-2], v.path[-1]); var off := last - go; v.pos = Map.local(last.x + off.x * .0, last.y); v.pi = v.path.size(); v.last = v.pos; s = await upto(500, func(): return v.cargo.is_empty())
+	if s < 0: print("DIAG at ", N.wd(v.pos), " goal ", N.wd(v.goal), " path ", v.path, " pi ", v.pi, " speed ", v.speed, " ord ", v.ord, " job ", v.job, " stuck at ", last)
 	ok("everybody lands", s > 0 and U.all(func(u): return u.alive and u.in_v == null and Map.gh(u.pos) > .5 and N.isle(N.wd(u.pos).x, N.wd(u.pos).y) == "Koh Kut"), "%.0f s, %.0f m from the flag" % [s, N.wd(U[0].pos).distance_to(Vector2(K.x, K.z))]); await snapsea("navy_beach", v)
 	K.owner = 1; K.prog = -1.0; s = await upto(500, func(): return K.owner == 0); ok("and take the flag", K.owner == 0, "%.0f s" % s)
 	ok("nobody can drive there", g.nav.reach(U[1]).size() == 1); var home: Ent = g.make_unit("tank", 0, port.pos, 0.0); home.extra = true; ok("nor from the mainland", not K in N.reach(home)); g.cmd.sel = [home]; ok("the order says why", g.cmd.order(Vector2(K.x, K.z)) == 0 and "landing craft" in g.hud.msg_s, g.hud.msg_s)
@@ -1245,6 +1247,97 @@ func navy() -> void: # island flags, landing craft with a commander and a player
 	await snap("navy_player"); y.speed = 0; await tap(KEY_G); ok("G loads at the port", not y.cargo.is_empty(), g.hud.msg_s); var sh: Vector2 = N.shore(y, Vector2(K.x, K.z)); g._origin(sh.x, sh.y); y.pos = Vector3.ZERO; y.last = y.pos; y.yaw = atan2(K.x - sh.x, K.z - sh.y); y.speed = 0; for c in y.cargo: c.pos = y.pos
 	var had := y.cargo.size(); await tap(KEY_G); ok("G lands them on a beach", y.cargo.is_empty() and had > 0, g.hud.msg_s); await frames(5); await snap("navy_landed")
 	g.guide.put(sh.x + 100, sh.y); g._origin(A.x, A.y); y.pos = Vector3.ZERO; y.last = y.pos; g.guide.put(K.x, K.z); await tap(KEY_K); ok("the autopilot knows the way over the sea", g.guide.on and y.path.size() >= 4, g.hud.msg_s); p0 = N.wd(y.pos); await sim(120); ok("and sails", N.wd(y.pos).distance_to(p0) > 900, "%.0f m" % N.wd(y.pos).distance_to(p0)); g.redeploy()
+func ways() -> void: # around islands and other obstacles. --case=0 the net of sea ways, 1 destroyers, 2 aircraft carriers, 3 escorts, the line on the map and the autopilot, 4 vehicles, 5 the turns of units far away
+	g.S.size = 1; g.S.role = "command"; g.S.mode = "capture"; g.S.side = "th"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); g.hud.spawn_box.hide(); await frames(5); quiet(); g.cmd.set_auto(0); Engine.max_fps = 0; seed(7)
+	var C := _case(); for c in 6: if C in [-1, c]: print("--- case %d" % c); await [_ways_net, _ways_ships.bind("ship"), _ways_ships.bind("cv"), _ways_more, _ways_ground, _far_turns][c].call()
+func _long2(L: PackedFloat64Array, a: Vector2) -> float:
+	var s := 0.0
+	for i in range(0, L.size(), 2): var b := Vector2(L[i], L[i + 1]); s += a.distance_to(b); a = b
+	return s
+func _ways_net() -> void:
+	var N = g.nav; var grid := AStarGrid2D.new(); var W: int = N.w * 2; var HH: int = N.h * 2; grid.region = Rect2i(0, 0, W, HH); grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES; grid.jumping_enabled = true; grid.update()
+	for k in 2:
+		var R: PackedByteArray = N.nets[k].room; for j in HH: for i in W: grid.set_point_solid(Vector2i(i, j), R[j * W + i] == 0)
+		var n := 0; var bad := 0; var worse := []; var none := 0; var gain := 0.0; var most := 0.0; var sum := 0.0; var us := []
+		while n < 250:
+			var p := Vector2i(randi() % W, randi() % HH); var q := Vector2i(randi() % W, randi() % HH); if grid.is_point_solid(p) or grid.is_point_solid(q) or p == q: continue
+			n += 1; var a: Vector2 = N._fine(p.y * W + p.x); var b: Vector2 = N._fine(q.y * W + q.x); var t := Time.get_ticks_usec(); var L: PackedFloat64Array = N.sea(a, b, k); us.append((Time.get_ticks_usec() - t) / 1000.0); if L.is_empty(): none += 1; continue
+			var c := a
+			for i in range(0, L.size(), 2): var e := Vector2(L[i], L[i + 1]); bad += int(not N.free_way(c, e, k)); c = e
+			var G := grid.get_id_path(p, q); var o := a; var old := 0.0; var i := 0 # the way it was looked for before
+			while i < G.size() - 1:
+				var s := mini(G.size() - 1, i + 40)
+				while s > i + 1 and not N.free_way(o, N._fine(G[s].y * W + G[s].x), k): s = i + (s - i) / 2
+				i = maxi(i + 1, s); var m: Vector2 = N._fine(G[i].y * W + G[i].x); old += o.distance_to(m); o = m
+			var l := _long2(L, a); sum += l; if l > old * 1.0005 + 1: worse.append([l, old])
+			gain += old - l; most = maxf(most, old / l - 1)
+		us.sort(); ok("%s: every way is open and none is longer than before" % ["ships", "carriers"][k], bad == 0 and none == 0 and worse.is_empty(), "%d ways, %d not open, %d not found, longer %s" % [n, bad, none, worse.slice(0, 4)])
+		print("SIM  %s: ways %.1f %% shorter than before on average, %.0f %% at most; looking for one takes %.1f ms, at most %.1f" % [["ships", "carriers"][k], gain / sum * 100, most * 100, us[us.size() / 2], us[-1]]); await frames(1)
+	var P: Array = g.points.filter(func(p): return p.isl); for p in P: var u: Ent = g.make_unit("ship", 0, Vector3.ZERO, 0.0); u.extra = true; for ty in ["ship", "cv"]: u.type = ty; var c := Vector2(p.x, p.z); var q: Vector2 = N.anchor(u, c); ok("a %s ordered onto %s waits beside it" % [ty, p.n], N.room(q, int(ty == "cv")) > 0 and q.distance_to(c) < 16000, "%.1f km off" % (q.distance_to(c) / 1000))
+func _isle_ends(name: String, k: int) -> Array: # two places on both sides of an island, the line between them goes across it
+	var p: Dictionary = g.points.filter(func(q): return q.n == name)[0]; var best := []; var bl := 0.0
+	for i in 12:
+		var f := Vector2.from_angle(i * PI / 12); var E := []
+		for s in [1, -1]: for r in range(2000, 30000, 500): var q: Vector2 = Vector2(p.x, p.z) + f * r * s; if g.nav.room(q, k) > 3: E.append(q); break
+		if E.size() < 2: continue
+		var L: PackedFloat64Array = g.nav.sea(E[0], E[1], k); var l: float = _long2(L, E[0]) / E[0].distance_to(E[1]); if L.size() > 2 and l > bl: bl = l; best = E
+	return best
+func _ways_ships(ty: String) -> void:
+	var k := int(ty == "cv"); var N = g.nav
+	for name in ["Koh Chang", "Koh Kut", "Koh Kong island"]:
+		var E := _isle_ends(name, k); if E.is_empty(): ok("ways past " + name, false); continue
+		for back in 2:
+			var a: Vector2 = E[back]; var b: Vector2 = E[1 - back]; g._origin(a.x, a.y); var u: Ent = g.make_unit(ty, 0, Map.local(a.x, a.y), randf() * TAU); u.extra = true; u.last = u.pos; g.cmd.sel = [u]; g.cmd.order(b)
+			var goal: Vector2 = N.wd(u.goal); var t := 0.0; var went := 0.0; var was := a; var low := -99.0; var slow := 0.0; var plan := 0.0; var most: float = b.distance_to(a) * 4 / u.d.spd + 1500
+			while t < most and N.wd(u.pos).distance_to(goal) > 450:
+				g.step(.2); t += .2; if plan == 0: plan = _long2(u.path, a)
+				var q: Vector2 = N.wd(u.pos); went += q.distance_to(was); was = q; low = maxf(low, Map.gh(u.pos)); if t > 90 and u.speed < u.d.spd * .3: slow += .2
+				if int(t * 5) % 300 == 0: await frames(1)
+			ok("%s %s %s" % ["a carrier goes past" if k else "a destroyer goes past", name, "back" if back else "out"], t < most and u.alive and went < plan * 1.06 + 800 and slow < 60, "%.1f km sailed, the way is %.1f km, straight %.1f km, %.0f min, %.0f s slow, shallowest %.1f m" % [went / 1000, plan / 1000, a.distance_to(b) / 1000, t / 60, slow, low])
+			g.cmd.sel = []; u.alive = false; if is_instance_valid(u.node): u.node.queue_free()
+			g.step(.05)
+func _ways_more() -> void:
+	var N = g.nav; var E := _isle_ends("Koh Chang", 1); var a: Vector2 = E[0]; var b: Vector2 = E[1]; g._origin(a.x, a.y); var u: Ent = g.make_unit("ship", 0, Vector3.ZERO, 0.0); var v: Ent = g.make_unit("cv", 0, Vector3(0, 0, 1500), 0.0); for e in [u, v]: e.extra = true
+	for e in [u, v]:
+		var k := int(e.type == "cv"); g.still = false; g.cmd.sel = [e]; g.cmd.order(b); g.still = true; e.routed = false
+		for i in 2:
+			var P: PackedVector2Array = g.cmd.way(e, g.cmd.dest(e)); var wet: bool = range(1, P.size()).all(func(j): return N.free_way(P[j - 1], P[j], 0)); ok("%s: the line on the map goes around the island%s" % [e.type, "" if i else " while the battle stands still"], P.size() > 2 and wet, "%d points" % P.size())
+			g.still = false; g.step(.05); g.cmd.routes = {}
+	g.cmd.sel = [u, v]; if shots != "": g.cmd.big = true; await frames(2); g.cmd.vspan = 70000.0; g.cmd.vc = (a + b) / 2; g.cmd.map_t = 0; await frames(20); await snap("ways_map"); g.cmd.big = false
+	# an escort on the other side of the island
+	var p: Dictionary = g.points.filter(func(q): return q.n == "Koh Kut")[0]; E = _isle_ends("Koh Kut", 0); g._origin(E[0].x, E[0].y); u.pos = Vector3.ZERO; u.last = u.pos; u.ord = {}; v.pos = Map.local(E[1].x, E[1].y); v.ord = g.tr.order_at(E[1].x, E[1].y); v.ord.keep = true; v.goal = v.pos; v.routed = false; g.cmd.sel = [u]
+	g.tr.escort(u, v); var t := 0.0; while t < 5400 and Vector2(u.pos.x - v.pos.x, u.pos.z - v.pos.z).length() > 3500: g.step(.1); t += .1; if int(t * 10) % 300 == 0: await frames(1)
+	ok("an escort finds its carrier behind an island", t < 5400, "%.0f min, %.1f km apart" % [t / 60, u.pos.distance_to(v.pos) / 1000])
+	# the player's autopilot, also on a carrier
+	for ty in ["ship", "cv"]:
+		var k := int(ty == "cv"); E = _isle_ends("Koh Kut", k); g._origin(E[0].x, E[0].y); var y: Ent = u if ty == "ship" else v; y.pos = Vector3.ZERO; y.speed = 0; y.ord = {}; var had: Ent = g.player; g.player = y; y.is_player = true; g.guide.mark = {}; g.guide.put(E[1].x, E[1].y); g.guide.key(); var on: bool = g.guide.on; t = 0.0
+		while t < 5400 and g.guide.on: y.last = y.last; g.guide.update(.1); g.guide.drive(y, .1); g.match_t += .1; t += .1; if int(t * 10) % 300 == 0: await frames(1)
+		ok("the autopilot takes a %s around it" % ty, on and N.wd(y.pos).distance_to(E[1]) < 500, "%.0f min, %.1f km to go: %s" % [t / 60, N.wd(y.pos).distance_to(E[1]) / 1000, g.hud.msg_s]); y.is_player = false; g.player = had
+func _ways_ground() -> void: # straight across country, with water or a steep place right ahead
+	var there := 0; var n := 0; var sum := 0.0; var L := []
+	var tried := 0; var t0 := Time.get_ticks_msec()
+	while L.size() < 200 and Time.get_ticks_msec() - t0 < 20000:
+		var x := randf_range(-Map.hx * .8, Map.hx * .8); var z := randf_range(-Map.hz * .8, Map.hz * .8); var a := Vector2(x, z); var f := Vector2.from_angle(randf() * TAU); var d := randf_range(400, 2000); var b := a + f * d
+		if not _dry(a) or not _dry(b) or range(1, 3).any(func(i): return not _dry(a + f * i * 6)): continue
+		var hit := false; var y := Map.height(a.x, a.y)
+		for i in range(1, int(d / 16)):
+			var q := a + f * i * 16; var h := Map.height(q.x, q.y); hit = hit or h <= .6 and Map.river(q.x, q.y) == Map.NONE or h - y > 13; y = h
+		tried += 1; if hit: L.append([a, b])
+	print("SIM  %d places among %d" % [L.size(), tried]); var U := []
+	for q in L: # all at once, each on its own
+		var a: Vector2 = q[0]; var b: Vector2 = q[1]; var u: Ent = g.make_unit(["tank", "hmv"][n % 2], 0, Map.local(a.x, a.y, Map.height(a.x, a.y)), atan2(b.x - a.x, b.y - a.y)); u.extra = true; u.w = []; u.ord = g.tr.order_at(b.x, b.y); u.ord.keep = true; g.pick_goal(u); u.routed = true; u.path = PackedFloat64Array(); u.pi = 0; u.last = u.pos; n += 1; U.append(u)
+	for i in 5000:
+		g.step(.1); if i % 10: continue
+		for k in n: if L[k] != null and Vector2(U[k].pos.x + Map.ox, U[k].pos.z + Map.oz).distance_to(L[k][1]) < 25: L[k] = null; there += 1; sum += i * .1
+		if i % 100 == 0: await frames(1)
+	print("SIM  %d of %d arrive although something is in the way, after %.0f s" % [there, n, sum / maxi(1, there)]); ok("most find a way", there > n * .6)
+func _dry(q: Vector2) -> bool: var p := Map.local(q.x, q.y); return Map.in_bounds(p) and Map.height(q.x, q.y) > 1.2 and Map.river(q.x, q.y) == Map.NONE and absf(Map.height(q.x + 8, q.y) - Map.height(q.x - 8, q.y)) < 5 and absf(Map.height(q.x, q.y + 8) - Map.height(q.x, q.y - 8)) < 5
+func _far_turns() -> void: # units come and go in every step: nobody far away may lose its turn for good
+	var u: Ent = post("tank", 0, Vector3(0, 0, 60000)); var had: Array = g.ents.duplicate(); var pad := []; for i in 3: pad.append(post("inf", 0, Vector3(20 + i * 10, 0, 60000)))
+	var most := 0.0
+	for i in 90: # the number of units before it shrinks by one while the count of steps grows by one
+		var k := 2 - i % 3; g.ents.assign(had.filter(func(e): return e != u) + pad.slice(0, k) + [u]); g.step(.05); most = maxf(most, u.due)
+	ok("nobody far away misses its turn", g.far_off(u) and most < .16, "waited %.2f s at most" % most)
 func snapsea(n: String, u: Ent) -> void:
 	if g.state == "cmd": var q: Vector2 = g.nav.wd(u.pos); g.cmd.look(q.x, q.y); g.cmd.d = 220
 	g.terrain_wait() if g.has_method("terrain_wait") else await frames(40)

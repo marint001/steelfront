@@ -17,7 +17,7 @@ Both lists of 2026-12-27 are in 0.29.0, the temples in 0.30.0 and 0.31.0. **In w
 
 - **Houses in front of other weapons:** only the missile posts shoot over houses. Anti-tank guns, tanks and carriers with TOW or Kornet still hit houses in between; `Map.los` knows only the ground.
 - **Research:** one project at the start, one more for each of two research centres, so three at most. The owner first believed it was four and wants to keep it for now.
-- **Parts of the rules in C++** (GDExtension): built on 2026-12-28 on the branch `cpp`, which the owner wanted to be separate; not merged into `two-player` yet. 256 per side: 37 to 51 fps at 1x, 23 to 46 at 2x. Results, rules and open points (one crash without explanation, units that do not look for a way around): `docs/CPP.md`.
+- **Parts of the rules in C++** (GDExtension): built on 2026-12-28 on the branch `cpp`, which the owner wanted to be separate; not merged into `two-player` yet. 256 per side: 37 to 51 fps at 1x, 23 to 46 at 2x. Results, rules and open points (one crash without explanation): `docs/CPP.md`.
 - **Still faster large battles:** what way 1 did not win, and why, is in the section about 0.26.0. Drawing on its own processor (`rendering/driver/threads/thread_model=2`) made a large battle 27.1 → 20.1 ms per picture, but Godot 4.8 crashes with it (`--test=emcon --case=2`, every time) and calls it experimental itself. Try it again with a newer Godot; it needs one line in `project.godot`.
 - **Rare misses of guided rockets:** about one run in four of `weapons --case=1` has one ATACMS or GMLRS of 30 that lands 15 to 20 m off (median 1.3 m). 0.25.0 does the same. The owner's rule is 5 m. Perhaps a tree or a house in front of the random place stops it (`col.shot`); not examined yet.
 
@@ -233,6 +233,19 @@ Tested on 2026-12-27: the whole self-test after step 1 and after step 2, compare
 6. Fighting as one unit, and both together against the AI.
 
 **Must not suffer:** the game alone. No network code runs without a second player, old saves keep loading, and the whole self-test of the Godot version runs after steps 1 and 2, because these touch the existing game. `stepperf --both` before and after for the speed.
+
+## Ways around islands and other obstacles (branch `cpp`, after 0.34.0, no new version number yet)
+
+Asked on 2026-12-28: units should find a way around, and a ship with an island in between should take the fastest way. Tests: `--test=ways --case=0..5`.
+
+- **Ships and carriers.** `tools/sea_ways.mjs` (called by the export, also runs alone) writes `data/ways.bin`: every corner of the deep water and which corners see each other, once for destroyers and boats and once for carriers (10 m deep, 200 m around as well), in cells of 250 m: with 500 m the channel north of Koh Chang (9 m deep, for destroyers only) was closed. `nav.sea(a, b, k)` joins the start and the end to them and gets the shortest way; `k = 1` for carriers. All deep water is equally fast, so the shortest way is the fastest. Looking for one takes under 15 ms.
+- Before, destroyers had a rough way (on average only .4 % longer, at most 8 %, but around Koh Chang 62 km instead of 52), but **carriers had none**: they steered straight at the goal and looked 1.2 km ahead. Now `ops.sail` follows `nav.next`, and the autopilot (K) steers carriers too.
+- `nav.next` turns a little early when the next stretch is free and never goes back for a corner. Escorts take the sea route as soon as land is in between, not only from 5 km on.
+- An order onto land or into shallow water goes to the nearest deep water (`nav.anchor`). The line on the maps and in the 3D view shows the real way of ships, also while the battle stands still.
+- Carriers used to crawl near their port; now they really sail at 15 m/s. That showed two older mistakes, both corrected in `airops.gd`: planes missed the landing deck, which moves sideways (`side` in `_final`), and planes on the deck slid off it (`_carry`). A carrier without orders also got a new random goal every 35 s; now it gets there first (`cruise`). Destroyers without orders still change their goal that often.
+- **Vehicles and soldiers.** The way around water and steep ground right ahead (`drive`) was dead code: `if free: break; turn` on one line, the turn belonged to the `if`. With something in the way across country 34 of 99 vehicles arrived, now 84 of 98. The same mistake was in `ai_ship` and `guard`; ships now use `nav.turn`, which tries both sides.
+- **Units far away that froze** (older, since the far steps of 0.26.0): who gets its turn was decided by its place in the list, and when units came and went in every step the place moved along and the turn never came. Now nobody waits longer than three steps (`u.due` in `step`, `--test=ways --case=5`).
+- Ships are calculated in every step. Only ground units, planes, helicopters and missiles far away are calculated every third step (`far_off`, `far_shot`).
 
 ## Flight plans, lighter fast forward (after 0.34.0, no new version number yet)
 
@@ -609,7 +622,7 @@ Tank guns, unguided rockets and the launchers of Thailand and Cambodia are close
 ## Boats and islands (0.16.0; `src/js/navy.js`, `detail_sea.js`, `scripts/navy.gd`; tests `--test=navy`, `navy2`)
 
 - **Units.** `lcu` landing craft (`hold` 26: soldier 1, truck 4, tank 8; Cold War version 18), `rboat` river boat, `usv` sea drone (modern only, no tickets). A unit with `draft` is a boat: it sails up rivers and close to a beach. Destroyers and carriers stay in deep water. Boats use `nav.move`, `nav.sail` and `nav.goal`, never the code for ships.
-- **The way.** `data/sea.bin` (from the export) has a byte for every 500 m: deep sea, or the land of an island flag. `nav.sea(a, b)` finds a way around coasts with it, also for destroyers and the autopilot (K), which now steers ships and boats. A river is a line that boats follow; most rivers do not reach the sea, so a boat stays on its river.
+- **The way.** `data/sea.bin` (from the export) has a byte for every 500 m: deep sea, or the land of an island flag. `nav.sea(a, b)` finds the shortest way around coasts (since the branch `cpp` with `data/ways.bin`), also for destroyers and the autopilot (K), which now steers ships and boats. A river is a line that boats follow; most rivers do not reach the sea, so a boat stays on its river.
 - **Island flags** exist in Godot only (`ISLES` in `navy.js`; `isl` on the point). `nav.reach(u)` lists the flags a unit can drive to: use it instead of `g.points` for units on the ground. An island gets supplies while its owner has a working port. With progression on they start neutral. A flag on an island needs a beach that opens to the deep sea.
 - **Landing.** `nav.call_up` brings units and craft together at the nearest beach, `nav.land` puts them ashore. The AI loads at its port (paid like other units), picks an island and lands there.
 - **Sea drones.** Damage 2,800 to 3,100: two sink a destroyer. How ships defend themselves: see "Drones against ships".

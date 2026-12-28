@@ -78,7 +78,7 @@ Both parts joined, 2026-12-28, i5-13400F, RTX 3050, nothing else running. One st
 - Fail now and then, on the version before too: `far 0`, `air` (a carrier plane that does not come back in time: 1 of 10 before, 2 of 10 now), `travel 0` (1 of 10 before, 0 of 10 now), `weapons 7`, `unseen 1`. `maps` needs the PC for itself.
 - An unknown part name reports PASS without testing anything.
 
-**Found in the rules, not changed, the owner has to decide:** in `if _free(u, q): break; des += .6 * u.side` (`drive` and `ai_ship` in `game.gd`, `guard` in `transport.gd`) the last part belongs to the `if` and is never reached. So units do not look for a way around steep ground or water there, they only turn when they are stuck. Units also never pushed each other apart, for the same reason.
+**Found in the rules and corrected on 2026-12-28 (the owner said yes):** in `if _free(u, q): break; des += .6 * u.side` (`drive` and `ai_ship` in `game.gd`, `guard` in `transport.gd`) the last part belongs to the `if` and is never reached. So units do not look for a way around steep ground or water there, they only turned when they were stuck. Now they do, see "Ways around islands and other obstacles" in `docs/HANDOFF.md`. Not corrected: units never pushed each other apart, for the same reason.
 
 ### A, the ground
 

@@ -856,7 +856,7 @@ func drive(u: Ent, dt: float, stop: bool, slow: float, _staying := true) -> void
 	if not same: u.wa = des; u.wa_x = wx_; u.wa_z = wz_
 	for k in 0 if same else 7:
 		if k > 0: u.wa = INF
-		var q := u.pos + Vector3(sin(des), 0, cos(des)) * 16; if _free(u, q): break; des += .6 * u.side
+		var a := des + .6 * k * u.side; if _free(u, u.pos + Vector3(sin(a), 0, cos(a)) * 16): des = a; break # around water and steep places, always on the same side
 	u.av_t -= dt; if u.av_t <= 0: col.steer(u, des, minf(dd, sqrt(dx * dx + dz * dz)), road)
 	if u.av < 100: des = u.av
 	var sp: float = 0.0 if stop else u.d.spd * slow * (.45 if dd < 30 else 1.0) * (1.25 if road and u.kin != "inf" else 1.0); if u.ord.has("grp") and not u.is_player: sp = cvy.pace(u, sp)
@@ -949,7 +949,7 @@ func ai_ship(u: Ent, dt: float) -> void:
 	var rest: bool = tr.rests(u); if u.goal == Vector3.INF or not rest and Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z).length() < 200: pick_goal(u)
 	var gt: Ent = u.sh.deck if not u.sh.is_empty() and u.sh.deck != null else u.tgt; if gt != null and gt.alive: aim_at(u, gt.center())
 	var to: Vector3 = nav.next(u); var des := atan2(to.x - u.pos.x, to.z - u.pos.z)
-	for k in 7: var q := u.pos + Vector3(sin(des), 0, cos(des)) * 160; if Map.gh(q) < -6 and Map.in_bounds(q): break; des += .5 * u.side
+	des = nav.turn(u, des)
 	if not rest: u.yaw += clampf(angle_difference(u.yaw, des), -u.d.turn * dt, u.d.turn * dt)
 	u.speed += ((0.0 if rest else u.d.spd * (tr.pace(u) if absf(angle_difference(u.yaw, des)) < .6 else .6)) - u.speed) * dt * .3; ship_move(u, dt); u.stuck += dt # full speed, slower through a sharp turn
 	if u.stuck > 10: if not rest and u.pos.distance_to(u.last) < 20: pick_goal(u); u.side = -u.side
@@ -1465,7 +1465,7 @@ func step(dt: float) -> void:
 		if not u.alive or u.in_v != null: continue
 		dt = dt1; turn += 1
 		if few and u.tgt == null and (far_off(u) if live.size() != most or F[k] == 1 else F[k] == 2 and u.quiet_t < match_t and not mis.jobs.has(u) and not pln.busy(u)):
-			u.due += dt; if (tick + turn) % each != 0: continue
+			u.due += dt; if (tick + turn) % each != 0 and u.due < dt * each - .001: continue # its place in the list moves when others come and go: it never waits longer than that
 			dt = u.due; u.due = 0.0
 		elif u.due > 0: dt += u.due; u.due = 0.0
 		if not u.fall.is_empty(): haul.falling(u, dt); if u.alive: sync(u, dt); continue

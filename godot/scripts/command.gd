@@ -169,7 +169,10 @@ func dest(u: Ent) -> Vector2: # where it is going in world metres, INF when it s
 	return Vector2(u.goal.x + Map.ox, u.goal.z + Map.oz)
 func way(u: Ent, D: Vector2) -> PackedVector2Array: # from the unit to D, along the road it takes
 	var a := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); var L := PackedVector2Array([a]); var R := PackedFloat64Array(); var from := 0
-	if u.dom == "ground" and u.routed: R = u.path; from = u.pi
+	if u.dom in ["ground", "sea"] and u.routed: R = u.path; from = u.pi
+	elif u.dom == "sea" and g.still:
+		if not routes.has(u) or routes[u][0] != D: routes[u] = [D, g.nav.route(u, D)]
+		R = routes[u][1]
 	elif u.dom == "ground" and g.still: # it looks for its road when the battle goes on; show it already
 		if not routes.has(u) or routes[u][0] != D: routes[u] = [D, g.bri.way(a, D, u.off or (u.kin == "inf" and a.distance_to(D) <= 2000), u.kin == "inf", g.city.ban(0))[0]]
 		R = routes[u][1]
@@ -269,9 +272,7 @@ func order(w: Vector2, tgt: Ent = null, beat := false) -> int: # beat: patrol ar
 		if tgt == null and L.size() > 1: p += Vector2(i % side - (side - 1) / 2.0, i / side - (side - 1) / 2.0) * gap
 		if tgt == null and F.has(u): var fp: Vector2 = F[u][0]; if Map.height(fp.x, fp.y) >= .4 and Map.cell(fp.x, fp.y) & 16 and not Map.wet(Map.local(fp.x, fp.y)): p = fp
 		if tgt == null and u.dom == "ground" and g.nav.isle(p.x, p.y) != g.nav.isle(u.pos.x + Map.ox, u.pos.z + Map.oz): isle = true; continue
-		if tgt == null and u.dom == "sea" and not g.nav.boat(u) and (Map.height(p.x, p.y) > -8 if u.type != "cv" else not g.ops.deep(Map.local(p.x, p.y))):
-			var bd := 1e18; var c := p
-			for q in Map.meta.SEA: var e := c.distance_squared_to(Vector2(q[0], q[1])); if e < bd and (u.type != "cv" or g.ops.deep(Map.local(q[0], q[1]))): bd = e; p = Vector2(q[0], q[1])
+		if tgt == null and u.dom == "sea" and not g.nav.boat(u): p = g.nav.anchor(u, p)
 		if tgt == null and u.dom == "ground" and (Map.height(p.x, p.y) < .4 or Map.cell(p.x, p.y) & 16 == 0): dry = true; continue
 		if beat: n += 1 if T.patrol(u, p) else 0; continue
 		u.ord = T.order_at(p.x, p.y, tgt); u.ord.stay = true; if F.has(u): u.ord.grp = F[u][1]

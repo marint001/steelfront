@@ -19,8 +19,9 @@ const LOW := 25.0        # speed on the ground that is still taxiing, m/s
 var g; var gl := {}; var fl := {}; var run := {}; var dirs := {}; var retry := {}; var line: MeshInstance3D; var line_t := 0.0; var hint_t := 0.0
 # gl: base: its aircraft on the ground, fl: on final, run: who has the runway
 
+var pose := {} # carrier: where it was a step ago, for the aircraft on its deck
 func clear() -> void:
-	gl = {}; fl = {}; run = {}; dirs = {}; retry = {}; bth = {}; gone = [{}, {}]
+	gl = {}; fl = {}; run = {}; dirs = {}; retry = {}; bth = {}; gone = [{}, {}]; pose = {}
 	if is_instance_valid(line): line.queue_free()
 	line = null
 func cv(b: Ent) -> bool: return b.unit
@@ -216,7 +217,13 @@ func update() -> void: # once a step
 		else: gl[b] = [u]
 		if u.op.st == "final": if fl.has(b): fl[b].append(u)
 		else: fl[b] = [u]
+	var was := pose; pose = {}
+	for b in gl: if cv(b): _carry(b, was)
 	for b in run.keys(): if not run[b].alive or not run[b].op.get("rw", false) or not is_same(run[b].op.b, b): run.erase(b)
+func _carry(b: Ent, was: Dictionary) -> void: # aircraft on the deck go where the ship has gone since the last step
+	var at := Vector3(b.pos.x + Map.ox, 0, b.pos.z + Map.oz); pose[b] = [at, b.yaw]; if not was.has(b): return
+	var o := Vector3(was[b][0].x - Map.ox, 0, was[b][0].z - Map.oz); var turn := angle_difference(was[b][1], b.yaw); if o.distance_squared_to(Vector3(b.pos.x, 0, b.pos.z)) > 1e6: return
+	for u in gl[b]: var d: Vector3 = (Vector3(u.pos.x, 0, u.pos.z) - o).rotated(Vector3.UP, turn); u.pos.x = b.pos.x + d.x; u.pos.z = b.pos.z + d.z; u.yaw += turn; _fwd(u)
 func _on(u: Ent) -> bool: var p := here(u); return p.y < HOLD - 12 if not cv(u.op.b) else u.op.st in ["taxi", "roll", "in"] and u.op.get("rw", false)
 func _togo(u: Ent) -> float: return (touch_at(u.op.b) - u.pos).dot(ahead(u.op.b)) # metres to the touchdown
 func _take(u: Ent, land: bool) -> bool: # is the runway mine?
@@ -311,8 +318,9 @@ func _final(u: Ent, dt: float) -> void:
 	if D < 1000 and not o.get("rw", false) and not (ok(b) and _take(u, true)) or o.t > 150: _again(u); return
 	var c := T - h * maxf(D - (1100.0 if big(u.d) else 650.0), -600.0); c.y = gr + maxf(0, D - (1100.0 if big(u.d) else 650.0)) * SLOPE
 	var off := Vector3(u.pos.x - T.x, 0, u.pos.z - T.z); off -= h * off.dot(h); var want := gr + maxf(0, D) * SLOPE; var des := h * 420 - off; des.y = clampf((want - u.pos.y) * .9 - 420 * SLOPE * signf(maxf(0, D)), -110, 90) # back to the middle, down the slope
+	var side := Vector3.ZERO; if cv(b): side = (b.vel - h * b.vel.dot(h)) * 420.0 / maxf(40, u.speed); des += side # the landing deck is not in line with the ship: it moves sideways
 	if D > 2500: des = c - u.pos; if u.pos.y < Map.ghw(u.pos + u.vel * 3) + 60: des.y = absf(des.length()) * .2
-	if u.pos.y < gr + 5: des = h * 420 - off; des.y = -maxf(6.0, (u.pos.y - gr) * 7) # flare
+	if u.pos.y < gr + 5: des = h * 420 - off + side; des.y = -maxf(6.0, (u.pos.y - gr) * 7) # flare
 	glide(u, des.normalized(), lerpf(vr(u) * 1.02, u.d.minSpd * 1.25, clampf((D - 900) / 2500, 0, 1)), dt, 14.0)
 	if D < 900 and off.length() > (12.0 if cv(b) else 24.0): _again(u); return
 	if cv(b) and D < 8 and D > -60 and u.pos.y < gr + 4: u.pos.y = gr
@@ -511,6 +519,7 @@ func near_port(u: Ent) -> float: # how close to a port the yard can work on it
 func cruise(u: Ent) -> Vector3: # where a carrier goes by itself: deep water on its own side, off the port when badly hit
 	var p: Ent = g.near_st(u.team, "port", u.pos)
 	if u.hp < u.d.hp * .6 and p != null and berth(p) != Vector2.INF: return Vector3(p.pos.x + berth(p).x, 0, p.pos.z + berth(p).y)
+	if u.goal != Vector3.INF and u.stuck <= 40 and u.goal.distance_to(u.pos) > 1500 and deep(u.goal): return u.goal # it gets there first
 	for i in 60:
 		var q: Array = Map.meta.SEA[randi() % int(Map.meta.SEA_N)]; var w := Map.local(q[0], q[1]); var d := w.distance_to(u.pos)
 		if d < 3000 or d > 40000 or not deep(w): continue
@@ -525,14 +534,14 @@ func sail(u: Ent, dt: float) -> bool:
 	if d < 400:
 		if u.ord.is_empty() and u.hp >= u.d.hp * .6 and (not g.hq.led(u.team) and u.team == 1 or g.autonomy(u.team) == 2) or not u.ord.is_empty() and u.ord.pat > 0: g.pick_goal(u) # in Balanced a carrier keeps station
 		u.speed = move_toward(u.speed, 0, .4 * dt); g.ship_move(u, dt); return true
-	var des := atan2(to.x, to.y); var free := false
+	var w: Vector3 = g.nav.next(u); to = Vector2(w.x - u.pos.x, w.z - u.pos.z); var near := to.length(); var des := atan2(to.x, to.y); var free := false # around islands, in deep water
 	for k in 13:
 		var a: float = des + .25 * ceilf(k / 2.0) * (1 if k % 2 else -1) * u.side; free = true
-		for r in [300.0, 700.0, 1200.0]: if r < d + 300 and Map.gh(u.pos + Vector3(sin(a), 0, cos(a)) * r) > -9.5: free = false; break
+		for r in [300.0, 700.0, 1200.0]: if r < near + 300 and Map.gh(u.pos + Vector3(sin(a), 0, cos(a)) * r) > -9.5: free = false; break
 		if free: des = a; break
 	if not busy(u): u.yaw += clampf(angle_difference(u.yaw, des), -u.d.turn * dt, u.d.turn * dt)
 	u.speed = move_toward(u.speed, u.d.spd * (g.tr.pace(u) if absf(angle_difference(u.yaw, des)) < .6 else .3), .4 * dt); g.ship_move(u, dt); u.stuck += dt
-	if u.stuck > 40: if u.pos.distance_to(u.last) < 30: g.pick_goal(u); u.side = -u.side
+	if u.stuck > 40: if u.pos.distance_to(u.last) < 30 and not u.is_player: g.pick_goal(u); u.side = -u.side
 	if u.stuck > 40: u.last = u.pos; u.stuck = 0
 	return true
 func station(u: Ent) -> Vector3: # where an AWACS circles: about 50 km from the nearest enemy flag or base, not next to another one

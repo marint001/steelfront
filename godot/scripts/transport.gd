@@ -397,7 +397,7 @@ func guard(u: Ent, dt: float) -> bool: # steers an escort. False when it has no 
 		to = v.pos + Vector3(k.x, 0, k.y).rotated(Vector3.UP, F.axis) * f; if Map.gh(to) < -7: break
 	if Map.gh(to) >= -7: to = g.cvy.deep(u, v)
 	u.ord.x = to.x + Map.ox; u.ord.z = to.z + Map.oz; u.goal = to; var q := Vector2(to.x - u.pos.x, to.z - u.pos.z); var d := q.length(); var des: float; var sp: float
-	if d > 5000: # far away: along the sea route
+	if d > 5000 or d > 900 and not g.nav.free_way(g.nav.wd(u.pos), g.nav.wd(to)): # far away or an island in between: along the sea route
 		if u.path.size() < 2 or Map.local(u.path[-2], u.path[-1]).distance_to(to) > 2500: u.routed = false
 		var w: Vector3 = g.nav.next(u); des = atan2(w.x - u.pos.x, w.z - u.pos.z); sp = u.d.spd
 	elif d < 900 and v.speed > 2: # on station: steer for a point ahead of the place and hold it with the engine, also when it is too far ahead
@@ -409,7 +409,7 @@ func guard(u: Ent, dt: float) -> bool: # steers an escort. False when it has no 
 		var o := Vector2(u.pos.x - e.pos.x, u.pos.z - e.pos.z); var room := 600.0 if e.type == "cv" else 380.0; var od := o.length(); if od < room and od > 1: push += o / od * (1.0 - od / room) * 2.0
 	if push != Vector2.ZERO: var h := Vector2(sin(des), cos(des)) + push; if h.length() > .1: des = atan2(h.x, h.y)
 	if u.tgt and u.tgt.alive: g.aim_at(u, u.tgt.center())
-	for i in 7: var c := u.pos + Vector3(sin(des), 0, cos(des)) * 160; if Map.gh(c) < -6 and Map.in_bounds(c): break; des += .5 * u.side
+	des = g.nav.turn(u, des)
 	u.yaw += clampf(angle_difference(u.yaw, des), -u.d.turn * dt, u.d.turn * dt); u.speed += (sp - u.speed) * dt * .3; g.ship_move(u, dt); u.stuck += dt
 	if u.stuck > 10: if d > 400 and u.pos.distance_to(u.last) < 20: u.side = -u.side
 	if u.stuck > 10: u.last = u.pos; u.stuck = 0
