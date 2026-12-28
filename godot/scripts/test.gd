@@ -4759,7 +4759,87 @@ func native() -> void: # the library loads, and every function in it gives the s
 	var C := _case(); if C < 0 or C < 10: await native_map(C)
 	if C < 0 or C >= 10: await native_units(C)
 func native_map(_c: int) -> void: pass # cases 0 to 9: the ground, sf_map.cpp
-func native_units(_c: int) -> void: pass # cases 10 to 19: units and projectiles, sf_units.cpp
+func native_units(c: int) -> void: # cases 10 to 19: units and projectiles, sf_units.cpp
+	if Native.there(): # a battle of 128 on each side, looked at every few steps. Each case about half a minute
+		for i in 1: if c in [-1, 10 + i]: await [_nat_lists][i].call()
+		if c in [-1, 19]: await _twice()
+var clocks := {} # {part of the game: {number in it: value}}: all timers and counters as they were before the first battle
+func _clocks() -> void: # new_match does not start all of them again, so without this two battles never go the same way
+	if clocks.is_empty():
+		for q in [g] + g.get_property_list().filter(func(v): return v.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and v.type == TYPE_NIL).map(func(v): return g.get(v.name)):
+			if not q is Object or q.get_script() == null: continue
+			var D := {}; for v in q.get_property_list(): if v.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+				var x = q.get(v.name); var L: Array = x if x is Array else x.values() if x is Dictionary and x.size() < 12 else [x]; if L.all(func(y): return y is float or y is int or y is bool): D[v.name] = x.duplicate() if x is Array or x is Dictionary else x
+			clocks[q] = D
+	for q in clocks: for n in clocks[q]: var x = clocks[q][n]; q.set(n, x.duplicate() if x is Array or x is Dictionary else x)
+func _battle(sz: int) -> void: # a battle of two computers with the same chance every time. No frames in between, they use up random numbers too
+	g.set_process(false); g.hud.menu.hide(); g.S.prog = false; g.S.size = sz; g.S.start = 10; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.S.side = "th"
+	_walls(); g.col.tiles.clear(); _clocks(); g._origin(0, 0); seed(5); g.start(); g._origin(0, 0); g.cam.position = Vector3(0, 9000, 0); g.cmd.set_auto(2); g.set_process(false)
+func _walls() -> void: for k in g.col.wait.keys(): g.col.tile(k) # the walls of houses are made by other threads: wait for them, or the speed of the PC decides
+func _sum() -> Array: # where everybody is and how he is
+	var L := []; for e: Ent in g.ents: L.append([e.type, e.pos.x + Map.ox, e.pos.y, e.pos.z + Map.oz, e.hp, e.yaw, e.tgt.type if e.tgt != null else "", e.t, e.gt, e.goal, e.op.get("st"), e.due, e.speed, e.path.size(), e.av_t])
+	for p in g.projs: L.append([p.w.key, p.pos.x + Map.ox, p.pos.y, p.pos.z + Map.oz])
+	return L
+var NU = null; var bad := {}; var tried := {}
+func _both(on: bool) -> void: g.nat = NU if on else null
+func _same(n: String, a, b, info := "") -> void: # counts what is not equal
+	tried[n] = tried.get(n, 0) + 1
+	if a != b: bad[n] = bad.get(n, 0) + 1; if bad[n] < 4: print("SIM %s: GDScript %s, C++ %s  %s" % [n, str(a).left(300), str(b).left(300), info])
+func _fresh_lists() -> void: # both kinds of lists of this moment
+	for on in [false, true]: _both(on); g.big_t = 0.0; g._sort_big(0.0); if not on: g._cells()
+func _judge(L: Array) -> void: for n in L: ok(n, bad.get(n, 0) == 0 and tried.get(n, 0) > 0, "%d of %d different" % [bad.get(n, 0), tried.get(n, 0)])
+func _nat_lists() -> void: # who is far, who is near whom, who sees whom, who holds a flag
+	NU = g.nat_; Native.use(true); await _battle(128); for i in 300: g.step(.1)
+	for turn in 60:
+		await frames(1); for i in 7: g.step([.1, .05, .025][turn % 3])
+		if turn % 9 == 4: var o: Ent = g.live[randi() % g.live.size()]; g._origin(o.pos.x + Map.ox, o.pos.z + Map.oz) # the origin moves
+		if turn % 9 == 6: for v in g.live: if not v.cargo.is_empty() and not v.is_player and v.dom == "ground": g.tr.unload_all(v, true); break # soldiers get out
+		if turn % 9 == 7: for e in g.live: if e.unit and randf() < .03: g.kill(e, null)
+		if turn % 9 == 8: for k in 5: var e: Ent = g.make_unit(["tank", "inf", "heli", "aa", "jet"][k], k % 2, g.live[randi() % g.live.size()].pos + Vector3(30, 20, 0), 0.0); e.radar = k == 3
+		g.cam.position = g.live[randi() % g.live.size()].pos + Vector3(0, 30, 0) if turn % 2 == 0 else Vector3(0, 9000, 0)
+		var A: Array = g.ents.filter(func(e): return e.alive and e.in_v == null); var B: Array = NU.living(g.ents); _same("living units", A, B); g.live = B; _same("dead ones left", g.ents.any(func(e): return not e.alive and e.unit and not e.is_player), NU.gone(g.ents))
+		var gd: Dictionary; _both(false); g.grid = {}; g._cells(); gd = g.grid; var gn: Dictionary = NU.grid(g.live); _same("squares", gd, gn); _same("their order", gd.keys(), gn.keys()); _fresh_lists()
+		var F: PackedByteArray = NU.far(g.live, g.cam.position, g.UNSEEN); var k := -1
+		for u: Ent in g.live:
+			k += 1; if u.tgt != null: continue
+			_same("who is far away", g.far_off(u), g.far_off(u) if F[k] == 1 else F[k] == 2 and u.quiet_t < g.match_t and not g.mis.jobs.has(u) and not g.pln.busy(u), u.type)
+		for i in 40:
+			var u: Ent = g.live[randi() % g.live.size()]; var t := randi() % 2; var p: Vector3 = u.pos + g.fx.rv(6000); var r: float = [300.0, 2000.0, 9000.0, 20000.0][i % 4]; var R := []; for on in [false, true]: _both(on); R.append(g.around(t, p, r))
+			_same("who is around", R[0], R[1]); R = []; for on in [false, true]: _both(on); R.append(NU.alone(t, p, Map.ox, Map.oz) if on else not range(-1, 2).any(func(x): return range(-1, 2).any(func(z): return g.big[t].has(Vector2i(floori((p.x + Map.ox) / 5000) + x, floori((p.z + Map.oz) / 5000) + z)))))
+			_same("nobody around", R[0], R[1])
+			if u.unit: # those who could see it
+				var w := randi() % 3; var f: float = [1.0, 2.25, INF][i % 3]; var at := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); var L := []; for q in g.sides[t].size(): if not g.pp[t][q].distance_squared_to(at) > g.pr[t][w][q] * f: L.append(g.sides[t][q])
+				_same("who could see it", L, NU.seers(t, w, at, f))
+		var sp: Array = g.spotted; var con: Dictionary = g.fog.contacts; var R := []; var i0: int = g.spot_i
+		for on in [false, true]: _both(on); g.spotted = [{}, {}]; g.fog.contacts = {}; g.spot_i = i0; for q in 12: g._spot(0.0); if q == 11: R.append(g.spotted)
+		_same("who is spotted", R[0], R[1]); g.spotted = sp; g.fog.contacts = con
+		for e: Ent in g.live:
+			if e.unit: continue
+			R = []; for on in [false, true]: _both(on); R.append(g.fog._in_sight(e, 1 - e.team))
+			_same("which building is seen", R[0], R[1], e.type)
+		for u: Ent in g.live:
+			if u.w.is_empty() or not u.op.is_empty() or randf() < .5: continue
+			var s := randi(); var old := [u.tgt, u.lk, u.los]; R = []
+			for on in [false, true]: _both(on); seed(s); u.tgt = old[0]; u.lk = old[1]; u.los = old[2]; g.pick_target(u); R.append([u.tgt, u.lk, u.los, randi()])
+			_same("chosen target", R[0], R[1], u.type); u.tgt = old[0]; u.lk = old[1]; u.los = old[2]
+		R = []; for on in [false, true]: _both(on); g.grid = gn if on else gd; R.append(g._holders())
+		_same("soldiers at flags", R[0], R[1]); tried["at flags"] = tried.get("at flags", 0) + Array(R[0]).filter(func(n): return n != 0).size()
+		var S := [g.spotted[0].duplicate(), g.spotted[0].duplicate()]; for e in S[0].keys(): if not e.alive: S[0].erase(e)
+		NU.bury(S[1]); _same("the dead are not spotted", S[0], S[1]); _both(true); g._cells()
+	print("SIM somebody at a flag %d times" % tried["at flags"]); _judge(["living units", "dead ones left", "squares", "their order", "who is far away", "who is around", "nobody around", "who could see it", "who is spotted", "which building is seen", "chosen target", "soldiers at flags", "the dead are not spotted"])
+func _twice() -> void: # the whole battle in GDScript and in C++: everybody is at the same place after every step, with the same health, target and timers
+	var R := []; var w: bool = Native.want; var n := 700; var took := []
+	for way in [false, true]:
+		Native.use(way); await _battle(128); var S := []; var T := Time.get_ticks_msec()
+		for i in n:
+			if i % 40 == 20: var u: Ent = g.live[i * 7 % g.live.size()]; g.cam.position = u.pos + Vector3(0, 60, 0) # near to somebody, then far from everybody
+			if i % 40 == 0: g.cam.position = Vector3(0, 9000, 0)
+			if i % 100 == 99: var u: Ent = g.live[i * 11 % g.live.size()]; g._origin(u.pos.x + Map.ox, u.pos.z + Map.oz)
+			_walls(); g.step([.1, .1, .05][i / 100 % 3]); S.append(_sum())
+		R.append(S); took.append((Time.get_ticks_msec() - T) / 1000.0); await frames(1)
+	Native.use(w); var at := -1; for i in n: if hash(R[0][i]) != hash(R[1][i]): at = i; break
+	ok("the same battle in C++", at < 0, "%d steps, %d units and projectiles at the end, %.0f and %.0f s" % [n, R[0][-1].size(), took[0], took[1]] if at < 0 else "differs from step %d on" % at)
+	if at >= 0: var A: Array = R[0][at]; var B: Array = R[1][at]; var k := 0; for i in mini(A.size(), B.size()): if A[i] != B[i] and k < 6: k += 1; print("SIM  ", A[i], "  ", B[i])
 
 # ---------------- a second commander, scripts/hq.gd ----------------
 func two() -> void: # a person commands Red, with orders as data. Cases can run at the same time: 0 orders, 1 supply, research, defences, 2 strikes and plans, 3 a battle of two commanders, 4 the buttons on the other PC
