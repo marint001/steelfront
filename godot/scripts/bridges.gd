@@ -130,7 +130,8 @@ func _line(P: Array[Vector2], id: Array[int], it: Array) -> Array:
 	return [L, H]
 func leg(a: Vector2, b: Vector2, ban := 0) -> Vector2: # straight from a to b: rivers to ford, and metres to add for water and for land it must not enter
 	var D := a.distance_to(b); if D < 1: return Vector2.ZERO
-	looked += D; var n := ceili(D / 100.0); var sea := 0; var worst := 0; var bad := 0; var hit := {}; var step := D / n
+	looked += D; if Map.cpp: return Map.nat.leg(a, b, ban)
+	var n := ceili(D / 100.0); var sea := 0; var worst := 0; var bad := 0; var hit := {}; var step := D / n
 	for i in n + 1:
 		var q := a.lerp(b, float(i) / n); if Map.raw(q.x, q.y) < .6 and Map.river(q.x, q.y) == Map.NONE: sea += 1; worst = maxi(worst, sea)
 		else: sea = 0
@@ -230,14 +231,16 @@ func _free(E: Dictionary, s0: float, s1: float, all: bool) -> bool: # no broken 
 	for i in E.br: var B: Dictionary = Map.br[E.br[i]]; if not B.up and B.s1 > minf(s0, s1) and B.s0 < maxf(s0, s1): return false
 	return true
 func _reach(team: int, all: bool) -> Array: # [metres from the nearest base to every road junction, the road that leads there]. all: as if every bridge stood
-	var n: int = Map.rn.size(); var D := PackedFloat64Array(); D.resize(n); D.fill(1e18); var via := PackedInt32Array(); via.resize(n); via.fill(-1); var bk := {}; var top := 0
+	var n: int = Map.rn.size(); var D := PackedFloat64Array(); D.resize(n); D.fill(1e18); var via := PackedInt32Array(); via.resize(n); via.fill(-1); var bk := {}; var top := 0; var from := PackedFloat64Array()
 	for S in g.sites[team]:
 		if not source(S): continue
 		var R := Map.nearest_road(S.x, S.z, 12000); if R.is_empty(): continue
 		var E: Dictionary = Map.re[R.e]
 		for q in [[E.a, R.s, 0.0], [E.b, E.len - R.s, E.len]]:
+			if Map.cpp and _free(E, R.s, q[2], all): from.append(q[0]); from.append(q[1]); continue
 			if q[1] < D[q[0]] and _free(E, R.s, q[2], all): D[q[0]] = q[1]; var b := int(q[1] / 2000); top = maxi(top, b); if not bk.has(b): bk[b] = []
 			if q[1] == D[q[0]]: bk[int(q[1] / 2000)].append(q[0])
+	if Map.cpp: return Map.nat.reach(from, all)
 	var i := 0
 	while i <= top: # in steps of 2 km from the nearest to the farthest
 		while bk.has(i) and not bk[i].is_empty():

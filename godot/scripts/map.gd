@@ -48,7 +48,7 @@ func _native(on: bool) -> void:
 		var P := [PackedFloat64Array(), PackedFloat64Array()]; for i in 2: for k in [17, 13][i]: P[i].append(pow(k / [16.0, 12.0][i], 1.6)) # not worked out in C++, another library may round differently
 		n.set_pows(P[0], P[1])
 	cpp = on
-func _tell() -> void: if nat != null: nat.set_bridges(br, bhash, vmask) # bridges and roads are new
+func _tell() -> void: if nat != null: nat.set_bridges(br, bhash, vmask); nat.set_roads(rn, re, radj, rhash) # bridges and roads are new
 func stands(B: Dictionary) -> void: if nat != null: nat.set_up(B.id, B.up) # call it when a bridge fell or was rebuilt
 
 func _bytes(n: String) -> PackedByteArray:
@@ -251,6 +251,7 @@ func _seg(k: int, i: int, x: float, z: float) -> Array: # [dist, px, pz, along]
 	var px := ax + dx * t; var pz := az + dz * t
 	return [sqrt((px - x) * (px - x) + (pz - z) * (pz - z)), px, pz, E.cum[i] + sqrt(L) * t]
 func nearest_road(x: float, z: float, max_r: float) -> Dictionary:
+	if cpp: var q: PackedFloat64Array = nat.nearest_road(x, z, max_r); return {} if q.is_empty() else {e = int(q[0]), i = int(q[1]), d = q[2], x = q[3], z = q[4], s = q[5]}
 	var g := Vector2i(floori(x / RC), floori(z / RC)); var best := {}; var bd := max_r
 	for r in ceili(max_r / RC) + 1:
 		if not best.is_empty() and bd < (r - 1) * RC: break
@@ -264,6 +265,7 @@ func nearest_road(x: float, z: float, max_r: float) -> Dictionary:
 					if s[0] < bd: bd = s[0]; best = {e = l[q], i = l[q + 1], d = s[0], x = s[1], z = s[2], s = s[3]}
 	return best
 func on_road(x: float, z: float, m: float) -> bool:
+	if cpp: return nat.on_road(x, z, m)
 	var l = rhash.get(Vector2i(floori(x / RC), floori(z / RC)))
 	if l == null: return false
 	for q in range(0, l.size(), 2):
@@ -273,6 +275,9 @@ func _search(A: Dictionary, B: Dictionary, ban := 0) -> Array: # ban: a country 
 	var key := Vector4i(A.e, int(A.s / 300), int(B.e) * 8 + ban, int(B.s / 300)) # also where on the road: from the other end of a long one another way may be shorter
 	if rcache.has(key): return rcache[key]
 	if rcache.size() > 4000: rcache.clear()
+	if cpp:
+		var q: PackedInt32Array = nat.search(A.e, A.s, B.e, B.s, B.x, B.z, ban); var w: Array = []; for i in range(0, q.size(), 2): w.append([q[i], q[i + 1]])
+		rcache[key] = w; return w
 	var g := {}; var prev := {}; var pe := {}; var done := {}; var heap: Array = []
 	var ea: Dictionary = re[A.e]; var eb: Dictionary = re[B.e]
 	var push := func(n: int, f: float) -> void:
@@ -333,6 +338,10 @@ func route(x0: float, z0: float, x1: float, z1: float, ban := 0) -> PackedFloat6
 	if A.is_empty(): return none
 	var B := nearest_road(x1, z1, lim)
 	if B.is_empty() or A.d + B.d > D * .8: return none
+	if cpp: # the same as below
+		var W := PackedInt32Array(); if A.e != B.e: for q in _search(A, B, ban): W.append(q[0]); W.append(q[1])
+		if A.e != B.e and W.is_empty(): return none
+		var R: PackedFloat64Array = nat.along(PackedFloat64Array([A.e, A.i, A.d, A.x, A.z, A.s]), PackedFloat64Array([B.e, B.i, B.d, B.x, B.z, B.s]), W); var l := R[-1]; R.resize(R.size() - 1); return none if l > D * 4 + 5000 else R
 	var out := PackedFloat64Array([A.x, A.z]); var ea: Dictionary = re[A.e]; var eb: Dictionary = re[B.e]
 	if A.e == B.e: _slice(ea, A.s, B.s, out)
 	else:

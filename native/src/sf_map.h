@@ -33,7 +33,8 @@ class SFMap : public godot::RefCounted {
 	GDCLASS(SFMap, godot::RefCounted)
 	static constexpr double RC = 500.0, NONE = -1e9;
 	struct Zone { double x, z, w, d, h, f; };
-	struct Seg { double ax, az, dx, dz, l, w0, w1, y0, y1; };
+	struct Seg { double ax, az, bx, bz, dx, dz, l, w0, w1, y0, y1; };
+	struct Road { int a, b, cls, gap, land; double len; godot::PackedFloat64Array p, cum; };
 	struct Bridge { godot::Vector2 a, d; double L, w, ya, yb; int road; bool up; };
 	godot::PackedByteArray hb_, cov_, code_, nb_, vmask_; // shared with the script, never written here
 	const uint8_t *hb = nullptr, *cov = nullptr, *code = nullptr, *nb = nullptr, *vmask = nullptr;
@@ -42,6 +43,7 @@ class SFMap : public godot::RefCounted {
 	std::vector<int32_t> zstart; std::vector<Zone> zones; // level ground per km
 	std::vector<Seg> segs; sf::Cells rcell; // rcell: numbers of segs
 	std::vector<Bridge> br; sf::Cells bcell;
+	std::vector<Road> re; std::vector<std::vector<int32_t>> radj; std::vector<double> rx, rz; sf::Cells road; // road: [road, stretch, ...] per cell
 
 	// what stands in the way, collide.gd: tiles of 500 m with houses and trees, and the boxes of the base buildings
 	struct Tile { godot::PackedFloat32Array o; godot::PackedInt32Array start, ids; int64_t nw; double used; };
@@ -53,6 +55,8 @@ class SFMap : public godot::RefCounted {
 
 	inline int64_t h16(int64_t i) const { return hb[i] | hb[i + 1] << 8; }
 	inline int64_t vc(double x, double z) const;
+	inline double seg_(int32_t k, int32_t i, double x, double z, double &px, double &pz, double &s) const;
+	static void slice(const Road &E, double s0, double s1, std::vector<double> &out);
 	inline double deck_y(const Bridge &B, double s) const;
 	double deck_(double x, double z, double y) const;
 	double stand_(double px, double py, double pz, double draught) const;
@@ -67,6 +71,7 @@ public:
 	void set_rivers(const godot::Array &riv, const godot::Dictionary &vhash, int64_t vw);
 	void set_bridges(const godot::Array &list, const godot::Dictionary &bhash, const godot::PackedByteArray &vmask);
 	void set_up(int64_t id, bool up);
+	void set_roads(const godot::Array &rn, const godot::Array &re, const godot::Array &radj, const godot::Dictionary &rhash);
 	void set_origin(double x, double z) { ox = x; oz = z; }
 	void set_pows(const godot::PackedFloat64Array &a, const godot::PackedFloat64Array &b);
 	// map.gd
@@ -86,6 +91,13 @@ public:
 	int64_t cell(double x, double z) const;
 	bool in_bounds(const godot::Vector3 &p) const;
 	bool los(const godot::Vector3 &a, const godot::Vector3 &b) const;
+	godot::PackedFloat64Array nearest_road(double x, double z, double max_r) const;
+	bool on_road(double x, double z, double m) const;
+	godot::PackedInt32Array search(int64_t ea, double as, int64_t eb, double bs, double bx, double bz, int64_t ban) const;
+	godot::PackedFloat64Array along(const godot::PackedFloat64Array &from, const godot::PackedFloat64Array &to, const godot::PackedInt32Array &path) const;
+	// bridges.gd
+	godot::Vector2 leg(const godot::Vector2 &a, const godot::Vector2 &b, int64_t ban) const;
+	godot::Array reach(const godot::PackedFloat64Array &starts, bool all) const;
 	// game.gd
 	godot::Vector3 slope(const godot::Vector3 &p, double e) const;
 	bool steep(const godot::Vector3 &p, const godot::Vector3 &vel, double reach, double low, double y) const;

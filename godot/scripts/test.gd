@@ -4782,7 +4782,7 @@ func _places(n: int, r: RandomNumberGenerator) -> Array: # x, z, x, z ...: every
 func native_map(c: int) -> void: # cases 0 to 9: the ground, sf_map.cpp. Every function against its GDScript version
 	if not Map.cpp: ok("the ground is calculated in C++", false); return
 	ok("a difference would be found", _equal(3, func(i): return Map.cpp and i == 1).begins_with("1 of 3 differ, number 1"))
-	for k in 5: if c in [-1, k]: await call(["_nat_ground", "_nat_bridges", "_nat_ways", "_nat_walls", "_nat_drive"][k])
+	for k in 6: if c in [-1, k]: await call(["_nat_ground", "_nat_bridges", "_nat_ways", "_nat_walls", "_nat_drive", "_nat_roads"][k])
 	if c == 9: _nat_speed()
 func _nat_spots(r: RandomNumberGenerator, n: int, wide: float) -> Array: # places in world metres with something in the way: bases, houses, woods, temples; the tiles around them are ready
 	var K = g.col; var P := []; var S: Array = g.sites[0] + g.sites[1]; var T: Array = g.world.temple.by.keys(); var C: Array[Vector2] = []
@@ -4838,6 +4838,35 @@ func _nat_drive() -> void: # 4: ground_move, whole ways: over hills, through riv
 			out.append_array([u.pos, u.speed, u.yaw, u.vy, u.ct, u.cx, u.at_x, u.at_z, u.bump])
 		return out
 	_same("ways of 60 steps", P.size(), run_); ok("through rivers and over bridges", seen[0] > 500 and seen[1] > 500, str(seen)); g.fast = true
+func _nat_roads() -> void: # 5: the nearest road, whole routes, ways across country and the supply roads, with all bridges, with broken ones and with other roads
+	g.hud.menu.hide(); g.start(); await frames(5); g.set_process(false); var X = g.bri; var r := RandomNumberGenerator.new(); r.seed = 16; var W := _places(16000, r); var L: PackedFloat64Array = W[0]; var n: int = W[1]; var A := []; var T := [0, 0, 0]; var found := [0, 0]
+	for i in 700: # start and end of a way, near and far
+		var P: Dictionary = g.points[r.randi() % g.points.size()]; var a := Vector2(P.x + r.randfn(0, 3000), P.z + r.randfn(0, 3000)); var Q: Dictionary = g.points[r.randi() % g.points.size()]; var b := Vector2(Q.x + r.randfn(0, 3000), Q.z + r.randfn(0, 3000)) if i % 3 else a + Vector2(r.randfn(0, 6000), r.randfn(0, 6000)); A.append([a, b])
+	var clean := func() -> void: Map.rcache.clear(); X.legs = {}; X.deep = {}
+	var nearest := func(i: int) -> Array: var x := L[i * 2]; var z := L[i * 2 + 1]; return [Map.nearest_road(x, z, [300.0, 5000.0, 12000.0][i % 3]), Map.on_road(x, z, [3.0, 10.0, 120.0][i % 3])]
+	var search := func(i: int) -> Array:
+		var R := Map.nearest_road(A[i][0].x, A[i][0].y, 20000); var S := Map.nearest_road(A[i][1].x, A[i][1].y, 20000); if R.is_empty() or S.is_empty(): return []
+		clean.call(); var t := Time.get_ticks_usec(); var w: Array = Map._search(R, S, i % 3); t = Time.get_ticks_usec() - t; if not Map.cpp: found[0] = maxi(found[0], t); T[0] += t
+		else: found[1] = maxi(found[1], t)
+		return w
+	var route := func(i: int) -> PackedFloat64Array: clean.call(); return Map.route(A[i][0].x, A[i][0].y, A[i][1].x, A[i][1].y, i % 3)
+	var leg := func(i: int) -> Array: clean.call(); X.looked = 0.0; return [X.leg(A[i][0], A[i][1], i % 3), X.looked, X.leg(A[i][1], A[i][0])]
+	var way := func(i: int) -> Array: clean.call(); return X._way(A[i][0], A[i][1], i % 4 == 0, i % 5 == 0, i % 3 if i % 2 else 0)
+	var supply := func(i: int) -> Array: return X._reach(i % 2, i > 1)
+	for k in 4:
+		var s: String = ["all bridges stand", "every other bridge is down", "some are rebuilt", "with a road less"][k]
+		if k == 1: for j in range(0, Map.br.size(), 2): X._down(Map.br[j])
+		if k == 2: for j in range(0, Map.br.size(), 4): X.mend(Map.br[j])
+		if k == 3: var m: Vector2 = X.mid(Map.br[9]); Map.lay_roads([{op = "cut", p = [m.x, m.y], id = "x1"}]); X.wipe(); X.clear()
+		_same("the nearest road, " + s, n if k in [0, 3] else 2000, nearest); _same("_search, " + s, A.size(), search); _same("route, " + s, A.size(), route); _same("supply roads, " + s, 4, supply)
+		_same("leg, " + s, A.size() if k == 0 else 100, leg); _same("ways, " + s, 120, way); await frames(1)
+	Map.lay_roads([]); X.wipe(); X.clear(); ok("routes were found", range(A.size()).filter(func(i): return route.call(i).size() > 4).size() > 200); print("SIM the longest search on the roads: C++ %.1f ms, GDScript %.1f ms" % [found[1] / 1000.0, found[0] / 1000.0])
+	for f in [["route", route], ["way", way], ["supply roads", supply]]:
+		var t := [0, 0]
+		for w in 2:
+			Native.use(w == 0); for i in 4 if f[0] == "supply roads" else 100: var a := Time.get_ticks_usec(); f[1].call(i); t[w] = maxi(t[w], Time.get_ticks_usec() - a)
+		print("SIM %s, the longest: C++ %.1f ms, GDScript %.1f ms" % [f[0], t[0] / 1000.0, t[1] / 1000.0])
+	Native.use(true)
 func _nat_speed() -> void: # 9: microseconds for one call, the loop included
 	var u := Ent.new(); u.kin = "tank"; u.vel = Vector3(3, 0, 8); var K := {"nothing": func(_x, _z, _p): return 0, "raw": func(x, z, _p): return Map.raw(x, z), "height": func(x, z, _p): return Map.height(x, z), "gh": func(_x, _z, p): return Map.gh(p), "ghw": func(_x, _z, p): return Map.ghw(p), "river": func(x, z, _p): return Map.river(x, z), "stand": func(_x, _z, p): return Map.stand(p), "deck": func(_x, _z, p): return Map.deck(p), "cover": func(x, z, _p): return Map.cover(x, z, 0), "in_bounds": func(_x, _z, p): return Map.in_bounds(p), "bridge": func(x, z, _p): return Map.bridge(x, z),
 		"los": func(_x, _z, p): return Map.los(p + Vector3(0, 900, 0), p + Vector3(1500, 900, 900)), "_steep": func(_x, _z, p): u.pos = p; return g._steep(u, .9, p.y), "_hug": func(_x, _z, p): return g._hug(p, p + Vector3(9000, 0, 4000), 2000)}
