@@ -2,9 +2,14 @@ class_name Ent extends RefCounted
 # One unit or structure. Positions are local (see map.gd). kin: the kind of unit, "inf" also for snipers and scouts, "mlrs" for every rocket launcher, "jet" for every fighter; loud: until when a shot gives it away, see scope.gd
 static var made := 0; var id := 0 # its number, for orders as data, see hq.gd
 func _init() -> void: made += 1; id = made
-var unit := true; var type := ""; var kin := ""; var loud := -1.0; var d: Dictionary; var w: Array = []; var team := 0
+var unit := true; var type := ""; var kin := ""; var loud := -1.0; var d: Dictionary; var team := 0
+var w: Array = []: # its weapons
+	set(v): w = v; arms = {}
+var arms := {}; var arms_n := 0; var cat := -1 # which of them against which kind of target, for how many weapons that was worked out, and what kind of target it is itself: see ai_weapon in game.gd
 var pos := Vector3.ZERO; var vel := Vector3.ZERO; var fwd := Vector3(0, 0, 1); var yaw := 0.0; var hp := 1.0; var alive := true
-var r := 1.0; var cy := 0.0; var cls := ""; var dom := ""; var m: Dictionary; var node: Node3D; var is_player := false; var aux := false
+var cls := "":
+	set(v): cls = v; cat = -1
+var r := 1.0; var cy := 0.0; var dom := ""; var m: Dictionary; var node: Node3D; var is_player := false; var aux := false
 var cool: Array[float] = []; var rel: Array[float] = []; var ammo: Array[int] = []
 var gnd := false; var op := {}; var res: Array[int] = [] # aircraft: on the ground, what it is doing there or on its way to it, magazines still on board; see airops.gd
 var atm := false; var cor := {}; var vol := {} # atm: anti-tank missile fitted, see extras.gd; cor: fire correction, see spotter.gd; vol: shells that land together, see volley.gd

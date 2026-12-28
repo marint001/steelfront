@@ -663,30 +663,59 @@ func _step_icpt(p: Dictionary, dt: float) -> bool:
 func upd_defence(dt: float) -> void: shd.update(dt) # guns and missiles of ships and bases, see shield.gd
 
 # ================= AI =================
-func can_hit(w: Dictionary, e: Ent) -> bool:
+func can_hit(w: Dictionary, e: Ent) -> bool: return _fits(w, e) and (not w.arm or w.k == "drone" or e.dom == "drone" or ld.emits(e))
+func _fits(w: Dictionary, e: Ent) -> bool: # without asking whether its radar is on at the moment
 	if w.k == "drone": return w.grp == "attack" and e.cls != "air" or w.base and e.cls != "air"
 	if e.dom == "drone": return w.k == "bullet" or (w.lock == "air" and (not drn.small(e) or drn.spy_(e)))
-	if w.k == "bomb" or (w.anti and e.cls != "ship") or (w.airOnly and e.cls != "air") or (w.arm and not ld.emits(e)): return false
+	if w.k == "bomb" or (w.anti and e.cls != "ship") or (w.airOnly and e.cls != "air"): return false
 	if w.lock == "air": return e.cls == "air" or (w.surf and e.cls == "ship")
 	if e.cls == "air": return w.k == "bullet" and w.dt == "cannon"
 	return e.cls == "soft" if w.dt == "small" else true
 func ai_range(u: Ent, w: Dictionary) -> float: return w.rng * (.95 if w.base else 1.0 if not u.unit or u.kin == "inf" else .7 if u.dom == "ground" else .6 if u.dom == "sea" else sto.AT if u.dom == "jet" and sto.far(w) else .8)
-func ai_weapon(u: Ent, e: Ent, dist: float, los: bool, need_ready := true) -> int:
+func ai_weapon(u: Ent, e: Ent, dist: float, los: bool, need_ready := true) -> int: # the weapon that does the most damage there, -1 = none
+	if u.arms_n != u.w.size(): u.arms = {}; u.arms_n = u.w.size()
+	var T = u.arms.get(e.cat if e.cat >= 0 else _cat(e)); if T == null: T = _arms(u, e)
 	var b := -1; var be := 0.0
+	for q: Array in T: # the best first
+		var f: float = q[4]; if f < be: break
+		if dist > q[2] or dist < q[3] or not los and not q[5]: continue
+		var i: int = q[0]; if need_ready and (u.rel[i] > 0 or u.ammo[i] <= 0): continue
+		var ask: int = q[6]
+		if ask > 0: # what can be different the next time
+			if ask & 1 and not ld.emits(e) or ask & 2 and need_ready and not drn.ready(u, q[1]) or ask & 4 and not drn.missile(u, e, dist): continue
+			if ask & 8 and pln.keeps(u, q[1]) or ask & 16 and not u.sh.is_empty() and u.sh.deck != null and u.sh.deck != e: continue # kept for a planned attack; the main gun is busy with a boat
+			if ask & 32 and drn.jam_known(u.team, e.pos): f *= .01
+		if b < 0 or f > be or f == be and i < b: be = f; b = i
+	return b
+func _cat(e: Ent) -> int: # what kind of target it is: everything about it that _arms asks for
+	var k: int = ["soft", "armor", "air", "ship", "struct"].find(e.cls); var n := 8
+	for q in [e.dom == "drone", e.unit, e.kin == "inf", e.d.has("ram"), drn.small(e), drn.spy_(e), nav.boat(e), e.type in ld.EMIT]:
+		if q: k += n
+		n *= 2
+	e.cat = k; return k
+func _arms(u: Ent, e: Ent) -> Array: # which weapons of u are for targets like e: [index, weapon, farthest, nearest, worth, over hills, what to ask every time]
+	var L := []; var spy: bool = drn.spy_(e)
 	for i in u.w.size():
-		var w: Dictionary = u.w[i]; if not can_hit(w, e) or dist > (drn.FLAK if w.k == "bullet" and drn.spy_(e) and drn.flak(u) else ai_range(u, w)) or dist < w.near or (need_ready and (u.rel[i] > 0 or u.ammo[i] <= 0)) or (not los and not indirect(w)): continue
-		if w.k == "drone" and need_ready and not drn.ready(u, w): continue
+		var w: Dictionary = u.w[i]; if not _fits(w, e): continue
+		var far: float = drn.FLAK if w.k == "bullet" and spy and drn.flak(u) else ai_range(u, w); var near: float = w.near; var ask := 0
+		if w.arm and w.k != "drone" and e.dom != "drone": ask |= 1; if not (e.type in ld.EMIT or e.cls == "ship"): continue
+		if w.k == "drone": ask |= 2
 		if sqd.waste(u, w, e) or w.smart or w.crz or (e.unit and u.dom == "jet" and sto.land(w)): continue # guns and rockets for soldiers; guided shells: ai_shoot; cruise missiles from the ground: cruise.gd
-		if w.lock == "air" and drn.spy_(e) and (u.unit or not drn.missile(u, e, dist)): continue # vehicles and ships: shield.gd
-		if pln.keeps(u, w) or (w.lock == "air" and shd.covers(u, e)) or (w.k == "shell" and not u.sh.is_empty() and u.sh.deck != null and u.sh.deck != e): continue # kept for a planned attack; drones are left to its own defence; the main gun is busy with a boat
-		if w.surf and e.cls == "ship" and (dist > shd.SURF or nav.boat(e)): continue
-		if u.dom == "sea" and e.d.has("ram") and (w.k == "missile" or (w.k == "shell" and dist < nav.CLOSE)): continue # no cruise missile for a sea drone, and up close the big gun cannot follow it
+		if w.lock == "air" and spy: ask |= 4; if u.unit: continue # vehicles and ships: shield.gd
+		if w.lock == "air" and shd.covers(u, e): continue # drones are left to its own defence
+		if w.k == "missile" and w.lock != "air" and not u.dom in ["jet", "heli"]: ask |= 8
+		if w.k == "shell" and u.type == "ship": ask |= 16
+		if w.surf and e.cls == "ship": far = minf(far, shd.SURF); if nav.boat(e): continue
+		if u.dom == "sea" and e.d.has("ram"): # no cruise missile for a sea drone, and up close the big gun cannot follow it
+			if w.k == "missile": continue
+			if w.k == "shell": near = maxf(near, nav.CLOSE)
 		var f: float = w.dmg * Map.meta.DMUL[w.dt][e.cls]; if w.strat and e.unit and e.cls != "ship": f *= .2
 		if w.k == "missile" and e.cls == "soft": f *= .3
 		if w.surf and e.cls == "ship": f *= .1 # only when it has nothing better
-		if w.k == "drone" and w.grp == "attack": f *= .85 if w.drone == "d_fiber" else .01 if drn.jam_known(u.team, e.pos) else 1.0
-		if f > be: be = f; b = i
-	return b
+		if w.k == "drone" and w.grp == "attack": if w.drone == "d_fiber": f *= .85
+		else: ask |= 32 # radio is jammed in some places
+		if f > 0: L.append([i, w, far, near, f, indirect(w), ask])
+	L.sort_custom(func(a, b): return a[4] > b[4] or a[4] == b[4] and a[0] < b[0]); u.arms[e.cat] = L; return L
 func needs_los(u: Ent, e: Ent) -> bool: return e.cls != "air" and not (u.dom == "jet" or (u.dom == "heli" and u.pos.y - Map.gh(u.pos) > 120))
 func eye(u: Ent, e: Ent) -> bool: return Map.los(u.center() + Vector3(0, 2.5, 0), e.center() + Vector3(0, 1.2, 0))
 func pick_target(u: Ent) -> void:

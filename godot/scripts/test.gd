@@ -4761,7 +4761,7 @@ func native() -> void: # the library loads, and every function in it gives the s
 func native_map(_c: int) -> void: pass # cases 0 to 9: the ground, sf_map.cpp
 func native_units(c: int) -> void: # cases 10 to 19: units and projectiles, sf_units.cpp
 	if Native.there(): # a battle of 128 on each side, looked at every few steps. Each case about half a minute
-		for i in 2: if c in [-1, 10 + i]: await [_nat_lists, _nat_shots][i].call()
+		for i in 3: if c in [-1, 10 + i]: await [_nat_lists, _nat_shots, _nat_arms][i].call()
 		if c in [-1, 19]: await _twice()
 var clocks := {} # {part of the game: {number in it: value}}: all timers and counters as they were before the first battle
 func _clocks() -> void: # new_match does not start all of them again, so without this two battles never go the same way
@@ -4851,6 +4851,37 @@ func _nat_shots() -> void: # what a projectile meets on its way
 			g.grid = gd; var A := _hits(g._beside(q[2]), q[0], q[1], q[2]); g.grid = gn; hit += int(not A.is_empty()); _same("what a shot meets", A, _hits(NU.meet(q[1], q[2], q[0].team), q[0], q[1], q[2]))
 		g._cells()
 	print("SIM %d hits" % hit); _judge(["the lists fit", "somebody else's lists do not", "what a shot meets"])
+func _weapon(u: Ent, e: Ent, dist: float, los: bool, need_ready := true) -> int: # ai_weapon as it is meant, everything asked every time
+	var b := -1; var be := 0.0; var drn = g.drn; var nav = g.nav
+	for i in u.w.size():
+		var w: Dictionary = u.w[i]; if not g.can_hit(w, e) or dist > (drn.FLAK if w.k == "bullet" and drn.spy_(e) and drn.flak(u) else g.ai_range(u, w)) or dist < w.near or (need_ready and (u.rel[i] > 0 or u.ammo[i] <= 0)) or (not los and not g.indirect(w)): continue
+		if w.k == "drone" and need_ready and not drn.ready(u, w): continue
+		if g.sqd.waste(u, w, e) or w.smart or w.crz or (e.unit and u.dom == "jet" and g.sto.land(w)): continue
+		if w.lock == "air" and drn.spy_(e) and (u.unit or not drn.missile(u, e, dist)): continue
+		if g.pln.keeps(u, w) or (w.lock == "air" and g.shd.covers(u, e)) or (w.k == "shell" and not u.sh.is_empty() and u.sh.deck != null and u.sh.deck != e): continue
+		if w.surf and e.cls == "ship" and (dist > g.shd.SURF or nav.boat(e)): continue
+		if u.dom == "sea" and e.d.has("ram") and (w.k == "missile" or (w.k == "shell" and dist < nav.CLOSE)): continue
+		var f: float = w.dmg * Map.meta.DMUL[w.dt][e.cls]; if w.strat and e.unit and e.cls != "ship": f *= .2
+		if w.k == "missile" and e.cls == "soft": f *= .3
+		if w.surf and e.cls == "ship": f *= .1
+		if w.k == "drone" and w.grp == "attack": f *= .85 if w.drone == "d_fiber" else .01 if drn.jam_known(u.team, e.pos) else 1.0
+		if f > be: be = f; b = i
+	return b
+func _nat_arms() -> void: # which weapon against what, with the table of ai_weapon and without
+	await _battle(128); var some := 0; var kinds := {}
+	for turn in 30:
+		await frames(1); for i in 25: g.step(.1)
+		if turn == 5: for k in g.ALL: for f in g.FACS: for gen in 2: if k in g.ORDER or gen == 1: var e: Ent = g.make_unit(k, randi() % 2, g.live[randi() % g.live.size()].pos, 0.0, false, gen, f); if gen == 1 and g.ext.can(e): g.ext.fresh(e)
+		if turn == 5: for D in [["d_quad", g.W.quad], ["d_lite", g.lit.w()]]: for t in 2: var e: Ent = g.make_unit(D[0], t, Vector3(0, 900, 0), 0.0, false, 1); e.extra = true; e.wp = D[1]; e.hp = 1e9; g.live.append(e); some += 0
+		if turn == 5: g.live = g.ents.filter(func(e): return e.alive and e.in_v == null)
+		for i in 6000:
+			var u: Ent = g.live[randi() % g.live.size()]; var e: Ent = g.live[randi() % g.live.size()]; if u.w.is_empty(): continue
+			var w: Dictionary = u.w[randi() % u.w.size()]; var d: float = [w.near - 1, w.near, 300.0, 499.0, 1200.0, 3400.0, g.ai_range(u, w), g.ai_range(u, w) * 1.001, w.rng * randf(), 27000.0, 29000.0][i % 11]; var los := randf() < .7; var rd := randf() < .6
+			if i % 50 == 0: e.mute = g.match_t + 3; # its radar is off
+			if i % 70 == 0 and u.type == "ship": g.shd.state(u); u.sh.deck = e if i % 140 == 0 else null
+			var a := _weapon(u, e, d, los, rd); some += int(a >= 0); kinds[u.type + ">" + e.type] = 1; _same("chosen weapon", a, g.ai_weapon(u, e, d, los, rd), "%s at %s %.0f m" % [u.type, e.type, d])
+	var u: Ent = g.live.filter(func(e): return e.type == "tank")[0]; var foe: Ent = g.live.filter(func(e): return e.type == "tank" and e.team != u.team)[0]; g.ai_weapon(u, foe, 500, true); var L: Array = u.w; u.w = []; ok("without weapons", g.ai_weapon(u, foe, 500, true, false) == -1); u.w = L; ok("and with them again", g.ai_weapon(u, foe, 500, true, false) >= 0)
+	print("SIM %d times something to fire, %d pairs of types" % [some, kinds.size()]); _judge(["chosen weapon"])
 func _twice() -> void: # the whole battle in GDScript and in C++: everybody is at the same place after every step, with the same health, target and timers
 	var R := []; var w: bool = Native.want; var n := 700; var took := []
 	Native.use(false); await _battle(128); for i in 60: _walls(); g.step(.1) # both begin with what the same battle left behind
