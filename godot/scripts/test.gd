@@ -4824,9 +4824,8 @@ func _nat_lists() -> void: # who is far, who is near whom, who sees whom, who ho
 			_same("chosen target", R[0], R[1], u.type); u.tgt = old[0]; u.lk = old[1]; u.los = old[2]
 		R = []; for on in [false, true]: _both(on); g.grid = gn if on else gd; R.append(g._holders())
 		_same("soldiers at flags", R[0], R[1]); tried["at flags"] = tried.get("at flags", 0) + Array(R[0]).filter(func(n): return n != 0).size()
-		var S := [g.spotted[0].duplicate(), g.spotted[0].duplicate()]; for e in S[0].keys(): if not e.alive: S[0].erase(e)
-		NU.bury(S[1]); _same("the dead are not spotted", S[0], S[1]); _both(true); g._cells()
-	print("SIM somebody at a flag %d times" % tried["at flags"]); _judge(["living units", "dead ones left", "squares", "their order", "who is far away", "who is around", "nobody around", "who could see it", "who is spotted", "which building is seen", "chosen target", "soldiers at flags", "the dead are not spotted"])
+		_both(true); g._cells()
+	print("SIM somebody at a flag %d times" % tried["at flags"]); _judge(["living units", "dead ones left", "squares", "their order", "who is far away", "who is around", "nobody around", "who could see it", "who is spotted", "which building is seen", "chosen target", "soldiers at flags"])
 func _hits(L: Array, p: Dictionary, a: Vector3, b: Vector3) -> Array: # whom _step_proj would hit on the way from a to b, in that order
 	var out := []; var sl := a.distance_to(b)
 	for e: Ent in L:

@@ -837,9 +837,10 @@ func drive(u: Ent, dt: float, stop: bool, slow: float, _staying := true) -> void
 	if not u.routed: col.goal(u); dx = u.goal.x - u.pos.x; dz = u.goal.z - u.pos.z; dd = sqrt(dx * dx + dz * dz)
 	if not u.routed: bri.lead(u) # by road, or straight across country and over the bridges
 	var road := false; var lane := false
-	while u.pi < u.path.size():
-		lane = u.pi / 2 < u.hard.size() and u.hard[u.pi / 2] == lan.LANE; var beside := .4 if lane else 2.2 # vehicles keep to one side, except between buildings
-		var wx := u.path[u.pi] - Map.ox; var wz := u.path[u.pi + 1] - Map.oz; var k := maxi(0, u.pi - 2); var kx := u.path[k] - Map.ox; var kz := u.path[k + 1] - Map.oz; var sx := wx - kx; var sz := wz - kz; var l := maxf(1, sqrt(sx * sx + sz * sz)); var ex := wx - u.pos.x + sz / l * beside; var ez := wz - u.pos.z - sx / l * beside; var ed := sqrt(ex * ex + ez * ez)
+	var W_ := u.path; var H := u.hard # asked many times: a variable of its own is quicker
+	while u.pi < W_.size():
+		lane = u.pi / 2 < H.size() and H[u.pi / 2] == lan.LANE; var beside := .4 if lane else 2.2 # vehicles keep to one side, except between buildings
+		var wx := W_[u.pi] - Map.ox; var wz := W_[u.pi + 1] - Map.oz; var k := maxi(0, u.pi - 2); var kx := W_[k] - Map.ox; var kz := W_[k + 1] - Map.oz; var sx := wx - kx; var sz := wz - kz; var l := maxf(1, sqrt(sx * sx + sz * sz)); var ex := wx - u.pos.x + sz / l * beside; var ez := wz - u.pos.z - sx / l * beside; var ed := sqrt(ex * ex + ez * ez)
 		if ed < (5.0 if lane else 14.0) or (u.pi > 0 and (ex * sx + ez * sz) / l < (1.5 if lane else 4.0) and ed < (12.0 if lane else 60.0)): u.pi += 2; continue
 		if u.pi > 0 and ed > (16.0 if lane else 45.0): var s := minf(l, ((u.pos.x - kx) * sx + (u.pos.z - kz) * sz) / l + (12.0 if lane else 35.0)); if s > 0: ex = kx + sx / l * s + sz / l * beside - u.pos.x; ez = kz + sz / l * s - sx / l * beside - u.pos.z
 		dx = ex; dz = ez; road = u.paved(); break
@@ -1410,10 +1411,10 @@ func around(t: int, p: Vector3, r: float) -> Array: # everybody of team t who ma
 	for i in range(floori((x - r) / CLOSE_BY), floori((x + r) / CLOSE_BY) + 1): for j in range(floori((z - r) / CLOSE_BY), floori((z + r) / CLOSE_BY) + 1): var c = big[t].get(Vector2i(i, j)); if c != null: L.append_array(c)
 	return L
 func far_air(u: Ent) -> bool: # a plane or helicopter on its way, with nothing after it
-	if u.tgt != null or u.is_player or u.quiet_t >= match_t: return false
+	if u.tgt != null or u.is_player or u.quiet_t >= match_t or u.dom != "heli" and (u.gnd or not u.op.is_empty()): return false
 	var r: float = away[u.dom] * maxf(1.0, opt.v.fov / cam.fov); if near_cam(u.pos, r) or shd.claims.has(u) or mis.jobs.has(u) or pln.busy(u) or net.live and net.watched(u.pos, r): return false
 	if u.dom == "heli": return u.goal != Vector3.INF and (Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z).length_squared() > 2.5e5 or u.vel.length_squared() < 1)
-	return u.op.is_empty() and not u.gnd and u.type != "cargo" and u.egress <= 0 and u.ord.get("esc") == null and not aam.chase.has(u) and u.pos.y > Map.ghw(u.pos) + 400
+	return u.type != "cargo" and u.egress <= 0 and u.ord.get("esc") == null and not aam.chase.has(u) and u.pos.y > Map.ghw(u.pos) + 400
 func far_off(u: Ent) -> bool: # nobody looks at it and it has nothing to shoot at
 	if away.has(u.dom): return far_air(u)
 	return (u.dom == "ground" or not u.unit) and u.tgt == null and not u.is_player and u.fall.is_empty() and not near_cam(u.pos, UNSEEN) and u.quiet_t < match_t and not mis.jobs.has(u) and not pln.busy(u) and not (net.live and net.watched(u.pos, UNSEEN))
@@ -1450,7 +1451,8 @@ func step(dt: float) -> void:
 			dt = u.due; u.due = 0.0
 		elif u.due > 0: dt += u.due; u.due = 0.0
 		if not u.fall.is_empty(): haul.falling(u, dt); if u.alive: sync(u, dt); continue
-		for i in u.cool.size(): u.cool[i] -= dt; if u.rel[i] > 0: u.rel[i] -= dt; if u.rel[i] <= 0: ops.reload(u, i)
+		var C := u.cool; var Q := u.rel # both are the lists of the unit itself
+		for i in C.size(): C[i] -= dt; if Q[i] > 0: Q[i] -= dt; if Q[i] <= 0: ops.reload(u, i)
 		if u.dom == "sea" and nav.step(u, dt): continue
 		u.flare_cd -= dt; if u.is_player: player_update(dt); continue
 		if u.dom == "drone": drn.step(u, dt); if u.alive: sync(u, dt)
@@ -1493,8 +1495,7 @@ func step(dt: float) -> void:
 	sand.cram.step(); _capture(dt)
 	wr.update(dt); rep.update(dt); col.update(dt)
 	for t in 2:
-		if nat != null: nat.bury(spotted[t])
-		else: for e in spotted[t].keys(): if not e.alive: spotted[t].erase(e)
+		for e in spotted[t].keys(): if not e.alive: spotted[t].erase(e)
 	if nat == null or nat.gone(ents): _forget()
 	if state == "dead":
 		dead_t -= dt

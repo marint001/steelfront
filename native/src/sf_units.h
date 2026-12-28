@@ -48,7 +48,6 @@ public:
 	bool fits(const godot::Dictionary &d);
 	godot::PackedInt32Array holders(const godot::PackedFloat64Array &pts, double ox, double oz);
 	bool gone(const godot::Array &ents);
-	void bury(godot::Dictionary d);
 	godot::PackedByteArray far(const godot::Array &live, const godot::Vector3 &cam, double unseen);
 	godot::Array sort(const godot::Array &live, double ox, double oz);
 	void most(const godot::Variant &e, const godot::Vector3 &m, double arm);

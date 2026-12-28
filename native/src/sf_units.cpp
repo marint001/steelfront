@@ -20,7 +20,7 @@ static inline int cell(double v, double size) { return int(std::floor(v / size))
 
 void SFUnits::_bind_methods() {
 #define BIND(f, ...) ClassDB::bind_method(D_METHOD(#f, ##__VA_ARGS__), &SFUnits::f)
-	BIND(clear); BIND(living, "ents"); BIND(grid, "live"); BIND(fits, "d"); BIND(holders, "pts", "ox", "oz"); BIND(gone, "ents"); BIND(bury, "d");
+	BIND(clear); BIND(living, "ents"); BIND(grid, "live"); BIND(fits, "d"); BIND(holders, "pts", "ox", "oz"); BIND(gone, "ents");
 	BIND(far, "live", "cam", "unseen"); BIND(sort, "live", "ox", "oz"); BIND(most, "e", "m", "arm"); BIND(around, "t", "p", "r", "ox", "oz"); BIND(alone, "t", "p", "ox", "oz");
 	BIND(seers, "t", "what", "at", "f"); BIND(lookers, "live", "t", "e"); BIND(prey, "t", "p", "r", "ox", "oz", "spotted", "inview", "now", "jet"); BIND(aim); BIND(meet, "a", "b", "t");
 	BIND(sky, "shots", "foes"); BIND(shots, "team", "p", "r", "guns"); BIND(flyers, "team", "p", "r", "spy"); BIND(eyes, "team", "list"); BIND(look, "team", "p", "stl", "kind", "small", "least", "low");
@@ -77,9 +77,6 @@ bool SFUnits::gone(const Array &ents) { // step: is there a dead unit to be take
 	NAME(U, "unit"); NAME(P, "is_player"); int n = ents.size();
 	for (int i = 0; i < n; i++) { const Variant &e = ents[i]; if (!alive(e) && bool(fld(e, U)) && !bool(fld(e, P))) return true; }
 	return false;
-}
-void SFUnits::bury(Dictionary d) { // step: the dead are not in `spotted` any more
-	Array k = d.keys(); int n = k.size(); for (int i = 0; i < n; i++) if (!alive(k[i])) d.erase(k[i]);
 }
 PackedByteArray SFUnits::far(const Array &live, const Vector3 &cam, double unseen) { // far_off for soldiers, vehicles and buildings: 0 no, 1 ask far_off, 2 yes, if it has no target, was not hit lately and waits for no attack
 	NAME(P, "is_player"); NAME(F, "fall"); int n = live.size(); PackedByteArray out; out.resize(n); uint8_t *o = out.ptrw();
