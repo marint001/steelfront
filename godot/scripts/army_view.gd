@@ -143,13 +143,14 @@ func _kits() -> void: # the loadouts of the chosen unit
 		kit_of = id; for c in kits.get_children(): kits.remove_child(c); c.queue_free()
 		if not O.is_empty(): kits.add_child(h._lab("Loadout", 15, h.KH))
 		for k in O: var b := _small(kits, g.ld.title(k), func(): g.ld.sel[pick] = k; said = "", 118); b.toggle_mode = true; b.set_meta("k", k); b.tooltip_text = Map.meta.LOADS.info[k]
+		if not O.is_empty(): for k in g.ld.locked(pick): var b := _small(kits, g.ld.title(k), func(): pass, 118); b.disabled = true; b.tooltip_text = g.ld.needs(pick)
 		if eye: kits.add_child(h._lab("Small radar", 15, h.KH)); for q in [[false, "Without"], [true, "Fitted (+1)"]]: var b := _small(kits, q[1], func(): g.eye_.want = q[0], 118); b.toggle_mode = true; b.set_meta("eye", q[0])
 		for e in [[atm, "want", "Anti-tank missile", g.ext.COST], [gsh, "want_s", "Guided shells", g.ext.SET]]:
 			if e[0]: kits.add_child(h._lab(e[2], 15, h.KH)); for q in [[false, "Without"], [true, "Four (+%d)" % e[3] if e[1] == "want_s" else "Fitted (+%d)" % e[3]]]: var b := _small(kits, q[1], func(): g.ext.set(e[1], q[0]), 118); b.toggle_mode = true; b.set_meta("ext", [e[1], q[0]])
 	for b in kits.get_children(): if b.has_meta("eye"): b.set_pressed_no_signal(b.get_meta("eye") == g.eye_.want)
 	for b in kits.get_children(): if b.has_meta("ext"): b.set_pressed_no_signal(b.get_meta("ext")[1] == g.ext.get(b.get_meta("ext")[0]))
 	for b in kits.get_children(): if b.has_meta("k"): b.set_pressed_no_signal(b.get_meta("k") == g.ld.chosen(pick))
-	kitl.text = "%s: %s" % [Map.meta.LOADS.info[g.ld.chosen(pick)], g.ld.text(pick, g.ld.chosen(pick))] if not O.is_empty() else "Warns of drones within 3 km and aircraft within 8 km%s." % ("" if most > 0 else ", and helps guns to hit drones") if eye else g.udef(0, pick).role
+	kitl.text = "%s: %s" % [Map.meta.LOADS.info[g.ld.chosen(pick)], g.ld.text(pick, g.ld.chosen(pick))] + ("\n" + g.ld.needs(pick) if g.ld.needs(pick) != "" else "") if not O.is_empty() else "Warns of drones within 3 km and aircraft within 8 km%s." % ("" if most > 0 else ", and helps guns to hit drones") if eye else g.udef(0, pick).role
 	tip.text = (speed(g.udef(0, pick))[1] + "  " + ("The small radar also helps guns to hit drones." if eye and most > 0 else "" if eye else about(g.udef(0, pick)))).strip_edges()
 func _draw_goods() -> void:
 	var f := func(x: float, y: float, s: String, w: float, c: Color) -> void: goods.draw_string(h.font, Vector2(x, y + 15), _cut(s, w), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
@@ -262,6 +263,7 @@ func _send(p: Vector2) -> void:
 	var a2: String = A[2]; var left: int = C.sel.size() - n; _say("%d %s: %s%s" % [n, "unit" if n == 1 else "units", a2.left(1).to_lower() + a2.substr(1), " · %d cannot go there" % left if left > 0 else ""])
 func _draw_places() -> void: # deploying: where the chosen unit can start
 	var on := _start(mouse) if mouse != Vector2.INF else {}; var ok: bool = why.get(pick, "") == ""; var c := GOOD if ok else GOLD
+	var plan: Dictionary = h.g.udef(0, pick); if mouse != Vector2.INF and not h.g.eye_.dish(plan).is_empty(): h.g.eye_._reach(map, Rect2(0, 0, MAP, MAP), mouse, MAP / span, plan, .7, true) # what a radar aircraft would see from there
 	for s in can: var q := _at(Vector2(s.x, s.z)); map.draw_circle(q, 13, Color(c, .25)); map.draw_arc(q, 13, 0, TAU, 28, c, 2.2, true)
 	if not on.is_empty(): var q := _at(Vector2(on.x, on.z)); map.draw_arc(q, 18, 0, TAU, 32, Color.WHITE, 2.5, true); h.tx(Vector2(clampf(q.x, 150, MAP - 150), q.y - 24 if q.y > 46 else q.y + 40), "Deploy %s at %s" % [g.udef(0, pick).n, on.n] if ok else why[pick], 15, c.lightened(.3), HORIZONTAL_ALIGNMENT_CENTER, 400, map)
 	g.ros.mark(map, func(wx: float, wz: float) -> Vector2: return _at(Vector2(wx, wz)), map.size); h.tx(Vector2(10, MAP - 10), "%s wide · wheel zoom · drag to move" % h.km(span), 12, h.DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, map)
@@ -270,6 +272,7 @@ func _draw_map() -> void:
 	var at := func(wx: float, wz: float) -> Vector2: return _at(Vector2(wx, wz))
 	var hov: Ent = over if over != null and C.selectable(over) else C._near_world(_world(mouse), C.selectable, 9 * span / MAP) if mouse != Vector2.INF and not drag.has("on") else null
 	for u in C.sel: if u != hov: C.trace(map, at, u, C.sel.size() <= 12); map.draw_arc(_at(Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz)), 7, 0, TAU, 16, GOLD, 1.8, true)
+	h.g.eye_.reach(map, r, at, MAP / span, C.sel + ([hov] if hov != null and not C.sel.has(hov) else []), mouse if hov == null and not drag.has("on") else Vector2.INF)
 	if hov != null: var a := _at(Vector2(hov.pos.x + Map.ox, hov.pos.z + Map.oz)); C.trace(map, at, hov, true); map.draw_arc(a, 9, 0, TAU, 20, Color.WHITE, 2, true); if r.has_point(a): C.tag(map, a + Vector2(0, 70 if a.y < 540 else 0), hov, map.size)
 	if mouse != Vector2.INF and not C.sel.is_empty() and not drag.has("on"):
 		var A := aimed(mouse); if beat: A[2] = "Patrol here"; A[1] = null

@@ -1,9 +1,10 @@
 extends RefCounted
 # Stand-off attacks (g.sto), the same for both sides: a plane whose missile reaches far fires near the end of that range and turns away. It waits outside until
-# the next magazine is ready, and flies home when it has no such missile left for a target that air defence covers. With nothing around that shoots at planes it goes
+# the next magazine is ready, and flies home when it has no such missile left for a target that air defence covers. Guided bombs from high up (bombs.gd) it still drops, unless those missiles reached further than WELL. With nothing around that shoots at planes it goes
 # on with its bombs, as before. Planned attacks with planes are in plan.gd.
 const FAR := 11000.0     # metres: missiles with this range count
 const AT := .92          # share of the range at which it fires
+const WELL := 30000.0    # metres: a plane that came with missiles of this range does not go in with its guided bombs afterwards
 const FACING := .5       # radians the nose may be off when it fires; missiles with an engine that runs all the way may start much further to the side:
 const WIDE := 1.25       # so the plane comes no closer while it empties its magazine
 const SIDE := .95        # radians it flies past the target meanwhile
@@ -28,9 +29,9 @@ func covered(tm: int, e: Ent) -> bool: # in reach of air defence this side knows
 	var x := e.pos.x + Map.ox; var z := e.pos.z + Map.oz
 	return g.awy.danger(tm, e.pos.y + 1500).any(func(q): return Vector2(q[0] - x, q[1] - z).length() < q[2])
 func barred(u: Ent, e: Ent) -> bool: # it came with missiles for this and has none left: no closer
-	if u.dom != "jet" or e.cls == "air" or g.bmb.pick(u, e) >= 0: return false
-	var had := false
-	for i in u.w.size(): if suits(u.w[i], e): had = true; if left(u, i) > 0: return false
+	if u.dom != "jet" or e.cls == "air": return false
+	var had := false; var bombs: bool = g.bmb.pick(u, e) >= 0 # guided bombs from high up reach as far as the shorter missiles: with those it goes on
+	for i in u.w.size(): if suits(u.w[i], e) and (not bombs or u.w[i].rng > WELL): had = true; if left(u, i) > 0: return false
 	return had and covered(u.team, e)
 func enough(u: Ent, e: Ent, w: Dictionary) -> bool: # what is on its way should do; ships and bases shoot some of them down
 	var n := 0; var c := e.center(); for p in g.projs: if p.team == u.team and not p.dead and (p.tgt == e or p.w.k == "missile" and p.tgt == null and p.tpt != Vector3.INF and p.tpt.distance_squared_to(c) < 6400 and not e.unit): n += 1

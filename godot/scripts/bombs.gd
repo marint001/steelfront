@@ -28,9 +28,9 @@ func early(u: Ent) -> Ent: # the target of its order, long before the pilot coul
 	var e: Ent = u.ord.tgt; return e if e.alive and e.team != u.team and pick(u, e) >= 0 and g.fog.known(e, u.team) and u.pos.distance_squared_to(e.pos) < RUN * RUN else null
 func height(u: Ent) -> float: # TOP, or where the engines of this kind still carry it at a good speed
 	var k := "%s/%s/%d" % [u.type, u.fac, u.gen]; if hs.has(k): return hs[k]
-	var v0 := u.speed; var y0 := u.pos.y; var h := TOP
+	var v0 := u.speed; var y0 := u.pos.y; var h := TOP; var gear: float = .08 * u.d.fly.tw * g.GRAV if g.ops.wheels(u) else 0.0 # it may be asked on the ground
 	while h > 3000: # as if it flew there now
-		u.pos.y = h; u.speed = minf(.8 * g.sound(h), u.d.maxSpd * .92); if g.thrust(u, u.d.fly.dry < 1) > g.drag(u, 1.0) + .1: break
+		u.pos.y = h; u.speed = minf(.8 * g.sound(h), u.d.maxSpd * .92); if g.thrust(u, u.d.fly.dry < 1) > g.drag(u, 1.0) - gear + .1: break
 		h -= 200
 	u.speed = v0; u.pos.y = y0; hs[k] = h; return h
 func mach(u: Ent, hot: bool) -> float: return minf(FAST, u.d.fly.mach * .93) if hot and u.d.fly.has("mach") and u.d.fly.mach > 1.2 and u.d.fly.dry < 1 else SLOW
@@ -42,7 +42,7 @@ func reach(u: Ent, c: Vector3) -> float: # metres before the target at which a b
 func life(y: float) -> float: return 60.0 + maxf(0, y) / 250.0 # seconds a bomb may fall
 func enough(u: Ent, e: Ent, w: Dictionary) -> bool: # those on their way should do
 	var n := 0; var c := e.center(); for p in g.projs: if p.team == u.team and not p.dead and (p.gb and (p.mark == e or p.tpt.distance_squared_to(c) < 1e4 and not e.unit) or p.tgt == e): n += 1
-	return n >= clampi(ceili(e.hp / maxf(1, w.dmg * Map.meta.DMUL[w.dt][e.cls])) * (3 if e.cls == "ship" else 1) + (0 if e.unit else 1), 1, 12)
+	return n >= maxi(g.stk.quota(u, e), clampi(ceili(e.hp / maxf(1, w.dmg * Map.meta.DMUL[w.dt][e.cls])) * (3 if e.cls == "ship" else 1) + (0 if e.unit else 1), 1, 12))
 func steer(u: Ent, e: Ent, c: Vector3) -> Vector3: # where an AI pilot flies against a target on the ground; ZERO: it has no such bombs
 	var i := pick(u, e); var L := u.lane
 	if i < 0:

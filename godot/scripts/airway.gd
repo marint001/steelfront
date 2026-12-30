@@ -21,14 +21,23 @@ func level(u: Ent) -> float: # metres above the sea it holds now: its cruising h
 	var want := maxf(cruise(u) if L.get("fast", 0.0) < g.match_t else maxf(cruise(u), minf(cruise(u) + HIGHER, u.d.fly.ceil * .65)), top + CLEAR); var now: float = L.get("h", want)
 	if want > now or want < now - 500: now = want # up at once, down only when it is worth it
 	L.h = now; L.ht = g.match_t + 1.0; return now
+func useful(u: Ent) -> float: return maxf(u.d.fly.ceil * .8, g.bmb.height(u)) if u.d.has("fly") else 6000.0 # up to here it still flies well: nobody follows another plane higher than that
+func with(u: Ent, y: float) -> float: return minf(y, useful(u)) # the height at which it flies with a plane at the height y
+func roof(u: Ent) -> float: # how high it has a reason to be: its own height, or that of the plane it protects, follows or is after
+	var y := level(u); var v = u.ord.get("esc"); if v == null and g.stk.flies(u): v = g.stk.first(u)
+	if v != null and v.alive and v.dom == "jet": y = maxf(y, with(u, v.pos.y + 90))
+	if u.tgt != null and u.tgt.alive and u.tgt.cls == "air": y = maxf(y, with(u, u.tgt.pos.y))
+	return y
 const HIGHER := 3500.0 # metres above its cruising height a fast plane flies on a long way: only in thin air it gets really fast
 func dash(u: Ent, left: float) -> bool: # left: metres until it has to be slow again. Planes that are faster than sound use the afterburner on a long way, and brake in time
 	var ok: bool = u.d.has("fly") and u.d.fly.has("mach") and u.d.fly.dry < 1 and left > maxf(0, u.speed * u.speed - 9e4) / 13 + (8000.0 if u.speed > 350 else 40000.0)
+	if u.lane.get("slow", -1.0) > g.match_t: ok = false # its escorts are still catching up (convoy.gd)
 	if ok: u.lane.fast = g.match_t + 3.0
 	else: u.lane.erase("fast")
 	return ok
+func climb(u: Ent) -> float: return (.22 if g.fgt(u) else .12) * clampf((u.speed / u.d.minSpd - 1.3) / .4, 0, 1) # speed first: a heavy plane that climbs too steeply gets slow and stays slow
 func slope(u: Ent, to: float, down := .12) -> float: # how steeply the nose goes up or down to reach a height and then stay there
-	var up := (.22 if g.fgt(u) else .12) * clampf((u.speed / u.d.minSpd - 1.3) / .4, 0, 1) # speed first: a heavy plane that climbs too steeply gets slow and stays slow
+	var up := climb(u)
 	if u.pos.y > 4000 and up > 0 and g.bmb.high(u): up *= clampf((g.mach(u) - .6) / .15, .05, 1) # on the way to the height for bombs it keeps the speed it needs there
 	var y := clampf((to - u.pos.y) / maxf(900, u.speed * 11), -down, up); if u.pos.y > 2600: return y
 	var gr := 0.0; for t in [0.0, 4.0, 9.0, 15.0]: gr = maxf(gr, Map.ghw(u.pos + u.vel * t)) # low down the ground comes first, as fast as the engines can

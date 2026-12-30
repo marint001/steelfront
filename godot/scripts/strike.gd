@@ -6,8 +6,10 @@ extends RefCounted
 # radars until everybody is there, holding.gd), sead (planes with anti-radar missiles go in first), go again with the escorts in front, hit (every plane drops), home.
 # Weapons that reach far (standoff.gd) are dropped from here, for everything else a plane gets an ordinary attack order. Escorts use the rules of convoy.gd.
 # Any other order of the player takes a plane out of its strike. Exists once for each commander, like flights.gd.
-# target: {e, x, z, n = bombs it should get, sent}. wing: {ty, kit, n, esc}. The orders given here have stk = number of the strike.
-const MOST := 4; const WINGS := 4; const EACH := 8; const TARGETS := 16; const BOMBS := 40 # strikes at once; kinds of planes in one, planes of each; targets; bombs for one target
+# The game counts by itself (plan): it shares out everything the planes carry among the targets (share), says how many planes that takes (count) and which ones (choose).
+# What the player set by hand stays: `own` of a target (bombs), of a wing (number of planes) and of the plan (kinds of planes). `most` of the plan: as many planes as possible.
+# target: {e, x, z, n = bombs it should get, sent, own, need = hits and losses, ok = is that enough}. wing: {ty, kit, n, esc, own}. The orders given here have stk = number of the strike.
+const MOST := 4; const WINGS := 4; const EACH := 8; const TARGETS := 24; const BOMBS := 64 # strikes at once; kinds of planes in one, planes of each; targets; bombs for one target
 const REACH := .9          # share of the range at which they drop
 const CLOSE := 25000.0     # metres before the target at which planes without far-reaching weapons leave the formation
 const GATHER := 9000.0     # metres from the base where they gather, on the way to the target
@@ -16,10 +18,11 @@ const LATE := {make = 600.0, up = 300.0, hold = 120.0, sead = 180.0, hit = 900.0
 const BAD := Color(1, .69, .66); const GOOD := Color(.62, .96, .62)
 var g; var tm := 0; var twin = null
 var runs: Array = []; var draft := {}; var cur := {}; var last := 0; var t := 0.0; var air_t := 0.0 # cur: what the window shows
+var sig := 0 # what the last share was worked out from
 var targets: Array: get = _targets
 func _targets() -> Array: return cur.targets
-func clear() -> void: runs = []; draft = _new(); cur = draft; last = 0; t = 0.0
-func _new() -> Dictionary: return {no = 0, base = "", wings = [], targets = [], crew = [], wing = {}, aim = {}, st = "", t = 0.0, sent = 0, early = false, gx = 0.0, gz = 0.0, all = 0, held = false, H = {}}
+func clear() -> void: sig = 0; runs = []; draft = _new(); cur = draft; last = 0; t = 0.0
+func _new() -> Dictionary: return {no = 0, base = "", wings = [], targets = [], crew = [], wing = {}, aim = {}, st = "", t = 0.0, sent = 0, early = false, gx = 0.0, gz = 0.0, all = 0, held = false, H = {}, own = false, most = false, had = {}}
 func name(M: Dictionary) -> String: return "Strike %d" % M.no
 func tell(s: String, c := Color(.7, .85, 1)) -> void: g.hq.msg(tm, s, c)
 
@@ -34,7 +37,7 @@ func add_wing(guard: bool) -> void:
 	if draft.wings.size() >= WINGS: return
 	var L := types(guard); if L.is_empty(): return
 	var ty: String = L[0]; for k in (["hfgt", "lfgt", "jet"] if guard else ["jet", "lfgt", "hfgt", "cas"]): if L.has(k): ty = k; break
-	draft.wings.append({ty = ty, kit = best_kit(ty, guard), n = 2 if guard else 4, esc = guard})
+	draft.wings.append({ty = ty, kit = best_kit(ty, guard), n = 2 if guard else 4, esc = guard, own = false})
 func usual() -> void: # what a new plan starts with: four planes with bombs and two escorts
 	draft.wings = draft.wings.filter(func(w): return types(w.esc).has(w.ty)); for w in draft.wings: if not kits(w.ty).has(w.kit): w.kit = best_kit(w.ty, w.esc)
 	if draft.wings.is_empty(): add_wing(false); add_wing(true)
@@ -43,19 +46,119 @@ func bomb(w: Dictionary) -> Dictionary: # its strongest weapon against the groun
 	var b := {}; for q in arms(w): if q.k in ["missile", "bomb"] and q.lock != "air" and not q.anti and not q.arm and (b.is_empty() or q.dmg > b.dmg): b = q
 	if b.is_empty(): for q in arms(w): if q.k in ["missile", "bomb", "rocket"] and q.lock != "air": b = q
 	return b
-func load_(M: Dictionary) -> int: # bombs all of them carry together, with the second load they take along
-	var n := 0; for w in M.wings: if not w.esc: var b := bomb(w); if not b.is_empty(): n += int(b.mag) * g.ops.LOADS * w.n
+func fits(q: Dictionary, e: Ent) -> bool: # can this weapon be used against it?
+	if not q.k in ["missile", "bomb"] or q.lock == "air" or q.arm or q.anti and e.cls != "ship": return false
+	return true if q.k == "bomb" else not e.unit if g.sto.land(q) else g._fits(q, e)
+func force(q: Dictionary, e: Ent) -> float: return q.dmg * Map.meta.DMUL[q.dt][e.cls]
+func stock(M: Dictionary) -> Array: # [weapon, how many are on board with the second load they take along]
+	var L := []
+	for w in M.wings: if not w.esc and w.n > 0: for q in arms(w): if q.k in ["missile", "bomb"] and q.lock != "air" and not q.arm: L.append([q, int(q.mag) * g.ops.LOADS * w.n])
+	return L
+func load_(M: Dictionary) -> int: # bombs and missiles all of them carry together, without those that fit none of the targets
+	var n := 0; for q in stock(M): if M.targets.is_empty() and not q[0].anti or M.targets.any(func(T): return fits(q[0], T.e)): n += q[1]
 	return n
-func hits(e: Ent) -> int: # so many of their strongest bomb destroy it
-	var b := {}; for w in cur.wings: if not w.esc: var q := bomb(w); if not q.is_empty() and (b.is_empty() or q.dmg > b.dmg): b = q
-	return 1 if b.is_empty() else clampi(ceili(e.d.hp / maxf(1, b.dmg * Map.meta.DMUL[b.dt][e.cls])), 1, BOMBS)
+func word(M: Dictionary) -> String: # what they carry
+	var L := stock(M).map(func(q): return q[0]); return "bombs" if L.is_empty() or L.any(func(q): return q.k == "bomb" or q.glide) else "missiles"
+func best(M: Dictionary, e: Ent) -> float: # what the strongest weapon on board does to it, 0: they have nothing for it
+	var b := 0.0; for q in stock(M): if fits(q[0], e): b = maxf(b, force(q[0], e))
+	return b
+func hits(e: Ent) -> int: # so many of their strongest bomb destroy it, 0: none of them can
+	var b := best(cur, e); return 0 if b <= 0 else clampi(ceili(e.d.hp / b), 1, BOMBS)
+func losses(L: Array) -> Dictionary: # {target: bombs the defences we know of may shoot down there}. Each defence is shared among the targets it covers
+	var R := {}; for T in L: R[T.e] = 0.0
+	for e in g.live:
+		if e.team == tm or not e.alive or e.out or not g.fog.known(e, tm): continue
+		var D: Dictionary = g.shd.table(e); if D.is_empty(): continue
+		var n := 0.0; var r := 0.0
+		for k in ["msl", "near"]: if D.has(k) and not D[k].has("only"): n += D[k].mag * D[k].pk * STOPS; r = maxf(r, D[k].r)
+		for q in D.get("guns", []): var G: Dictionary = g.shd.gun(q[0]); if G.p > 0: n += GUN; r = maxf(r, G.r)
+		if n <= 0: continue
+		var C := L.filter(func(T): return T.e.pos.distance_to(e.pos) < r * .8); for T in C: R[T.e] += n / C.size()
+	return R
+
+# ---------------- the game counts ----------------
+const STOPS := 4.0; const GUN := 12.0 # magazines a defence empties during one attack; bombs a gun stops. Measured at a base with two guns, an S-400 and a Tor: 40 to 45 cruise missiles; these numbers say 52
+func _sig(R: Dictionary) -> int: return hash([draft.wings, draft.base, draft.own, draft.most, draft.targets.map(func(T): return [T.e.id, T.e.alive, T.n if T.own else -1, roundi(R[T.e])]), int(g.sup[tm] / 20), spare().size(), g.cap(tm) - g.tr.team_count(tm) - g.yard.coming(tm)])
+func plan() -> void: # called by the window: works it out again when something has changed
+	if draft.targets.is_empty(): sig = 0; return
+	var R := losses(draft.targets); if _sig(R) == sig: return
+	for T in draft.targets: T.loss = R[T.e]
+	if not draft.own: choose()
+	count(); share(draft); sig = _sig(R)
+func share(M: Dictionary, enough := false) -> bool: # gives every target its bombs, all that are on board or only as many as it takes. True: enough for all that can be hit
+	var L := stock(M); var Q := []
+	for T in M.targets:
+		var b := best(M, T.e); var F := []; for i in L.size(): if fits(L[i][0], T.e): F.append(i)
+		T.need = minf(BOMBS, ceilf(T.e.d.hp / b) + maxf(1, T.get("loss", 0.0))) if b > 0 else 0.0; T.ok = false; if not T.own: T.n = 0
+		if T.e.alive and b > 0: Q.append({T = T, F = F, b = b, w = 0.0, n = 0})
+	var uses := []; for i in L.size(): uses.append(Q.filter(func(q): return i in q.F).size())
+	for q in Q: q.F.sort_custom(func(a, b): return force(L[a][0], q.T.e) / uses[a] > force(L[b][0], q.T.e) / uses[b]) # first what fits few others and does much
+	var open_ := Q.filter(func(q): return q.T.own) + Q.filter(func(q): return not q.T.own); var own := open_.filter(func(q): return q.T.own).size()
+	while not open_.is_empty():
+		var k := 0; if own == 0: for i in range(1, open_.size()): if open_[i].w / open_[i].T.need < open_[k].w / open_[k].T.need: k = i # the one that lacks most
+		var q: Dictionary = open_[k]; var i := -1; for j in q.F: if L[j][1] > 0: i = j; break
+		if i < 0 or q.n >= (q.T.n if q.T.own else BOMBS) or enough and not q.T.own and q.w >= q.T.need:
+			open_.remove_at(k); if own > 0: own -= 1
+		else: L[i][1] -= 1; q.n += 1; q.w += force(L[i][0], q.T.e) / q.b
+	for q in Q: q.T.ok = q.w >= q.T.need - .01; if not q.T.own: q.T.n = q.n
+	return Q.all(func(q): return q.T.ok)
+func room() -> String: # why these planes are too many, "" when they are not
+	var A: Array = crew(draft).make; if A.is_empty(): return ""
+	if g.tr.team_count(tm) + g.yard.coming(tm) + A.size() > g.cap(tm) * 1.25: return "Not enough room: %d more planes are over the unit limit" % A.size()
+	var c := cost(A); return "Needs %d supply, you have %d" % [c, int(g.sup[tm])] if c > g.sup[tm] else ""
+func count() -> void: # as many planes as it takes, or as many as possible
+	var W: Array = draft.wings.filter(func(w): return not w.esc and not w.own); if W.is_empty(): return
+	for w in W: w.n = 0
+	for i in W.size() * EACH:
+		var all_ := share(draft, true); if all_ and not draft.most and W.all(func(w): return w.n > 0): return
+		var L := W.filter(func(w): return w.n < EACH and (draft.most or w.n == 0 or arms(w).any(func(q): return draft.targets.any(func(T): return T.e.alive and not T.ok and fits(q, T.e))))); if L.is_empty(): return
+		L.sort_custom(func(a, b): return a.n < b.n); L[0].n += 1
+		if L[0].n > 1 and room() != "": L[0].n -= 1; return
+func choose() -> void: # the kinds of planes: what costs least, reaches everything and stays out of the air defence
+	var L: Array = draft.targets.filter(func(T): return T.e.alive); var E: Array = draft.wings.filter(func(w): return w.esc); var W := []
+	for i in 2: # a second kind for what the first cannot hit
+		var w := _cheapest(L); if w.is_empty(): break
+		W.append(w); L = L.filter(func(T): return not arms(w).any(func(q): return fits(q, T.e))); if L.is_empty(): break
+	if W.is_empty(): return
+	for w in W: for o in draft.wings: if not o.esc and o.ty == w.ty and o.kit == w.kit: w.own = o.own; w.n = o.n
+	draft.wings = W + E
+func _cheapest(L: Array) -> Dictionary:
+	var S := spare(); var D: Array = g.awy.danger(tm, 11000.0); var b := {}; var bs := 1e18; if L.is_empty(): return b
+	var far := 0.0; for T in L: for q in D: if Vector2(q[0], q[1]).distance_to(Vector2(T.x, T.z)) < q[2]: far = maxf(far, q[2])
+	for ty in types(false):
+		if places(ty).is_empty() or g.tech.gen(tm, ty) < 0: continue
+		for k in kits(ty):
+			var w := {ty = ty, kit = k, n = 1, esc = false, own = false}; var A := arms(w); var no := 0; var planes := 0.0; var risk := 0.0; var blind := false
+			for T in L:
+				var q := {}; for x in A: if fits(x, T.e) and (q.is_empty() or force(x, T.e) * x.mag > force(q, T.e) * q.mag): q = x
+				if q.is_empty(): no += 1; continue
+				var r: float = q.rng * REACH if q.k == "missile" else 9000.0 # metres before the target at which it drops
+				planes += (ceilf(T.e.d.hp / force(q, T.e)) + maxf(1, T.get("loss", 0.0))) / (q.mag * g.ops.LOADS); risk = maxf(risk, 1.0 - .6 * r / far if r < far else 0.0); blind = blind or q.k == "bomb" and not g.bmb.guided(q)
+			if no == L.size(): continue
+			var n := ceili(planes); var have := S.filter(func(u): return u.type == ty and u.kit == k).size(); var s: float = maxi(0, mini(n, EACH) - have) * float(g.tech.price(tm, ty)) + n + no * 100.0 + maxi(0, n - EACH) * 60.0 + risk * 120.0 + (120.0 if blind else 0.0)
+			if s < bs: bs = s; b = w
+	return b
+func inside(r: Rect2) -> Array: # what this side knows of in a part of the map: what shoots at planes first, then buildings, then vehicles and ships. No soldiers, nothing that flies
+	var L: Array = g.live.filter(func(e): return e.team == 1 - tm and e.cls != "air" and e.kin != "inf" and e.dom != "drone" and r.has_point(_w2(e)) and sees(e) and not (tm == 0 and g.city.on() and g.city.deep(e.pos.x + Map.ox, e.pos.z + Map.oz, g.city.AIR))); var rank := func(e: Ent) -> int: return 0 if g.awy.reach(e) > 0 or not g.shd.table(e).is_empty() else 2 if e.unit else 1
+	L.sort_custom(func(a, b): var x: int = rank.call(a); var y: int = rank.call(b); return x < y or x == y and a.id < b.id); return L
+func take(L: Array) -> int: # marks all of them; how many are new
+	var n := 0
+	for e in L:
+		if draft.targets.any(func(T): return T.e == e): continue
+		if draft.targets.size() >= TARGETS: g.hud.msg("No more than %d targets: %d are left out" % [TARGETS, L.filter(func(q): return not draft.targets.any(func(T): return T.e == q)).size()], BAD); break
+		if not add(e.pos.x + Map.ox, e.pos.z + Map.oz, e).is_empty(): n += 1
+	return n
+func again() -> void: # the button: forget what was set by hand
+	draft.own = false; draft.most = false; for w in draft.wings: w.own = false
+	for T in draft.targets: T.own = false
+	sig = 0
 func add(x: float, z: float, e: Ent) -> Dictionary:
 	for T in draft.targets: if T.e == e: more(T, 1); return T
 	if draft.targets.size() >= TARGETS: g.hud.msg("No more than %d targets" % TARGETS, BAD); return {}
 	if g.city.closed(Vector2(x, z)): return {}
-	var T := {e = e, x = x, z = z, n = mini(BOMBS, hits(e) + 1), sent = 0}; draft.targets.append(T); return T # one more than needed: some are shot down
+	var T := {e = e, x = x, z = z, n = mini(BOMBS, hits(e) + 1), sent = 0, own = false, need = 0.0, ok = true}; draft.targets.append(T); return T # one more than needed: some are shot down
 func more(T: Dictionary, k: int) -> void:
-	T.n = mini(BOMBS, T.n + k); if T.n <= 0: draft.targets.erase(T)
+	T.n = mini(BOMBS, T.n + k); T.own = true; if T.n <= 0: draft.targets.erase(T)
 func name_(T: Dictionary) -> String: return T.e.d.n + (", " + T.e.site.n if not T.e.unit and T.e.site is Dictionary and T.e.site.has("n") else "") if T.e != null else "Target"
 func sees(e) -> bool: return e != null and e.alive and e.team != tm and g.fog.known(e, tm)
 func places(ty: String) -> Array: return g.cmd.starts(ty) # airbases and carriers it can start from
@@ -84,7 +187,7 @@ func problem() -> String: # why it cannot start, "" when it can
 	if runs.size() >= MOST: return "No more than %d strikes at once" % MOST
 	if draft.targets.is_empty(): return "Mark at least one target on the map"
 	if not draft.wings.any(func(w): return not w.esc and w.n > 0): return "Add planes that strike"
-	for w in draft.wings: if not w.esc and bomb(w).is_empty(): return "%s with this loadout has nothing against ground targets" % g.udef(tm, w.ty).n
+	for w in draft.wings: if not w.esc and not arms(w).any(func(q): return draft.targets.any(func(T): return fits(q, T.e))): return "%s with this loadout has nothing against these targets" % g.udef(tm, w.ty).n
 	var A := crew(draft); var seen := {}
 	for q in A.make:
 		if seen.has(q[0]): continue
@@ -93,14 +196,12 @@ func problem() -> String: # why it cannot start, "" when it can
 		if place(draft, q[0]).is_empty(): return "%s: no airbase it can start from" % n
 		var no: String = g.cmd.no_buy(q[0]); if no != "": return "%s: %s" % [n, no]
 		var can: int = g.ops.most(tm, q[0]); if can < 999 and g.live.filter(func(u): return u.team == tm and u.type == q[0]).size() + A.make.filter(func(k): return k[0] == q[0]).size() > can: return "%s: only %d at a time" % [n, can]
-	if g.tr.team_count(tm) + g.yard.coming(tm) + A.make.size() > g.cap(tm) * 1.25: return "Not enough room: %d more planes are over the unit limit" % A.make.size()
-	var c := cost(A.make); if c > g.sup[tm]: return "Needs %d supply, you have %d" % [c, int(g.sup[tm])]
-	return ""
-func spec(M: Dictionary) -> Array: return [M.base, M.wings.map(func(w): return [w.ty, w.kit, w.n, w.esc]), M.targets.map(func(T): return [g.hq.num(T.e), T.x, T.z, T.n])]
+	return room()
+func spec(M: Dictionary) -> Array: return [M.base, M.wings.map(func(w): return [w.ty, w.kit, w.n, w.esc]), M.targets.map(func(T): return [g.hq.num(T.e), T.x, T.z, T.n, T.own])]
 func order(L: Array) -> bool: # from the PC of the second commander
 	draft = _new(); cur = draft; draft.base = str(L[0])
-	for q in L[1].slice(0, WINGS): if types(bool(q[3])).has(q[0]): draft.wings.append({ty = q[0], kit = q[1] if kits(q[0]).has(q[1]) else "mix", n = clampi(q[2], 0, EACH), esc = bool(q[3])})
-	for q in L[2].slice(0, TARGETS): var e: Ent = g.hq.foe(q[0]); if e != null: var T := add(e.pos.x + Map.ox, e.pos.z + Map.oz, e); if not T.is_empty(): T.n = clampi(q[3], 1, BOMBS)
+	for q in L[1].slice(0, WINGS): if types(bool(q[3])).has(q[0]): draft.wings.append({ty = q[0], kit = q[1] if kits(q[0]).has(q[1]) else "mix", n = clampi(q[2], 0, EACH), esc = bool(q[3]), own = true})
+	for q in L[2].slice(0, TARGETS): var e: Ent = g.hq.foe(q[0]); if e != null: var T := add(e.pos.x + Map.ox, e.pos.z + Map.oz, e); if not T.is_empty(): T.n = clampi(q[3], 1, BOMBS); T.own = q.size() > 4 and bool(q[4])
 	return begin()
 func begin() -> bool:
 	var no := problem(); if no != "": g.hud.msg(no, BAD); return false
@@ -120,7 +221,7 @@ func begin() -> bool:
 	tell("%s: %s%s%s. They wait until all are ready" % [name(M), "%d planes are being built" % n if n > 0 else "", ", " if n > 0 and not A.use.is_empty() else "", "%d stand ready" % A.use.size() if not A.use.is_empty() else ""])
 	if n < A.make.size(): g.hq.feed(tm, "%s: %d planes less, %s" % [name(M), A.make.size() - n, why])
 	return true
-func _next_plan() -> void: var W: Array = draft.wings.duplicate(true); var b: String = draft.base; draft = _new(); draft.wings = W; draft.base = b; cur = draft # the same planes again, new targets
+func _next_plan() -> void: var W: Array = draft.wings.duplicate(true); var o := draft; draft = _new(); draft.wings = W; draft.base = o.base; draft.own = o.own; draft.most = o.most; sig = 0; cur = draft # the same planes again, new targets
 func halt(no: int) -> void: # the button: everybody flies home. What is still being built becomes an ordinary plane
 	if g.hq.ask("sortie_stop", [no]): return
 	for M in runs.duplicate(): if M.no == no and M.st != "home": tell("%s called off, the planes fly home" % name(M)); _phase(M, "home")
@@ -210,7 +311,7 @@ func _tick(M: Dictionary, d: float) -> void:
 			M.held = true; _phase(M, "go"); tell("%s: all together, they go in" % name(M))
 		"hit":
 			for u in E: _cover(M, u, _ward(S))
-			var busy := false
+			var busy := false; _tally(M)
 			for u in S:
 				if not flying(u): busy = busy or u.op.get("st", "") in ["taxi", "roll", "climb"]; continue
 				if _aim(M, u): busy = true
@@ -243,16 +344,35 @@ func _reach(S: Array, at: Vector2) -> float: # metres before the target at which
 func cur_targets(u: Ent) -> Array: return of(u).targets.filter(open)
 func _aim(M: Dictionary, u: Ent) -> bool: # its next target; false when there is nothing more to do for it
 	var old: Dictionary = M.aim.get(u, {}); var o = u.ord.get("tgt"); if not old.is_empty() and open(old) and g.sto.pick(u, old.e) >= 0: return true
-	M.aim.erase(u); if o != null and o.alive and g.sup_.armed(u, o): return true # it is attacking
+	M.aim.erase(u); if o != null and o.alive and _armed(u, o): # it is attacking, until that target has its share
+		if not M.targets.any(func(T): return T.e == o and T.sent >= T.n) and not _falls(u, o) or not M.targets.any(func(T): return T.e != o and open(T) and sees(T.e) and _armed(u, T.e) and not _falls(u, T.e)): return true
 	var b := {}; var bs := 1e18; var far := false
 	for T in M.targets:
 		if not open(T) or not sees(T.e): continue
-		var f: bool = g.sto.pick(u, T.e) >= 0; if not f and not g.sup_.armed(u, T.e): continue
+		var f: bool = g.sto.pick(u, T.e) >= 0; if not f and (not _armed(u, T.e) or _falls(u, T.e)): continue
 		var s: float = (T.sent + M.aim.values().filter(func(q): return is_same(q, T)).size() + M.crew.filter(func(q): return q.ord.get("tgt") == T.e).size()) / float(T.n); if s < bs: bs = s; b = T; far = f # shared out among all of them
-	if b.is_empty(): return false
+	if b.is_empty(): # its share is dropped: what is left goes to those that still stand, not to those with a number set by hand
+		for T in M.targets: if T.e != null and T.e.alive and not T.own and T.n < BOMBS and sees(T.e) and (g.sto.pick(u, T.e) >= 0 or _armed(u, T.e)) and T.sent / maxf(1, T.need) < bs: bs = T.sent / maxf(1, T.need); b = T
+		if b.is_empty(): return false
+		b.n = maxi(b.n, b.sent) + 1; far = g.sto.pick(u, b.e) >= 0
 	if far: _fly(M, u, b.x, b.z); M.aim[u] = b
 	else: u.ord = _mine(M, b.x, b.z, b.e); u.tgt = null; u.lk = 0; g.pick_goal(u)
 	return true
+func _bombs(u: Ent) -> int: # guided and other bombs that need an ordinary attack
+	var n := 0; for i in u.w.size(): if u.w[i].k == "bomb": n += g.sto.left(u, i)
+	return n
+func _armed(u: Ent, e: Ent) -> bool: return e.cls != "air" and _bombs(u) > 0 or g.sup_.armed(u, e)
+func quota(u: Ent, e: Ent) -> int: # its whole share falls in one attack: some are shot down, and a base is repaired while the planes come back. 0: no strike plan
+	if not u.ord.has("stk"): return 0
+	if u.team != tm: return twin.quota(u, e) if twin != null else 0
+	var M := of(u); if not M.is_empty(): for T in M.targets: if T.e == e: return T.n
+	return 0
+func _falls(u: Ent, e: Ent) -> bool: # enough guided bombs are on their way to it already
+	var i: int = g.bmb.pick(u, e); return i >= 0 and g.bmb.enough(u, e, u.w[i])
+func _tally(M: Dictionary) -> void: # bombs dropped in ordinary attacks belong to the target too
+	for u in strikers(M):
+		var n := _bombs(u); var o = u.ord.get("tgt"); var had: int = M.had.get(u, n); M.had[u] = n; if n >= had or o == null: continue
+		for T in M.targets: if T.e == o: T.sent += had - n; M.sent += had - n
 func _drop(M: Dictionary, u: Ent) -> void:
 	var T: Dictionary = M.aim[u]; if not u.alive or not flying(u) or not open(T) or not sees(T.e): return
 	var e: Ent = T.e; var i: int = g.sto.pick(u, e); if i < 0 or not g.ready_w(u, i): return
@@ -275,6 +395,9 @@ func flies(u: Ent) -> bool: # does it steer by the plan? Then it looks for no ta
 	if not u.ord.has("stk") or u.ord.tgt != null or u.ord.esc != null: return false
 	if u.team != tm: return twin != null and twin.flies(u)
 	var M := of(u); return not M.is_empty() and M.st != "home" and not esc(M, u) and not u.ord.has("parked")
+func first(u: Ent) -> Ent: # the plane its formation follows
+	if u.team != tm: return twin.first(u) if twin != null else null
+	var M := of(u); return null if M.is_empty() else lead(M)
 func steer(u: Ent) -> Vector3: # called by ai_jet
 	if u.team != tm: return twin.steer(u)
 	var M := of(u)
@@ -296,10 +419,8 @@ func _circle(u: Ent, c: Vector3, r: float) -> Vector3:
 	return g.awy.hold(u, (Vector3(q.z, 0, -q.x) + q * clampf((d - r) / 900, -1, 4)).normalized())
 func _form(M: Dictionary, u: Ent, v: Ent) -> Vector3: # its place beside and behind the first one, like an escort (convoy.gd)
 	var k: int = maxi(0, M.crew.filter(func(q): return q != v and q.alive and not esc(M, q)).find(u)); var s := 1.0 if k % 2 == 0 else -1.0; var row := k / 2 + 1
-	var f := Vector3(v.fwd.x, 0, v.fwd.z).normalized(); var side := Vector3(f.z, 0, -f.x); var to := Vector3(v.pos.x - u.pos.x, 0, v.pos.z - u.pos.z) + side * s * 160.0 * row - f * 140.0 * row; var along := to.dot(f); var off := to.length()
-	var up := maxf(v.pos.y - 30.0 * row, Map.ghw(u.pos) + 350) - u.pos.y; var want: float = v.speed + along * .06
-	u.throttle = (1.2 if g.awy.dash(u, off) else .95) if off > 4000 else clampf((want - u.d.minSpd) / (u.d.maxSpd - u.d.minSpd), 0, 1) if want < u.d.maxSpd or u.speed > want + 5 else 1.2
-	var h := to.normalized() if off > 2500 and along > 0 else (f * maxf(700, along) + side * to.dot(side)).normalized(); h.y = clampf(up / 500, -.35, .4); return h.normalized()
+	var f := Vector3(v.fwd.x, 0, v.fwd.z).normalized(); var side := Vector3(f.z, 0, -f.x); var to := Vector3(v.pos.x - u.pos.x, 0, v.pos.z - u.pos.z) + side * s * 160.0 * row - f * 140.0 * row
+	return g.cvy.follow(u, v, to, maxf(g.awy.with(u, v.pos.y - 30.0 * row), Map.ghw(u.pos) + 350) - u.pos.y)
 
 # ---------------- for the windows ----------------
 func say(u: Ent) -> Array: # for the list of units, [] when it has nothing to do with a strike
@@ -324,11 +445,11 @@ func state(M: Dictionary) -> String: # one line for the window
 
 # ---------------- saved games and the other PC. f: unit -> number, h: number -> unit or null ----------------
 func pack(f: Callable) -> Array:
-	return runs.map(func(M): return [M.no, M.base, M.wings.map(func(w): return [w.ty, w.kit, w.n, w.esc]), M.targets.map(func(T): return [f.call(T.e), snappedf(T.x, 1), snappedf(T.z, 1), T.n, T.sent]), M.crew.map(func(u): return [f.call(u), M.wing[u]]), M.st, M.sent, M.early, M.gx, M.gz, M.all, last, M.held])
+	return runs.map(func(M): return [M.no, M.base, M.wings.map(func(w): return [w.ty, w.kit, w.n, w.esc]), M.targets.map(func(T): return [f.call(T.e), snappedf(T.x, 1), snappedf(T.z, 1), T.n, T.sent, T.own, snappedf(T.need, .1)]), M.crew.map(func(u): return [f.call(u), M.wing[u]]), M.st, M.sent, M.early, M.gx, M.gz, M.all, last, M.held])
 func unpack(L: Array, h: Callable) -> void:
 	var no: int = cur.no; runs = []; if no > 0: cur = draft
 	for q in L:
-		var M := _new(); M.no = q[0]; M.base = q[1]; M.wings = q[2].map(func(w): return {ty = w[0], kit = w[1], n = w[2], esc = w[3]}); M.st = q[5]; M.sent = q[6]; M.early = q[7]; M.gx = q[8]; M.gz = q[9]; M.all = q[10]; last = maxi(last, q[11]); M.held = q.size() > 12 and q[12]
-		for T in q[3]: var e: Ent = h.call(T[0]); if e != null: M.targets.append({e = e, x = T[1], z = T[2], n = T[3], sent = T[4]})
+		var M := _new(); M.no = q[0]; M.base = q[1]; M.wings = q[2].map(func(w): return {ty = w[0], kit = w[1], n = w[2], esc = w[3], own = true}); M.st = q[5]; M.sent = q[6]; M.early = q[7]; M.gx = q[8]; M.gz = q[9]; M.all = q[10]; last = maxi(last, q[11]); M.held = q.size() > 12 and q[12]
+		for T in q[3]: var e: Ent = h.call(T[0]); if e != null: M.targets.append({e = e, x = T[1], z = T[2], n = T[3], sent = T[4], own = T[5] if T.size() > 5 else true, need = T[6] if T.size() > 6 else 1.0, ok = true})
 		for k in q[4]: var u: Ent = h.call(k[0]); if u != null: M.crew.append(u); M.wing[u] = k[1]
 		runs.append(M); if M.no == no: cur = M

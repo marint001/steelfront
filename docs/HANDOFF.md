@@ -2,9 +2,45 @@
 
 Written 2026-12-24, last changed 2026-12-30 (0.34.0 and later work on the branch `cpp`). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
-## Paused on 2026-12-30 (branch `cpp`): airbases, new aircraft, bombing from high up, saves. START HERE
+## Large test round, 2026-12-30 (branch `cpp`). START HERE
 
-The code for everything below is finished. **The owner paused the testing to continue on another PC.** Each new rule passes its own test, but the large test round has not been run. The version is still 0.34.0 and there is no .exe with this yet (`build-exe.bat` makes one).
+Steps 1 to 3 of "Paused on 2026-12-30" below, on the second PC (Ryzen 9 9900X, RX 9070 XT), from the source, up to eight parts at once (one copy needs 2 GB), `warm` and `temples --case=5` alone. Every part of the self-test was run, not only those in the list. All pass after these corrections:
+
+- **`holding.gd`:** when there was nothing to wait for, a group of planes caused a script error twice a second if it formed in the first 25 s of a match (`H.go` was below 0 and looked like "not decided"). `native` and `sandbox` showed it.
+- **Research window, page Air:** the SR-71 stood in the line from the F-15EX to the F-22. New places in `PAGES`.
+- **`sto.barred`:** a B-1B that had fired its LRASM went on to the destroyer with its guided bombs, was hit twice (2,200 to 600) and turned back without dropping. A plane that came with missiles reaching further than 30 km (`WELL`) flies home for new ones again, as before. With shorter missiles it still goes on with guided bombs from high up. The owner confirmed it on 2026-12-30.
+- **Accuracy of the bombs from high up, closed:** the way of every bomb passes within 0.1 m of its aim point. The 23 m were the outside of large buildings, where they go off. `bombs` measures that now and asks for 5 m, and that the target is damaged.
+- Tests that did not fit the new rules: `sandbox` (a Chinook under China is a US one), `repair` (the B-2 starts high up, with a full load, and the base does not shoot), `aam --case=4` (planes with guided bombs climb to 11,600 m and slow down for them; a B-1B with other bombs for the old check), `rush --case=7` (the planes started 80 km apart and mostly never met).
+
+**Found, not changed**
+
+- F-22 against Su-35, flown by the AI: one against one 19 to 2, one against two 34 to 23. It wins the first shot, but then closes in to 4 km instead of staying away.
+- A B-2 that starts low needs about 14 minutes to climb and drop (about 9 m/s). At a base near the front it circles for that long. Measured before its engines got stronger high up (below).
+- Depends on chance: `weapons --case=7` (known), `posts --case=1` (machine gun post against a truck, 1 of 4 runs failed), `posts --case=0` (known), `loads3` ("us bomber with lrasm sinks a ship", 1 of 6 runs, with the code from before too).
+- Run `board`, `news`, `alarm` and `temples` case by case: one case after the other in one copy fails, also before this work.
+- `formation` crashed once while Godot was starting (access violation, nothing in the log), 4 repeats were fine.
+
+- Heights: the owner asked for the B-2 and then for all planes to reach their real greatest height (done the same day). Before, heavy planes stayed level only up to about 75 % of `ceil` (B-2 11.1 km), fighters nearly all of it. `flyPull` in `src/js/flight.js` works out `fly.pull` for every plane during the export (it replaces `ceil` in the thrust rule only), so that each still climbs 4 m/s at `ceil`; it repeats the formulas of `thrust`, `drag`, `free_top` and `never_over`: change both. Planes without a line in `MACH` have `fly.lim`, the Mach number they never pass. `--test=flight` flies all 41 up there and prints `CEILING`. The cruising heights are the same as before; the B-2 drops guided bombs from the full 38,000 ft (before 34,000).
+- Looks of the newest planes (the owner: they do not look like the real thing), compared with photos: F-22 (diamond nose, fins with the right outline, five-sided tailplanes, intake), SR-71 (body and flat edge blend), E-2D, KJ-600, Yak-44E, KJ-500 (light dish without a stripe, blunt noses, struts). New helpers in `detail_fleet.js`: `avBlade` (a propeller blade across the air; the old ones stood edge-on) and `avPan` (dish). Team bands on all planes are a third as wide (`avW`). `--test=gallery --fac=us --unit=f22 --sides` takes pictures from six sides. No photos of the KJ-600 and Yak-44 were found: those two are from general knowledge.
+- F-22, B-2 and Chinook built again from three-view drawings (the owner, 2026-12-31: "does not look like the F22 at all"; build a model to match the angles of real photos). F-22: `biHull` in `detail_birds.js` is a body with a sharp edge along each side, top and belly as separate surfaces, the upper lip of the intake is that edge. B-2: real size now (52.4 × 21 m, it was 34 × 13), one height function `H(x, z)` for the skin, everything else lies on it; engine covers, intakes and exhausts are nets on top. Its hit sphere (`r`) stayed 16, only the camera is further away. Chinook: towers with `biTower` (rings one above the other). Compare a new model with a drawing from exactly above, the side and the front before finishing it.
+- Runway chevrons past both ends pointed away from the runway; on real ones they point at it. Turned round in `airbase` (`detail_bases.js`).
+- F-15EX that did not get as high as the F-35 it escorted (the owner, 2026-12-31; seen in their save: F-35 at 11,600 m, F-15 stuck at 8,500 m, Mach .55). `ai_jet` pushes a plane down that is more than 1,500 m above its own cruising height (F-15 7,000 m), also when it follows or chases one that flies higher. Now it asks `awy.roof(u)`; true for all escorts, formations of strike plans and fighters after a high target. Two more things the save showed: an escort more than 4 km in front flew on at full power (30 km away), and escorts fell behind on the way up. `cvy.follow` is the one rule for escorts and formations now: speed before height, slow down in front, turn round when far in front; the escorted plane does not use its afterburner while they are within 15 km and catching up (`lane.slow`). `bmb.height` leaves the wheels out (the Su-25 and A-1 kept a lower height for the whole match when it was asked on the ground). Test: `bombs --case=5`.
+- **Strike plan made easier** (the owner, 2026-12-31: "I select the area, and the game inputs the maximum amount of bombs to the targets, a B-1 with 128 cruise missiles split to multiple targets"). Window F6: a box on the map (button, or right mouse button at any time) takes everything known in it, defences first, no soldiers, up to 24 targets. `strike.gd`, "the game counts": picks one or two kinds of planes (cost, out of the air defence, exact weapons), their number, and shares out ALL they carry. By hand: everything, marked `own`; "As many planes as possible"; "Let the game choose" forgets it. Bombs left over when a target is gone go to those that still stand.
+  - Losses are measured at Battambang (two guns, S-400, Tor): 48 JASSM did nothing, 64 destroyed 5 to 7 of 7, 72 to 128 all of it. 128 take about 12 minutes to fire (two magazines).
+  - Fixed on the way: planes with only guided bombs dropped nothing in a strike (`sup_.armed` asks `can_hit`, which is false for bombs); planes with bombs now drop their whole share at once (`stk.quota` in `bmb.enough`). Before, six fell, two were shot down, and the port was repaired until they came back. Unguided bombs over a defended base still fail (0 of 7, 3 of 6 planes lost); the game never picks them there.
+- (Explained by the two points above.) `--test=strike --case=0` fails about 1 in 3 runs ("both targets destroyed": six glide bombs leave the naval port with 450 to 700 of its strength). The version before these changes does the same (2 of 6). Not looked into yet.
+
+**Loadouts** (asked by the owner for the B-1B): all six were already on the deploy page and in the respawn window, but "Land attack" was left out until it was researched. Now it stands there locked and says what it needs (`ld.locked`, `ld.needs`). A plane that exists keeps its loadout.
+
+**Radar range of the AWACS on the maps** (asked by the owner, who sent it to the front because no map showed how far it sees): `faint` and `reach` in `watch.gd` (`g.eye_`). A faint blue circle around every own radar aircraft in the air on every map, a clear one with its kilometres when it is selected, and one at the mouse before it is sent or deployed. `--test=watch` also checks that the circle is what `_spot` finds.
+
+**Saves:** copies of the three saves on this PC (minutes 3, 3 and 110) load and run on for two minutes. None of them has a plane on the ground, so the moved stands are still not checked with an old save.
+
+**Next:** an old save with parked planes, then the version number, `build-exe.bat`, and a match played by hand.
+
+## Paused on 2026-12-30 (branch `cpp`): airbases, new aircraft, bombing from high up, saves
+
+The code for everything below is finished. The owner paused the testing to continue on another PC. **It was done there, see the section above; steps 1 to 3 below are finished, 4 partly.** The version is still 0.34.0 and there is no .exe with this yet (`build-exe.bat` makes one).
 
 **What the owner asked for and what was built**
 
@@ -15,7 +51,7 @@ The code for everything below is finished. **The owner paused the testing to con
 | About 20 fighters at one base, real aircraft on the stands | At least 20 places at every base, 17 to 19 stands and the hangars. Only planes that really exist stand there, no decoration | `BASE_STAND` in `detail_bases.js`, exported as `STAND` |
 | Change the unit limit during a match | Settings, "This match" | `tech.resize` |
 | Chinook, F-22, SR-71, "do not nerf them" | US only, real strengths. Research: Chinook after the modern UH-60, F-22 after F-35 and F-15EX, SR-71 after F-35 and the radar aircraft | `src/js/birds.js`, `detail_birds.js` |
-| Guided bombs from 35,000 to 40,000 ft at Mach .95 to 1.5 | 38,000 ft, or as high as the plane gets with them. Mach .95, and 1.5 when air defence covers the target. Slow planes stay slower: B-2 and H-6K .6 to .75, Su-25 .8 | `bombs.gd` (`g.bmb`), `airway.gd`, `standoff.gd` |
+| Guided bombs from 35,000 to 40,000 ft at Mach .95 to 1.5 | 38,000 ft, or as high as the plane gets with them. Mach .95, and 1.5 when air defence covers the target. Slow planes stay slower: B-2 .7 to .9, H-6K .6 to .75, Su-25 .8 | `bombs.gd` (`g.bmb`), `airway.gd`, `standoff.gd` |
 | Holding pattern outside the enemy's radars | Two or more planes with the same target wait for each other, 150 s at most. Planes against radars and the F-15EX go first, the others about 25 s later. Strike plans have the new phases `hold` and `sead` | `holding.gd` (`g.hld`), `strike.gd` |
 | F-15 jams missiles flying at allied jets | F-15EX: within 15 km, 40% for each missile, two helpers at most, only against radar missiles | `ecm` in `wings.js`, `war._help` |
 | Saves must not replace each other | Every manual save is a new file, every match has one autosave of its own. The list scrolls and has Delete with a second click. Old saves stay in the list | `save.gd`, `hud.gd` |
@@ -49,7 +85,7 @@ Still open: nobody has played with the new windows by hand; how long `fort_sets.
 
 ## To start a new chat, paste this
 
-> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.34.0 is finished. Read "Paused on 2026-12-30" and go on with its next steps, then "Next to build".
+> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.34.0 is finished. Read "Large test round, 2026-12-30" and go on with its next steps, then "Next to build".
 
 ## Next to build
 

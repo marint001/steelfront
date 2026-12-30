@@ -945,7 +945,7 @@ func ai_jet(u: Ent, dt: float) -> void:
 		if Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z).length() < 400: pick_goal(u)
 	if not Map.in_bounds(u.pos) or city.shut(u, u.pos): des = awy.hold(u, Vector3(u.goal.x - u.pos.x, 0, u.goal.z - u.pos.z)); u.throttle = maxf(u.throttle, 1.0)
 	if alt < 150 and des.y < .25: des.y = .5
-	if u.pos.y > maxf(gh_ + 3000, awy.level(u) + 1500): des.y = minf(des.y, -.2)
+	if u.pos.y > maxf(gh_ + 3000, awy.roof(u) + 1500): des.y = minf(des.y, -.2) # nothing to do up here
 	des = clear_of(u, des, gh_)
 	if u.flares > 0 and u.flare_cd <= 0 and randf() < dt * (1 + S.diff) and missile_on(u): drop_flares(u)
 	fly(u, des.normalized(), dt)
@@ -1013,14 +1013,14 @@ func fastest(u: Ent) -> float: return u.d.maxSpd * (1.0 if u.d.fly.dry >= 1 else
 static func sound(y: float) -> float: return sqrt(401.87 * (288.15 - .0065 * clampf(y, 0, 11000))) # metres a second at this height: 340 at the sea, 295 from 11 km on
 func mach(u: Ent) -> float: return u.vel.length() / sound(u.pos.y)
 const THIN_AIR := 11000.0 # from this height on planes reach the Mach number in src/js/flight.js
-func pulls(F: Dictionary, y: float) -> float: return maxf(.1, 1.0 - .9 * pow(maxf(0, y) / F.ceil, 2)) # what is left of the thrust at this height
+func pulls(F: Dictionary, y: float) -> float: return maxf(.1, 1.0 - .9 * pow(maxf(0, y) / F.get("pull", F.ceil), 2)) # what is left of the thrust at this height; `pull` is worked out in src/js/flight.js so that every plane gets to its `ceil`
 func free_top(u: Ent) -> float: # the speed the drag is measured with: near the ground `fastest`, further up what brings the plane to its Mach number at 11 km
 	var F: Dictionary = u.d.fly; var top := fastest(u); if not F.has("mach"): return top
 	var T: float = F.get("hi", THIN_AIR); var v: float = F.mach * sound(T); var a := thin(T); var one := pow(minf(F.cor * 1.15, top * .85) / v / F.sus, 2) / a
 	return lerpf(top, v * sqrt(a / maxf(.05, pulls(F, T) - one)), clampf(u.pos.y / T, 0, 1))
 func never_over(u: Ent) -> float: # not even in a dive
-	return lerpf(fastest(u) * 1.3, u.d.fly.mach * 1.05 * sound(u.pos.y), clampf(u.pos.y / u.d.fly.get("hi", THIN_AIR), 0, 1)) if u.d.fly.has("mach") else fastest(u) * 1.3
-func thrust(u: Ent, burner: bool) -> float: var F: Dictionary = u.d.fly; return F.tw * GRAV * (1.0 if burner else F.dry) * maxf(.1, 1.0 - .9 * pow(maxf(0, u.pos.y) / F.ceil, 2))
+	return lerpf(fastest(u) * 1.3, u.d.fly.mach * 1.05 * sound(u.pos.y), clampf(u.pos.y / u.d.fly.get("hi", THIN_AIR), 0, 1)) if u.d.fly.has("mach") else minf(fastest(u) * 1.3, u.d.fly.lim * sound(u.pos.y))
+func thrust(u: Ent, burner: bool) -> float: var F: Dictionary = u.d.fly; return F.tw * GRAV * (1.0 if burner else F.dry) * pulls(F, u.pos.y)
 func drag(u: Ent, n: float) -> float: # n: how many G it pulls
 	var F: Dictionary = u.d.fly; var v := maxf(30, u.speed); var top := fastest(u); var vs: float = minf(F.cor * 1.15, top * .85); var a := minf(1.1, thin(u.pos.y))
 	var one := (1.0 - pow(vs / top, 2)) * pow(vs / v / F.sus, 2) / a # what flying level costs; never so much that a slow plane cannot speed up again

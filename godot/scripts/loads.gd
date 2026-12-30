@@ -8,6 +8,9 @@ func table(ty: String, f: String, gen: int) -> Dictionary: return Map.meta.LOADS
 func options(ty: String, f: String, gen: int) -> Array: var S := table(ty, f, gen); return [] if S.is_empty() else ["mix"] + S.keys()
 func valid(ty: String, f: String, gen: int, k: String) -> String: return k if table(ty, f, gen).has(k) else "mix"
 func ready(t: int, ty: String, f: String, gen: int) -> Array: return options(ty, f, gen).filter(func(k): return k != "land" or ty == "ship" or g.tech.strike_ok(t, g.sto.PROJECT, f)) # cruise missiles of bombers need research
+func locked(ty: String) -> Array: var M := mine(ty); return options(ty, g.fac(g.me), maxi(0, g.tech.gen(g.me, ty))).filter(func(k): return not k in M) # exist, but need research first
+func needs(ty: String) -> String: # what to research for them, "" when nothing is locked
+	var L := locked(ty); return "%s (%s) needs research first: %s, page Strikes" % [title(L[0]), text(ty, L[0]), g.tech.title(g.me, g.sto.PROJECT, false)] if not L.is_empty() else ""
 func title(k: String) -> String: return Map.meta.LOADS.names.get(k, k)
 func weapons(ty: String, f: String, gen: int, k: String, own: Array) -> Array: # own: the unit's normal weapons, used for "mix"
 	var L: Array = table(ty, f, gen).get(k, []); if L.is_empty(): return own.map(func(q): return g.W[q])

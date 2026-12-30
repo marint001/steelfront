@@ -64,13 +64,13 @@ func _group(tm: int, e: Ent, L: Array) -> void:
 		if L.size() < 2: return
 		var F: Array = L.filter(func(u): return u.op.is_empty() and not u.gnd); if F.is_empty(): return
 		var first: Ent = F[0]; var st := 0.0; for u in F: st = maxf(st, u.stealth); if _w(u).distance_squared_to(c) < _w(first).distance_squared_to(c): first = u
-		var H := place(tm, _w(first), c, g.awy.cruise(first), st); H.t0 = -1.0; H.go = -1.0 if H.has("at") else g.match_t - LEAD; R[e] = H; H.seen = g.match_t
-	var H: Dictionary = R[e]; H.seen = g.match_t; if H.go >= 0 and g.match_t >= H.go + LEAD: return
+		var H := place(tm, _w(first), c, g.awy.cruise(first), st); H.t0 = -1.0; H.go = -1.0; R[e] = H; H.seen = g.match_t
+	var H: Dictionary = R[e]; H.seen = g.match_t; if not H.has("at") or H.go >= 0 and g.match_t >= H.go + LEAD: return # nothing to wait for, or they are on their way
 	var here := L.filter(func(u): return u.op.is_empty() and _w(u).distance_to(c) < H.d + NEAR); if here.is_empty(): return
 	if H.t0 < 0: H.t0 = g.match_t
 	if H.go < 0:
 		var far := L.filter(func(u): return not here.has(u) and _w(u).distance_to(H.at) < LATE)
-		if far.is_empty() or g.match_t - H.t0 > WAIT: H.go = g.match_t if here.any(early) and not here.all(early) else g.match_t - LEAD; if g.hq.led(tm) and here.size() > 1: g.hq.feed(tm, "%d planes are together and attack %s%s" % [here.size(), e.d.n, ", those against radars first" if H.go == g.match_t else ""])
+		if far.is_empty() or g.match_t - H.t0 > WAIT: H.go = g.match_t if here.any(early) and not here.all(early) else maxf(0, g.match_t - LEAD); if g.hq.led(tm) and here.size() > 1: g.hq.feed(tm, "%d planes are together and attack %s%s" % [here.size(), e.d.n, ", those against radars first" if H.go == g.match_t else ""])
 	var k := 0
 	for u in here: if _w(u).distance_to(c) > H.d - 12000 and (H.go < 0 or not early(u) and g.match_t < H.go + LEAD): hold[u] = [H, k]; k += 1 # who is through already does not turn back
 func say(u: Ent) -> String: return "waits for the others outside their radars" if waits(u) and u.op.is_empty() else ""

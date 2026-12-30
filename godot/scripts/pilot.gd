@@ -145,7 +145,7 @@ func _floor(u: Ent) -> float: # the lowest height that clears the hills ahead
 	return h + LOWEST
 func _course(u: Ent, f: float, s: float, dt: float) -> Vector3: # A and D change the course, W and S the height
 	var turn := s; if sight: turn = clampf(s, -1, 1) * .5
-	hold.yaw = wrapf(hold.yaw - turn * .35 * dt, -PI, PI); hold.alt = clampf(hold.alt + f * 60 * dt, 100, u.d.fly.ceil * .9 if u.d.has("fly") else 6000.0)
+	hold.yaw = wrapf(hold.yaw - turn * .35 * dt, -PI, PI); hold.alt = clampf(hold.alt + f * 60 * dt, 100, u.d.fly.ceil if u.d.has("fly") else 6000.0)
 	var m: Dictionary = g.guide.mark
 	if hold.mark and m.is_empty(): hold.mark = false
 	if s != 0: hold.mark = false

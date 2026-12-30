@@ -4,7 +4,7 @@ extends RefCounted
 const W := 300.0; const H := 62.0; const GX := 54.0; const GY := 5.0; const ROWS := 9
 const PAGES := { # project: column, row. Needs stand to the left, or two rows above
 	"Ground": {snip1 = [0, 0], snip2 = [2, 0], inf1 = [0, 1], inf2 = [1, 1], scout1 = [0, 2], scout2 = [2, 2], tank1 = [0, 3], tank2 = [1, 3], aa1 = [0, 4], aa2 = [1, 4], hmv1 = [0, 5], hmv2 = [1, 5], apc2 = [2, 5], spg1 = [1, 6], mlrs1 = [2, 6], mlrs2 = [3, 6], spg2 = [2, 7]},
-	"Air": {uh601 = [0, 3], heli1 = [1, 0], heli2 = [2, 0], uh602 = [1, 1], ch472 = [2, 1], cargo1 = [1, 2], cargo2 = [2, 2], cas1 = [1, 3], cas2 = [2, 3], jet1 = [1, 5], jet2 = [2, 4], bomber1 = [2, 5], lfgt2 = [2, 6], awacs2 = [2, 7], aew2 = [2, 8], bomber2 = [3, 4], sbomb2 = [3, 5], hfgt2 = [3, 6], sr712 = [3, 7], f222 = [3, 8]},
+	"Air": {uh601 = [0, 3], heli1 = [1, 0], heli2 = [2, 0], uh602 = [1, 1], ch472 = [2, 1], cargo1 = [1, 2], cargo2 = [2, 2], cas1 = [1, 3], cas2 = [2, 3], jet1 = [1, 5], jet2 = [2, 4], bomber1 = [2, 5], lfgt2 = [2, 6], awacs2 = [2, 7], aew2 = [2, 8], bomber2 = [3, 3], sbomb2 = [3, 4], hfgt2 = [3, 5], f222 = [3, 7], sr712 = [3, 8]},
 	"Sea": {lcu1 = [0, 0], lcu2 = [1, 0], rboat1 = [0, 2], rboat2 = [1, 2], usv2 = [1, 3], ship1 = [0, 5], ship2 = [1, 5], cv2 = [2, 5]},
 	"Drones": {quad = [0, 3], lite = [1, 0], uav2 = [1, 1], uavl2 = [2, 1], fpv2 = [1, 3], fiber = [2, 2], hunter = [2, 3], kam2 = [2, 4], kamj2 = [3, 4], jam2 = [1, 6], dradar2 = [2, 6]},
 	"Defences": {gun1 = [0, 0], msl1 = [1, 0], rad2 = [2, 0], msl2 = [3, 0], gun2 = [2, 1], bat2 = [3, 2], abm2 = [3, 4], wat1 = [0, 3], atg1 = [0, 4], atn1 = [0, 5], mor1 = [0, 6], rkp1 = [1, 6], dep1 = [1, 3], jms2 = [1, 4], rds2 = [1, 5]},

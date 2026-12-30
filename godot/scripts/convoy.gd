@@ -47,12 +47,20 @@ func near(u: Ent, dt: float) -> void: # helicopters, boats and vehicles: moves u
 func jet(u: Ent) -> Vector3: # where a fighter steers with nothing to shoot at, and u.throttle. ord.van: metres in front of what it protects, in a strike plan
 	var v: Ent = u.ord.esc; u.ord.x = v.pos.x + Map.ox; u.ord.z = v.pos.z + Map.oz; u.goal = v.pos; u.gt = 30
 	if waits(u) and v.speed < 5 and u.op.is_empty() and g.ops.home(u): return u.fwd # both land; while it queues for the runway to take off, the escort circles
-	var k := maxi(0, rank(u)); var s := 1.0 if k % 2 == 0 else -1.0; var q := Vector3(v.pos.x - u.pos.x, 0, v.pos.z - u.pos.z); var up: float = maxf(v.pos.y + 90, Map.ghw(u.pos) + 350) - u.pos.y
+	var k := maxi(0, rank(u)); var s := 1.0 if k % 2 == 0 else -1.0; var q := Vector3(v.pos.x - u.pos.x, 0, v.pos.z - u.pos.z); var up: float = maxf(g.awy.with(u, v.pos.y + 90), Map.ghw(u.pos) + 350) - u.pos.y
 	if v.gnd or v.speed < u.d.minSpd * 1.15: # it cannot fly that slowly: circles around it
 		var r := 1400.0 + 250 * k; var d := q.length(); var a := q.normalized(); var tan_ := Vector3(a.z, 0, -a.x) * s; var des := (tan_ + a * clampf((d - r) / 500, -1, 3)).normalized(); des.y = clampf(up / 600, -.3, .4); u.throttle = .35 if d < r * 3 else .9; return des.normalized()
-	var f := Vector3(v.fwd.x, 0, v.fwd.z).normalized(); var side := Vector3(f.z, 0, -f.x); var to := q + side * s * (220 + 160 * (k / 2)) - f * (120 + 160 * (k / 2) - float(u.ord.get("van", 0.0))); var along := to.dot(f); var off := to.length()
-	var want: float = v.speed + along * .06; u.throttle = (1.2 if g.awy.dash(u, off) else .95) if off > 4000 else clampf((want - u.d.minSpd) / (u.d.maxSpd - u.d.minSpd), 0, 1) if want < u.d.maxSpd or u.speed > want + 5 else 1.2 # with the afterburner next to a fast bomber
-	var h := to.normalized() if off > 2500 and along > 0 else (f * maxf(700, along) + side * to.dot(side)).normalized(); h.y = clampf(up / 500, -.35, .4); return h.normalized()
+	var f := Vector3(v.fwd.x, 0, v.fwd.z).normalized(); var side := Vector3(f.z, 0, -f.x); var to := q + side * s * (220 + 160 * (k / 2)) - f * (120 + 160 * (k / 2) - float(u.ord.get("van", 0.0)))
+	return follow(u, v, to, up)
+func follow(u: Ent, v: Ent, to: Vector3, up: float) -> Vector3: # to its place `to` beside v, `up` metres higher, at the speed of v. Also for formations of a strike plan
+	var f := Vector3(v.fwd.x, 0, v.fwd.z).normalized(); var side := Vector3(f.z, 0, -f.x); var along := to.dot(f); var off := to.length(); var want: float = maxf(v.speed + along * .06, v.speed * .7); var late := off > 4000 and along > 0; var over: bool = along < (-12000.0 if v.speed > u.d.minSpd * 2 else -4000.0) # far in front of it: slowing down is not enough
+	if late: u.throttle = 1.2 if g.awy.dash(u, off) or v.speed > u.speed else .95
+	elif over: u.throttle = .6 # it turns round
+	else: u.throttle = clampf((want - u.d.minSpd) / (u.d.maxSpd - u.d.minSpd), 0, 1) if want < u.d.maxSpd or u.speed > want + 5 else 1.2 # with the afterburner next to a fast bomber
+	var h := to.normalized() if off > 2500 and along > 0 or over else (f * maxf(700, along) + side * to.dot(side)).normalized(); var y := clampf(up / 500, -.35, .4)
+	if late: # speed first, or it falls behind on the way up
+		y = minf(y, maxf(.02, g.awy.climb(u))); if off < 15000 and not v.is_player: v.lane.slow = g.match_t + 1.0 # it does not run away from those who are nearly there
+	h.y = y; return h.normalized()
 func waits(u: Ent) -> bool: var v = u.ord.get("esc"); return v != null and v.alive and v.dom == "jet" and v.gnd and v.op.get("st", "park") in ["park", "serve", "in"] # both are still on the ground
 func deep(u: Ent, v: Ent) -> Vector3: # a destroyer whose place is too shallow: as close as it gets to a landing craft at the beach
 	if u.ord.get("deep_t", 0.0) > g.match_t: return Map.local(u.ord.dx, u.ord.dz)

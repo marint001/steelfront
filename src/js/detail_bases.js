@@ -97,9 +97,9 @@ function airbase(f,t,lo){const m=MT(f),g=new THREE.Group(),tm=dm('team',TEAM[t].
  for(const s of[-1,1]){const n=lo?4:12;for(let k=0;k<n;k++)fl(g,32,lo?5.6:1.85,m.wh,s*(HL-24),yM,RZ+(k-(n-1)/2)*(lo?10.6:3.5));digits(g,s<0?'18':'36',s*(HL-52),RZ,-s,2.3,m.wh,yM);
   for(const q of[-1,1]){fl(g,46,8,m.wh,s*(HL-400),yM,RZ+q*11);if(hi)for(const[d,n]of[[150,3],[300,2],[550,2],[700,1]])for(let k=0;k<n;k++)fl(g,22.5,1.8,m.wh,s*(HL-d),yM,RZ+q*(7+k*3.4));}
   if(lo)continue;fl(g,2,45,m.wh,s*(HL-4),yM,RZ);
-  // rubber in the touchdown zone, chevrons on the overrun, threshold, runway end and approach lights
+  // rubber in the touchdown zone, chevrons on the overrun (they point at the runway, as on real ones), threshold, runway end and approach lights
   for(let k=0;k<22;k++){const z=(R()-.5)*16,l=60+R()*260;fl(g,l,.5+R()*1.3,m.tyre,s*(HL-230-R()*330),yB+k*.0003,RZ+z);}
-  for(let k=0;k<4;k++)for(const q of[-1,1])fl(g,26,1.2,m.ye,s*(HL+16+k*21),yT+.05,RZ+q*8.4,q*s*.8);
+  for(let k=0;k<4;k++)for(const q of[-1,1])fl(g,26,1.2,m.ye,s*(HL+16+k*21),yT+.05,RZ+q*8.95,-q*s*.8);
   for(let k=0;k<15;k++){cone(g,s*(HL+1.5),yW,RZ+(k-7)*3.1,.3,.4,m.gn);cone(g,s*(HL+2.4),yW,RZ+(k-7)*3.1,.3,.4,m.rd);}for(let b=0;b<3;b++){const X=s*(HL+95+b*18);for(let k=0;k<(b===1?9:5);k++){pole(g,X,RZ+(k-(b===1?4:2))*2.4,0,1.2,.06,m.or,3);cone(g,X,1.2,RZ+(k-(b===1?4:2))*2.4,.3,.35,m.wh);}}
   for(let k=0;k<4;k++)box(g,1.2,.7,1,m.or,s*(HL-330),.5,RZ-s*(38+k*4.5));}
  if(hi){for(let k=0;k<=45;k++)for(const s of[-1,1])cone(g,-HL+k*60,yW,RZ+s*24.3,.3,.45,k<11||k>34?m.ye:m.wh);

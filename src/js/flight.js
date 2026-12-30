@@ -57,6 +57,15 @@ const CRUISE_F={us:{cas_old:2000},cn:{cas:3000},ru:{}}; // the A-1 has a propell
 const MACH={us:{f22:2.25,sr71:3.2,jet:1.6,lfgt:2,hfgt:2.5,sbomb:1.25,jet_old:2.2},cn:{jet:2,lfgt:1.8,hfgt:2,cas:1.12,sbomb:1.6,jet_old:2,cas_old:1.12},ru:{jet:2,lfgt:2.25,hfgt:2.25,bomber:1.88,sbomb:2.05,jet_old:2.05,cas_old:1.7}};
 // Height in metres at which a plane gets to that Mach number, for those that need thinner air than 11 km. It also cruises there, at full speed (`hi`).
 const HIGH={us:{sr71:24000}};
+// Slower planes: the Mach number they never pass, also high up, where thin air alone would let them get faster.
+const LIMIT={cas:.8,bomber:.95,awacs:.84,aew:.62,cargo:.85,bomber_old:.88,cas_old:.65,cargo_old:.62},LIMIT_F={us:{cas:.72},cn:{bomber:.87,awacs:.62},ru:{}};
+// The engines get weaker with the height. `pull` is the height that goes into that rule (`pulls` in game.gd) in place of `ceil`: worked out here for every plane, so that at its real ceiling it still climbs CLIMB m/s
+// (owner, 2026-12-30: all planes shall reach their real greatest height). The same formulas as `thrust`, `drag`, `free_top` and `never_over` in game.gd: change both. The test `flight` flies every plane up there.
+const CLIMB=4;
+function flyPull(F,d){const top=d.maxSpd*(F.dry>=1?1:1.15),G=9.8,snd=y=>Math.sqrt(401.87*(288.15-.0065*Math.min(11000,Math.max(0,y)))),thin=y=>Math.min(1.3,Math.max(.3,Math.exp((2000-y)/9000))),vs=Math.min(F.cor*1.15,top*.85),y=F.ceil,T=F.hi||11000,a=Math.min(1.1,thin(y));
+ const pulls=(P,h)=>Math.max(.1,1-.9*(h/P)**2),free=P=>{if(!F.mach)return top;const v=F.mach*snd(T),b=thin(T),one=(vs/v/F.sus)**2/b;return top+(v*Math.sqrt(b/Math.max(.05,pulls(P,T)-one))-top)*Math.min(1,y/T);},most=F.mach?F.mach*1.05*snd(y):Math.min(top*1.3,F.lim*snd(y));
+ for(let P=F.ceil;P<F.ceil*4;P+=100){const f=free(P);for(let v=d.minSpd*1.3;v<=most;v+=2){const one=(1-(vs/top)**2)*(vs/v/F.sus)**2/a;if(F.tw*(pulls(P,y)-(v/f)**2*a-Math.min(one,.4*F.dry))*v>=CLIMB)return P;}}
+ throw new Error('flight.js: '+(d.n||'a plane')+' never gets to '+F.ceil+' m');}
 // Helicopters: acc = how fast it speeds up and stops, turn = how fast it turns on the spot, climb = m/s, side = share of its speed sideways and backwards (1 = as fast as forwards).
 const HELI_K=['acc','turn','climb','side','pro','con'];
 const HELI={
@@ -66,5 +75,6 @@ const HELI={
 for(const f in FLY)for(const k in FLY[f])FLY[f][k]=Object.fromEntries(FLY_K.map((q,i)=>[q,FLY[f][k][i]]));
 for(const f in HELI)for(const k in HELI[f])FLY[f][k]=Object.fromEntries(HELI_K.map((q,i)=>[q,HELI[f][k][i]]));
 for(const f in MACH)for(const k in MACH[f])FLY[f][k].mach=MACH[f][k];
+for(const f in FLY)for(const k in LIMIT)if(FLY[f][k]&&!FLY[f][k].mach)FLY[f][k].lim=LIMIT_F[f][k]||LIMIT[k];
 for(const f in HIGH)for(const k in HIGH[f])FLY[f][k].hi=HIGH[f][k];
 for(const f in FLY)for(const k in CRUISE)if(FLY[f][k])FLY[f][k].cru=(CRUISE_F[f][k]||CRUISE[k]);

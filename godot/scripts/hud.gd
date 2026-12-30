@@ -106,6 +106,7 @@ func _kit_row() -> void: # loadouts of the jets, bombers and ships the player ta
 		var b := OptionButton.new(); b.fit_to_longest_item = false; b.focus_mode = FOCUS_NONE; b.custom_minimum_size = Vector2(188, 38); b.clip_text = true; b.add_theme_font_size_override("font_size", 14); kit_row.add_child(b)
 		for q in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(q, _sb(Color(1, 1, 1, .08 if q == "normal" else .2), 7, 9))
 		for k in O: b.add_item("%s: %s" % [g.ld.KINDS[ty], g.ld.title(k)]); b.set_item_tooltip(b.item_count - 1, g.ld.text(ty, k))
+		for k in g.ld.locked(ty): b.add_item("%s: research it first" % g.ld.title(k)); b.set_item_disabled(b.item_count - 1, true); b.set_item_tooltip(b.item_count - 1, g.ld.needs(ty))
 		b.selected = O.find(g.ld.chosen(ty)); b.tooltip_text = g.ld.text(ty, g.ld.chosen(ty))
 		b.item_selected.connect(func(i): g.ld.sel[ty] = O[i]; b.tooltip_text = g.ld.text(ty, O[i]))
 	for ty in g.ORDER: # soldiers in the transport the player takes
@@ -200,7 +201,7 @@ func draw_map(o: CanvasItem, r: Rect2, cx: float, cz: float, sp: float, names: b
 	else: _land(o, r, map_tex, cx, cz, k, Vector2(-Map.hx, -Map.hz), Map.full, Color.WHITE)
 	var P := func(x: float, z: float) -> Vector2: return r.position + Vector2((x - cx) * k, (z - cz) * k) + r.size / 2
 	if sp < 60000: draw_roads(o, r, cx, cz, sp)
-	g.bri.draw_map(self, o, r, P, k, sp, names)
+	g.bri.draw_map(self, o, r, P, k, sp, names); if not g.demo: g.eye_.faint(o, r, P, k)
 	if not g.demo: # fog of war, satellite pass, lost contacts
 		_land(o, r, g.fog.tex, cx, cz, k, g.fog.corner, g.fog.n * g.fog.CELL, Color(1, 1, 1, .5))
 		if g.recon[0].t > 0: _ring(o, r, P.call(g.recon[0].x, g.recon[0].z), g.recon[0].r * k, Color(.5, .9, 1, .9))
@@ -259,10 +260,10 @@ func spot(o: CanvasItem, c: Vector2, s: float, col: Color, hollow := false) -> v
 	o.draw_rect(Rect2(c - Vector2(s, s) - Vector2.ONE, Vector2(s, s) * 2 + Vector2(2, 2)), Color.BLACK); o.draw_rect(Rect2(c - Vector2(s, s), Vector2(s, s) * 2), col)
 	if hollow: o.draw_rect(Rect2(c - Vector2(s, s) * .45, Vector2(s, s) * .9), Color(.05, .06, .05))
 func _ring(o: CanvasItem, r: Rect2, c: Vector2, rad: float, col: Color) -> void: # a circle that stays inside the map
-	var a := c + Vector2(rad, 0)
-	for i in range(1, 49):
-		var b := c + Vector2.from_angle(i * TAU / 48) * rad
-		if r.has_point(a) and r.has_point(b): o.draw_line(a, b, col, 1.8, true)
+	var a := c + Vector2(rad, 0); var n := clampi(int(rad / 4), 48, 180)
+	for i in range(1, n + 1):
+		var b := c + Vector2.from_angle(i * TAU / n) * rad; var l := cut_line(r, a, b)
+		if l.size() == 2: o.draw_line(l[0], l[1], col, 1.8, true)
 		a = b
 var labels := []     # places of the names written by marks(), so that they never cover each other
 var _wide := {}

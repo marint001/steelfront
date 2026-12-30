@@ -56,3 +56,24 @@ func _warn(L: Array) -> void:
 	last = s; g.hud.feed(s, 1, "", 1, "")
 	if beep_t > 0 or not (g.state == "cmd" or (g.player != null and g.player.alive and g.player.pos.distance_to(o.pos) < 15000)): return
 	beep_t = 10.0; g.hud.msg(s, Color(1, .8, .4)); g.fx.beep(950)
+
+# ---------------- how far the radar aircraft see, on every map ----------------
+const SEES := Color(.5, .85, 1)
+func dish(d: Dictionary) -> Array: return d.get("radar", []) if d.get("radar", 0) is Array else [] # [aircraft, ships] in metres, [] for everything else
+func faint(o: CanvasItem, r: Rect2, P: Callable, k: float) -> void: # all of our own in the air; on the ground their radar is off
+	for u in g.live: if u.team == 0 and u.alive and u.unit and not u.gnd and not dish(u.d).is_empty(): var c: Vector2 = P.call(u.pos.x + Map.ox, u.pos.z + Map.oz); g.hud._ring(o, r, c, dish(u.d)[0] * k, Color(SEES, .95 if u.is_player else .4))
+func reach(o: CanvasItem, r: Rect2, P: Callable, k: float, L: Array, mouse := Vector2.INF) -> void: # the chosen ones clearly, and at the mouse what the first of them would see from there
+	var n := 0; var first: Dictionary = {}
+	for u in L:
+		if not u.alive or dish(u.d).is_empty(): continue
+		if first.is_empty(): first = u.d
+		if not u.gnd and n < 4: n += 1; _reach(o, r, P.call(u.pos.x + Map.ox, u.pos.z + Map.oz), k, u.d, .95, n == 1 and mouse == Vector2.INF)
+	if not first.is_empty() and mouse != Vector2.INF: _reach(o, r, mouse, k, first, .7, true)
+func _reach(o: CanvasItem, r: Rect2, c: Vector2, k: float, d: Dictionary, a: float, words: bool) -> void:
+	var Q := dish(d); g.hud._ring(o, r, c, Q[0] * k, Color(SEES, a)); g.hud._ring(o, r, c, Q[1] * k, Color(SEES, a * .45)); if not words: return
+	var open := r.grow_individual(-75, -84 if r.size.x > 900 else -22, -75, -40); var out := []
+	for i in 2: # written on the circle where the map has room for it
+		var s: String = "sees %s up to %s" % [["aircraft", "ships"][i], g.hud.km(Q[i])]; var put := false
+		for j in 16: var p: Vector2 = c + Vector2.from_angle(-PI / 2 + (j + 1) / 2 * (TAU / 16) * (1 if j % 2 else -1)) * Q[i] * k + Vector2(0, -6 if i == 0 else 16); if open.has_point(p): g.hud.tx(p, s, 13, SEES, HORIZONTAL_ALIGNMENT_CENTER, 200, o); put = true; break
+		if not put: out.append(s)
+	if not out.is_empty(): g.hud.tx(r.position + Vector2(r.size.x / 2, r.size.y - 34), "Radar " + ", ".join(out), 13, SEES, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 20, o)
