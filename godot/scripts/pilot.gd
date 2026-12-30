@@ -204,7 +204,7 @@ func release(u: Ent, w: Dictionary) -> bool: # hold the button over a locked tar
 const HOT := Color(1, .2, .16); const LINK := 5.0
 func high(u: Ent) -> bool: return g.shot != null or g.drn.fly != null or (u != null and u.cls == "air") or (u != null and u.in_v != null and u.in_v.cls == "air") # looking from the air: the data link reaches further
 func link(h: Control, o: CanvasItem, from: Vector3, at: Vector2, skip = null) -> Array: # small squares for far units, and the near ones that get the usual square
-	var near := []; var pick: Ent = null; var best := 60.0; var L := []; var R: Dictionary = FAR if high(g.player) else LOW
+	var near := []; var pick: Ent = null; var best := 60.0; var L := []; var R: Dictionary = FAR if high(g.cmd.fol if g.state == "cmd" else g.player) else LOW
 	for e in g.live:
 		if e == skip or e == g.drn.fly or not e.alive: continue
 		if e.team == 1 and not g.demo and (g.spotted[0].get(e, 0.0) < g.match_t if e.unit or e.aux else true): continue

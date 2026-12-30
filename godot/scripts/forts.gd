@@ -13,12 +13,13 @@ const SEE := {radar = 60000.0, rdo = 30000.0, rdn = 60000.0}; const BASIC := 250
 const PAVED := {air = [0, 1, 2, 3, 4, 5], port = [0, 2, 3, 4, 5]} # the parts of a base's footprint (BASE_FOOT in detail_bases.js) that stay clear
 const WANT := {gun = 3, msl = 3, rad = 1, jam = 1, abm = 1, eye = 3, eco = 2, gnd = 3, ind = 2, wat = 1, dep = 0, spy = 0, crz = 1}; const NEW := {ciws = 1.5, pd = 1.4, sam = 1.5, rdn = 1.4, dpad = 2.4}
 var g; var jobs := []; var posts := [{}, {}]; var fund := [0.0, 0.0]; var auto := [true, true]; var plan := [{}, {}]; var full := false; var no_lab := [0.0, 0.0]; var t := 0.0; var now := 0.0 # full: an old saved game, whose bases have all their defences
-func setup(game) -> void: g = game
+var sets = load("res://scripts/fort_sets.gd").new() # ready-made groups of defences and their waiting list
+func setup(game) -> void: g = game; sets.g = game
 func on() -> bool: return g.tech.on()
 func bare() -> bool: return on() and not full # bases without defences
 func clear() -> void:
 	for j in jobs: _unmark(j)
-	jobs = []; said = 0.0; posts = [{}, {}]; fund = [0.0, 0.0]; plan = [{}, {}]; no_lab = [0.0, 0.0]; auto = [g.S.role != "command", true]; t = 0.0
+	jobs = []; said = 0.0; posts = [{}, {}]; fund = [0.0, 0.0]; plan = [{}, {}]; no_lab = [0.0, 0.0]; auto = [g.S.role != "command", true]; t = 0.0; sets.clear()
 func shift(d: Vector3) -> void: for j in jobs: if is_instance_valid(j.node): j.node.position -= d
 func items() -> Dictionary: return Map.meta.FORT
 func places(tm: int) -> Array: return g.sites[tm] + posts[tm].values()
@@ -163,6 +164,7 @@ func update(dt: float) -> void:
 			for e in built(S): g.kill(e, null)
 			posts[tm].erase(n)
 		if auto[tm]: fund[tm] = minf(fund[tm] + dt * SHARE * g.tech.income(tm), 220.0 * g.tech.k())
+	sets.update(dt)
 	if not tick: return
 	for tm in 2:
 		for S in places(tm):
@@ -233,7 +235,7 @@ func pack() -> Dictionary:
 	var L := []; var J := []
 	for tm in 2: for S in places(tm): for e in built(S): L.append([e.type, tm, e.fac, S.n, S.has("post"), e.pos.x + Map.ox, e.pos.z + Map.oz, e.yaw, e.hp, g.rep.pack(e)])
 	for j in jobs: J.append([j.ty, j.t, j.f, j.S.n, j.S.has("post"), j.x, j.z, j.yaw, j.left, j.cost, j.old != null])
-	return {built = L, jobs = J, fund = fund.duplicate(), auto = auto.duplicate(), full = full}
+	return {built = L, jobs = J, fund = fund.duplicate(), auto = auto.duplicate(), full = full, sets = sets.pack()}
 func _place(tm: int, n: String, flag: bool) -> Dictionary:
 	if not flag: return g.sites[tm].filter(func(s): return s.n == n)[0]
 	if not posts[tm].has(n): posts[tm][n] = post(tm, g.bri.post(n) if g.bri.post(n) != null else g.points.filter(func(p): return p.n == n)[0])
@@ -244,4 +246,4 @@ func unpack(d: Dictionary) -> void:
 		var S := _place(q[1], q[3], q[4]); var old: Ent = null
 		if q[10]: for e in built(S): if Vector2(e.pos.x + Map.ox - q[5], e.pos.z + Map.oz - q[6]).length() < 1: old = e
 		var j := {ty = q[0], t = q[1], f = q[2], S = S, x = q[5], z = q[6], yaw = q[7], left = q[8], cost = q[9], old = old, node = null}; jobs.append(j); if old == null: _mark(j)
-	fund = d.fund; auto = d.auto
+	fund = d.fund; auto = d.auto; sets.unpack(d.get("sets", {}))

@@ -4,7 +4,7 @@ const BLUE := Color(.36, .65, 1); const RED := Color(1, .36, .3); const KH := Co
 const Keys := preload("res://scripts/keys.gd")
 var g; var font: Font; var bold: FontVariation; var map_tex: Texture2D; var span := 10000.0; var big := false; var help := false; var killer := ""; var block_fire := false
 var msg_t := 0.0; var msg_s := ""; var msg_c := INK; var feeds: Array = []; var menu: Control; var spawn_box: Control; var pause_box: Control; var end_box: Control; var end_l: Label; var end_t: VBoxContainer; var pause_t: VBoxContainer; var spawn_n: Label; var sm_t := 0.0; var lic_box: PanelContainer; var spawn_l: Label; var unit_grid: GridContainer; var kit_row: GridContainer; var smap: Control; var sv := {x = 0.0, z = 0.0, span = 0.0}
-var howto; var netv; var fort; var army; var plan; var raid; var flights; var intel; var evts; var fort_b: Button; var tech_box: PanelContainer; var tb := {}; var tech_l: Label; var tech_n: Label; var tech_a: Button; var tech_t := 0.0; var saves_box: PanelContainer; var save_b: Button; var tech_b: Button; var tech_c: Button
+var howto; var netv; var fort; var army; var plan; var raid; var flights; var strike; var intel; var evts; var fort_b: Button; var tech_box: PanelContainer; var tb := {}; var tech_l: Label; var tech_n: Label; var tech_a: Button; var tech_t := 0.0; var saves_box: PanelContainer; var save_b: Button; var tech_b: Button; var tech_c: Button
 func keys_changed() -> void: # buttons that show a key
 	tech_b.text = g.opt.t("Research  {U}"); tech_c.text = g.opt.t("Close  {U}"); fort_b.text = g.opt.t("Defences  {L}"); fort.keys_changed(); g.cmd.keys_changed()
 func kmh(u: Ent) -> int: return roundi(absf(u.speed if u.dom == "sea" or (u.dom == "ground" and u.kin != "inf") else u.vel.length()) * 3.6)
@@ -12,7 +12,7 @@ func km(m: float) -> String: return "%d m" % roundi(m) if m < 1000 else "%.1f km
 func setup(game) -> void:
 	g = game; set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; font = load("res://data/font.woff2"); var im := Image.new(); im.load_png_from_buffer(FileAccess.get_file_as_bytes("res://data/map.bin")); _paint_rivers(im); map_tex = ImageTexture.create_from_image(im); sv.span = 2 * maxf(Map.hx, Map.hz)
 	bold = FontVariation.new(); bold.base_font = font; bold.variation_embolden = .8
-	var th := Theme.new(); th.default_font = font; th.default_font_size = 18; theme = th; mm = Control.new(); mm.clip_contents = true; mm.mouse_filter = MOUSE_FILTER_IGNORE; mm.hide(); mm.draw.connect(func(): draw_map(mm, Rect2(Vector2.ZERO, mm.size), mm_c.x, mm_c.y, mm_s, true); if g.shot != null and not big: g.sht.mark(mm, mm_s)); add_child(mm); _menu(); _spawn(); _boxes(); _tech(); fort = load("res://scripts/fort_view.gd").new(); fort.setup(self); army = load("res://scripts/army_view.gd").new(); army.setup(self); plan = load("res://scripts/plan_view.gd").new(); plan.setup(self); raid = load("res://scripts/raid_view.gd").new(); raid.setup(self); flights = load("res://scripts/flight_view.gd").new(); flights.setup(self); intel = load("res://scripts/intel.gd").new(); intel.setup(self); evts = load("res://scripts/log_view.gd").new(); evts.setup(self); netv = load("res://scripts/net_view.gd").new(); netv.setup(self); howto = load("res://scripts/howto.gd").new(); add_child(howto); howto.setup(self); process_mode = PROCESS_MODE_ALWAYS; keep_wheel(self)
+	var th := Theme.new(); th.default_font = font; th.default_font_size = 18; theme = th; mm = Control.new(); mm.clip_contents = true; mm.mouse_filter = MOUSE_FILTER_IGNORE; mm.hide(); mm.draw.connect(func(): draw_map(mm, Rect2(Vector2.ZERO, mm.size), mm_c.x, mm_c.y, mm_s, true); if g.shot != null and not big: g.sht.mark(mm, mm_s)); add_child(mm); _menu(); _spawn(); _boxes(); _tech(); fort = load("res://scripts/fort_view.gd").new(); fort.setup(self); army = load("res://scripts/army_view.gd").new(); army.setup(self); plan = load("res://scripts/plan_view.gd").new(); plan.setup(self); raid = load("res://scripts/raid_view.gd").new(); raid.setup(self); flights = load("res://scripts/flight_view.gd").new(); flights.setup(self); strike = load("res://scripts/strike_view.gd").new(); strike.setup(self); intel = load("res://scripts/intel.gd").new(); intel.setup(self); evts = load("res://scripts/log_view.gd").new(); evts.setup(self); netv = load("res://scripts/net_view.gd").new(); netv.setup(self); howto = load("res://scripts/howto.gd").new(); add_child(howto); howto.setup(self); process_mode = PROCESS_MODE_ALWAYS; keep_wheel(self)
 func keep_wheel(n: Node) -> void: # the wheel over a window or a map is only for that window: without this Godot hands it on to the game behind it, which zooms too
 	for c in n.get_children():
 		if not c is Control: continue
@@ -135,11 +135,12 @@ func escape() -> void:
 	elif plan.box.visible: plan.close()
 	elif raid.box.visible: raid.close()
 	elif flights.box.visible: flights.close()
+	elif strike.box.visible: strike.close()
 	elif evts.box.visible: evts.close()
 	elif intel.box.visible: intel.close()
 	else: toggle_pause()
 func to_menu() -> void: # the menu is made again because a loaded game may have changed the settings
-	g.net.close(); netv.box.hide(); g.sand.leave(); menu.free(); _menu(); move_child(menu, 0); tech_box.hide(); fort.box.hide(); army.close(); plan.close(); raid.close(); flights.close(); intel.close(); evts.close(); end_box.hide(); spawn_box.hide(); pause_box.hide(); g.new_match(true); g.state = "menu"; menu.show(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	g.net.close(); netv.box.hide(); g.sand.leave(); menu.free(); _menu(); move_child(menu, 0); tech_box.hide(); fort.box.hide(); army.close(); plan.close(); raid.close(); flights.close(); strike.close(); intel.close(); evts.close(); end_box.hide(); spawn_box.hide(); pause_box.hide(); g.new_match(true); g.state = "menu"; menu.show(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 func end_text(win: bool) -> void: end_l.text = "%s\n%d min" % ["Victory" if win else "Defeat", int(g.match_t / 60)] + ("\n%d of %d launchers destroyed · %d of %d cities standing\n%d missiles fired, %d stopped" % [g.hunt.total - g.hunt.left(), g.hunt.total, g.hunt.standing(), g.hunt.cities.size(), g.hunt.fired, g.hunt.stopped] if g.hunt.on() else "\n%d of %d cities held" % [g.city.held(), g.city.towns().size()] if g.city.on() else ""); end_l.add_theme_font_size_override("font_size", 26); losses(end_t, true); spawn_box.hide(); tech_box.hide(); end_box.show(); fit(end_box)
 func losses(v: VBoxContainer, all: bool) -> void: # table of what both sides lost, counted in g.lost. During the match (all = false) only the enemy losses Blue knows about
 	for c in v.get_children(): v.remove_child(c); c.queue_free()
@@ -159,7 +160,7 @@ func _process(dt: float) -> void:
 	if g and g.state != "spawn" and spawn_box.visible: spawn_box.hide()
 	sm_t -= dt; if spawn_box.visible and sm_t < 0: sm_t = .4; smap.queue_redraw()
 	tech_t -= dt; if tech_box.visible and tech_t < 0: tech_t = .25; _tech_refresh()
-	if g: fort.tick(dt); army.tick(dt); plan.tick(dt); raid.tick(dt); flights.tick(dt); intel.tick(dt); evts.tick(dt); netv.tick(dt)
+	if g: fort.tick(dt); army.tick(dt); plan.tick(dt); raid.tick(dt); flights.tick(dt); strike.tick(dt); intel.tick(dt); evts.tick(dt); netv.tick(dt)
 	if big and g and g.state != "play": big = false
 	if big and not get_tree().paused and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	block_fire = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
@@ -491,7 +492,7 @@ func _tech_refresh() -> void:
 		for q in ["normal", "disabled"]: b.get_theme_stylebox(q).bg_color = bg
 func _mins(s: float) -> String: return "%d:%02d" % [int(s) / 60, int(s) % 60]
 func toggle_tech() -> void:
-	army.close(); plan.close(); raid.close(); flights.close(); evts.close()
+	army.close(); plan.close(); raid.close(); flights.close(); strike.close(); evts.close()
 	if fort.box.visible: fort.toggle()
 	tech_box.visible = not tech_box.visible
 	if tech_box.visible: _pickers(); _tech_refresh(); tech_box.move_to_front(); fit(tech_box)

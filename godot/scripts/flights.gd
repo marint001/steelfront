@@ -1,21 +1,21 @@
 extends RefCounted
 # Flight plans (g.flt): transport helicopters that carry soldiers from flag to flag along a list of stops. The window is flight_view.gd (key F5).
-# One flight M: loads soldiers at a base until every seat is taken, flies to the next stop together, lands beside the flag, lets the soldiers out and waits on the
+# One flight M: takes off with the soldiers who are on board (only empty helicopters load at a base first; with `full` all of them until every seat is taken), flies to the next stop together, lands beside the flag, lets the soldiers out and waits on the
 # ground until the flag is taken. Some soldiers stay as guards, the others get in again, and on it goes. When too few are left it fetches new ones first.
 # Any order of the player takes a helicopter out of its flight. Exists once for each commander, like plan.gd and raid.gd.
 # stop: {p = flag or base, base, done, id, hold = seconds the flag is ours}. Orders given here have trip = number of the flight, at = id of the stop, lz = land there and stay.
 const MOST := 6; const STOPS := 12; const TRIES := 3   # flights at once; stops in one; how often it fetches new soldiers for the same flag
 const GUARD := [0, 2, 4, 8]; const ESC := [0, 2, 4]    # soldiers who stay at each flag; attack helicopters that come along
-const SHORT := .5                                       # with less than this part of the seats taken it loads at a base before it flies on
+const SHORT := .5                                       # `full`: with less than this part of the seats taken it loads at a base before it flies on; otherwise only when nobody is left
 const PATIENCE := 60.0; const FIGHT := 420.0; const BOARD := 240.0 # seconds: waiting for supply at a base, fighting before it fetches more, waiting for soldiers who come back
 const LOOK := [300.0, 15000.0]                          # metres around a helicopter: soldiers with nothing to do get in there, or are fetched when no new ones can be had
 const BAD := Color(1, .69, .66); const GOOD := Color(.62, .96, .62)
 var g; var tm := 0; var twin = null
-var runs: Array = []; var draft := {}; var cur := {}; var last := 0; var t := 0.0 # cur: what the window shows
+var runs: Array = []; var draft := {}; var cur := {}; var last := 0; var t := 0.0; var fill := false # cur: what the window shows; fill: the last choice of `full`, for the next plan
 var targets: Array: get = _stops
 func _stops() -> Array: return cur.stops
 func clear() -> void: runs = []; draft = _new(); cur = draft; last = 0; t = 0.0
-func _new() -> Dictionary: return {no = 0, n = 2, pick = [], crew = [], stops = [], ids = 0, guard = 4, home = false, esc = 0, st = "", t = 0.0, men = [], base = {}, tries = 0, own = {}}
+func _new() -> Dictionary: return {no = 0, n = 2, pick = [], crew = [], stops = [], ids = 0, guard = 4, home = false, esc = 0, st = "", t = 0.0, men = [], base = {}, tries = 0, own = {}, full = fill}
 func name(M: Dictionary) -> String: return "Flight %d" % M.no
 func tell(s: String, c := Color(.7, .85, 1)) -> void: g.hq.msg(tm, s, c)
 
@@ -41,10 +41,10 @@ func earlier(s: Dictionary) -> void: # one place up in the list
 	cur.stops[i] = cur.stops[i - 1]; cur.stops[i - 1] = s; changed()
 func changed() -> void: # a flight on its way follows the new list, on the other PC too
 	if cur.no > 0: g.hq.ask("trip_set", [cur.no, spec(cur)])
-func spec(M: Dictionary) -> Array: return [M.stops.map(func(s): return [s.base, _key(s.p, s.base), s.done, s.id, s.hold]), M.guard, M.home, M.esc, M.ids]
+func spec(M: Dictionary) -> Array: return [M.stops.map(func(s): return [s.base, _key(s.p, s.base), s.done, s.id, s.hold]), M.guard, M.home, M.esc, M.ids, M.full]
 func read(M: Dictionary, L: Array) -> void:
 	M.stops = []; for q in L[0].slice(0, STOPS): var p := _place(q[0], q[1]); if not p.is_empty(): M.stops.append({p = p, base = bool(q[0]), done = bool(q[2]), id = int(q[3]), hold = float(q[4])})
-	M.guard = clampi(L[1], 0, 8); M.home = bool(L[2]); M.esc = clampi(L[3], 0, 4); M.ids = int(L[4])
+	M.guard = clampi(L[1], 0, 8); M.home = bool(L[2]); M.esc = clampi(L[3], 0, 4); M.ids = int(L[4]); M.full = L.size() < 6 or bool(L[5]) # before 2026-12-30 they always filled up
 func _key(p: Dictionary, base: bool): return p.n if base else g.points.find(p)
 func _place(base: bool, k) -> Dictionary:
 	if not base: return g.points[k] if k is int and k >= 0 and k < g.points.size() else {}
@@ -56,12 +56,21 @@ func begin() -> bool:
 	if runs.size() >= MOST: g.hud.msg("No more than %d flights at once" % MOST, BAD); return false
 	cur = draft; var L := crew(); if L.is_empty(): g.hud.msg("No transport helicopter is free", BAD); return false
 	if g.hq.ask("trip", [L.map(g.hq.num), spec(draft)]): draft = _new(); cur = draft; return true
-	var b := _base(L[0], draft); if b.is_empty() and L.any(func(u): return u.cargo.size() < g.tr.seats(u)): g.hud.msg("No base left to load soldiers at", BAD); return false
+	var b := _base(L[0], draft); var fetch := L.any(loads.bind(draft)); if b.is_empty() and fetch: g.hud.msg("No base left to load soldiers at", BAD); return false
 	var M := draft; last += 1; M.no = last; M.crew = L; M.pick = []; M.base = b; M.st = "load"; draft = _new(); cur = M; runs.append(M)
 	for u in L: g.tr.call_off(u); u.job = {}; u.ord = {}; u.rtb = false; u.rest = 0.0
 	if M.esc > 0: var n: int = g.cvy.call_up(L[0], M.esc); if n < M.esc: g.hq.feed(tm, "%s: %s" % [name(M), "%d of %d escorts are free" % [n, M.esc] if n > 0 else "no attack helicopter is free to come along"])
 	if M.stops.any(risk): g.hq.feed(tm, "%s goes into enemy air defence" % name(M))
-	tell("%s: %d helicopter%s, %d stop%s. Loading soldiers at %s" % [name(M), L.size(), "" if L.size() == 1 else "s", M.stops.size(), "" if M.stops.size() == 1 else "s", b.get("n", "the base")]); return true
+	tell("%s: %d helicopter%s, %d stop%s. %s" % [name(M), L.size(), "" if L.size() == 1 else "s", M.stops.size(), "" if M.stops.size() == 1 else "s", "Loading soldiers at %s" % b.get("n", "the base") if fetch else "On its way with %d soldier%s" % [_aboard(L), "" if _aboard(L) == 1 else "s"]]); return true
+func loads(u: Ent, M: Dictionary) -> bool: # does it go to a base before the first flag?
+	return u.cargo.size() < g.tr.seats(u) if M.full else u.cargo.is_empty()
+func _need(M: Dictionary, u: Ent) -> int: # so many soldiers it wants on board while the flight loads
+	if M.full: return g.tr.seats(u)
+	var w := _own(M, u); var s := now(M)
+	if not w.has("need"): var n: int = u.cargo.size(); var q: int = g.tr.squad(u); w.need = n if n > 0 and (s.is_empty() or not s.base) else maxi(n, q if q > 0 else g.tr.seats(u)) # a base in the list: there it takes new ones
+	return w.need
+func _keep(M: Dictionary, A: Array) -> int: # who stays at a flag; without `full` at least one always flies on
+	return M.guard if M.full else mini(M.guard, maxi(0, M.men.size() + _aboard(A) - 1))
 func halt(no: int) -> void: # the button Stop: they hold where they are, the soldiers on the ground stay there
 	if g.hq.ask("trip_stop", [no]): return
 	for M in runs.duplicate(): if M.no == no: _over(M, false); tell("%s stopped. Its helicopters wait for your order" % name(M))
@@ -105,16 +114,16 @@ func _load(M: Dictionary, A: Array, d: float) -> void:
 	var ready_ := true
 	for u in A:
 		var w := _own(M, u); if w.ok: continue
-		if u.cargo.size() >= g.tr.seats(u): w.ok = true; continue
+		var need := _need(M, u); if u.cargo.size() >= need: w.ok = true; continue
 		ready_ = false; if u.job.has("seat"): continue # soldiers are on their way to it
 		if w.ask >= 2: w.ok = true; continue # it fetched all who could be found
 		_go(M, u, 0, Vector2(M.base.x, M.base.z), true); if not _down(u): continue
 		w.t += d
 		if w.ask == 0:
-			if w.t > 1.5: w.ask = 1; g.tr.call_up(_idle(u, LOOK[0]), [u])
+			if w.t > 1.5: w.ask = 1; g.tr.call_up(_idle(u, LOOK[0], need), [u])
 		elif w.t > 5.0:
-			g.tr.load_squad(u, g.tr.seats(u) - u.cargo.size()); w.lack = g.tr.lack
-			if u.cargo.size() < g.tr.seats(u) and (w.t > PATIENCE or g.tr.team_count(tm) >= g.cap(tm)): w.ask = 2; w.ok = g.tr.call_up(_idle(u, LOOK[1]), [u]) == 0 # nobody new can be had: it fetches some who are out there already
+			g.tr.load_squad(u, need - u.cargo.size()); w.lack = g.tr.lack
+			if u.cargo.size() < need and (w.t > PATIENCE or g.tr.team_count(tm) >= g.cap(tm)): w.ask = 2; w.ok = g.tr.call_up(_idle(u, LOOK[1], need), [u]) == 0 # nobody new can be had: it fetches some who are out there already
 	if not ready_: return
 	var n := _aboard(A); var all := _seats(A); var s := now(M); if not s.is_empty() and s.base: s.done = true; s = now(M)
 	if n == 0: _over(M, false); tell("%s gave up: no soldiers to carry%s" % [name(M), _lack(M)], BAD); return
@@ -122,10 +131,10 @@ func _load(M: Dictionary, A: Array, d: float) -> void:
 func _lack(M: Dictionary) -> String:
 	for w in M.own.values(): var i: int = w.get("lack", "").rfind(", "); if i >= 0: return ", " + w.lack.substr(i + 2)
 	return ""
-func _idle(u: Ent, r: float) -> Array: # soldiers with nothing to do, as many as fit, close together
+func _idle(u: Ent, r: float, need: int) -> Array: # soldiers with nothing to do, as many as fit, close together
 	var L: Array = g.live.filter(func(q): return q.team == tm and g.tr.soldier(q) and tag(q.ord) == 0 and (q.ord.is_empty() or q.ord.done >= 0 and not g.tr.lasts(q.ord, tm)) and not q.ord.has("board") and g.tr.far(q, u) < r and q.quiet_t < g.match_t)
 	if L.is_empty(): return L
-	L.sort_custom(func(a, b): return g.tr.far(a, u) < g.tr.far(b, u)); var c: Ent = L[0]; L = L.filter(func(q): return g.tr.far(q, c) < 1500); L.sort_custom(func(a, b): return g.tr.far(a, c) < g.tr.far(b, c)); return L.slice(0, g.tr.seats(u) - u.cargo.size())
+	L.sort_custom(func(a, b): return g.tr.far(a, u) < g.tr.far(b, u)); var c: Ent = L[0]; L = L.filter(func(q): return g.tr.far(q, c) < 1500); L.sort_custom(func(a, b): return g.tr.far(a, c) < g.tr.far(b, c)); return L.slice(0, need - u.cargo.size())
 # ---------------- flying, landing, taking the flag ----------------
 func _take(M: Dictionary, A: Array, d: float) -> void:
 	var s := now(M); if s.is_empty(): _over(M, true); tell("%s is finished" % name(M), GOOD); return
@@ -138,10 +147,10 @@ func _take(M: Dictionary, A: Array, d: float) -> void:
 		if u.cargo.is_empty() and u.quiet_t > g.match_t and _down(u): w.off = true # somebody shoots at it and it has nothing more to do here
 		if w.off: _go(M, u, -s.id, c + (Vector2(M.base.x, M.base.z) - c).normalized() * 2500.0 if not M.base.is_empty() else _w2(u), false); continue
 		_go(M, u, s.id, c, true); if u.cargo.is_empty() or not _down(u): continue
-		w.t += d; if w.t > 1.5: _out(M, u, s, M.guard - M.men.size() if ours and not end else 99)
+		w.t += d; if w.t > 1.5: _out(M, u, s, _keep(M, A) - M.men.size() if ours and not end else 99)
 	for q in M.men: if q.ord.is_empty(): _hold(M, q, s) # its order ran out
 	var n := _aboard(A); s.hold = s.hold + d if ours else 0.0
-	if ours and (n == 0 if end and M.guard > 0 else M.men.size() >= M.guard or n == 0) and s.hold > (3.0 if not M.men.is_empty() else 0.0): _won(M, A, s, end); return
+	if ours and (n == 0 if end and M.guard > 0 else M.men.size() >= _keep(M, A) or n == 0) and s.hold > (3.0 if not M.men.is_empty() else 0.0): _won(M, A, s, end); return
 	if ours or n > 0 or M.crew.any(func(u): return away(u) and not u.cargo.is_empty()): return
 	if M.men.is_empty() or M.t > FIGHT: _again(M, A, s)
 func _out(M: Dictionary, u: Ent, s: Dictionary, most: int) -> void:
@@ -152,7 +161,7 @@ func _hold(M: Dictionary, q: Ent, s: Dictionary) -> void: # into the circle that
 	for i in 10: var a := randf() * TAU; var p := c + Vector3(cos(a), 0, sin(a)) * randf_range(5, 30); if Map.gh(p) > 1 and not Map.wet(p) and g.col.room(p, 1.0): at = p; break
 	q.ord = g.tr.order_at(at.x + Map.ox, at.z + Map.oz); q.ord.stay = true; q.ord.trip = M.no; g.pick_goal(q)
 func _won(M: Dictionary, A: Array, s: Dictionary, end: bool) -> void:
-	s.done = true; M.tries = 0; var c: Vector3 = g.ppos(s.p); M.men.sort_custom(func(a, b): return a.pos.distance_squared_to(c) < b.pos.distance_squared_to(c)); var stay: Array = M.men if end else M.men.slice(0, M.guard); var go: Array = M.men.slice(stay.size())
+	s.done = true; M.tries = 0; var c: Vector3 = g.ppos(s.p); M.men.sort_custom(func(a, b): return a.pos.distance_squared_to(c) < b.pos.distance_squared_to(c)); var stay: Array = M.men if end else M.men.slice(0, _keep(M, A)); var go: Array = M.men.slice(stay.size())
 	for q in stay: if q.ord.has("trip"): q.ord.erase("trip") # they are ordinary soldiers with an order to stay there
 	M.men = []; var nx := now(M)
 	if end or nx.is_empty(): _over(M, true); tell("%s is finished: %s is ours, %d soldiers stay there" % [name(M), s.p.n, stay.size()], GOOD); return
@@ -160,7 +169,7 @@ func _won(M: Dictionary, A: Array, s: Dictionary, end: bool) -> void:
 func _board(M: Dictionary, A: Array) -> void: # the others come back on board
 	var W := A.filter(func(u): return u.job.has("seat")); if not W.is_empty() and M.t < BOARD: return
 	for u in W: g.tr.call_off(u); u.ord = {}
-	var s := now(M); if not s.is_empty() and not s.base and _aboard(A) < _seats(A) * SHORT: M.base = g.tr.home_base(A[0]); _phase(M, "load"); tell("%s: only %d of %d seats taken, fetching more soldiers at %s" % [name(M), _aboard(A), _seats(A), M.base.get("n", "the base")]); return
+	var s := now(M); if not s.is_empty() and not s.base and (_aboard(A) < _seats(A) * SHORT if M.full else _aboard(A) == 0): M.base = g.tr.home_base(A[0]); _phase(M, "load"); tell("%s: only %d of %d seats taken, fetching more soldiers at %s" % [name(M), _aboard(A), _seats(A), M.base.get("n", "the base")]); return
 	_phase(M, "take")
 func _again(M: Dictionary, A: Array, s: Dictionary) -> void: # it was not enough: back for more
 	M.tries += 1; if M.tries > TRIES: _over(M, false); tell("%s gave up: %s was too strong %d times" % [name(M), s.p.n, TRIES + 1], BAD); return
@@ -220,7 +229,7 @@ func eta(L: Array, M: Dictionary) -> Array: # seconds of flying to every stop th
 	if L.is_empty(): return []
 	var a := Vector2.ZERO; var v := 1e9; for u in L: a += _w2(u) / L.size(); v = minf(v, u.d.spd)
 	var out := []; var s := 0.0
-	if M.no == 0 and not M.stops.is_empty() and not M.stops[0].base and _aboard(L) < _seats(L): var b: Dictionary = g.tr.home_base(L[0]); if not b.is_empty(): var q := Vector2(b.x, b.z); s += a.distance_to(q) / v; a = q
+	if M.no == 0 and not M.stops.is_empty() and not M.stops[0].base and L.any(loads.bind(M)): var b: Dictionary = g.tr.home_base(L[0]); if not b.is_empty(): var q := Vector2(b.x, b.z); s += a.distance_to(q) / v; a = q
 	for e in M.stops: var q := Vector2(e.p.x, e.p.z); if e.done: out.append(-1.0)
 	else: s += a.distance_to(q) / v; a = q; out.append(s)
 	return out

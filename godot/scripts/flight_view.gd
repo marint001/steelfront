@@ -1,8 +1,8 @@
 extends "res://scripts/plan_view.gd"
 # The window for flight plans (key F5, rules in flights.gd): click flags and own bases on the map in the order the helicopters fly there.
 # Flights on their way have a button at the top each; their list can still be changed.
-const RN := 7; const FX := {name = 38.0, eta = 398.0, up = 500.0, off = 532.0}
-var tabs: HBoxContainer; var less: Button; var plus: Button; var num: Label; var esc_b: Button; var guard_b: Button; var home_b: Button; var shown := []; var times := []
+const RN := 6; const FX := {name = 38.0, eta = 398.0, up = 500.0, off = 532.0}
+var tabs: HBoxContainer; var less: Button; var plus: Button; var num: Label; var esc_b: Button; var guard_b: Button; var home_b: Button; var full_b: Button; var shown := []; var times := []
 func setup(hud) -> void:
 	h = hud; g = h.g; P = g.flt; box = h._box("Flight plan"); var v: VBoxContainer = box.get_child(0); v.get_child(0).queue_free(); v.add_theme_constant_override("separation", 8)
 	var top := HBoxContainer.new(); v.add_child(top); head = h._lab("Flight plan", 26, h.INK); head.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(head)
@@ -17,6 +17,8 @@ func setup(hud) -> void:
 	var b := HBoxContainer.new(); l.add_child(b); guard_b = h._btn("", func(): P.cur.guard = _turn(P.GUARD, P.cur.guard); P.changed(); t = 0); home_b = h._btn("", func(): P.cur.home = not P.cur.home; P.changed(); t = 0)
 	for q in [guard_b, home_b]: q.size_flags_horizontal = Control.SIZE_EXPAND_FILL; q.add_theme_font_size_override("font_size", 14); b.add_child(q)
 	guard_b.tooltip_text = "So many soldiers stay at every flag, the others fly on. At the last flag all of them stay"; home_b.tooltip_text = "What the helicopters do after the last flag"
+	full_b = h._btn("", func(): P.cur.full = not P.cur.full; P.fill = P.cur.full; P.changed(); t = 0); full_b.add_theme_font_size_override("font_size", 14); l.add_child(full_b)
+	full_b.tooltip_text = "One soldier is enough to take a flag that nobody defends. Helicopters without anybody on board always load at a base first"
 	var b2 := HBoxContainer.new(); l.add_child(b2); go = h._btn("Start", _go, true); go.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b2.add_child(go); none = h._btn("Clear list", func(): P.cur.stops = P.cur.stops.filter(func(s): return s.done); P.changed(); t = 0); b2.add_child(none)
 	var r := VBoxContainer.new(); r.add_theme_constant_override("separation", 7); row.add_child(r)
 	map = Control.new(); map.clip_contents = true; map.custom_minimum_size = Vector2(MAP, MAP); map.draw.connect(_draw_map); map.gui_input.connect(_map_input); map.mouse_exited.connect(func(): mouse = Vector2.INF); r.add_child(map)
@@ -25,7 +27,7 @@ func open() -> void:
 	if g.state == "play": h.msg("Flight plans are made in Commander mode", P.BAD); return
 	if g.state != "cmd": return
 	if P.runs.is_empty() and P.spare().is_empty(): h.msg("You have no transport helicopter. Deploy some first", P.BAD); return
-	for q in [h.army, h.plan, h.raid, h.evts]: q.close()
+	for q in [h.army, h.plan, h.raid, h.strike, h.evts]: q.close()
 	if h.tech_box.visible: h.toggle_tech()
 	if h.fort.box.visible: h.fort.toggle()
 	var k: int = g.cmd.sel.filter(func(u): return P.spare().has(u)).size(); if k > 0: P.draft.n = k; P.cur = P.draft
@@ -49,11 +51,12 @@ func _refresh() -> void:
 		for q in [P.draft] + P.runs: var b: Button = h._btn("New plan" if q.no == 0 else P.name(q), _show.bind(q)); b.add_theme_font_size_override("font_size", 14); b.toggle_mode = true; b.set_pressed_no_signal(is_same(q, M)); tabs.add_child(b)
 	var seats: int = P._seats(S); var on: int = P._aboard(S)
 	if S.is_empty(): info.text = "No transport helicopter is free. Deploy one, or wait for a flight to finish."
-	elif plan: info.text = "%d %s, %d seats, %d soldiers on board now. %s" % [S.size(), "selected helicopters" if S.any(func(u): return g.cmd.sel.has(u)) else "helicopters" if S.size() > 1 else "helicopter", seats, on, "They fill every seat at %s first%s." % [_where(M), ". New soldiers cost supply" if g.tr.use_supply() else ""] if on < seats else "Every seat is taken."]
+	elif plan: info.text = "%d %s, %d seats, %d soldiers on board now. %s" % [S.size(), "selected helicopters" if S.any(func(u): return g.cmd.sel.has(u)) else "helicopters" if S.size() > 1 else "helicopter", seats, on, "Every seat is taken." if on >= seats else "%s at %s first%s." % ["They fill every seat" if M.full else "Those without soldiers load" if on > 0 else "They load", _where(M), ". New soldiers cost supply" if g.tr.use_supply() else ""] if S.any(P.loads.bind(M)) else "They fly straight to the first stop."]
 	else: info.text = "%d helicopter%s, %d of %d seats taken%s." % [S.size(), "" if S.size() == 1 else "s", on, seats, ", %d soldiers on the ground" % M.men.size() if not M.men.is_empty() else ""]
 	num.text = "%d of %d helicopters" % [S.size(), P.spare().size()] if plan else "%d helicopter%s" % [S.size(), "" if S.size() == 1 else "s"]
 	less.visible = plan; plus.visible = plan; less.disabled = M.n <= 1; plus.disabled = S.size() >= P.spare().size(); esc_b.disabled = not plan
 	esc_b.text = "No escort" if M.esc == 0 else "%d attack helicopters come along" % M.esc; guard_b.text = "Nobody stays at the flags" if M.guard == 0 else "%d soldiers stay at each flag" % M.guard; home_b.text = "At the end: fly home" if M.home else "At the end: wait at the last flag"
+	full_b.text = "Fill every seat at a base first" if M.full else "Fly with the soldiers who are on board"
 	still_b.text = "Continue battle" if g.still else "Pause battle"; still_b.set_pressed_no_signal(g.still)
 	go.text = "Start the flight" if plan else "Stop this flight"; go.disabled = plan and (S.is_empty() or P.targets.is_empty()); none.disabled = P.targets.all(func(s): return s.done)
 	first = clampi(first, 0, maxi(0, P.targets.size() - RN)); list.queue_redraw(); hint.text = "Click flags and your own bases in the order they should fly there. Right click takes one out." if not P.targets.any(P.risk) else "Red circles: enemy air defence. Destroy it first, or many of them will not come back."
@@ -92,7 +95,7 @@ func _draw_map() -> void:
 		var here: bool = is_same(M, P.cur); var L: Array = M.crew if M.no > 0 else S; var c := Vector2.ZERO; var n := 0; for u in L: if u.alive: c += P._w2(u); n += 1; map.draw_arc(_at(P._w2(u)), 7, 0, TAU, 16, GOLD if here else Color(GOLD, .4), 1.8, true)
 		if n == 0: continue
 		var a := _at(c / n)
-		if M.no == 0 and not M.stops.is_empty() and not M.stops[0].base and P._aboard(L) < P._seats(L): var b: Dictionary = P._base(L[0], M); if not b.is_empty(): var q := _at(Vector2(b.x, b.z)); map.draw_dashed_line(a, q, Color(GOLD, .7), 2.0, 8.0); a = q
+		if M.no == 0 and not M.stops.is_empty() and not M.stops[0].base and L.any(P.loads.bind(M)): var b: Dictionary = P._base(L[0], M); if not b.is_empty(): var q := _at(Vector2(b.x, b.z)); map.draw_dashed_line(a, q, Color(GOLD, .7), 2.0, 8.0); a = q
 		for s in M.stops: if not s.done: var q := _at(Vector2(s.p.x, s.p.z)); map.draw_line(a, q, GOLD if here else Color(GOLD, .35), 2.0, true); a = q
 	for i in P.targets.size():
 		var s: Dictionary = P.targets[i]; var p := _at(Vector2(s.p.x, s.p.z)); map.draw_circle(p, 11, _color(s)); map.draw_arc(p, 11, 0, TAU, 28, GOOD if s.done else GOLD, 2.0, true); h.tx(p + Vector2(0, 5), str(i + 1), 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 30, map)

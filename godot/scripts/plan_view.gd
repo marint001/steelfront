@@ -26,7 +26,7 @@ func toggle() -> void:
 func open() -> void:
 	if not g.state in ["play", "cmd"]: return
 	if P.ours().is_empty(): h.msg(_none(), P.BAD); return
-	for q in [h.army, h.plan, h.raid, h.flights, h.evts]: if q != self: q.close()
+	for q in [h.army, h.plan, h.raid, h.flights, h.strike, h.evts]: if q != self: q.close()
 	if h.tech_box.visible: h.toggle_tech()
 	if h.fort.box.visible: h.fort.toggle()
 	from = g.state; drag = {}; first = 0; if from == "play": g.still = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

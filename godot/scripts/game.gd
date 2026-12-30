@@ -50,7 +50,7 @@ func _ready() -> void:
 	fx = Node3D.new(); fx.set_script(load("res://scripts/fx.gd")); add_child(fx); fx.setup(world.grain, cam)
 	for f in Map.meta.FLAGS: points.append(_flag(f))
 	var cl := CanvasLayer.new(); add_child(cl); hud = Control.new(); hud.set_script(load("res://scripts/hud.gd"))
-	hq = load("res://scripts/hq.gd").new(); hq.g = self; mis = load("res://scripts/missions.gd").new(); mis.g = self; shd = load("res://scripts/shield.gd").new(); shd.g = self; alm = load("res://scripts/alarm.gd").new(); alm.g = self; emc = load("res://scripts/emcon.gd").new(); emc.g = self; lan = load("res://scripts/lanes.gd").new(); lan.g = self; sto = load("res://scripts/standoff.gd").new(); sto.g = self; cnd = load("res://scripts/cond.gd").new(); cnd.g = self; evt = load("res://scripts/log.gd").new(); evt.g = self; pln = load("res://scripts/plan.gd").new(); pln.g = self; raid = load("res://scripts/raid.gd").new(); raid.g = self; flt = load("res://scripts/flights.gd").new(); flt.g = self; flt.clear(); awy = load("res://scripts/airway.gd").new(); awy.g = self; sht = load("res://scripts/shots.gd").new(); sht.g = self; aam = load("res://scripts/aam.gd").new(); aam.g = self; rks = load("res://scripts/rockets.gd").new(); rks.g = self; sqd = load("res://scripts/squad.gd").new(); sqd.g = self; cvy = load("res://scripts/convoy.gd").new(); cvy.g = self
+	hq = load("res://scripts/hq.gd").new(); hq.g = self; mis = load("res://scripts/missions.gd").new(); mis.g = self; shd = load("res://scripts/shield.gd").new(); shd.g = self; alm = load("res://scripts/alarm.gd").new(); alm.g = self; emc = load("res://scripts/emcon.gd").new(); emc.g = self; lan = load("res://scripts/lanes.gd").new(); lan.g = self; sto = load("res://scripts/standoff.gd").new(); sto.g = self; cnd = load("res://scripts/cond.gd").new(); cnd.g = self; evt = load("res://scripts/log.gd").new(); evt.g = self; pln = load("res://scripts/plan.gd").new(); pln.g = self; raid = load("res://scripts/raid.gd").new(); raid.g = self; flt = load("res://scripts/flights.gd").new(); flt.g = self; flt.clear(); stk = load("res://scripts/strike.gd").new(); stk.g = self; stk.clear(); awy = load("res://scripts/airway.gd").new(); awy.g = self; sht = load("res://scripts/shots.gd").new(); sht.g = self; aam = load("res://scripts/aam.gd").new(); aam.g = self; rks = load("res://scripts/rockets.gd").new(); rks.g = self; sqd = load("res://scripts/squad.gd").new(); sqd.g = self; cvy = load("res://scripts/convoy.gd").new(); cvy.g = self
 	ext = load("res://scripts/extras.gd").new(); ext.g = self; crz = load("res://scripts/cruise.gd").new(); crz.g = self; spt = load("res://scripts/spotter.gd").new(); spt.g = self; vol = load("res://scripts/volley.gd").new(); vol.g = self
 	tr = load("res://scripts/transport.gd").new(); tr.setup(self); fog = load("res://scripts/fog.gd").new(); fog.setup(self); wr = load("res://scripts/wrecks.gd").new(); wr.g = self; art = load("res://scripts/arty.gd").new(); art.setup(self); rep = load("res://scripts/repairs.gd").new(); rep.g = self; ops = load("res://scripts/airops.gd").new(); ops.g = self; haul = load("res://scripts/cargo.gd").new(); haul.g = self; nav = load("res://scripts/navy.gd").new(); nav.setup(self); yard = load("res://scripts/yard.gd").new(); yard.g = self; ros = load("res://scripts/roster.gd").new(); ros.g = self; sup_ = load("res://scripts/support.gd").new(); sup_.g = self; war = load("res://scripts/airwar.gd").new(); war.g = self; guide = load("res://scripts/guide.gd").new(); guide.g = self; pil = load("res://scripts/pilot.gd").new(); pil.g = self; grd = load("res://scripts/guard.gd").new(); grd.g = self; lit = load("res://scripts/lite.gd").new(); lit.setup(self); sat = load("res://scripts/sat.gd").new(); sat.g = self; bri = load("res://scripts/bridges.gd").new(); bri.g = self; fort = load("res://scripts/forts.gd").new(); fort.setup(self); ld = load("res://scripts/loads.gd").new(); ld.g = self; eye_ = load("res://scripts/watch.gd").new(); eye_.g = self; hunt = load("res://scripts/hunt.gd").new(); hunt.g = self; tech = load("res://scripts/tech.gd").new(); tech.setup(self); drn = load("res://scripts/drones.gd").new(); drn.g = self; save = load("res://scripts/save.gd").new(); save.setup(self); cmd = Control.new(); cmd.set_script(load("res://scripts/command.gd")); cl.add_child(cmd); cl.add_child(hud); opt = load("res://scripts/settings.gd").new(); opt.std_keys(); hud.setup(self); cmd.setup(self, hud, tr); add_child(opt); opt.setup(self, not testing())
 	col = load("res://scripts/collide.gd").new(); col.g = self; world.col = col; world.grass = load("res://scripts/grass.gd").new(); world.add_child(world.grass); world.grass.setup(self, world); opt.apply()
@@ -79,7 +79,7 @@ func ppos(P: Dictionary) -> Vector3: return Map.local(P.x, P.z, P.h)
 func new_match(is_demo: bool, fill := true) -> void: # fill = false: a saved game puts the units in
 	ORDER = ALL.filter(func(k): return FAC.us.def[k].get("side", side(0)) == side(0)); demo = is_demo; still = false; for e in ents: if is_instance_valid(e.node): e.node.queue_free()
 	for p in projs: _free_proj(p)
-	wr.clear(); rep.clear(); col.clear(); world.temple.clear(); ext.clear(); crz.clear(); spt.clear(); city.clear(); fort.clear(); ops.clear(); yard.clear(); ros.clear(); guide.clear(); pil.clear(); grd.clear(); sup_.clear(); war.clear(); bri.clear(); mis.clear(); shd.clear(); sqd.outs.clear(); cnd.clear(); evt.clear(); alm.clear(); pln.clear(); raid.clear(); flt.clear(); tr.fleet = {}
+	wr.clear(); rep.clear(); col.clear(); world.temple.clear(); ext.clear(); crz.clear(); spt.clear(); city.clear(); fort.clear(); ops.clear(); yard.clear(); ros.clear(); guide.clear(); pil.clear(); grd.clear(); sup_.clear(); war.clear(); bri.clear(); mis.clear(); shd.clear(); sqd.outs.clear(); cnd.clear(); evt.clear(); alm.clear(); pln.clear(); raid.clear(); flt.clear(); stk.clear(); tr.fleet = {}
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null; p.mark = null
 	if is_demo: hq.two = false
@@ -112,7 +112,7 @@ func _notification(what: int) -> void: # closing the window or Alt+F4 keeps the 
 func _exit_tree() -> void: # drop every reference that forms a loop, so nothing outlives the engine
 	for e in ents: e.release()
 	for p in projs: p.tgt = null; p.itgt = null; p.owner = null; p.mark = null
-	hq.drop(); hq.g = null; sht.clear(); sht.g = null; aam.clear(); aam.g = null; rks.clear(); rks.g = null; sqd.outs.clear(); mis.clear(); mis.g = null; vol.g = null; shd.clear(); shd.g = null; alm.clear(); alm.g = null; emc.clear(); emc.g = null; lan.clear(); lan.g = null; sto.clear(); sto.g = null; cnd.clear(); cnd.g = null; evt.clear(); evt.g = null; tr.fleet = {}; pln.clear(); pln.g = null; raid.clear(); raid.g = null; flt.clear(); flt.g = null; awy.clear(); awy.g = null; sqd.g = null; cvy.clear(); cvy.g = null; ext.clear(); ext.g = null; crz.clear(); crz.g = null; spt.clear(); spt.g = null; threats = []; projs = []; ents = []; live = []; wr.clear(); wr.g = null; rep.clear(); rep.g = null; ops.clear(); ops.g = null; haul.g = null; nav.clear(); nav.g = null; yard.clear(); yard.g = null; ros.clear(); ros.g = null; sup_.clear(); sup_.g = null; war.clear(); war.g = null; guide.clear(); guide.g = null; pil.clear(); pil.g = null; grd.clear(); grd.g = null; lit.clear(); lit.g = null; bri.g = null; sat.clear(); sat.g = null; world.grass.g = null; city.g = null; sand.cram.clear(); sand.g = null; fort.clear(); fort.g = null; eye_.clear(); eye_.g = null; col.clear(); col.g = null; world.col = null; opt.g = null; art.g = null; art.tgt = null; grid = {}; pool = {}; sites = [[], []]; spotted = [{}, {}]; points = []; focus = [[], []]; defend = [[], []]; spawn_sel = {}; player = null; shot = null; lock_c = null; cmd.sel = []; cmd.groups = {}; tr.g = null; hunt.clear(); hunt.g = null; fog.contacts = {}; fog.g = null; tech.g = null; save.g = null; drn.clear(); drn.g = null
+	hq.drop(); hq.g = null; sht.clear(); sht.g = null; aam.clear(); aam.g = null; rks.clear(); rks.g = null; sqd.outs.clear(); mis.clear(); mis.g = null; vol.g = null; shd.clear(); shd.g = null; alm.clear(); alm.g = null; emc.clear(); emc.g = null; lan.clear(); lan.g = null; sto.clear(); sto.g = null; cnd.clear(); cnd.g = null; evt.clear(); evt.g = null; tr.fleet = {}; pln.clear(); pln.g = null; raid.clear(); raid.g = null; flt.clear(); flt.g = null; stk.clear(); stk.g = null; awy.clear(); awy.g = null; sqd.g = null; cvy.clear(); cvy.g = null; ext.clear(); ext.g = null; crz.clear(); crz.g = null; spt.clear(); spt.g = null; threats = []; projs = []; ents = []; live = []; wr.clear(); wr.g = null; rep.clear(); rep.g = null; ops.clear(); ops.g = null; haul.g = null; nav.clear(); nav.g = null; yard.clear(); yard.g = null; ros.clear(); ros.g = null; sup_.clear(); sup_.g = null; war.clear(); war.g = null; guide.clear(); guide.g = null; pil.clear(); pil.g = null; grd.clear(); grd.g = null; lit.clear(); lit.g = null; bri.g = null; sat.clear(); sat.g = null; world.grass.g = null; city.g = null; sand.cram.clear(); sand.g = null; fort.clear(); fort.g = null; eye_.clear(); eye_.g = null; col.clear(); col.g = null; world.col = null; opt.g = null; art.g = null; art.tgt = null; grid = {}; pool = {}; sites = [[], []]; spotted = [{}, {}]; points = []; focus = [[], []]; defend = [[], []]; spawn_sel = {}; player = null; shot = null; lock_c = null; cmd.sel = []; cmd.groups = {}; tr.g = null; hunt.clear(); hunt.g = null; fog.contacts = {}; fog.g = null; tech.g = null; save.g = null; drn.clear(); drn.g = null
 func cap(t: int) -> int: return sand.MOST if sand.on() else maxi(0, tech.limit(t) - (0 if t == 1 or demo or S.role == "command" else 1))
 var city # City defence, see city.gd
 var sand # Sandbox, see sandbox.gd
@@ -129,6 +129,7 @@ var awy # cruising height and the way around air defence, see airway.gd
 var cvy # escorts and formations, see convoy.gd
 var sqd # how soldiers fight, see squad.gd
 var raid # kamikaze drones against a list of targets, see raid.gd
+var stk # attacks from the air planned in one window: planes, loadouts, escorts, targets, see strike.gd
 var flt # transport helicopters that carry soldiers from flag to flag, see flights.gd
 var pln # attacks with many missiles, planned before the first one flies, see plan.gd
 var sat # maps that are zoomed in, see sat.gd
@@ -724,7 +725,7 @@ func _arms(u: Ent, e: Ent) -> Array: # which weapons of u are for targets like e
 func needs_los(u: Ent, e: Ent) -> bool: return e.cls != "air" and not (u.dom == "jet" or (u.dom == "heli" and u.pos.y - Map.gh(u.pos) > 120))
 func eye(u: Ent, e: Ent) -> bool: return Map.los(u.center() + Vector3(0, 2.5, 0), e.center() + Vector3(0, 1.2, 0))
 func pick_target(u: Ent) -> void:
-	if mis.quiet(u) or pln.busy(u) or raid.busy(u): u.tgt = null; return
+	if mis.quiet(u) or pln.busy(u) or raid.busy(u) or stk.flies(u): u.tgt = null; return
 	if bmr(u) and (ld.bombs(u) or sto.bases(u) > 0): var bt: Ent = rep.bomb_target(u); if bt != null: u.tgt = bt; u.los = true; return
 	if not u.ord.is_empty() and u.ord.tgt != null and u.ord.tgt.alive: # an ordered target comes first once it is in reach
 		var o: Ent = u.ord.tgt; var od := o.pos.distance_to(u.pos); var ol := not needs_los(u, o) or eye(u, o)
@@ -898,6 +899,7 @@ func ai_jet(u: Ent, dt: float) -> void:
 	var gh_ := maxf(maxf(Map.ghw(u.pos), Map.ghw(u.pos + u.vel * 4)), Map.ghw(u.pos + u.vel * 8)); var alt := u.pos.y - gh_; var des := Vector3.ZERO; var t := u.tgt; u.throttle = .6
 	if u.egress > 0: u.egress -= dt; des = Vector3(u.ex.x, .4, u.ex.z).normalized(); u.throttle = 1
 	elif pln.flies(u): des = pln.wing(u)
+	elif stk.flies(u): des = stk.steer(u)
 	elif t and t.alive:
 		var c: Vector3 = t.center() if not bmr(u) or t.unit else rep.aim_point(u, t); var to := c - u.pos; var dist := to.length(); var hd := Vector2(to.x, to.z).length(); var gun: bool = u.w[0].k == "bullet"; var so: Vector3 = sto.steer(u, t, c, dt) if t.cls != "air" else Vector3.ZERO
 		if t.cls == "air":
@@ -1242,6 +1244,7 @@ func _keydown(k: Key) -> void:
 	if k == KEY_F2 and state in ["play", "cmd"] and not get_tree().paused: hud.plan.toggle(); return
 	if k == KEY_F3 and state in ["play", "cmd"] and not get_tree().paused: hud.raid.toggle(); return
 	if k == KEY_F5 and state in ["play", "cmd"] and not get_tree().paused: hud.flights.toggle(); return
+	if k == KEY_F6 and state in ["play", "cmd"] and not get_tree().paused: hud.strike.toggle(); return
 	if k == KEY_F4 and state in ["play", "cmd", "spawn", "end"] and not get_tree().paused: hud.evts.toggle(); return
 	if k == KEY_ESCAPE and hud.evts.box.visible: hud.evts.close(); return
 	if k == KEY_I and state == "cmd" and not get_tree().paused: cmd.deploy(); return
@@ -1255,6 +1258,7 @@ func _keydown(k: Key) -> void:
 			elif hud.plan.box.visible: hud.plan.close()
 			elif hud.raid.box.visible: hud.raid.close()
 			elif hud.flights.box.visible: hud.flights.close()
+			elif hud.strike.box.visible: hud.strike.close()
 			elif hud.intel.box.visible: hud.intel.close()
 			elif shot != null: shot = null
 			elif cmd.armed != "": cmd.armed = ""
@@ -1509,7 +1513,7 @@ func step(dt: float) -> void:
 		if mis.jobs.has(u) and u.alive: mis.step(u, dt)
 		if pln.busy(u) and u.alive: pln.lay(u)
 		if u.alive: sync(u, dt); if u.dom != "jet": ai_shoot(u, dt)
-	dt = dt1; tr.carry(); upd_defence(dt); alm.update(dt); emc.update(dt); hq.each(func(): pln.step(dt); raid.step(dt); flt.step(dt)); cvy.step(dt); for i in (1 if dt <= .05 else 2): upd_projs(dt if dt <= .05 else dt / 2)
+	dt = dt1; tr.carry(); upd_defence(dt); alm.update(dt); emc.update(dt); hq.each(func(): pln.step(dt); raid.step(dt); flt.step(dt); stk.step(dt)); cvy.step(dt); for i in (1 if dt <= .05 else 2): upd_projs(dt if dt <= .05 else dt / 2)
 	sand.cram.step(); _capture(dt)
 	wr.update(dt); rep.update(dt); col.update(dt)
 	for t in 2:

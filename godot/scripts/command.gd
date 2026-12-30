@@ -49,7 +49,8 @@ func _panel() -> void:
 	for k in ["art", "air"]: _b(fi, "s" + k, FIRE[k], func(): call_fire(k), true)
 	_b(fi, "plan", g.opt.t("{F2}  Plan"), func(): h.plan.toggle()); bt.plan.tooltip_text = "Plan an attack with cruise missiles, anti-ship missiles, guided rockets and other missiles: choose the targets, say how many missiles each one gets, then launch everything together"
 	_b(fi, "raid", g.opt.t("{F3}  Raid"), func(): h.raid.toggle()); bt.raid.tooltip_text = "Kamikaze drones against a list of targets: every target gets one drone in turn, again and again, until you stop it. The trucks load by themselves. The selected trucks take part, or all of them"
-	_b(fi, "trip", g.opt.t("{F5}  Flight"), func(): h.flights.toggle()); bt.trip.tooltip_text = "Transport helicopters carry soldiers from flag to flag: click the flags in the order they should be taken. They load at a base first, land, wait until the flag is taken, pick the soldiers up again and fly on"
+	_b(fi, "trip", g.opt.t("{F5}  Flight"), func(): h.flights.toggle()); bt.trip.tooltip_text = "Transport helicopters carry soldiers from flag to flag: click the flags in the order they should be taken. Empty ones load at a base first. They land, wait until the flag is taken, pick the soldiers up again and fly on"
+	_b(fi, "sort", g.opt.t("{F6}  Strike"), func(): h.strike.toggle()); bt.sort.tooltip_text = "A whole attack from the air in one window: mark the targets, choose the planes, their loadout and the escorts. The planes are built, wait for each other, fly there in formation and come home"
 	bt.sart.tooltip_text = "Your free howitzers, rocket launchers and ships in range fire a salvo at the place or enemy you click. With units selected only those fire, tanks too. Then they go back to what they did"
 	bt.sair.tooltip_text = "The two nearest free planes or attack helicopters attack the enemy you click, or search around the place. With aircraft selected those are sent"
 	var s := _grid(v, 3)
@@ -209,6 +210,7 @@ func place(wx: float, wz: float) -> String: # the nearest flag or base, and how 
 	return b.n if bd < 1e6 else "%s, %s" % [b.n, h.km(sqrt(bd))]
 func doing(u: Ent) -> Array: # [text, wait | move | fight]
 	var hl: Array = g.haul.doing(u); if not hl.is_empty(): return hl
+	var sk: Array = g.stk.say(u); if not sk.is_empty(): return sk
 	if not u.op.is_empty(): return g.ops.doing(u)
 	var pj: Dictionary = g.pln.job(u); if not pj.is_empty(): return ["Launching in %d s, planned attack" % maxi(0, ceili(pj.at - g.match_t)), "fight"]
 	var rd: Array = g.raid.say(u); if not rd.is_empty(): return rd
@@ -625,7 +627,7 @@ const CLOSE_UP := 250.0 # a click on the map means one building only when this m
 var bld: Ent = null # a building of ours under the mouse
 func _hover() -> void: # which of your units is under the mouse
 	hover = null; foe = null; bld = null; var p := _mouse()
-	if g.shot != null or h.army.box.visible or h.plan.box.visible or h.raid.box.visible or h.flights.box.visible or h.evts.box.visible or h.tech_box.visible or h.fort.box.visible or not drag.is_empty() or panel.get_rect().has_point(p) or g.sand.over(p): return
+	if g.shot != null or h.army.box.visible or h.plan.box.visible or h.raid.box.visible or h.flights.box.visible or h.strike.box.visible or h.evts.box.visible or h.tech_box.visible or h.fort.box.visible or not drag.is_empty() or panel.get_rect().has_point(p) or g.sand.over(p): return
 	if tmap.get_rect().has_point(p):
 		hover = _near_world(_to_world(p - tmap.position), selectable, 10 * vspan / tmap.size.x)
 		if hover == null: foe = _near_world(_to_world(p - tmap.position), seen, 9 * vspan / tmap.size.x)
@@ -672,11 +674,10 @@ func _draw() -> void:
 	for p in g.points:
 		var q: Vector2 = h.proj(g.ppos(p) + Vector3(0, 24, 0))
 		if q != Vector2.INF and g.ppos(p).distance_to(g.cam.position) < 40000: h.tx(q, p.n, 14, g.TEAMCSS[p.owner].lightened(.35) if p.owner >= 0 else h.INK, HORIZONTAL_ALIGNMENT_CENTER, 300, self)
-	var near := []
-	for e in g.live:
-		if not e.unit or not (e.team == 0 or seen(e)) or e.pos.distance_to(g.cam.position) > maxf(9000, d * 5): continue
-		if e == fol: continue # it fills the view, no marks on it
-		near.append(e)
+	var near := []; var ride: bool = fol != null and not big
+	if ride: near = g.pil.link(h, self, g.cam.position, _mouse(), fol) # behind a unit: everything the side sees, far away as small squares. No marks on the unit itself, it fills the view
+	else: near = g.live.filter(func(e): return e.unit and e != fol and (e.team == 0 or seen(e)) and e.pos.distance_to(g.cam.position) <= maxf(9000, d * 5))
+	for e in near:
 		if not sel.has(e): continue
 		var q: Vector2 = h.proj(e.center()); if q == Vector2.INF: continue
 		var s: float = h.half(e); h.square(self, q, s + 5, SEL); draw_rect(Rect2(q.x - 14, q.y - s - 12, 28, 4), Color(0, 0, 0, .6)); draw_rect(Rect2(q.x - 14, q.y - s - 12, 28 * e.hp / e.d.hp, 4), Color(.5, .83, .42))

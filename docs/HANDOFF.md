@@ -2,9 +2,25 @@
 
 Written 2026-12-24, last changed 2026-12-28 (0.34.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
+## TEST THIS FIRST: written on 2026-12-30 (branch `cpp`), never run
+
+The owner was playing, so none of this was started in Godot, neither by a test nor by hand. Only the syntax, unknown names and variables declared twice were checked, with a tool outside Godot. Expect errors: start with whether the game loads without script errors. Delete this section, and the words "Not run yet" further down, when all of it passes.
+
+How: `tools/.godot/Godot_v4.8-stable_win64_console.exe --path godot --windowed -- --test=<part> --case=<n> --shots=<dir>`. On a PC without `tools/.godot`, `npm run godot` fetches the editor first. Ask the owner before starting it while they play on that PC.
+
+| New | Files | Run | Look at by hand |
+|---|---|---|---|
+| Sets of defences (key L): Quick guard, Strong defence, New flags, Stop | `fort_sets.gd`, `fort_view.gd`, `forts.gd` | `sets`, `forts`, `posts` | Take a flag near a village with little supply: what can be paid is built, gold rings wait, the rest follows. Anti-tank guns must not stand behind a house. The new row of buttons fits in the window. No jerk in the picture while places are looked for |
+| Strike plan (key F6) | `strike.gd`, `strike_view.gd`, `yard.gd`, `game.gd` | `strike --case=0..2`, `yard`, `plan` | Four F-35 with glide bombs and two F-15EX against a port: they wait for each other, fly in formation, drop, come home |
+| Flight plan with who is on board (key F5) | `flights.gd`, `flight_view.gd` | `flights --case=0..6` | A helicopter with one soldier flies straight to the flag, not back to base, takes it, picks the soldier up and goes on to the next |
+| Marks of the whole side behind a unit | `command.gd`, `pilot.gd` | `news --case=9`, `command2` | Follow a helicopter: enemies found by others show up to 40 km (aircraft 80 km), never one nobody has seen |
+| Windows, keys, help, saving, second commander | `hud.gd`, `keys.gd`, `settings.gd`, `howto.gd`, `save.gd`, `hq.gd`, `net.gd` | `keys`, `settings`, `command2`, `save`, `two --case=0..4`, `net --case=0..4` | F5, F6 and L close each other, Esc closes them. A game saved before this still loads |
+
+Least sure about: how long `fort_sets.view` takes for one place (measure it without the C++ library too), whether a gun set with too little supply starves the purchase of units, and `sets` itself, whose expected numbers were worked out by hand.
+
 ## To start a new chat, paste this
 
-> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.34.0 is finished; read "Next to build" and ask me what comes next.
+> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.34.0 is finished. First do "TEST THIS FIRST" at the top of the handoff and correct what fails, then read "Next to build" and ask me what comes next.
 
 ## Next to build
 
@@ -267,6 +283,11 @@ Asked on 2026-12-28. Tests: `flights --case=0..5`, `far --case=0..3`; measuremen
 - **Distant planes and helicopters** (`far_air` in `game.gd`) are calculated every third step like vehicles: helicopters from 6 km from the camera, planes from 15 km, with nothing to shoot at and nothing after them. Travel times stay the same within 1%. Saves 0.7 of 11.6 ms per step with 128 units per side.
 - **Fast forward** (`_run`, `paces`, `long` in `game.gd`): 4x used to mean four steps for every picture. Now one longer step where the PC is fast enough, up to 0.1 s for the commander and 0.05 s while controlling one unit; projectiles still move in steps of 0.05 s at most. `lateperf`, RTX 3050, 128 per side, 4x: 48 to 53 ms before, 20 ms now (about 20 and 49 pictures a second, really 4x). 256 per side: 109 ms before, 47 ms now (9 and 21 pictures a second), but the battle then runs only 2.1x as fast, before 1.8x: one step takes about 38 ms there, and when a second step would make a picture longer than 45 ms (`HEAVY`) it gives up speed instead. For more at 256 the rules themselves must get faster (C++, see "Next to build"). Quick guns keep their rate of fire with long steps (`each_dt` in `fire`). `--step=.1` runs the parts that use `sim()` with the longest step.
 - **Tests on 2026-12-28, from the source, five at a time:** 62 parts and cases with the usual steps and 19 with `--step=.1`. All pass, some after a correction: `settings` (the page of keys was too tall), `wishes --case=3` (it looked at a distant helicopter one step too early). `special` (2 of 5 rifle shots hit) and `lite --case=0` (launch posts of the AI) failed once and passed when repeated. Not run: the rest of the suite, the .exe, and a flight plan of the second player on two real PCs.
+
+- **Data link behind a unit** (asked on 2026-12-30): the follow camera of the commander (`cmd.fol`) drew marks only within 9 km. Now it uses `pil.link` like the player and the missile camera: 25 and 60 km, 40 and 80 km behind an aircraft. Who sees what is unchanged. Test: `news --case=9`. **Not run yet**, the owner was playing.
+- **Flights go with who is on board** (asked on 2026-12-30, one soldier is enough for an empty flag): `M.full` in `flights.gd` is off by default, the button changes it. Only helicopters without anybody load at a base first (`loads`, `_need`), and at a flag at least one soldier always flies on (`_keep`). Test: `flights --case=6`. **Not run yet.**
+- **Strike plans** (asked on 2026-12-30; `scripts/strike.gd`, `g.stk`; window `strike_view.gd`, key F6): targets, planes, loadouts and escorts in one window. Phases `make`, `up`, `go`, `hit`, `home`, explained at the top of the file. Planes that stand at a base with the same type and loadout are used first, the others go through `yard.begin` with `stk` and `wing`; `yard.out` hands them over with `stk.join`. Orders have `stk` = number of the strike, any other order takes a plane out. Strikers steer by `stk.steer` and look for no target themselves (`stk.flies`), escorts use `cvy`. Weapons that `sto.pick` offers are dropped by `_drop`, everything else (JDAM, plain bombs) gets an ordinary attack order. Exists once for each commander, orders `sortie` and `sortie_stop`. Saved. Test: `strike --case=0..2`. **Not run yet**, not even loaded by Godot: start with `strike`, then `flights`, `keys`, `settings`, `save`, `plan`, `yard`, `two`, `net`.
+- **Sets of defences** (asked on 2026-12-30; `scripts/fort_sets.gd`, `g.fort.sets`; buttons in the window of key L): `SETS` says what belongs to Quick guard and Strong defence, for a flag and for a base, each entry with the types that will do, the best one first. `add` puts them on the waiting list `wait`; `update` finds one place per step in the formation (`LAY`, `ROLE`), builds at once what can be paid and the rest in the order of the list. Guns against vehicles compare up to 12 places, one per step, by `view`: how much of a fan of 100 degrees towards the enemy, up to 1 km, their shells reach past hills, houses and trees (`col.shot`); for missile posts only hills and what stands right in front count, they shoot over houses. The guns themselves still check only hills (`eye`) before they fire. `each` orders a set by itself for every flag that is taken. Test: `sets`. **Not run yet.**
 
 ## Rocket sight, speed keys, C-RAM (after 0.34.0, no new version number yet)
 

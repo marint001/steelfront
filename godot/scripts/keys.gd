@@ -94,7 +94,8 @@ const ARMY := [
 ["{V}", "cruise missile strike, then click the target", ""],
 ["{F2}", "plan a missile attack", ""],
 ["{F3}", "drone raid: list of targets", ""],
-["{F5}", "flight plan: helicopters take flag after flag", ""]]],
+["{F5}", "flight plan: helicopters take flag after flag", ""],
+["{F6}", "strike plan: planes, escorts and targets", ""]]],
 ["Groups and time", [
 ["{Ctrl} + {4} to {9}", "keep the selected units as a group", ""],
 ["{4} to {9}", "select that group, twice: jump there", ""],

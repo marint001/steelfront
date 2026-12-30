@@ -23,7 +23,7 @@ func all(t: int, ty: String) -> int: return coming(t, ty) + held(t, ty) + making
 func begin(t: int, ty: String, f: String, kit: String, eye: bool, at := {}, hold := false) -> bool: # at: {n, kind, x, z}; false when there is not enough supply
 	var pr: int = g.tech.price(t, ty, f) if g.tr.use_supply() else 0
 	if not g.tr.pay(t, ty, f): return false
-	jobs[t].append({ty = ty, f = f, gen = maxi(0, g.tech.gen(t, ty, f)), kit = kit, eye = eye, atm = at.get("atm", false), gsh = at.get("gsh", false), men = at.get("men", -1), paid = pr, left = 0.0 if quick else TIME.get(ty, 30.0), hold = hold, n = at.get("n", ""), kind = at.get("kind", ""), x = at.get("x", 0.0), z = at.get("z", 0.0), why = at.get("why", "your order" if at.has("n") else "auto-reinforce"), ord = at.get("ord", {})}); return true
+	jobs[t].append({ty = ty, f = f, gen = maxi(0, g.tech.gen(t, ty, f)), kit = kit, eye = eye, atm = at.get("atm", false), gsh = at.get("gsh", false), men = at.get("men", -1), paid = pr, left = 0.0 if quick else TIME.get(ty, 30.0), hold = hold, n = at.get("n", ""), kind = at.get("kind", ""), x = at.get("x", 0.0), z = at.get("z", 0.0), why = at.get("why", "your order" if at.has("n") else "auto-reinforce"), ord = at.get("ord", {}), stk = at.get("stk", 0), wing = at.get("wing", 0)}); return true
 func take(t: int, ty: String, f := "") -> Dictionary: # out of the reserve, the newest equipment first; {} when there is none
 	var b := {}
 	for q in stock[t]: if q.ty == ty and (f == "" or q.f == f) and (b.is_empty() or q.gen > b.gen): b = q
@@ -83,6 +83,7 @@ func out(t: int, j: Dictionary) -> Ent: # it leaves the works; null when it cann
 	if not g.demo and j.eye: g.eye_.fresh(u)
 	if not g.demo: g.ext.give(u, j)
 	if g.hq.led(t): g.hq.as_(t, g.ros.note.bind(u, j.get("why", "your order")))
+	if j.get("stk", 0) > 0 and g.hq.led(t): g.hq.as_(t, func(): g.stk.join(u, j.stk, j.wing)) # it was built for a strike, see strike.gd
 	var o: Dictionary = j.get("ord", {})
 	if not o.is_empty():
 		u.ord = g.tr.order_at(o.x, o.z); u.ord.keep = o.keep; u.ord.stay = o.stay; u.ord.pat = o.pat; if u.op.is_empty(): g.pick_goal(u)

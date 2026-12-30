@@ -125,7 +125,7 @@ func _gone() -> void: # the other one left, or the network is down
 		else: joined = false; tell("The other player left. Waiting for another one")
 		return
 	if as_guest: _leave("The connection to the other PC is lost"); return
-	keep = {}; close(); g.hq.drop(); g.hq.two = false; g.tech.auto[1] = true; g.fort.auto[1] = true; if g.state != "end": g.hud.msg("The other player has left. The computer commands Red from now on", Color(1, .82, .3)); g.hud.msg_t = 9.0
+	keep = {}; close(); g.hq.drop(); g.hq.two = false; g.tech.auto[1] = true; g.fort.auto[1] = true; g.fort.sets.every(1, ""); g.fort.sets.stop(1); if g.state != "end": g.hud.msg("The other player has left. The computer commands Red from now on", Color(1, .82, .3)); g.hud.msg_t = 9.0
 func _leave(why: String) -> void: # guest: back to the menu
 	if get_tree().paused: g.hud.howto.close(); g.hud.pause_box.hide(); get_tree().paused = false
 	if g.state == "end": close(why); return # the result stays on the screen
@@ -293,9 +293,9 @@ func _state(all: bool) -> void: # only what changed
 	if all:
 		var B: Dictionary = g.hq.box; var R: Dictionary = g.recon[1]; var P = B.game.pln; var A = B.game.raid; var T = g.tech
 		D.merge({tickets = [g.tickets[1], g.tickets[0]], abil = B.game.abil.duplicate(), recon = [ceilf(R.t), R.x, R.z, R.r], tech = {done = T.done[1].keys(), queue = T.queue[1].duplicate(), run = T.run[1].duplicate(), auto = T.auto[1]},
-			yard = [enc(g.yard.jobs[1]), enc(g.yard.stock[1])], forts = g.fort.jobs.filter(func(j): return j.t == 1).map(func(j): return [j.ty, j.f, j.S.n, j.S.has("post"), j.x, j.z, j.yaw, j.left, j.cost, num(j.old)]), fort_auto = g.fort.auto[1],
+			yard = [enc(g.yard.jobs[1]), enc(g.yard.stock[1])], forts = g.fort.jobs.filter(func(j): return j.t == 1).map(func(j): return [j.ty, j.f, j.S.n, j.S.has("post"), j.x, j.z, j.yaw, j.left, j.cost, num(j.old)]), fort_auto = g.fort.auto[1], fort_sets = g.fort.sets.tell(1),
 			bridges = g.bri.pack().map(func(q): return [q[0], q[1], roundf(q[2]), q[3], snappedf(q[4], 5.0), 0.0]), cmd = [B.cmd.auto, B.cmd.reinf, B.cvy.shape], marks = enc(B.lit.marks), draft = B.ros.draft, intc = [g.intc[1], g.intc[0]],
-			mis = _mis(), pln = P.jobs.map(func(j): return [num(j.u), j.at]), raid = [A.on, A.crew.map(num), A.targets.map(func(q): return [num(q.e), q.x, q.z, q.n, q.r, q.sent, q.hit]), A.pace], trips = B.game.flt.pack(num)})
+			mis = _mis(), pln = P.jobs.map(func(j): return [num(j.u), j.at]), raid = [A.on, A.crew.map(num), A.targets.map(func(q): return [num(q.e), q.x, q.z, q.n, q.r, q.sent, q.hit]), A.pace], trips = B.game.flt.pack(num), strikes = B.game.stk.pack(num)})
 	var N := {}
 	for k in D: if not old.has(k) or old[k] != D[k]: N[k] = D[k]; old[k] = D[k]
 	if not N.is_empty(): out.append(["S", N])
@@ -488,6 +488,7 @@ func _side(k: String, v) -> void:
 			g.fort.jobs = []
 			for q in v: var j := {ty = q[0], t = 0, f = q[1], S = g.fort._place(0, q[2], q[3]), x = q[4], z = q[5], yaw = q[6], left = q[7], cost = q[8], old = ids.get(q[9]), node = null}; g.fort.jobs.append(j); if j.old == null: g.fort._mark(j)
 		"fort_auto": g.fort.auto[0] = v
+		"fort_sets": g.fort.sets.told(v)
 		"bridges": _bridges(v)
 		"cmd": g.cmd.auto = v[0]; g.cmd.reinf = v[1]; g.cvy.shape = v[2]; g.cmd.ui_t = 0
 		"marks": g.lit.marks = dec(v)
@@ -495,6 +496,7 @@ func _side(k: String, v) -> void:
 		"mis": g.mis.jobs = {}; for i in v: if ids.has(i): g.mis.jobs[ids[i]] = {n = v[i]}
 		"pln": g.pln.jobs = []; g.pln.held = {}; for q in v: if ids.has(q[0]): g.pln.jobs.append({u = ids[q[0]], i = 0, T = {}, at = q[1]}); g.pln.held[ids[q[0]]] = [{}, {}]
 		"trips": g.flt.unpack(v, func(i): return ids.get(i))
+		"strikes": g.stk.unpack(v, func(i): return ids.get(i))
 		"raid":
 			var R = g.raid; if v[0] or R.on: R.targets = v[2].map(func(q): return {e = ids.get(q[0]), x = q[1], z = q[2], n = q[3], w = "", r = q[4], sent = q[5], hit = q[6]}); R.pace = v[3]
 			R.on = v[0]; R.crew = v[1].map(func(i): return ids.get(i)).filter(func(u): return u != null)
