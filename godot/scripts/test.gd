@@ -76,6 +76,7 @@ func run(game) -> void:
 	if part in ["all", "riders"]: await riders()
 	if part == "lateperf": await lateperf()
 	if part == "stepperf": await stepperf()
+	if part == "stutter": await stutter()
 	if part in ["all", "fast"]: await fast()
 	if part in ["all", "aam"]: await aam()
 	if part in ["all", "yards"]: await yards()
@@ -1829,7 +1830,7 @@ func ports() -> void: # many ships at one port: nobody inside another, all of th
 			var far := 0.0; for e in A: far = maxf(far, e.pos.distance_to(p.pos))
 			ok("%s: room for many, %s" % [s.n, q[0]], A.size() >= q[1] and near >= q[2] - 1 and far <= q[3] and A.all(func(e): return Map.gh(e.pos) < q[4]), "%d placed, closest two %.0f m, at most %.0f m out" % [A.size(), near, far]); for e in A: e.alive = false; e.node.queue_free(); g.ents.erase(e)
 		p.shut = true; ok(s.n + ": a closed quay starts no ship and says why", g.spawn_pos("ship", t, sp).is_empty() and g.spawn_pos("cv", t, sp).is_empty() and "Quay" in g.rep.why(t, "cv", sp), g.rep.why(t, "cv", sp)); p.shut = false
-func _flag(n: String) -> Dictionary: return g.points.filter(func(p): return p.n == n)[0]
+func _flag(n: String) -> Dictionary: return (g.points + g.sites[0] + g.sites[1]).filter(func(p): return p.n == n)[0]
 func _heli(at: Dictionary, n: int, ty := "uh60") -> Array:
 	var L := []; for i in n: var p: Vector3 = g.col.open(Map.local(at.x + 90 + 45 * i, at.z + 160), 16.0, true); p.y = Map.gh(p) + 1.6; var u: Ent = g.make_unit(ty, 0, p, 0.0, false, 1, "us"); L.append(u)
 	return L
@@ -1994,6 +1995,66 @@ func fresh() -> void: # a new unit waits for an order first; empty drone trucks 
 		t = await upto(400, func(): return not u.ord.is_empty() and u.ord.done >= 0); ok("and goes back to its place", t >= 0 and u.pos.distance_to(a) < 90 and u.ord.keep == keep and u.ord.stay, "%.0f s, %.0f m from it" % [t, u.pos.distance_to(a)]); u.alive = false
 	var m: Ent = g.make_unit("mlrs", 0, dep.pos + Vector3(9000, 0, 0), 0.0, false, 1, "us"); m.extra = true; m.ord = g.tr.order_at(m.pos.x + Map.ox, m.pos.z + Map.oz); m.ord.keep = true; m.goal = m.pos; m.ammo[0] = 0; m.rel[0] = m.w[0].rel; g.live.append(m); var tm := await upto(300, func(): return m.ammo[0] > 0); ok("a rocket launcher loads where it stands", tm > 0 and m.ammo[0] == int(m.w[0].mag), "%.0f s" % tm)
 	g.set_process(true)
+func stutter_load(slot: String) -> void: # and what is in it
+	ok("the save opens", g.save.load_game(slot), slot); g.hud.menu.hide(); g.hud.spawn_box.hide(); await frames(30); var N := {}
+	for u in g.live: if u.unit and u.team == 0: N[u.type] = N.get(u.type, 0) + 1
+	print("SIM save: mode %s, role %s, side %s, %s against %s, size %d, progression %s, state %s, minute %.0f, tickets %s, units %d and %d, buildings %d, speed %d, flags %d of %d" % [g.S.mode, g.S.role, g.S.side, g.S.fb, g.S.fr, g.S.size, g.S.prog, g.state, g.match_t / 60, g.tickets, g.tr.team_count(0), g.tr.team_count(1), g.live.filter(func(e): return not e.unit).size(), g.cmd.speed, g.points.filter(func(p): return p.owner == 0).size(), g.points.size()])
+	print("SIM own units: ", N); print("SIM view: ", g.cmd.place(g.cmd.x, g.cmd.z), ", distance %.0f, pitch %.2f" % [g.cmd.d, g.cmd.pitch], ", player ", g.player.d.n if g.player != null else "none")
+	for q in g.evt.pack().slice(-12) if g.evt.has_method("pack") else []: print("SIM log ", str(q).left(160))
+	for u in g.live: if u.unit and u.team == 0: print("SIM   %s, %s, %.0f km/h, %s" % [u.d.n, g.cmd.place(u.pos.x + Map.ox, u.pos.z + Map.oz), g.hud.kmh(u), g.cmd.doing(u)[0]])
+func stutter() -> void: # single late pictures while the camera travels, and what ran in them (alone). --case=0 behind a driving tank, 1 a low helicopter, 2 the free camera close to the ground. --secs=, --size=, --grass=, --sync=0, --fps=, --plain: the game runs by itself, only the pictures are timed
+	var A := {secs = 25, grass = 1, sync = 1, fps = 200}; var plain := "--plain" in OS.get_cmdline_user_args(); var C := maxi(0, _case())
+	for q in OS.get_cmdline_user_args(): for k in A: if q.begins_with("--%s=" % k): A[k] = int(q.get_slice("=", 1))
+	g.opt.v.merge({full = true, aa = 1, shadow = 3, detail = 100, view = 100, trees = 3200, fx = true, grass = A.grass, vsync = A.sync == 1, fps = A.fps}, true); g.opt.apply(); g.hud.menu.hide()
+	var slot := ""; for q in OS.get_cmdline_user_args(): if q.begins_with("--load="): slot = q.substr(7) # a saved game, only read
+	if slot != "":
+		await stutter_load(slot); seed(5); if "--size=" in " ".join(OS.get_cmdline_user_args()): g.S.size = big # another army size from here on
+		var more := 0; for q in OS.get_cmdline_user_args(): if q.begins_with("--ahead="): more = int(q.substr(8)) # minutes the battle goes on before that
+		for i in more * 600: g.step(.1); if i % 40 == 0: await frames(1)
+		if more > 0: print("SIM now minute %.0f, units %d and %d" % [g.match_t / 60, g.tr.team_count(0), g.tr.team_count(1)])
+	else:
+		g.S.prog = false; g.S.size = big; g.S.start = 10; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.S.side = "th"; seed(5); g.start(); await frames(30); g.cmd.set_auto(2)
+		for i in 600: g.step(.1); if i % 20 == 0: await frames(1)
+	var flag := func(n: String) -> Dictionary: return (g.points + g.sites[0] + g.sites[1]).filter(func(p): return p.n == n)[0]
+	var f: Dictionary = flag.call("Aranyaprathet"); var to: Dictionary = flag.call("Sa Kaeo"); var u: Ent = null
+	var p0 := Map.local(f.x, f.z, 0.0)
+	if slot != "" and C == 0: # one of the player's own vehicles on its way, the fastest
+		for e in g.live: if e.unit and e.team == 0 and e.dom == "ground" and (u == null or e.speed > u.speed): u = e
+		g.cmd.sel = [u]; g.cmd.follow()
+	elif C < 2:
+		u = g.make_unit("tank" if C == 0 else "heli", 0, p0 + Vector3(0, 0, 60), 0.0); u.extra = true; u.hp = 1e7; u.ord = g.tr.order_at(to.x, to.z); u.ord.keep = true; g.live.append(u); g.pick_goal(u); g.cmd.sel = [u]
+		if C == 0: g.cmd.follow()
+		else: u.pos.y = Map.ghw(u.pos) + 25; g.cmd.follow()
+	else: g.cmd.look(f.x, f.z, 45); g.cmd.pitch = -.25
+	for i in 200: await frames(1)
+	var W = g.world; var vr := get_viewport().get_viewport_rid(); RenderingServer.viewport_set_measure_render_time(vr, true); var rows := []; var last := Time.get_ticks_usec(); var t0 := last; var lap := {}; var y := []; var x0 := Vector2(g.cmd.x, g.cmd.z)
+	if not plain: g.set_process(false); g.cmd.set_process(false); g.hud.set_process(false)
+	await frames(2); last = Time.get_ticks_usec(); t0 = last
+	while Time.get_ticks_usec() - t0 < A.secs * 1000000:
+		await get_tree().process_frame; var now := Time.get_ticks_usec(); lap.all = (now - last) / 1000.0; lap.gpu = RenderingServer.viewport_get_measured_render_time_gpu(vr); lap.draw = RenderingServer.viewport_get_measured_render_time_cpu(vr) + RenderingServer.get_frame_setup_time_cpu(); rows.append(lap); lap = {}; last = now
+		var dt := minf(get_process_delta_time(), .05); lap.dt = dt * 1000
+		if C == 2: g.cmd.x -= 60 * dt; g.cmd.z -= 8 * dt
+		var o: Ent = g.cmd.fol; y.append([g.cam.position.y, now, dt, g.cam.position.x + Map.ox, g.cam.position.z + Map.oz, g.cam_dir.x, g.cam_dir.y, g.cam_dir.z] + ([o.pos.x + Map.ox, o.pos.y, o.pos.z + Map.oz, o.yaw, o.speed, o.up.x, o.up.y, o.up.z] if o != null else [])); if plain: continue
+		var T := [Time.get_ticks_usec()]; var m := func(k: String) -> void: var n := Time.get_ticks_usec(); lap[k] = (n - T[0]) / 1000.0; T[0] = n
+		g._run(dt); m.call("rules"); g.fx.run = 1.0; g.ops.show(dt); g.update_camera(dt); var c: Vector3 = g.cam.position + Vector3(Map.ox, 0, Map.oz); var alt: float = g.cam.position.y - Map.ghw(g.cam.position); var far_: float = clampf(22000 + alt * 22, 22000, 90000); m.call("camera")
+		W.position = Vector3(-Map.ox, 0, -Map.oz); if c.distance_to(W.last) > 25: W.last = c; W._lod(c, far_)
+		m.call("lod"); W._roads(c); m.call("roads"); W._stream(W.rivers, c, W.RIVER_T, far_ * .8, W._river_tile, 1); m.call("rivers"); W._deco(c); m.call("trees"); W.temple.update(c); m.call("temple"); W.grass.update(c, dt); m.call("grass")
+		g.hud.queue_redraw(); g.cmd._process(dt); m.call("cmd"); g.hud._process(dt); m.call("hud")
+	rows = rows.slice(3); var s := rows.map(func(q): return q.all); s.sort(); var med: float = s[s.size() / 2]; var K := ["rules", "camera", "lod", "roads", "rivers", "trees", "temple", "grass", "cmd", "hud", "draw", "gpu"]
+	print("SIM C++ %s, army size %d" % ["on" if Map.cpp and g.nat != null else "OFF", g.S.size]); print("SIM case %d grass %d sync %d limit %d%s: %d pictures, median %.2f ms, 99%% %.2f, 99.9%% %.2f, worst %.2f, travelled %.0f m" % [C, A.grass, A.sync, A.fps, " plain" if plain else "", rows.size(), med, s[int(s.size() * .99)], s[int(s.size() * .999)], s[-1], x0.distance_to(Vector2(g.cmd.x, g.cmd.z))])
+	var bins := [0, 0, 0, 0, 0, 0, 0]; for v in s: bins[0 if v < 4 else 1 if v < 6 else 2 if v < 9 else 3 if v < 11 else 4 if v < 16 else 5 if v < 30 else 6] += 1
+	print("SIM   pictures by ms  <4: %d  4-6: %d  6-9: %d  9-11: %d  11-16: %d  16-30: %d  >30: %d" % bins)
+	var slow := rows.filter(func(q): return q.all > maxf(med * 1.5, 7.5)); print("SIM   late: %d, %.1f a second" % [slow.size(), slow.size() / float(A.secs)])
+	if not plain:
+		for k in K: var v := rows.filter(func(q): return q.has(k)).map(func(q): return q[k]); v.sort(); if v.is_empty(): continue
+		else: print("SIM   %-7s median %.2f  99%% %.2f  worst %.2f  over 1.5 ms: %d" % [k, v[v.size() / 2], v[int(v.size() * .99)], v[-1], v.filter(func(z): return z > 1.5).size()])
+		var why := {}
+		for q in slow: var b := "?"; var bv := 1.0
+		slow.sort_custom(func(a, b): return a.all > b.all)
+		for q in slow.slice(0, 14): print("SIM   %.1f ms: " % q.all, "  ".join(K.filter(func(k): return q.get(k, 0.0) > .6).map(func(k): return "%s %.1f" % [k, q[k]])))
+	var bump := 0.0; for i in range(2, y.size()): bump = maxf(bump, absf(y[i][0] - 2 * y[i - 1][0] + y[i - 2][0]))
+	for q in OS.get_cmdline_user_args(): if q.begins_with("--csv="): var o := FileAccess.open(q.substr(6), FileAccess.WRITE); for L in y: o.store_line(",".join(L.map(func(v): return "%.6f" % v))) # height, time, step, place and direction of the camera, place, heading, speed and tilt of the unit
+	print("SIM   camera height: largest jerk between two pictures %.3f m" % bump); ok("stutter", true)
 func lateperf() -> void: # frame times in a large battle, 5 minutes in: --size= units per side, --every = the old way
 	g.opt.v.merge({aa = 2, shadow = 4, detail = 160, view = 130, grass = 3, vsync = false, fps = 0}, true); g.opt.apply(); g.hud.menu.hide(); g.S.prog = false; g.S.size = big; g.S.start = 10; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; seed(5); g.start(); await frames(30); g.cmd.set_auto(2)
 	for i in 3000: g.step(.1); if i % 20 == 0: await frames(1)

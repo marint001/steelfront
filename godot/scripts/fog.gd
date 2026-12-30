@@ -4,6 +4,8 @@ extends RefCounted
 const CELL := 1000.0
 const KEEP := 90.0 # seconds a lost contact stays on the map
 var g; var n := 0; var full := 0.0; var corner := Vector2.ZERO; var buf: PackedByteArray; var blank: PackedByteArray; var img: Image; var tex: ImageTexture; var stamps := {}; var t := 0.0; var contacts := {}
+const SPREAD := .4 # seconds over which a new picture is worked out: all at once it made every picture of the game that it fell into late
+var work: PackedByteArray; var who := []; var at := -1 # the picture being worked out, for whom, and how far it is (-1: none)
 func setup(game) -> void:
 	g = game; full = Map.full; corner = Map.mid - Vector2.ONE * full / 2; n = ceili(full / CELL); blank.resize(n * n * 2)
 	for i in range(1, blank.size(), 2): blank[i] = 255
@@ -19,21 +21,27 @@ func _stamp(r: float) -> Array: # [dx, dz, alpha]
 		for j in range(-k, k + 1): for i in range(-k, k + 1): var a := smoothstep(r - 900, r + 700, Vector2(i, j).length() * CELL); if a < 1: L.append([i, j, int(a * 255)])
 		stamps[r] = L
 	return stamps[r]
-func _see(x: float, z: float, r: float) -> void:
+func _see(x: float, z: float, r: float, next := false) -> void: # next: in the picture that is not finished yet
+	var B := work if next else buf # a packed array is a reference: this writes into it
 	var cx := int((x - corner.x) / CELL); var cz := int((z - corner.y) / CELL)
 	for s in _stamp(r):
 		var i: int = cx + s[0]; var j: int = cz + s[1]
 		if i < 0 or j < 0 or i >= n or j >= n: continue
-		var k := (j * n + i) * 2 + 1; if buf[k] > s[2]: buf[k] = s[2]
+		var k := (j * n + i) * 2 + 1; if B[k] > s[2]: B[k] = s[2]
 func update(dt: float) -> void:
-	t -= dt
-	if t > 0: return
-	t = .5; buf = blank.duplicate()
-	for e in g.live: if e.team == 0 and sight(e) > 0: _see(e.pos.x + Map.ox, e.pos.z + Map.oz, sight(e))
+	var whole := t <= 0; t -= dt # somebody set t to 0 (new match, saved game, satellite): at once
+	if t <= 0:
+		t = .5; work = blank.duplicate(); who = g.live; at = 0
+		_hide(); for e in contacts.keys(): if not e.alive or g.match_t - contacts[e][2] > KEEP: contacts.erase(e)
+	elif at < 0: return
+	if at < who.size():
+		for i in who.size() if whole else ceili(who.size() * dt / SPREAD):
+			if at >= who.size(): break
+			var e: Ent = who[at]; at += 1; if e.alive and e.team == 0: var s := sight(e); if s > 0: _see(e.pos.x + Map.ox, e.pos.z + Map.oz, s, true)
+		if not whole and dt < SPREAD: return # the finished picture goes to the graphics card in a step of its own
 	var r: Dictionary = g.recon[0]
-	if r.t > 0: _see(r.x, r.z, r.r)
-	img.set_data(n, n, false, Image.FORMAT_LA8, buf); tex.update(img)
-	_hide(); for e in contacts.keys(): if not e.alive or g.match_t - contacts[e][2] > KEEP: contacts.erase(e)
+	if r.t > 0: _see(r.x, r.z, r.r, true)
+	buf = work; at = -1; who = []; img.set_data(n, n, false, Image.FORMAT_LA8, buf); tex.update(img)
 
 # ---------------- defences of a base ----------------
 # They cannot move: once a side has seen one, all of its units know it for the rest of the match. spotted[side][e] is INF then, so every question
