@@ -78,8 +78,10 @@ func site_at(tm: int, ty: String, x: float, z: float) -> Dictionary:
 	var b := {}; var bd := REACH
 	for S in g.sites[tm]: var d := Vector2(S.x - x, S.z - z).length(); if d < bd and stands(S): bd = d; b = S
 	if b.is_empty() and (items()[ty].has("flag") or g.city.on()): for P in g.points: if P.owner == tm and Vector2(P.x - x, P.z - z).length() < area(P) and fits(ty, {post = P}): return post(tm, P)
-	if b.is_empty() and items()[ty].has("flag"): for P in g.bri.held(tm): if Vector2(P.x - x, P.z - z).length() < POST: return post(tm, P)
-	return b
+	if not b.is_empty() or not items()[ty].has("flag"): return b
+	var q := {}; bd = POST
+	for P in g.bri.held(tm): var d := Vector2(P.x - x, P.z - z).length(); if d < bd: bd = d; q = P # the nearest bridge, there can be several
+	return b if q.is_empty() else post(tm, q)
 func why(tm: int, ty: String, x: float, z: float, sure := false, f := "") -> String: # what is wrong with this place, "" when nothing is. sure: wait until the houses there are known
 	if not known(tm, ty, f): return "Research it first"
 	var S := site_at(tm, ty, x, z)
@@ -238,6 +240,7 @@ func pack() -> Dictionary:
 	return {built = L, jobs = J, fund = fund.duplicate(), auto = auto.duplicate(), full = full, sets = sets.pack()}
 func _place(tm: int, n: String, flag: bool) -> Dictionary:
 	if not flag: return g.sites[tm].filter(func(s): return s.n == n)[0]
+	if g.bri.post(n) != null: n = g.bri.post(n).n # the second carriageway of a bridge had a place of its own once
 	if not posts[tm].has(n): posts[tm][n] = post(tm, g.bri.post(n) if g.bri.post(n) != null else g.points.filter(func(p): return p.n == n)[0])
 	return posts[tm][n]
 func unpack(d: Dictionary) -> void:

@@ -7,11 +7,11 @@ const DETOUR := 20000.0 # metres of detour that cost a flag all its supplies
 const NEAR := 7000.0    # from here on a bridge is drawn
 const TOUGH := 3200.0   # strength of a short one: two heavy bombs
 const RED := Color(1, .66, .6); const GREEN := Color(.62, .96, .62)
-var g; var nodes := {}; var t := 0.0; var mat: StandardMaterial3D; var proxies := {}; var share := {}; var feed := [{}, {}]; var base := [{}, {}]; var jobs: Array = []; var sig := ""; var told := {}; var hint := 0.0; var full := true
+var g; var nodes := {}; var t := 0.0; var mat: StandardMaterial3D; var proxies := {}; var share := {}; var feed := [{}, {}]; var base := [{}, {}]; var jobs: Array = []; var sig := ""; var told := {}; var hint := 0.0; var full := true; var sure := false # sure: it is worked out whose bridges they are, some steps after the start or after loading
 func wipe() -> void: # nothing here may point to a bridge or road any more: they get new numbers
 	for k in nodes: if is_instance_valid(nodes[k]): nodes[k].queue_free()
 	for k in proxies: proxies[k].release()
-	nodes = {}; proxies = {}; roads = {}; legs = {}; _now = [[], []]; share = {}; feed = [{}, {}]; base = [{}, {}]; jobs = []; sig = ""; told = {}; hint = 0.0; full = true; t = 1.0
+	nodes = {}; proxies = {}; roads = {}; legs = {}; _now = [[], []]; share = {}; feed = [{}, {}]; base = [{}, {}]; jobs = []; sig = ""; told = {}; hint = 0.0; full = true; sure = false; t = 1.0
 func clear() -> void:
 	wipe()
 	for B in Map.br: B.up = true; B.hp = most(B); B.quiet = 1e9; B.fix = 0.0; Map.re[B.e].gap = 0; Map.stands(B)
@@ -21,17 +21,20 @@ func river_name(B: Dictionary) -> String: return Map.riv[B.r].n
 func name_of(B: Dictionary) -> String: return "Bridge over the " + river_name(B) if river_name(B) != "" else "River bridge"
 func mid(B: Dictionary) -> Vector2: return (B.a + B.b) / 2
 func where(B: Dictionary) -> Vector3: var m := mid(B); return Map.local(m.x, m.y, Map.deck_y(B, B.L / 2))
-var posts := [] # one per bridge, like a flag where defences can stand: {n, x, z, owner, id}. It belongs to the side that holds the flag next to it
+const TWIN := 60.0 # metres: bridges this close are the two carriageways of one road, one place for defences
+var posts := [] # one per bridge, like a flag where defences can stand: {n, x, z, owner, ids: its bridges, also: names of the others in old saved games}. It belongs to the side that holds the flag next to it
 func held(tm: int) -> Array: return posts.filter(func(P): return P.owner == tm)
 func post(n: String):
-	for P in posts: if P.n == n: return P
+	for P in posts: if P.n == n or P.also.has(n): return P
 	return null
 func _posts() -> void:
 	var seen := {}
 	for B in Map.br:
 		var m := mid(B); var n := "River"; var bd := 1e18
 		for p in g.points: var d := Vector2(p.x - m.x, p.z - m.y).length(); if d < bd: bd = d; n = p.n
-		seen[n] = seen.get(n, 0) + 1; posts.append({n = "%s bridge%s" % [n, " %d" % seen[n] if seen[n] > 1 else ""], x = m.x, z = m.y, owner = -1, id = B.id})
+		seen[n] = seen.get(n, 0) + 1; var s := "%s bridge%s" % [n, " %d" % seen[n] if seen[n] > 1 else ""]; var T := posts.filter(func(P): return Vector2(P.x - m.x, P.z - m.y).length() < TWIN) # the numbers stay as they were, saved games know them
+		if T.is_empty(): posts.append({n = s, x = m.x, z = m.y, owner = -1, id = B.id, ids = [B.id], also = []})
+		else: T[0].ids.append(B.id); T[0].also.append(s)
 const HELD := 15000.0 # a bridge this close to a flag belongs to the side that holds the flag (owner, 2026-12-27)
 func flag(P: Dictionary) -> Dictionary: # the flag whose bridge this is, {} when none is near
 	var b := {}; var bd := HELD
@@ -44,7 +47,7 @@ func _owner(P: Dictionary) -> void:
 	var f := flag(P)
 	if not f.is_empty() and f.owner >= 0: P.owner = f.owner; P.by = true; return
 	if P.get("by", false) and not f.is_empty(): return # the flag is being fought over: nothing changes until somebody holds it again
-	var a: bool = feed[0].has(P.id); var b: bool = feed[1].has(P.id)
+	var a: bool = P.ids.any(func(i): return feed[0].has(i)); var b: bool = P.ids.any(func(i): return feed[1].has(i))
 	if a != b: P.owner = 0 if a else 1
 	elif a: var F = g._near_flag(P.x, P.z, func(q): return q.owner >= 0)[0]; P.owner = F.owner if F != null else -1
 func place(B: Dictionary) -> String: # "near Surin"
@@ -280,7 +283,7 @@ func _shares(now: Array) -> void:
 		if s < .05 and o >= .05: g.hud.msg("%s is cut off: no supplies arrive" % p.n, RED); g.evt.note("land", "%s is cut off: no supplies arrive" % p.n, Vector2(p.x, p.z), 1)
 		elif s < o - .1: g.hud.msg("%s: supply trucks take a detour, %d%% arrives" % [p.n, 100 * s], RED)
 		elif s > .95 and o < .5: g.hud.msg("Supplies reach %s again" % p.n, GREEN); g.evt.note("land", "Supplies reach %s again" % p.n, Vector2(p.x, p.z))
-	_owners()
+	_owners(); sure = true
 var _now := [[], []]
 func cut(p: Dictionary) -> bool: return share.get(p.n, 1.0) < .05
 func update(dt: float) -> void:

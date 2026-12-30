@@ -1907,20 +1907,20 @@ func sets() -> void: # ready-made sets of defences, scripts/fort_sets.gd: what t
 	g.S.prog = true; g.S.size = 64; g.S.start = 10; g.S.mode = "capture"; g.S.role = "command"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); await frames(10); quiet(); g.S.size = 64; g.set_process(false); g.cmd.set_auto(0); var F = g.fort; var T = g.tech; var Q = F.sets; var V = g.hud.fort; F.auto = [false, false]; T.auto = [false, false]
 	var free: Array = g.points.filter(func(p): return g.sites[0].all(func(s): return Vector2(s.x - p.x, s.z - p.z).length() > 4000)); var P: Dictionary = free[0]; P.owner = 0; var S: Dictionary = Q.place(0, P.n, true); ok("a flag far from the bases", S.n == P.n and Q.place(1, P.n, true).is_empty())
 	var types := func(L: Array) -> Array: var r := L.duplicate(); r.sort(); return r
-	ok("only machine guns without research", types.call(Q.bill(0, "quick", S).L) == ["mgp", "mgp"] and Q.bill(0, "quick", S).no == ["atgun", "aaa", "wtow"], str(Q.bill(0, "quick", S)))
-	for id in ["gun1", "atn1", "wat1"]: T.give(0, id)
-	var B: Dictionary = Q.bill(0, "quick", S); ok("the quick set", types.call(B.L) == ["aaa", "atgun", "atgun", "mgp", "mgp", "wtow"] and B.cost == 78 and B.no.is_empty(), str(B))
+	ok("only machine guns without research", types.call(Q.bill(0, "quick", S).L) == ["mgp", "mgp"] and Q.bill(0, "quick", S).no == ["atgun", "aaa", "dpad", "wtow", "dep"], str(Q.bill(0, "quick", S)))
+	for id in ["gun1", "atn1", "wat1", "lite", "dep1"]: T.give(0, id)
+	var B: Dictionary = Q.bill(0, "quick", S); ok("the quick set", types.call(B.L) == ["aaa", "atgun", "atgun", "dep", "dpad", "mgp", "mgp", "wtow"] and B.cost == 128 and B.no.is_empty(), str(B))
 	ok("the strong set takes what there is", Q.bill(0, "strong", S).L.has("rdo") and Q.bill(0, "strong", S).L.has("aaa") and not Q.bill(0, "strong", S).L.has("ciws"), str(Q.bill(0, "strong", S)))
 	var settle := func() -> void: # until everything has its place; the houses are worked out by other threads
 		for i in 3000:
 			if Q.wait.all(func(q): return q.x != INF): return
 			Q.update(.001); g.col.update(.001); OS.delay_msec(1)
 	# too little supply: some now, the rest later
-	g.sup[0] = 20.0; ok("ordered", Q.add(0, "quick", S) == 6 and Q.waits(0).size() == 6 and Q.bill(0, "quick", S).L.is_empty(), "nothing twice"); settle.call()
-	ok("builds what it can pay", F.jobs.size() >= 1 and F.jobs.size() < 6 and F.jobs.size() + Q.waits(0).size() == 6 and g.sup[0] >= 0, "%d begun, %d wait, %.1f supply left" % [F.jobs.size(), Q.waits(0).size(), g.sup[0]])
+	g.sup[0] = 20.0; ok("ordered", Q.add(0, "quick", S) == 8 and Q.waits(0).size() == 8 and Q.bill(0, "quick", S).L.is_empty(), "nothing twice"); settle.call()
+	ok("builds what it can pay", F.jobs.size() >= 1 and F.jobs.size() < 8 and F.jobs.size() + Q.waits(0).size() == 8 and g.sup[0] >= 0, "%d begun, %d wait, %.1f supply left" % [F.jobs.size(), Q.waits(0).size(), g.sup[0]])
 	S = Q.place(0, P.n, true); ok("everything has its place", Q.waits(0).all(func(q): return q.x != INF and Vector2(q.x - P.x, q.z - P.z).length() <= F.POST)); V.toggle(); V.show(S); V.t = 0; g.set_process(true); g.still = true; await frames(6); await snap("sets_window"); ok("window fits", Rect2(Vector2.ZERO, g.hud.size).encloses(V.box.get_rect()), "%s in %s" % [V.box.get_rect(), g.hud.size]); ok("the buttons say it", V.stop_b.visible and V.stop_b.text.contains(str(Q.waits(0).size())) and V.set_b.quick.text.contains("-"), "%s | %s" % [V.stop_b.text, V.set_b.quick.text]); V.toggle(); g.still = false; g.set_process(false)
 	g.sup[0] = 200.0; for i in 10: Q.update(1.01)
-	ok("the rest when there is supply", F.jobs.size() == 6 and Q.waits(0).is_empty(), "%d begun, %d wait" % [F.jobs.size(), Q.waits(0).size()])
+	ok("the rest when there is supply", F.jobs.size() == 8 and Q.waits(0).is_empty(), "%d begun, %d wait" % [F.jobs.size(), Q.waits(0).size()])
 	var front: float = g._face(0, Map.local(P.x, P.z)); var ahead := func(j: Dictionary) -> float: return (j.x - P.x) * sin(front) + (j.z - P.z) * cos(front)
 	var guns: Array = F.jobs.filter(func(j): return j.ty in ["mgp", "atgun"]); print("  metres towards the enemy: ", F.jobs.map(func(j): return [j.ty, roundi(ahead.call(j))])); ok("guns against vehicles stand towards the enemy", guns.filter(func(j): return ahead.call(j) > 0).size() >= 3)
 	var V0 := []; for i in 30: var a := i * TAU / 30; var p := Vector2(P.x + sin(a) * 130, P.z + cos(a) * 130); for x in range(-2, 3): for z in range(-2, 3): g.col.tile(g.col.at(p.x + x * 500, p.y + z * 500))
@@ -1928,15 +1928,25 @@ func sets() -> void: # ready-made sets of defences, scripts/fort_sets.gd: what t
 	V0.sort(); var mine: Array = guns.map(func(j): return Q.view(0, Vector2(j.x, j.z))); ok("guns have a better view than most places around the flag", mine.reduce(func(s, v): return s + v, 0.0) / mine.size() >= V0[15], "%s, around the flag %.2f to %.2f, half below %.2f" % [mine.map(func(v): return snappedf(v, .01)), V0[0], V0[-1], V0[15]])
 	ok("they do not touch", F.jobs.all(func(a): return F.jobs.all(func(b): return is_same(a, b) or Vector2(a.x - b.x, a.z - b.z).length() > g.FAC.us.sdef[a.ty].r + g.FAC.us.sdef[b.ty].r)))
 	for j in F.jobs: j.left = 0.0
-	F.update(.05); S = Q.place(0, P.n, true); ok("built", F.built(S).size() == 6 and Q.bill(0, "quick", S).L.is_empty())
+	F.update(.05); S = Q.place(0, P.n, true); ok("built", F.built(S).size() == 8 and Q.bill(0, "quick", S).L.is_empty())
 	# a base, and saving
 	var base: Dictionary = g.sites[0].filter(func(s): return s.structs.any(func(e): return e.type == "air"))[0]; for id in ["rad2", "gun2", "msl1", "msl2", "bat2", "atg1", "mor1", "rds2"]: T.give(0, id)
 	g.sup[0] = 0.0; var n: int = Q.add(0, "strong", base); settle.call()
 	ok("the strong set at an airbase", n == Q.SETS.strong.base.size() and Q.waits(0).size() == n and F.jobs.is_empty(), "%d ordered, %d wait" % [n, Q.waits(0).size()]); Q.every(0, "quick"); var slot := "test_q%d" % OS.get_process_id(); var was := str(Q.pack()); ok("save", g.save.write(slot)); Q.clear(); g.save.load_game(slot); await frames(3); quiet(); g.set_process(false); ok("the same after loading", str(Q.pack()) == was, str(Q.pack()).left(200)); DirAccess.remove_absolute(g.save.path(slot))
 	V.toggle(); V.show(g.sites[0].filter(func(s): return s.n == base.n)[0]); V.t = 0; g.set_process(true); g.still = true; await frames(6); await snap("sets_base"); V.toggle(); g.still = false; g.set_process(false)
 	Q.stop(0); ok("stopped", Q.waits(0).is_empty())
+	# bridges: two carriageways next to each other are one place, everybody finds the nearest one, and the list survives a saved game
+	Q.every(0, ""); for i in 8: g.bri.update(.1) # whose bridges they are is known some steps after loading
+	var twin: Dictionary = g.bri.posts.filter(func(p): return not p.also.is_empty() and not g.bri.flag(p).is_empty() and g.sites[0].all(func(s): return Vector2(s.x - p.x, s.z - p.z).length() > 4000))[0]; g.bri.flag(twin).owner = 0; g.bri._owners(); Q.update(1.01)
+	ok("no two places at one bridge", g.bri.posts.all(func(a): return g.bri.posts.all(func(b): return is_same(a, b) or Vector2(a.x - b.x, a.z - b.z).length() > g.bri.TWIN)), "%d places, %d bridges" % [g.bri.posts.size(), Map.br.size()]); ok("the old name of the second one is still known", is_same(g.bri.post(twin.also[0]), twin), "%s = %s" % [twin.also[0], twin.n])
+	ok("each bridge has its own defences", g.bri.held(0).all(func(p): return F.site_at(0, "mgp", p.x, p.z).n == p.n or not F.site_at(0, "mgp", p.x, p.z).has("post") or g.points.any(func(q): return Vector2(q.x - p.x, q.z - p.z).length() < F.POST)), "%d held" % g.bri.held(0).size())
+	S = Q.place(0, twin.n, true); g.sup[0] = 0.0; n = Q.add(0, "quick", S); settle.call(); ok("the quick set at a bridge with two carriageways", n == 8 and Q.waits(0, S).size() >= 7 and Q.waits(0, S).all(func(q): return q.x != INF), "%s: %d ordered, %d have a place" % [twin.n, n, Q.waits(0, S).size()]); n = Q.waits(0, S).size()
+	ok("save with a bridge", g.save.write(slot)); Q.clear(); g.save.load_game(slot); for i in 8: g.bri.update(.1); Q.update(.1)
+	ok("the bridge keeps its list after loading", Q.waits(0).size() == n, "%d of %d" % [Q.waits(0).size(), n]); await frames(3); quiet(); g.set_process(false); DirAccess.remove_absolute(g.save.path(slot))
+	g.sup[0] = 200.0; for i in 10: Q.update(1.01)
+	ok("the bridge builds them", F.jobs.filter(func(j): return j.S.n == twin.n).size() == n and Q.waits(0).is_empty(), "%d begun" % F.jobs.size()); Q.every(0, "quick")
 	# by itself at every flag that is taken; a flag that is lost
-	var P2: Dictionary = g.points.filter(func(p): return p.owner != 0 and p.n != P.n and g.sites[0].all(func(s): return Vector2(s.x - p.x, s.z - p.z).length() > 4000))[0]; g.sup[0] = 0.0; Q.update(1.01); ok("nothing for flags we have", Q.waits(0).is_empty()); P2.owner = 0; Q.update(1.01); ok("a taken flag gets its set", Q.waits(0).size() == 6 and Q.waits(0).all(func(q): return q.n == P2.n), str(Q.waits(0).map(func(q): return [q.n, q.ty])))
+	var P2: Dictionary = g.points.filter(func(p): return p.owner != 0 and p.n != P.n and g.sites[0].all(func(s): return Vector2(s.x - p.x, s.z - p.z).length() > 4000))[0]; g.sup[0] = 0.0; Q.update(1.01); ok("nothing for flags we have", Q.waits(0).is_empty()); P2.owner = 0; Q.update(1.01); ok("a taken flag gets its set", Q.waits(0).size() == 8 and Q.waits(0).all(func(q): return q.n == P2.n), str(Q.waits(0).map(func(q): return [q.n, q.ty])))
 	P2.owner = 1; Q.update(1.01); ok("gone with the flag", Q.waits(0).is_empty())
 	# an order of the other commander
 	P2.owner = 1; g.hq.two = true; g.hq.begin(); ok("not at a flag of the other side", int(g.hq.run(1, {n = "fort_set", a = ["quick", P.n, true]})) == 0); var r = g.hq.run(1, {n = "fort_set", a = ["quick", P2.n, true]}); ok("the second commander orders for Red", int(r) == Q.waits(1).size() and int(r) > 0 and Q.waits(0).is_empty(), str(r)); g.hq.two = false; Q.clear()

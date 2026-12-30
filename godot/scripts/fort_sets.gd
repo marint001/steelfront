@@ -5,9 +5,9 @@ extends RefCounted
 # the order of the list as soon as there is supply. forts.gd does the building, with the same prices, limits and rules as for a single defence.
 # Each entry of a set names the types that will do, the best one first: the first that is researched is taken. What stands there already is not built twice.
 const SETS := {
-	quick = {n = "Quick guard", info = "Cheap: machine guns, anti-tank guns, anti-aircraft guns and a watchtower",
-		flag = [["mgp"], ["atgun", "atgm"], ["aaa", "ciws"], ["wtow"], ["mgp"], ["atgun", "atgm"]],
-		base = [["mgp"], ["atgun", "atgm"], ["aaa", "ciws"], ["wtow"], ["mgp"], ["atgun", "atgm"], ["aaa", "ciws"], ["mgp"], ["rds"]]},
+	quick = {n = "Quick guard", info = "Cheap: machine guns, anti-tank guns, anti-aircraft guns, a light spy drone, a watchtower and a supply depot",
+		flag = [["mgp"], ["atgun", "atgm"], ["aaa", "ciws"], ["dpad"], ["wtow"], ["mgp"], ["atgun", "atgm"], ["dep"]],
+		base = [["mgp"], ["atgun", "atgm"], ["aaa", "ciws"], ["dpad"], ["wtow"], ["mgp"], ["atgun", "atgm"], ["aaa", "ciws"], ["mgp"], ["rds"], ["dep"]]},
 	strong = {n = "Strong defence", info = "Expensive: radar, air defence missiles, guns against missiles, anti-tank missiles, a mortar and a watchtower",
 		flag = [["rdn", "rdo"], ["ciws", "aaa"], ["atgm", "atgun"], ["pd", "msl"], ["wtow"], ["mort"], ["atgm", "atgun"], ["sam", "msl"], ["ciws", "aaa"], ["mgp"], ["rds"]],
 		base = [["rdn", "rdo"], ["ciws", "aaa"], ["atgm", "atgun"], ["pd", "msl"], ["wtow"], ["mort"], ["atgm", "atgun"], ["sam", "msl"], ["ciws", "aaa"], ["mgp"], ["pd", "msl"], ["atgm", "atgun"], ["mort"], ["ciws", "aaa"], ["sam", "msl"], ["rds"], ["mgp"]]}}
@@ -118,6 +118,7 @@ func _begin(q: Dictionary) -> void: # it can be paid
 	q.x = INF; q.z = INF; q.look = 0; q.p = Vector2.INF; q.best = Vector2.INF; q.bv = -1.0; q.tries += 1 # something else stands there now
 	if q.tries > 2: _drop(q, true)
 func update(dt: float) -> void: # called by forts.gd every step
+	if not g.bri.sure: return # after loading: else what waits at a bridge would be dropped
 	for q in wait:
 		if q.x != INF: continue
 		var S := place(q.t, q.n, q.post) # one place per step, looking for them takes a moment
