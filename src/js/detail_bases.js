@@ -8,6 +8,12 @@
 const BASE_FOOT={
  air:[[-1440,-430,1440,-370],[-1350,-370,1350,-206],[-560,-206,560,-15],[-1250,-206,-560,-40],[560,-206,1250,-40],[-480,-22,480,40],[-500,40,700,250],[-1260,-20,-840,240]],
  port:[[-330,-20,330,62],[-420,-330,420,-20],[-184,60,-156,302],[156,60,184,302],[236,68,288,222],[-330,60,-250,105]]};
+// Stands on the open apron, besides the places in front of the hangars (spots in godot/scripts/airops.gd): [x, z, large, way out [x, z]...]. Only real aircraft stand there.
+// The first row (z = -140) rolls straight out, the second one between two stands of the first. Keep 14 m from every way of another stand. New ones go to the end, saved games count them.
+const BASE_STAND={};for(const f of['us','cn','ru']){const L=BASE_STAND[f]=[],row=x=>L.push([x,-140,0,[x,-225]]);
+ for(const x of[36,-36,100,-100,135,-135,189,-189,224,-224])row(x);if(f!=='ru')row(270);
+ for(const s of[1,-1])L.push([s*36,-82,0,[s*72,-112],[s*72,-225]],[s*125,-88,0,[s*117.5,-106],[s*117.5,-225]],[s*206.5,-88,0,[s*206.5,-225]]);
+ for(const[x,z]of{us:[[-520,-120],[-590,-120]],cn:[[330,-120],[395,-120]],ru:[[290,-118]]}[f])L.push([x,z,1,[x,-225]]);}
 {
 const V3=(x,y,z)=>new THREE.Vector3(x,y,z),PI=Math.PI;
 const PG=new THREE.PlaneGeometry(1,1),PU=PG.clone();PU.rotateX(-PI/2);
@@ -70,15 +76,6 @@ function truck(p,x,z,ry,m,c,kind='box'){const g=at(p,x,z,ry,.08);wheels(g,m,1.05
  if(kind==='tank'){hcyl(g,1.15,5.2,c,0,2.2,-1.1,'z',10);box(g,.5,.2,5,m.gr,0,3.4,-1.1);}else if(kind==='flat')box(g,2.4,.25,5.2,m.st,0,1.25,-1.1);else if(kind==='fire'){box(g,2.4,1.9,5.2,m.rd,0,2.1,-1.1);box(g,.5,.35,5.6,m.wh,0,3.3,-.6);box(g,2.44,.3,5.2,m.wh,0,1.7,-1.1);}else ext(at(g,0,-1.1),[[1.2,1.2],[1.2,2.9],[.8,3.4],[-.8,3.4],[-1.2,2.9],[-1.2,1.2]],-2.6,2.6,c);return g;}
 function car(p,x,z,ry,m,c){const g=at(p,x,z,ry,.08);box(g,1.8,.65,4.4,c,0,.65,0);loft(g,[[[-.85,.97,-1.6],[.85,.97,-1.6],[.85,.97,1.1],[-.85,.97,1.1]],[[-.7,1.5,-1.2],[.7,1.5,-1.2],[.7,1.5,.5],[-.7,1.5,.5]]],m.gl);box(g,1.84,.35,3.4,m.bk,0,.3,0);}
 function bus(p,x,z,ry,m,c){const g=at(p,x,z,ry,.08);box(g,2.5,2.5,10.5,c,0,1.8,0);box(g,2.54,.9,9.6,m.gl,0,2.3,0);wheels(g,m,1.05,[-3.2,3.4],.5);}
-// ---- parked aircraft: the light fighter model of the country on its wheels, and a four-engined transport
-let jetC={};
-function jet(p,x,z,ry,f,t,m,lo){const g=at(p,x,z,ry);if(lo){loft(g,[[[-5,1.9,-5],[0,1.9,3],[5,1.9,-5]],[[-5,2.2,-5],[0,2.2,3],[5,2.2,-5]]],m.skin);loft(g,[[[-1.1,1.4,-7.5],[1.1,1.4,-7.5],[1.1,2.8,-7.5],[-1.1,2.8,-7.5]],[[-.3,1.9,8],[.3,1.9,8],[.3,2.3,8],[-.3,2.3,8]]],m.skin);up(g,2.6,2.8,m.skin,1,3.9,-6.2).rotation.y=PI/2;return g;}
- const k=f+t;if(!jetC[k]){const o=DETAIL[f].jet(t,true).g;o.traverse(q=>{if(!q.isMesh)return;const k=q.material.userData.kind;if(k===DKIND.team)q.material=dm('skin',0x59626a);else if(k===DKIND.paint)q.material=dm('skin',q.material.color.getHex());});o.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(o);o.userData.y=1.75-(b.min.y>-1.2?b.min.y:-1.1);jetC[k]=o;}const J=jetC[k].clone();J.position.y=jetC[k].userData.y-.35;g.add(J);
- for(const[X,Z]of[[-1.7,-1.6],[1.7,-1.6],[0,4.6]]){pole(g,X,Z,.5,1.9,.12,m.gr,4);hcyl(g,.42,.32,m.bk,X,.5,Z,'x',8);}for(const s of[-1,1])box(g,.5,.4,.8,m.ye,s*2.2,.3,-1.6);return g;}
-function cargo(p,x,z,ry,f,m,lo){const g=at(p,x,z,ry),c=dm('skin',f==='us'?0x7f8a8d:f==='cn'?0xb9c0c2:0x9aa5aa),n=lo?6:12,Y=3.6;tube(g,[[-17,.4,.6,Y+2.4],[-10,1.6,1.7,Y+.7],[-4,2.3,2.3,Y],[9,2.3,2.3,Y],[13,1.9,1.9,Y-.2],[15.5,.6,.7,Y-.7]],c,n);
- for(const s of[-1,1]){loft(g,[[[0,Y+2.1,4],[s*20,Y+2.6,1.6],[s*20,Y+2.6,-1],[0,Y+2.1,-2.4]],[[0,Y+2.6,4],[s*20,Y+2.8,1.6],[s*20,Y+2.8,-1],[0,Y+2.6,-2.4]]],c);loft(g,[[[0,Y+7.8*(f==='us'?.34:1),-12.6],[s*7.5,Y+7.8*(f==='us'?.34:1),-15],[s*7.5,Y+7.8*(f==='us'?.34:1),-17],[0,Y+7.8*(f==='us'?.34:1),-17.4]],[[0,Y+7.8*(f==='us'?.34:1)+.3,-12.6],[s*7.5,Y+7.8*(f==='us'?.34:1)+.2,-15],[s*7.5,Y+7.8*(f==='us'?.34:1)+.2,-17],[0,Y+7.8*(f==='us'?.34:1)+.3,-17.4]]],c);
-  for(const X of[5.4,10.6]){tube(g,[[-.5,.5,.6,Y+1.8,s*X],[4.8,.65,.75,Y+1.8,s*X],[5.6,.3,.35,Y+1.8,s*X]],lo?c:m.gr,lo?4:8);if(!lo&&f!=='ru')for(let k=0;k<4;k++){const b=box(g,.32,2,.06,m.dk,s*X,Y+1.8,5.5);b.rotation.z=k*PI/2+.4;b.geometry.translate(0,1.05,0);}}if(!lo){box(g,1,1.3,5.4,c,s*2.2,1.7,1.4);for(const Z of[.2,2.6])hcyl(g,.7,.5,m.bk,s*2.3,.7,Z,'x',9);}}
- loft(g,[[[-.18,Y+1.5,-9],[.18,Y+1.5,-9],[.18,Y+1.5,-17],[-.18,Y+1.5,-17]],[[-.12,Y+8,-14],[.12,Y+8,-14],[.12,Y+8,-17.6],[-.12,Y+8,-17.6]]],c);if(!lo){up(g,2.8,.8,m.gl,0,Y+.9,13.2).rotation.x=-.75;for(const s of[-.35,.35])hcyl(g,.5,.35,m.bk,s,.5,11,'x',8);pole(g,0,11,.6,1.8,.15,m.gr,4);}return g;}
 function tree(p,x,z,s,m){pole(p,x,z,0,2.4*s,.22*s,m.dirt,4);const M=new THREE.Mesh(new THREE.IcosahedronGeometry(2.3*s,0),m.gs2);M.position.set(x,4.2*s,z);M.scale.y=1.15;p.add(M);}
 // fence with three wires and posts: corners in order, gap = [x0,x1] left open on a side that runs along x at z
 function fence(p,x0,z0,x1,z1,m,lo,gate,open){if(lo)return;const H=2.6,S=[[x0,z0,x1,z0],[x1,z0,x1,z1],[x0,z0,x0,z1],...(open?[]:[[x0,z1,x1,z1]])],seg=(a,b,c,d)=>{const L=Math.hypot(c-a,d-b),ry=Math.atan2(-(d-b),c-a),n=Math.round(L/24);for(const y of[.7,1.6,2.5])box(at(p,(a+c)/2,(b+d)/2,ry),L,.07,.07,m.fence,0,y,0);for(let k=0;k<=n;k++)pole(p,a+(c-a)*k/n,b+(d-b)*k/n,0,H+.4,.08,m.fence,3);};
@@ -110,13 +107,13 @@ function airbase(f,t,lo){const m=MT(f),g=new THREE.Group(),tm=dm('team',TEAM[t].
   if(!us)for(let k=1;k<108;k++)fl(g,.28,45,m.jt,-HL+k*25,yW+.012,RZ);if(!us)for(const q of[-2,-1,1,2])fl(g,HL*2,.25,m.jt,0,yW+.012,RZ+q*7.5);for(let k=0;k<26;k++)fl(g,20+R()*70,7.4,m.rw2,(R()-.5)*(HL*2-900),yW+.008,RZ+(Math.floor(R()*6)-2.5)*7.5);
   for(let k=0;k<54;k++){const X=-HL+25+k*50;for(const s of[-1,1])if(Math.abs(X)>AX||s<0)cone(g,X,yT,TZ+s*12.4,.22,.4,m.bl);}}
  // ---- parallel taxiway and connectors
- fl(g,HL*2,23,m.tx,0,yT,TZ);fl(g,HL*2,lo?1.2:.5,m.ye,0,yM-.02,TZ);const CX=us?[-HL+12,-700,0,700,HL-12]:cn?[-HL+12,-820,-280,280,820,HL-12]:[-HL+12,-450,450,HL-12];
+ fl(g,HL*2,23,m.tx,0,yT,TZ);fl(g,HL*2,lo?1.2:.5,m.ye,0,yM-.02,TZ);const CX=us?[-HL+12,-700,0,700,HL-12]:cn?[-HL+12,-820,-280,280,820,HL-12]:[-HL+12,-450,0,450,HL-12];
  for(const x of CX){fl(g,24,RZ+22.5-TZ+11,m.tx,x,yT-.004,(RZ+22.5+TZ-11)/2).scale.set(24,1,Math.abs(RZ+22.5-TZ+11));fl(g,lo?1.2:.5,-RZ+TZ-20,m.ye,x,yM-.02,(RZ+TZ)/2);if(hi){for(const q of[0,1.6])fl(g,24,.45,m.ye,x,yM-.02,RZ+66+q);for(const s of[-1,1]){box(g,.25,1.1,2.6,s<0?m.rd:m.ye,x+s*17,.8,RZ+68);}}}
  if(us)for(const s of[-1,1]){const q=fl(g,215,24,m.tx,s*330,yT-.008,(RZ+TZ)/2,0);q.rotation.y=s*.85;const l=fl(g,225,lo?1.2:.5,m.ye,s*330,yM-.02,(RZ+TZ)/2);l.rotation.y=s*.85;}
  // ---- apron: concrete plates, stands, floodlights
  fl(g,AX*2,196,m.ap,0,yA,-115.5);if(hi){for(let k=1;k<AX/20;k++)fl(g,.3,196,m.jt,-AX+k*40,yA+.02,-115.5);for(let k=1;k<5;k++)fl(g,AX*2,.3,m.jt,0,yA+.02,-213+k*39);for(let k=0;k<40;k++)fl(g,39.6,38.6,m.ap2,-AX+20+Math.floor(R()*AX/20)*40,yA+.012,-193.5+Math.floor(R()*5)*39);for(let k=0;k<26;k++)fl(g,1.5+R()*3,1+R()*3,m.jt,(R()-.5)*AX*1.8,yA+.03,-190+R()*120,R()*3);}
  fl(g,AX*2,lo?1.2:.5,m.ye,0,yM-.03,-178);for(const s of[-1,1])fl(g,lo?1.2:.5,34,m.ye,s*AX*.7,yM-.03,-198);
- const NS=Math.floor((AX-100)/34);for(const s of[-1,1])for(let k=0;k<NS;k++){const x=s*(112+k*34);if(hi){fl(g,.45,66,m.ye,x,yM-.03,-145);fl(g,6,.45,m.ye,x,yM-.03,-112);for(const q of[-1,1])fl(g,.25,44,m.wh,x+q*17,yM-.03,-134);}}
+ if(hi)for(const[x,z,big,...w]of BASE_STAND[f]){const n=big?20:7;fl(g,n*2,.45,m.wh,x,yM-.03,z+(big?24:11));for(const q of[-1,1])fl(g,.25,big?34:18,m.wh,x+q*n,yM-.03,z+(big?7:2));let a=[x,z+(big?20:9)];for(const b of[[x,z],...w]){const dx=b[0]-a[0],dz=Math.max(b[1],-178)-a[1];fl(g,.45,Math.hypot(dx,dz),m.ye,a[0]+dx/2,yM-.03,a[1]+dz/2,Math.atan2(dx,dz));a=[b[0],Math.max(b[1],-178)];}}
  for(let k=0;k<(lo?4:8);k++)mast(g,(k-(lo?1.5:3.5))*(lo?AX*.55:AX*.27),-24+(Math.abs((k-(lo?1.5:3.5)))<1?-3:0),24,m,lo);
  // ---- main hangar and control tower at the origin
  hangar(g,0,0,52,10,36,m,lo,{arch:us||cn,open:hi?.8:0,rise:us?6:cn?5:4.2,wm:m.hall});box(g,52.6,1.3,.5,tm,0,10.2,-18.8);box(g,52.6,1.3,.5,tm,0,10.2,18.4);if(hi){for(const s of[-1,1])house(g,s*22,23,8,3.6,8,m,lo,{roof:'flat'});}
@@ -125,15 +122,14 @@ function airbase(f,t,lo){const m=MT(f),g=new THREE.Group(),tm=dm('team',TEAM[t].
  for(const s of[-1,1])for(let k=0;k<3;k++){const x=s*(116+k*62);hangar(g,x,2,48,us?9:9.5,36,m,lo,{arch:us?k%2===0:cn,open:hi&&k===1?.6:0,wm:m.hall,rm:cn?m.roof:k===2?m.roof2:m.roof});if(hi&&k===1){const n=box(g,8,3,.2,tm,x,(us?9:9.5)*1.12,-17);n.scale.y=.5;}}
  hangar(g,326,-2,72,15,52,m,lo,{rise:4,rm:m.roof2,open:0});house(g,-316,4,34,6,18,m,lo,{ry:PI,roof:'flat',wm:m.rd,rows:0});if(hi){for(let k=0;k<4;k++)box(g,6,4.6,.3,m.wh,-328+k*8,2.4,-5.2);box(g,5,14,5,m.wall,-296,7,8);truck(g,-324,-17,PI,m,m.rd,'fire');truck(g,-312,-17,PI,m,m.rd,'fire');}
  house(g,-376,4,40,9,24,m,lo,{ry:PI,rows:2,wm:m.wall});
- // ---- parked aircraft with their ground crews' vehicles
- const J=[];for(const s of[-1,1])for(let k=0;k<4;k++)J.push([s*(112+k*34),-140,k%2?.0:0]);const jn=hi?J:J;for(const[x,z,a]of jn)jet(g,x,z,PI+a,f,t,m,lo);
- for(const[x,z]of us?[[-520,-120],[-590,-120]]:cn?[[330,-120],[395,-120]]:[[290,-118]])cargo(g,x,z,PI,f,m,lo);if(us){fl(g,190,186,m.ap,-500,yA-.01,-119);if(hi){fl(g,.5,186,m.ye,-520,yM-.03,-119);fl(g,.5,186,m.ye,-590,yM-.03,-119);}hangar(g,-530,-10,64,14,46,m,lo,{rise:5,arch:true});}
- if(hi){for(const[x,z,a,c,k]of[[98,-118,.4,m.gs2,'tank'],[-128,-116,-.5,m.tank,'tank'],[200,-112,1.4,m.gs2,'flat'],[-235,-108,1.7,m.gs2,'box'],[-90,-60,1.2,m.tank,'tank'],[262,-60,1.5,m.gs2,'box'],[60,72,1.57,m.gs2,'box'],[-160,60,1.57,m.gs2,'box'],[-60,60,-1.57,m.tank,'tank']])truck(g,x,z,a,m,c,k);for(let k=0;k<10;k++)box(g,1.6,1,3,k%2?m.ye:m.st,s2(R)*(96+R()*150),.6,-105-R()*12);bus(g,-20,72,1.57,m,m.wh);}
+ // ---- the ground crews' vehicles: no parked aircraft here, the stands are for real ones (BASE_STAND)
+ if(us){fl(g,230,186,m.ap,-515,yA-.01,-119);if(hi){fl(g,.5,186,m.ye,-520,yM-.03,-119);fl(g,.5,186,m.ye,-590,yM-.03,-119);}hangar(g,-530,-10,64,14,46,m,lo,{rise:5,arch:true});}
+ if(hi){for(const[x,z,a,c,k]of[[98,-118,.4,m.gs2,'tank'],[-151,-112,-.2,m.tank,'tank'],[183,-108,.1,m.gs2,'flat'],[-239,-108,.1,m.gs2,'box'],[-95,-106,.2,m.tank,'tank'],[262,-60,1.5,m.gs2,'box'],[60,72,1.57,m.gs2,'box'],[-160,60,1.57,m.gs2,'box'],[-60,60,-1.57,m.tank,'tank']])truck(g,x,z,a,m,c,k);for(let k=0;k<10;k++)box(g,1.6,1,3,k%2?m.ye:m.st,[86,150,177,240,253][k%5]*s2(R),.6,-116-R()*8);bus(g,-20,72,1.57,m,m.wh);}
  // ---- dispersal: shelters and open pads
  const pad=(x,z,ry,w,l)=>{fl(at(g,x,z,ry),w,l,m.ap,0,yA-.02,0);};
- if(us){for(const s of[1]){fl(g,800,20,m.tx,820,yT-.006,-125);fl(g,800,lo?1.2:.5,m.ye,820,yM-.02,-125);for(const x of[1210])fl(g,20,90,m.tx,x,yT-.008,-170);for(let k=0;k<11;k++){const x=450+k*68,S=k%2===0;if(k===0)continue;pad(x,S?-160:-90,0,22,50);shelter(g,x,S?-178+0:-72,S?0:PI,m,lo,{open:k%3===1});if(hi&&k%3===1)jet(g,x,S?-146:-106,S?0:PI,f,t,m,k>4);}}}
- else if(cn){for(const s of[-1,1]){for(let k=0;k<6;k++){const x=s*(640+k*100);pad(x,-170,0,26,90);shelter(g,x,-122,PI,m,lo,{open:k%3===1});if(hi)berm(g,x+s*50,-135,PI/2,60,14,4.5,m.gs2);if(hi&&k===1)jet(g,x,-172,PI,f,t,m,false);}}}
- else for(const s of[-1,1])for(let k=0;k<8;k++){const x=s*(410+k*104),a=PI+s*.5;pad(x,-176,a,26,84);const zz=-132,xx=x+s*Math.tan(.5)*-44*-1;if(k%2){shelter(g,xx,zz,a,m,lo,{open:k%4===1});}else{pad(xx,zz,a,42,42);if(hi)for(const[dx,dz,r,l]of[[-26,0,PI/2,44],[26,0,PI/2,44],[0,-26,0,52]])berm(at(g,xx,zz,a),dx,dz,r,l,11,4.2,m.gs2);if(hi||k<3)jet(g,xx,zz,a,f,t,m,lo||k>2);}}
+ if(us){for(const s of[1]){fl(g,800,20,m.tx,820,yT-.006,-125);fl(g,800,lo?1.2:.5,m.ye,820,yM-.02,-125);for(const x of[1210])fl(g,20,90,m.tx,x,yT-.008,-170);for(let k=0;k<11;k++){const x=450+k*68,S=k%2===0;if(k===0)continue;pad(x,S?-160:-90,0,22,50);shelter(g,x,S?-178+0:-72,S?0:PI,m,lo,{open:k%3===1});}}}
+ else if(cn){for(const s of[-1,1]){for(let k=0;k<6;k++){const x=s*(640+k*100);pad(x,-170,0,26,90);shelter(g,x,-122,PI,m,lo,{open:k%3===1});if(hi)berm(g,x+s*50,-135,PI/2,60,14,4.5,m.gs2);}}}
+ else for(const s of[-1,1])for(let k=0;k<8;k++){const x=s*(410+k*104),a=PI+s*.5;pad(x,-176,a,26,84);const zz=-132,xx=x+s*Math.tan(.5)*-44*-1;if(k%2){shelter(g,xx,zz,a,m,lo,{open:k%4===1});}else{pad(xx,zz,a,42,42);if(hi)for(const[dx,dz,r,l]of[[-26,0,PI/2,44],[26,0,PI/2,44],[0,-26,0,52]])berm(at(g,xx,zz,a),dx,dz,r,l,11,4.2,m.gs2);}}
  // ---- bomb dump: earth-covered magazines, bunds, its own fence
  const B=grp(g,-1050,0,110);if(!lo){fl(B,380,9,m.rd2,0,yR,0);fl(B,9,190,m.rd2,-190,yR,5);fl(B,9,190,m.rd2,190,yR,5);fence(B,-205,-110,205,112,m,lo);}for(let r=0;r<2;r++)for(let k=0;k<5;k++){const q=at(B,-148+k*74,r?46:-46,r?PI:0);loft(q,[[[-21,0,-16],[21,0,-16],[21,0,17],[-21,0,17]],[[-8,6.6,-7],[8,6.6,-7],[8,6.6,16],[-8,6.6,16]]],m.gs2);if(hi){box(q,17,5.4,1,m.has,0,2.7,17.2);box(q,5.6,4,.3,m.door,0,2,17.8);for(const s of[-1,1])box(q,.7,3,9,m.has,s*9,1.5,21.5);fl(q,16,14,m.cn,0,yR-.015,25);pole(q,0,-4,6,8.6,.5,m.st,6);}else up(q,16,5,m.has,0,2.5,17.3);}
  if(hi){for(let k=0;k<14;k++)hcyl(B,.35,2.6,k%3?m.gs2:m.gr,-30+k%7*1.1,k>6?.95:.4,12,'z',6);truck(B,60,0,1.57,m,m.gs2,'flat');}

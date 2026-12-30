@@ -111,14 +111,24 @@ func _limit() -> void: # frame rate limit: a slider, and a field for an exact nu
 	s.value_changed.connect(func(x): v.fps = 0 if x >= FAST else int(x); e.text = str(v.fps) if v.fps > 0 else ""; Engine.max_fps = v.fps); s.drag_ended.connect(func(_c): save_file())
 	var typed := func(_t = ""): v.fps = clampi(int(e.text), 30, 1000) if int(e.text) > 0 else 0; e.text = str(v.fps) if v.fps > 0 else ""; s.set_value_no_signal(FAST if v.fps == 0 else mini(v.fps, FAST - 5)); Engine.max_fps = v.fps; save_file()
 	e.text_submitted.connect(func(_t): typed.call(); e.release_focus()); e.focus_exited.connect(typed)
+func _match() -> void: # what can be changed while a match runs. It is saved with the match, not with the settings
+	var T = g.tech; var L: Array = T.SIZES; var h := _row("Most units per side", "For you and the enemy."); var s := HSlider.new(); s.name = "SizeSlider"; s.max_value = L.size() - 1; s.focus_mode = Control.FOCUS_NONE; s.custom_minimum_size = Vector2(420, 34); h.add_child(s); var l: Label = g.hud._lab("", 17, g.hud.INK); h.add_child(l); var info: Label = g.hud._lab("", 16); info.custom_minimum_size.x = 880; info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; body.add_child(info)
+	var near := 0; for i in L.size(): if absi(L[i] - int(g.S.size)) < absi(L[near] - int(g.S.size)): near = i
+	var say := func() -> void:
+		l.text = str(g.S.size); info.text = "This is the unit limit now: %d for you, %d for the enemy." % [T.limit(0), T.limit(1)] if not T.on() else "You may have %d units now. All %d need more flags: the limit grows with the flags and bases you hold." % [T.limit(0), g.S.size] if T.limit(0) < g.S.size else "You may have %d units now." % T.limit(0)
+		info.text += "\nIt counts for both sides and is saved with this match." + (" Income, storage and the prices of research grow with it, the prices of units stay the same." if T.on() else "") + " Nobody loses units when you lower it.\nMore than 128 units per side needs a fast PC."
+	s.value = near; say.call(); s.value_changed.connect(func(x): T.resize(L[int(x)]); say.call())
 func _standard() -> void:
 	var tip: bool = v.tip; v = STD.duplicate(); v.tip = tip; std_keys(); note = ""; apply(); save_file(); g.hud.keys_changed(); show_box()
 func show_box() -> void:
 	var c: VBoxContainer = box.get_child(0); while c.get_child_count() > 1: var o := c.get_child(1); c.remove_child(o); o.queue_free()
 	c.add_theme_constant_override("separation", 10); var tabs := HBoxContainer.new(); c.add_child(tabs)
-	for n in ["Graphics", "Speed", "Screen", "Sound", "Mouse and keys"]: var b: Button = g.hud._btn(n, func(): tab = n; wait = 0; note = ""; show_box()); b.toggle_mode = true; b.set_pressed_no_signal(tab == n); b.custom_minimum_size.x = 150; tabs.add_child(b)
+	var pages := ["Graphics", "Speed", "Screen", "Sound", "Mouse and keys"]; if g.tech.can_size(): pages.push_front("This match")
+	if not tab in pages: tab = "Graphics"
+	for n in pages: var b: Button = g.hud._btn(n, func(): tab = n; wait = 0; note = ""; show_box()); b.toggle_mode = true; b.set_pressed_no_signal(tab == n); b.custom_minimum_size.x = 150 if pages.size() < 6 else 140; tabs.add_child(b)
 	body = VBoxContainer.new(); body.custom_minimum_size.y = 560; body.add_theme_constant_override("separation", 6); c.add_child(body)
-	if tab == "Graphics":
+	if tab == "This match": _match()
+	elif tab == "Graphics":
 		var h := _row("Quality"); var now := preset()
 		for p in PRESETS: var b: Button = g.hud._btn(p.capitalize(), func(): v.merge(PRESETS[p], true); apply(); save_file(); show_box()); b.toggle_mode = true; b.set_pressed_no_signal(p == now); h.add_child(b)
 		if now == "": h.add_child(g.hud._lab("your own mix", 15))

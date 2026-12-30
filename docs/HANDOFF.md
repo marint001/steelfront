@@ -1,6 +1,38 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2026-12-28 (0.34.0). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2026-12-30 (0.34.0 and later work on the branch `cpp`). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+
+## Paused on 2026-12-30 (branch `cpp`): airbases, new aircraft, bombing from high up, saves. START HERE
+
+The code for everything below is finished. **The owner paused the testing to continue on another PC.** Each new rule passes its own test, but the large test round has not been run. The version is still 0.34.0 and there is no .exe with this yet (`build-exe.bat` makes one).
+
+**What the owner asked for and what was built**
+
+| Asked | Built | Where |
+|---|---|---|
+| Supply when all flags are lost | 4 a second (`RESCUE`) until the side holds a flag again, then the usual income. Before: 1.0 a second at 128 units | `tech.income` |
+| Shorter landing roll, faster takeoffs | Braking 6.5 m/s² and nearer turn-offs; the next plane lines up while the one before it still rolls | `airops.gd` |
+| About 20 fighters at one base, real aircraft on the stands | At least 20 places at every base, 17 to 19 stands and the hangars. Only planes that really exist stand there, no decoration | `BASE_STAND` in `detail_bases.js`, exported as `STAND` |
+| Change the unit limit during a match | Settings, "This match" | `tech.resize` |
+| Chinook, F-22, SR-71, "do not nerf them" | US only, real strengths. Research: Chinook after the modern UH-60, F-22 after F-35 and F-15EX, SR-71 after F-35 and the radar aircraft | `src/js/birds.js`, `detail_birds.js` |
+| Guided bombs from 35,000 to 40,000 ft at Mach .95 to 1.5 | 38,000 ft, or as high as the plane gets with them. Mach .95, and 1.5 when air defence covers the target. Slow planes stay slower: B-2 and H-6K .6 to .75, Su-25 .8 | `bombs.gd` (`g.bmb`), `airway.gd`, `standoff.gd` |
+| Holding pattern outside the enemy's radars | Two or more planes with the same target wait for each other, 150 s at most. Planes against radars and the F-15EX go first, the others about 25 s later. Strike plans have the new phases `hold` and `sead` | `holding.gd` (`g.hld`), `strike.gd` |
+| F-15 jams missiles flying at allied jets | F-15EX: within 15 km, 40% for each missile, two helpers at most, only against radar missiles | `ecm` in `wings.js`, `war._help` |
+| Saves must not replace each other | Every manual save is a new file, every match has one autosave of its own. The list scrolls and has Delete with a second click. Old saves stay in the list | `save.gd`, `hud.gd` |
+
+**Tested:** `rush` cases 0 to 3 and 5 to 7, `bombs` cases 0 to 4, `slots`, `save`: all pass. Last run of `bombs`: every plane of the three countries drops from its height, with and without air defence, and 4 of 4 driving tanks are hit in each country. **Open: the rule for guided weapons is 5 m, but the test only asks for 25 m.** The median distance of a plane's bombs from the aim point was 5 m or less in 17 of 37 runs and 23 m in the worst one. Part of it can be the measurement (a bomb moves up to 15 m in one step of the test, and it may hit the side of a large building); not examined yet. The Tu-22M3 drops at Mach .93 where 1.5 is planned, it flies past once first.
+
+Before the new aircraft, the bombing and the holding were written, these passed: `air`, `bases`, `settings`, `tech`, `tree`, `cargo`, `escort`, `native`, `keys`, `yard`, `command`, `repair`, `strike --case=0..2`.
+
+**Next steps, in this order**
+
+1. `strike --case=0..2` first: `strike.gd` got new phases and has not been tested since. Then the accuracy of the bombs from high up, see "Open" above.
+2. Planes and rules around them: `flight`, `air`, `airwar`, `standoff`, `emcon`, `escort`, `convoy`, `aam`, `ways`, `flights`, `raid`, `plan`, `support`, `loads`, `loads2`, `loads3`, `weapons`, `drones`, `spy`, `cargo`, `transport`.
+3. Everything else that was touched: `tree`, `tech`, `keys`, `settings`, `command`, `command2`, `yard`, `roster`, `bases`, `repair`, `details`, `shapes`, `hulls`, `gallery --fac=us`, `sandbox`, `limits`, `fast`, `far`, `net`, `two`, `native`, `battle`, `core`, and `warm` alone. Look at the How to play window (F1): its text grew.
+4. The owner's save: **not tried yet** with this version. The format did not change (`VER` 3), so it should load. Load a copy, never the original, and look at parked planes: the stands moved.
+5. Then the version number, `build-exe.bat`, and a match played by hand. Nobody has played with any of this yet.
+
+**On the other PC:** get the branch `cpp`, then `npm install` and `npm run godot`. `tools/.godot` is not in git; for the C++ library run `node tools/get_cpp.mjs` and `node tools/build_native.mjs`. `godot/data` is in git and up to date, no export is needed. **Saved games are not in git:** copy the `.sav` files by hand from `%APPDATA%\Godot\app_userdata\Steel Front` to the same folder there. On the PC where this was written, the folder `backup-2026-12-30` in it holds a copy of the three saves from before this work.
 
 ## Tested on 2026-12-30 (branch `cpp`): sets of defences, strike plans, flights, marks behind a unit
 
@@ -17,7 +49,7 @@ Still open: nobody has played with the new windows by hand; how long `fort_sets.
 
 ## To start a new chat, paste this
 
-> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.34.0 is finished. Read "Next to build" and ask me what comes next.
+> Read CLAUDE.md and docs/HANDOFF.md. We work on the Godot version. Progression and drones are built. Every unit and building has a detailed model, see "Detailed models". A side can use all three arsenals at once. 0.34.0 is finished. Read "Paused on 2026-12-30" and go on with its next steps, then "Next to build".
 
 ## Next to build
 
@@ -118,7 +150,7 @@ All Godot tests passed on 0.11.0 on 2026-12-25, 29 parts on the packaged .exe, a
 - Light spy drones that look after themselves, guided howitzer shells, observers who correct artillery, cruise missiles from the ground (0.23.0)
 - Low flying that hides from radars, radars that switch off, attacks from far away, cruise missiles for bombers, several drop places for transport planes, a list of all defences (0.24.0)
 - Warnings of cruise and ballistic missiles and a message about what they hit, details of enemy units, condition of all defences, limits for each type of defence, a road editor
-- Saved games: one manual save and two autosaves (not in Missile hunt)
+- Saved games: every manual save is a new file, one autosave for each match (not in Missile hunt)
 
 **Known weak spots**
 

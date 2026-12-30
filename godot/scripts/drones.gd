@@ -105,7 +105,7 @@ func jam_line(u: Ent) -> String: # what the jammer the player drives is doing ri
 		if e.team == u.team or not e.alive or not known(e, u.team): continue
 		var d := Vector2(e.pos.x - u.pos.x, e.pos.z - u.pos.z).length()
 		if e.d.has("radio") and d < J.r: n += 1
-		elif e.d.has("orbit") and not e.d.has("radar") and d < J.wide: b += 1
+		elif e.d.has("orbit") and not e.d.has("radar") and not e.d.has("crew") and d < J.wide: b += 1
 		elif e.dom == "drone" and not e.d.has("radio") and d < J.wide: k += 1
 	var L := []
 	if n > 0: L.append("%d radio drone%s jammed" % [n, "" if n == 1 else "s"])
@@ -275,7 +275,7 @@ func goal(u: Ent) -> Vector3: # support vehicles stay with the army, the truck f
 		for p in g.points:
 			if not g.city.ok(p): continue
 			var c: Vector3 = g.ppos(p); var d := c.distance_to(u.pos)
-			if d > 160000 or g.live.any(func(e): return e != u and e.team == u.team and e.d.has("orbit") and not e.d.has("radar") and e.goal != Vector3.INF and e.goal.distance_to(c) < 25000): continue
+			if (d > 160000 and not u.d.has("crew")) or g.live.any(func(e): return e != u and e.team == u.team and e.d.has("orbit") and not e.d.has("radar") and e.goal != Vector3.INF and e.goal.distance_to(c) < 25000): continue
 			if g.sites[1 - u.team].any(func(s): return Vector2(s.x - p.x, s.z - p.z).length() < 30000 and s.structs.any(func(e): return e.alive and e.type == "sam")): d += 90000
 			L.append([d * randf_range(.6, 1.4) * (1.6 if p.owner == u.team else .6 if g.focus[u.team].has(p) else 1.0), c])
 		if L.is_empty(): return g.ppos(g.points[randi() % g.points.size()])
@@ -305,12 +305,23 @@ func enemy_base(u: Ent) -> Ent: # the player's right mouse button on a kamikaze 
 	return b
 func spy(u: Ent, dt: float) -> void: # circles over its goal
 	if u.goal == Vector3.INF: g.pick_goal(u)
+	if u.d.has("crew"): _pass(u, dt); return
 	var o := Vector3(u.pos.x - u.goal.x, 0, u.pos.z - u.goal.z); var r: float = u.d.orbit; var c := u.goal; u.throttle = 1.0 if u.type == "uav" and o.length() > r * 3 else .6 # the medium one hurries on the way: 280 km/h, 220 while it circles
 	if o.length() < r * 2.5: c = u.goal + o.normalized().rotated(Vector3.UP, .7) * r
 	if o.length() > 20000: c = g.awy.next(u, u.goal)
 	var des: Vector3 = g.awy.hold(u, c - u.pos); if u.d.has("fly") and (u.speed < u.d.minSpd * 1.6 or g.awy.level(u) - u.pos.y > 200): u.throttle = 1.0
 	if u.pos.y < Map.ghw(u.pos + u.vel * 8) + 200: des.y = .3
 	g.fly(u, des.normalized(), dt)
+func _pass(u: Ent, dt: float) -> void: # the SR-71: at full speed over the place, straight on for `orbit` metres, then back. At Mach 3.2 its circle is more than 60 km wide
+	var o := Vector2(u.pos.x - u.goal.x, u.pos.z - u.goal.z).length(); var L := u.lane; u.throttle = 1.2
+	if o < 5000: L.out = true
+	elif o > u.d.orbit: L.erase("out")
+	var c: Vector3 = u.pos + Vector3(u.fwd.x, 0, u.fwd.z) * 20000 if L.has("out") else g.awy.next(u, u.goal); var des: Vector3 = g.awy.hold(u, c - u.pos)
+	var a0 := atan2(u.fwd.x, u.fwd.z); var a := angle_difference(a0, atan2(des.x, des.z)); var most: float = sqrt(BANK * BANK - 1) * g.GRAV / maxf(100, u.speed) * dt # a wide turn keeps the speed
+	if u.speed > 450 and absf(a) > most: a = a0 + signf(a) * most; var hl := sqrt(1 - des.y * des.y); des = Vector3(sin(a) * hl, des.y, cos(a) * hl)
+	if u.pos.y < Map.ghw(u.pos + u.vel * 8) + 200: des.y = .3
+	g.fly(u, des.normalized(), dt)
+const BANK := 2.2 # G in the turns of the SR-71
 func sight(o: Ent, e: Ent) -> float: # how far a drone sees e; nothing while jammed
 	if o.d.has("radar"): return 0.0 if e.gnd else o.d.radar[0] * (.3 if e.dom == "drone" else 1.0) if e.cls == "air" else o.d.radar[1] if e.cls == "ship" else 0.0 # an AWACS finds aircraft and ships, never what is on the ground
 	if o.jam > 0: return 0.0

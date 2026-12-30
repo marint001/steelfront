@@ -13,7 +13,7 @@
 const MOTORS={
  // against aircraft
  stinger:[20,3,'ir'],fn16:[20,3,'ir'],atas:[20,3,'ir'],ty90:[25,3,'ir'],iglav:[20,3,'ir'],aim9:[50,5,'ir t'],pl10:[50,5,'ir t'],r74:[45,5,'ir t'],aim9e:[16,2.5,'ir'],pl5:[18,2.5,'ir'],r13:[15,2.5,'ir'],r60:[30,3,'ir'],
- aim120:[35,8],aim120x:[35,8],pl15:[35,10],pl15x:[35,10],r77:[35,7],r77x:[35,7],aim7:[22,5],
+ aim120:[35,8],aim120x:[35,8],aim120r:[35,8],pl15:[35,10],pl15x:[35,10],r77:[35,7],r77x:[35,7],aim7:[22,5],
  sm2:[30,9],sm6:[32,12],hhq9:[30,10],redut:[40,8,'t'],essm:[45,6,'t'],hhq10:[25,3,'ir'],kinzhal_n:[30,4,'t'],sm1:[25,8],hhq7:[25,3],volna:[12,6],
  pac3:[45,9,'t act'],hq9:[30,10,'gr'],s400m:[28,11,'gr'],amraam:[35,8,'act'],hq16:[28,8,'gr'],tor:[30,4,'t gr'],p57:[26,2.4],hawk:[18,6,'gr'],hq2:[10,22,'gr'],s75:[10,22,'gr'],icpt:[40,6,'t'],
  // against the ground and ships
@@ -26,7 +26,7 @@ const MOTORS={
  // guided bombs
  jdam:[5,0],gbu32:[5,0],ls6:[5,0],kab500:[5,0],ls500:[4,0],kab1500:[4,0],gbu57:[3,0],fab3000:[3,0]};
 // planes: G at and above corner speed (about 70% of cruise); slower planes pull less
-const PLANE_G={us:{jet:9,jet_old:7.3,bomber:2.2,bomber_old:2,cas:7.3,cas_old:6,lfgt:9,hfgt:9,sbomb:2.5,awacs:2,aew:2.5,cargo:2.4,cargo_old:2.6},
+const PLANE_G={us:{jet:9,jet_old:7.3,bomber:2.2,bomber_old:2,cas:7.3,cas_old:6,lfgt:9,hfgt:9,sbomb:2.5,awacs:2,aew:2.5,cargo:2.4,cargo_old:2.6,f22:9,sr71:3},
  cn:{jet:9,jet_old:7,bomber:2.2,bomber_old:2.2,cas:7,cas_old:7,lfgt:9,hfgt:8.5,sbomb:6.5,awacs:2,aew:2.5,cargo:2.4,cargo_old:2.4},
  ru:{jet:9,jet_old:7.5,bomber:2.5,bomber_old:2.2,cas:6.5,cas_old:7,lfgt:9,hfgt:9,sbomb:2.2,awacs:2,aew:2.5,cargo:2.4,cargo_old:2.4}};
 

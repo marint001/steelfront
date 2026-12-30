@@ -2,7 +2,7 @@ extends Control
 # Commander mode: you run Blue from above while an AI commander runs Red. g.state is "cmd" while commanding and "play"
 # while you control one unit yourself. auto: 0 strict, 1 balanced, 2 free (your AI commander fills the gaps).
 const AUTON := [["Strict", "Units only do what you order. Without orders they hold and defend themselves."], ["Balanced", "Units stay where you send them. Without orders some guard the flag they are at, the others go and take the next one. Artillery stays at your flags and bases."], ["Free", "Your AI commander runs the war and its strikes. Your orders still come first."]]
-const SHORT := {lcu = "Landing craft", rboat = "River boats", usv = "Sea drones", inf = "Infantry", tank = "Tanks", spg = "Artillery", aa = "Air def.", mlrs = "Rockets", hmv = "Trucks", apc = "APCs", uh60 = "Airlift", heli = "Attack h.", jet = "Fighters", bomber = "Bombers", ship = "Ships", fpv = "Drones", jam = "Jammers", dradar = "Radars", kam = "Kamikaze", uav = "Spy", aew = "Small AWACS", uavl = "Large spy", awacs = "AWACS", cv = "Carriers", cargo = "Transports", cas = "Attack pl.", lfgt = "Light f.", hfgt = "Heavy f.", sbomb = "Fast bomb.", snip = "Snipers", scout = "Scouts", crz = "Cruise m.", kamj = "Jet drones", dti = "DTI-1G", d11a = "D11A", phl3 = "PHL-03", rm70 = "RM-70"}
+const SHORT := {lcu = "Landing craft", rboat = "River boats", usv = "Sea drones", inf = "Infantry", tank = "Tanks", spg = "Artillery", aa = "Air def.", mlrs = "Rockets", hmv = "Trucks", apc = "APCs", uh60 = "Airlift", ch47 = "Chinooks", f22 = "F-22", sr71 = "SR-71", heli = "Attack h.", jet = "Fighters", bomber = "Bombers", ship = "Ships", fpv = "Drones", jam = "Jammers", dradar = "Radars", kam = "Kamikaze", uav = "Spy", aew = "Small AWACS", uavl = "Large spy", awacs = "AWACS", cv = "Carriers", cargo = "Transports", cas = "Attack pl.", lfgt = "Light f.", hfgt = "Heavy f.", sbomb = "Fast bomb.", snip = "Snipers", scout = "Scouts", crz = "Cruise m.", kamj = "Jet drones", dti = "DTI-1G", d11a = "D11A", phl3 = "PHL-03", rm70 = "RM-70"}
 const STR := {x = "Recon", v = "Cruise"}
 const FIRE := {art = "Artillery", air = "Air strike", spy = "Spy drone"}
 const SEL := Color(1, .89, .48)
@@ -224,6 +224,7 @@ func doing(u: Ent) -> Array: # [text, wait | move | fight]
 	if not o.is_empty():
 		if o.esc != null: return ["Escorting " + o.esc.d.n, "move"]
 		if o.ret: return ["Repairs at base" if o.done >= 0 else "Returning to base", "move"]
+		if o.tgt != null and g.hld.say(u) != "": return ["%s: %s" % [o.tgt.d.n, g.hld.say(u)], "wait"]
 		if o.tgt != null: return ["Outside the reach of %s, missiles loading or on their way" % o.tgt.d.n if g.sto.waits(u, o.tgt) else "Attacking " + o.tgt.d.n, "fight"]
 		if o.pat > 0: return ["Patrol, fighting " + u.tgt.d.n if foe else "On patrol near " + place(o.x, o.z).get_slice(",", 0), "fight" if foe else "move"]
 		if o.done < 0: return ["To %s, %s left" % [place(o.x, o.z).get_slice(",", 0), h.km(Vector2(u.pos.x + Map.ox - o.x, u.pos.z + Map.oz - o.z).length())], "move"]
@@ -435,6 +436,7 @@ func starts(ty: String) -> Array: # the flags and bases where this unit can star
 	var need: String = {sea = "port", jet = "air"}.get(g.udef(g.me, ty).dom, "")
 	return g.spawn_points(g.me).filter(func(s): return g.rep.supplies(g.me, ty, s) if need == "" else ty in g.ops.DECKED if s.kind == "cv" else s.kind == "site" and s.site.structs.any(func(e): return e.type == need and e.alive and g.rep.works(e, true)))
 func no_buy(ty: String) -> String: # why it cannot be deployed now, "" when it can
+	if g.tech.foreign(ty + "2", g.fac(g.me)): return "Only the US has it"
 	if g.tech.gen(g.me, ty) < 0: return g.opt.t("Research it first, {U}")
 	if not g.avail(g.me, ty): return g.rep.why(g.me, ty)
 	if T.team_count(g.me) + g.yard.coming(g.me) >= g.cap(g.me) * 1.25: return "Unit limit reached"
@@ -448,6 +450,7 @@ func _air(ty: String) -> String: # the small air forces of the Cold War
 	for k in g.tech.AIR: cnt[k] = cnt.get(k, 0) + g.yard.all(g.me, k)
 	return "" if g.tech.air_ok(g.me, ty, cnt) else "Only %d combat aircraft until modern ones are researched" % g.tech.air_max(g.me)
 func no_stock(ty: String) -> String: # why no more of it can be built for the reserve, "" when it can
+	if g.tech.foreign(ty + "2", g.fac(g.me)): return "Only the US has it"
 	if g.tech.gen(g.me, ty) < 0: return g.opt.t("Research it first, {U}")
 	if not g.avail(g.me, ty): return g.rep.why(g.me, ty)
 	if g.yard.full(g.me): return "The reserve is full, it holds %d units" % g.yard.room(g.me)

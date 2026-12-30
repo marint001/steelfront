@@ -28,7 +28,7 @@ func covered(tm: int, e: Ent) -> bool: # in reach of air defence this side knows
 	var x := e.pos.x + Map.ox; var z := e.pos.z + Map.oz
 	return g.awy.danger(tm, e.pos.y + 1500).any(func(q): return Vector2(q[0] - x, q[1] - z).length() < q[2])
 func barred(u: Ent, e: Ent) -> bool: # it came with missiles for this and has none left: no closer
-	if u.dom != "jet" or e.cls == "air": return false
+	if u.dom != "jet" or e.cls == "air" or g.bmb.pick(u, e) >= 0: return false
 	var had := false
 	for i in u.w.size(): if suits(u.w[i], e): had = true; if left(u, i) > 0: return false
 	return had and covered(u.team, e)
@@ -54,8 +54,9 @@ func steer(u: Ent, e: Ent, c: Vector3, dt: float) -> Vector3: # where an AI pilo
 		g.ops.home(u); return away(u, c, 45000.0)
 	var w: Dictionary = u.w[i]; var R: float = w.rng * AT; var to := Vector3(c.x - u.pos.x, 0, c.z - u.pos.z); var d := to.length()
 	if u.rel[i] > 0 or u.ammo[i] <= 0 or not g.can_hit(w, e) or enough(u, e, w): u.lk = 0; return away(u, c, R)
-	if d > R: u.throttle = 1.2 if g.awy.dash(u, d - R) else 1.0; return g.awy.hold(u, g.awy.next(u, c) - u.pos)
-	u.throttle = .7
+	var bombs: bool = w.glide or g.bmb.pick(u, e) >= 0; var hot: bool = bombs and covered(u.team, e) # with guided bombs on board it comes at their speed
+	if d > R: u.throttle = 1.2 if g.awy.dash(u, d - R) else g.bmb.pace(u, hot) if bombs and d < R + 40000 else 1.0; return g.awy.hold(u, g.awy.next(u, c) - u.pos)
+	u.throttle = g.bmb.pace(u, hot) if bombs else .7
 	if Vector3(u.fwd.x, 0, u.fwd.z).angle_to(to) < cone(w):
 		u.lk += dt; if e.is_player: g.lock_w = .4
 		if u.lk > w.get("lockT", 1.0) * 1.6 / g.DF.react: g.fire(u, i, c, e if w.lock != "" else null)

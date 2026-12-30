@@ -44,13 +44,13 @@ func near(u: Ent, dt: float) -> void: # helicopters, boats and vehicles: moves u
 	if far < 350: u.path = PackedFloat64Array(); u.pi = 0; u.routed = true; return # straight there
 	if u.dom == "ground": u.wt = 9.0
 	u.routed = false
-func jet(u: Ent) -> Vector3: # where a fighter steers with nothing to shoot at, and u.throttle
+func jet(u: Ent) -> Vector3: # where a fighter steers with nothing to shoot at, and u.throttle. ord.van: metres in front of what it protects, in a strike plan
 	var v: Ent = u.ord.esc; u.ord.x = v.pos.x + Map.ox; u.ord.z = v.pos.z + Map.oz; u.goal = v.pos; u.gt = 30
 	if waits(u) and v.speed < 5 and u.op.is_empty() and g.ops.home(u): return u.fwd # both land; while it queues for the runway to take off, the escort circles
 	var k := maxi(0, rank(u)); var s := 1.0 if k % 2 == 0 else -1.0; var q := Vector3(v.pos.x - u.pos.x, 0, v.pos.z - u.pos.z); var up: float = maxf(v.pos.y + 90, Map.ghw(u.pos) + 350) - u.pos.y
 	if v.gnd or v.speed < u.d.minSpd * 1.15: # it cannot fly that slowly: circles around it
 		var r := 1400.0 + 250 * k; var d := q.length(); var a := q.normalized(); var tan_ := Vector3(a.z, 0, -a.x) * s; var des := (tan_ + a * clampf((d - r) / 500, -1, 3)).normalized(); des.y = clampf(up / 600, -.3, .4); u.throttle = .35 if d < r * 3 else .9; return des.normalized()
-	var f := Vector3(v.fwd.x, 0, v.fwd.z).normalized(); var side := Vector3(f.z, 0, -f.x); var to := q + side * s * (220 + 160 * (k / 2)) - f * (120 + 160 * (k / 2)); var along := to.dot(f); var off := to.length()
+	var f := Vector3(v.fwd.x, 0, v.fwd.z).normalized(); var side := Vector3(f.z, 0, -f.x); var to := q + side * s * (220 + 160 * (k / 2)) - f * (120 + 160 * (k / 2) - float(u.ord.get("van", 0.0))); var along := to.dot(f); var off := to.length()
 	var want: float = v.speed + along * .06; u.throttle = (1.2 if g.awy.dash(u, off) else .95) if off > 4000 else clampf((want - u.d.minSpd) / (u.d.maxSpd - u.d.minSpd), 0, 1) if want < u.d.maxSpd or u.speed > want + 5 else 1.2 # with the afterburner next to a fast bomber
 	var h := to.normalized() if off > 2500 and along > 0 else (f * maxf(700, along) + side * to.dot(side)).normalized(); h.y = clampf(up / 500, -.35, .4); return h.normalized()
 func waits(u: Ent) -> bool: var v = u.ord.get("esc"); return v != null and v.alive and v.dom == "jet" and v.gnd and v.op.get("st", "park") in ["park", "serve", "in"] # both are still on the ground
@@ -120,7 +120,7 @@ func step(dt: float) -> void: # fighters go with bombers, transport planes and A
 		if g.hq.led(t) and g.autonomy(t) < 2: continue
 		var F: Array = g.live.filter(func(u): return u.team == t and u.dom == "jet" and g.fgt(u)); var busy := F.filter(func(u): return u.ord.get("esc") != null).size()
 		for v in g.live:
-			if v.team != t or v.dom != "jet" or not (g.bmr(v) or v.type == "cargo" or v.d.has("orbit")) or v.gnd or v.is_player or not all(v).is_empty() or busy * 3 >= F.size(): continue
+			if v.team != t or v.dom != "jet" or not (g.bmr(v) or v.type == "cargo" or v.d.has("orbit") and not v.d.has("crew")) or v.gnd or v.is_player or not all(v).is_empty() or busy * 3 >= F.size(): continue
 			var b: Ent = null; var bd := 60000.0; for u in F: if u.ord.is_empty() and ready(u) and not u.gnd and u.tgt == null and not u.rtb and pair(u, v): var d: float = u.pos.distance_to(v.pos); if d < bd: bd = d; b = u
 			if b != null and g.tr.escort(b, v): b.ord.auto = g.match_t + AUTO; busy += 1
 # ---------------- saving ----------------

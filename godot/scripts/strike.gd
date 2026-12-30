@@ -2,7 +2,8 @@ extends RefCounted
 # Strike plans (g.stk): one order for a whole attack from the air. The player marks the targets and says which planes with which loadout strike and which escort them.
 # The game takes planes that stand ready at a base with that loadout and builds the others, waits until all of them are there, flies to the targets in formation,
 # drops, and brings everybody home. The window is strike_view.gd (key F6).
-# Phases of one strike M: make (planes are built and wait at the hangars), up (they take off and gather), go (in formation), hit (every plane drops), home.
+# Phases of one strike M: make (planes are built and wait at the hangars), up (they take off and gather), go (in formation), hold (they circle outside the enemy's
+# radars until everybody is there, holding.gd), sead (planes with anti-radar missiles go in first), go again with the escorts in front, hit (every plane drops), home.
 # Weapons that reach far (standoff.gd) are dropped from here, for everything else a plane gets an ordinary attack order. Escorts use the rules of convoy.gd.
 # Any other order of the player takes a plane out of its strike. Exists once for each commander, like flights.gd.
 # target: {e, x, z, n = bombs it should get, sent}. wing: {ty, kit, n, esc}. The orders given here have stk = number of the strike.
@@ -10,14 +11,15 @@ const MOST := 4; const WINGS := 4; const EACH := 8; const TARGETS := 16; const B
 const REACH := .9          # share of the range at which they drop
 const CLOSE := 25000.0     # metres before the target at which planes without far-reaching weapons leave the formation
 const GATHER := 9000.0     # metres from the base where they gather, on the way to the target
-const LATE := {make = 600.0, up = 300.0, hit = 900.0} # seconds after which it goes on with those who are there
+const VAN := 5000.0        # metres the escorts fly ahead after the holding pattern; those that jam stay with the others
+const LATE := {make = 600.0, up = 300.0, hold = 120.0, sead = 180.0, hit = 900.0} # seconds after which it goes on with those who are there
 const BAD := Color(1, .69, .66); const GOOD := Color(.62, .96, .62)
 var g; var tm := 0; var twin = null
 var runs: Array = []; var draft := {}; var cur := {}; var last := 0; var t := 0.0; var air_t := 0.0 # cur: what the window shows
 var targets: Array: get = _targets
 func _targets() -> Array: return cur.targets
 func clear() -> void: runs = []; draft = _new(); cur = draft; last = 0; t = 0.0
-func _new() -> Dictionary: return {no = 0, base = "", wings = [], targets = [], crew = [], wing = {}, aim = {}, st = "", t = 0.0, sent = 0, early = false, gx = 0.0, gz = 0.0, all = 0}
+func _new() -> Dictionary: return {no = 0, base = "", wings = [], targets = [], crew = [], wing = {}, aim = {}, st = "", t = 0.0, sent = 0, early = false, gx = 0.0, gz = 0.0, all = 0, held = false, H = {}}
 func name(M: Dictionary) -> String: return "Strike %d" % M.no
 func tell(s: String, c := Color(.7, .85, 1)) -> void: g.hq.msg(tm, s, c)
 
@@ -138,6 +140,7 @@ func _fly(M: Dictionary, u: Ent, x: float, z: float) -> void: # leaves the hanga
 	if u.ord.get("stk", 0) == M.no and not u.ord.has("parked") and u.ord.tgt == null and u.ord.esc == null: u.ord.x = x; u.ord.z = z; return
 	u.ord = _mine(M, x, z); u.tgt = null; u.lk = 0; g.pick_goal(u)
 func _cover(M: Dictionary, u: Ent, v: Ent) -> void: # an escort protects v
+	if u.ord.get("esc") != null: u.ord.van = VAN if M.held and M.st in ["go", "hit"] and not u.d.has("ecm") else 0.0
 	if u.ord.get("esc") == v or u.op.get("st", "") in ["inb", "final", "in", "serve"]: return
 	if g.tr.escort(u, v): u.ord.stk = M.no; u.ord.keep = true
 func _home(M: Dictionary, u: Ent) -> void: # lands at the nearest base and stays there
@@ -182,13 +185,29 @@ func _tick(M: Dictionary, d: float) -> void:
 			for u in S: _fly(M, u, M.gx, M.gz)
 			for u in E: _cover(M, u, _ward(S))
 			var v := lead(M); if v == null: return
-			if M.crew.all(func(u): return flying(u) and u.pos.distance_to(v.pos) < 5000) or M.t > LATE.up: _phase(M, "go"); tell("%s: %d planes on the way to %s, %s" % [name(M), M.crew.filter(func(u): return not u.gnd).size(), g.cmd.place(at.x, at.y).get_slice(",", 0), g.hud.km(_w2(v).distance_to(at))])
+			if M.crew.all(func(u): return flying(u) and u.pos.distance_to(v.pos) < (1500 if S.has(u) else 5000)) or M.t > LATE.up: _phase(M, "go"); tell("%s: %d planes on the way to %s, %s" % [name(M), M.crew.filter(func(u): return not u.gnd).size(), g.cmd.place(at.x, at.y).get_slice(",", 0), g.hud.km(_w2(v).distance_to(at))])
 		"go":
 			for u in S: if not u.op.get("st", "") in ["inb", "final", "in", "serve"]: _fly(M, u, at.x, at.y)
 			for u in E: _cover(M, u, _ward(S))
 			if not M.targets.any(open): tell("%s: nothing left to hit, they fly home" % name(M)); _phase(M, "home"); return
 			var v := lead(M); if v == null: if S.all(func(u): return u.op.get("st", "") in ["inb", "final", "in", "serve"]): _phase(M, "home")
-			if v != null and _w2(v).distance_to(at) < _reach(S, at): _phase(M, "hit"); tell("%s: in range, they drop" % name(M))
+			if v == null: return
+			if _w2(v).distance_to(at) < _reach(S, at): _phase(M, "hit"); tell("%s: in range, they drop" % name(M)); return
+			if not M.held:
+				if M.H.is_empty(): M.H = _spot(M, v, S, at)
+				if M.H.is_empty(): M.held = true
+				elif _w2(v).distance_to(at) < M.H.d + g.hld.NEAR: _phase(M, "hold"); tell("%s: they wait for each other outside the enemy's radars" % name(M))
+		"hold", "sead":
+			if M.H.is_empty(): M.H = _spot(M, lead(M), S, at) if lead(M) != null else {}
+			if M.H.is_empty(): M.held = true; _phase(M, "go"); return
+			for u in S: if not u.op.get("st", "") in ["inb", "final", "in", "serve"] and (M.st == "hold" or u.ord.get("tgt") == null or not u.ord.tgt.alive or not _radar_left(u)): _fly(M, u, at.x, at.y)
+			for u in E: _cover(M, u, _ward(S))
+			if not M.targets.any(open): M.held = true; _phase(M, "go"); return
+			if M.st == "hold":
+				if not S.all(func(u): return not flying(u) or _w2(u).distance_to(M.H.at) < 14000) and M.t < LATE.hold or M.t < 10: return
+				var n := _first(M, S, at); if n > 0: _phase(M, "sead"); tell("%s: %d plane%s with anti-radar missiles go%s in first" % [name(M), n, "" if n == 1 else "s", "es" if n == 1 else ""]); return
+			elif M.t < LATE.sead and S.any(func(u): return flying(u) and u.ord.get("tgt") != null): return
+			M.held = true; _phase(M, "go"); tell("%s: all together, they go in" % name(M))
 		"hit":
 			for u in E: _cover(M, u, _ward(S))
 			var busy := false
@@ -204,6 +223,15 @@ func _tick(M: Dictionary, d: float) -> void:
 				if A.is_empty(): _home(M, u)
 				else: _cover(M, u, A[0])
 			if C.is_empty() and M.crew.all(parked): _over(M)
+func _spot(M: Dictionary, v: Ent, S: Array, at: Vector2) -> Dictionary: # where they wait
+	var st := 0.0; for u in S: st = maxf(st, u.stealth)
+	return g.hld.place(tm, _w2(v), at, g.awy.cruise(v), st)
+func _radar_left(u: Ent) -> bool: return range(u.w.size()).any(func(i): return u.w[i].arm and g.sto.left(u, i) > 0)
+func _first(M: Dictionary, S: Array, at: Vector2) -> int: # planes with anti-radar missiles attack the air defence around the target. How many go
+	var R: Array = g.awy.mem[tm].keys().filter(func(e): return e.alive and e.type in g.ld.EMIT and _w2(e).distance_to(at) < g.awy.mem[tm][e][2] + 15000); R.sort_custom(func(a, b): return _w2(a).distance_squared_to(at) < _w2(b).distance_squared_to(at)); var n := 0
+	if R.is_empty(): return 0
+	for u in S: if flying(u) and _radar_left(u): var e: Ent = R[n % R.size()]; u.ord = _mine(M, e.pos.x + Map.ox, e.pos.z + Map.oz, e); u.tgt = null; u.lk = 0; g.pick_goal(u); n += 1
+	return n
 func _ward(S: Array) -> Ent: # whom the escorts protect: the one in front, or the first one at the hangars
 	for u in S: if flying(u): return u
 	for u in S: if not u.gnd: return u
@@ -256,7 +284,8 @@ func steer(u: Ent) -> Vector3: # called by ai_jet
 		var w: Dictionary = u.w[i]; var p := Map.local(T.x, T.z); var to := Vector3(p.x - u.pos.x, 0, p.z - u.pos.z); var R: float = w.rng * REACH
 		if to.length() > R: u.throttle = 1.0; return g.awy.hold(u, g.awy.next(u, p) - u.pos)
 		if u.rel[i] > 0 or u.ammo[i] <= 0: return g.sto.away(u, p, R)
-		u.throttle = .7; return g.awy.hold(u, g.sto.aside(u, w, to))
+		u.throttle = g.bmb.pace(u, false) if w.glide else .7; return g.awy.hold(u, g.sto.aside(u, w, to))
+	if M.st in ["hold", "sead"] and not M.H.is_empty(): return g.hld.track(u, M.H, maxi(0, strikers(M).find(u)))
 	var v := lead(M); if v != null and v != u: return _form(M, u, v)
 	if M.st == "go": # the first one waits for the others
 		var at := centre(M); var last_ := 0.0; for q in M.crew: if q != u and flying(q): last_ = maxf(last_, q.pos.distance_to(u.pos))
@@ -280,6 +309,7 @@ func say(u: Ent) -> Array: # for the list of units, [] when it has nothing to do
 	if not u.op.is_empty() or M.st == "home": return []
 	if esc(M, u): return ["%s, escort" % n, "move"]
 	if M.st in ["make", "up"]: return ["%s, gathers with the others" % n, "move"]
+	if M.st in ["hold", "sead"]: return ["%s, waits outside the enemy's radars" % n, "wait"]
 	var at := centre(M); return ["%s, %s" % [n, "attacks" if M.st == "hit" else "%s to the target" % g.hud.km(_w2(u).distance_to(at))], "fight" if M.st == "hit" else "move"]
 func state(M: Dictionary) -> String: # one line for the window
 	var S := strikers(M); var v := lead(M)
@@ -287,16 +317,18 @@ func state(M: Dictionary) -> String: # one line for the window
 		"make": var C := coming(M); var s := 0.0; for j in C: s = maxf(s, j.left); return "%d of %d planes are ready, the last one in %d s." % [M.crew.size(), M.crew.size() + C.size(), ceili(s)] if not C.is_empty() else "All planes are ready."
 		"up": return "They take off and gather: %d of %d in the air." % [M.crew.filter(func(u): return not u.gnd).size(), M.crew.size()]
 		"go": var at := centre(M); return "On the way in formation, %s left." % g.hud.km(_w2(v).distance_to(at)) if v != null else "On the way."
+		"hold": return "They circle outside the enemy's radars until everybody is there."
+		"sead": return "The planes with anti-radar missiles attack the air defence, the others wait outside."
 		"hit": return "They attack: %d bombs dropped." % M.sent
 	return "On the way home: %d of %d have landed." % [M.crew.filter(func(u): return u.gnd).size(), M.crew.size()] if not S.is_empty() else "On the way home."
 
 # ---------------- saved games and the other PC. f: unit -> number, h: number -> unit or null ----------------
 func pack(f: Callable) -> Array:
-	return runs.map(func(M): return [M.no, M.base, M.wings.map(func(w): return [w.ty, w.kit, w.n, w.esc]), M.targets.map(func(T): return [f.call(T.e), snappedf(T.x, 1), snappedf(T.z, 1), T.n, T.sent]), M.crew.map(func(u): return [f.call(u), M.wing[u]]), M.st, M.sent, M.early, M.gx, M.gz, M.all, last])
+	return runs.map(func(M): return [M.no, M.base, M.wings.map(func(w): return [w.ty, w.kit, w.n, w.esc]), M.targets.map(func(T): return [f.call(T.e), snappedf(T.x, 1), snappedf(T.z, 1), T.n, T.sent]), M.crew.map(func(u): return [f.call(u), M.wing[u]]), M.st, M.sent, M.early, M.gx, M.gz, M.all, last, M.held])
 func unpack(L: Array, h: Callable) -> void:
 	var no: int = cur.no; runs = []; if no > 0: cur = draft
 	for q in L:
-		var M := _new(); M.no = q[0]; M.base = q[1]; M.wings = q[2].map(func(w): return {ty = w[0], kit = w[1], n = w[2], esc = w[3]}); M.st = q[5]; M.sent = q[6]; M.early = q[7]; M.gx = q[8]; M.gz = q[9]; M.all = q[10]; last = maxi(last, q[11])
+		var M := _new(); M.no = q[0]; M.base = q[1]; M.wings = q[2].map(func(w): return {ty = w[0], kit = w[1], n = w[2], esc = w[3]}); M.st = q[5]; M.sent = q[6]; M.early = q[7]; M.gx = q[8]; M.gz = q[9]; M.all = q[10]; last = maxi(last, q[11]); M.held = q.size() > 12 and q[12]
 		for T in q[3]: var e: Ent = h.call(T[0]); if e != null: M.targets.append({e = e, x = T[1], z = T[2], n = T[3], sent = T[4]})
 		for k in q[4]: var u: Ent = h.call(k[0]); if u != null: M.crew.append(u); M.wing[u] = k[1]
 		runs.append(M); if M.no == no: cur = M

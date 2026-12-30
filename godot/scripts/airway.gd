@@ -13,12 +13,12 @@ var straight := false    # the player's autopilot, key I
 func clear() -> void: mem = [{}, {}]; mem_t = 0.0; busy = false; straight = false
 
 # ---------------- height ----------------
-func cruise(u: Ent) -> float: return minf(u.d.fly.cru, u.d.fly.ceil * .55) if u.d.has("fly") and u.d.fly.has("cru") else float(u.d.get("alt", 3000.0))
+func cruise(u: Ent) -> float: return g.bmb.height(u) if g.bmb.high(u) else u.d.fly.hi if u.d.has("fly") and u.d.fly.has("hi") else minf(u.d.fly.cru, u.d.fly.ceil * .55) if u.d.has("fly") and u.d.fly.has("cru") else float(u.d.get("alt", 3000.0))
 func level(u: Ent) -> float: # metres above the sea it holds now: its cruising height, higher over high mountains, and no change for every hill
 	var L := u.lane; if L.get("ht", -1.0) > g.match_t: return L.h
 	var top := 0.0; var v := Vector3(u.fwd.x, 0, u.fwd.z).normalized() * maxf(60, u.speed)
 	for i in 16: var q := u.pos + v * AHEAD * i / 15; top = maxf(top, Map.ghw(q))
-	var want := maxf(cruise(u) if L.get("fast", 0.0) < g.match_t else minf(cruise(u) + HIGHER, u.d.fly.ceil * .65), top + CLEAR); var now: float = L.get("h", want)
+	var want := maxf(cruise(u) if L.get("fast", 0.0) < g.match_t else maxf(cruise(u), minf(cruise(u) + HIGHER, u.d.fly.ceil * .65)), top + CLEAR); var now: float = L.get("h", want)
 	if want > now or want < now - 500: now = want # up at once, down only when it is worth it
 	L.h = now; L.ht = g.match_t + 1.0; return now
 const HIGHER := 3500.0 # metres above its cruising height a fast plane flies on a long way: only in thin air it gets really fast
@@ -29,6 +29,7 @@ func dash(u: Ent, left: float) -> bool: # left: metres until it has to be slow a
 	return ok
 func slope(u: Ent, to: float, down := .12) -> float: # how steeply the nose goes up or down to reach a height and then stay there
 	var up := (.22 if g.fgt(u) else .12) * clampf((u.speed / u.d.minSpd - 1.3) / .4, 0, 1) # speed first: a heavy plane that climbs too steeply gets slow and stays slow
+	if u.pos.y > 4000 and up > 0 and g.bmb.high(u): up *= clampf((g.mach(u) - .6) / .15, .05, 1) # on the way to the height for bombs it keeps the speed it needs there
 	var y := clampf((to - u.pos.y) / maxf(900, u.speed * 11), -down, up); if u.pos.y > 2600: return y
 	var gr := 0.0; for t in [0.0, 4.0, 9.0, 15.0]: gr = maxf(gr, Map.ghw(u.pos + u.vel * t)) # low down the ground comes first, as fast as the engines can
 	return maxf(y, clampf((gr + 500 - u.pos.y) * .003, 0, .3)) if u.pos.y < gr + 500 else y
@@ -97,7 +98,7 @@ func _way(a: Vector2, b: Vector2, C: Array) -> PackedVector2Array: # A* over the
 func goes(u: Ent) -> bool: return not (straight if u.is_player else u.direct) and not (u.kit == "sead" and u.dom == "jet") # planes that hunt launchers do not run away from them
 func next(u: Ent, T: Vector3) -> Vector3: # where to steer now to get to T
 	if not goes(u): u.lane.erase("P"); return T
-	var L := u.lane; var w := Vector2(T.x + Map.ox, T.z + Map.oz); var me := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); var turn := 700.0 if u.dom == "heli" else 2000.0
+	var L := u.lane; var w := Vector2(T.x + Map.ox, T.z + Map.oz); var me := Vector2(u.pos.x + Map.ox, u.pos.z + Map.oz); var turn := 700.0 if u.dom == "heli" else 2000.0 if not u.d.has("crew") else maxf(2000, u.speed * u.speed / 90)
 	var new: bool = not L.has("P") or L.P.is_empty() or L.P[-1].distance_to(w) > 3000
 	if not new and L.t < g.match_t: # still good? Launchers move, and new ones are found
 		L.t = g.match_t + CHECK * randf_range(.8, 1.2); var D := danger(u.team, _high(u)); new = D.size() < L.n

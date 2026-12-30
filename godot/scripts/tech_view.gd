@@ -4,7 +4,7 @@ extends RefCounted
 const W := 300.0; const H := 62.0; const GX := 54.0; const GY := 5.0; const ROWS := 9
 const PAGES := { # project: column, row. Needs stand to the left, or two rows above
 	"Ground": {snip1 = [0, 0], snip2 = [2, 0], inf1 = [0, 1], inf2 = [1, 1], scout1 = [0, 2], scout2 = [2, 2], tank1 = [0, 3], tank2 = [1, 3], aa1 = [0, 4], aa2 = [1, 4], hmv1 = [0, 5], hmv2 = [1, 5], apc2 = [2, 5], spg1 = [1, 6], mlrs1 = [2, 6], mlrs2 = [3, 6], spg2 = [2, 7]},
-	"Air": {uh601 = [0, 3], heli1 = [1, 0], heli2 = [2, 0], uh602 = [1, 1], cargo1 = [1, 2], cargo2 = [2, 2], cas1 = [1, 3], cas2 = [2, 3], jet1 = [1, 5], jet2 = [2, 4], bomber1 = [2, 5], lfgt2 = [2, 6], awacs2 = [2, 7], aew2 = [2, 8], bomber2 = [3, 4], sbomb2 = [3, 5], hfgt2 = [3, 6]},
+	"Air": {uh601 = [0, 3], heli1 = [1, 0], heli2 = [2, 0], uh602 = [1, 1], ch472 = [2, 1], cargo1 = [1, 2], cargo2 = [2, 2], cas1 = [1, 3], cas2 = [2, 3], jet1 = [1, 5], jet2 = [2, 4], bomber1 = [2, 5], lfgt2 = [2, 6], awacs2 = [2, 7], aew2 = [2, 8], bomber2 = [3, 4], sbomb2 = [3, 5], hfgt2 = [3, 6], sr712 = [3, 7], f222 = [3, 8]},
 	"Sea": {lcu1 = [0, 0], lcu2 = [1, 0], rboat1 = [0, 2], rboat2 = [1, 2], usv2 = [1, 3], ship1 = [0, 5], ship2 = [1, 5], cv2 = [2, 5]},
 	"Drones": {quad = [0, 3], lite = [1, 0], uav2 = [1, 1], uavl2 = [2, 1], fpv2 = [1, 3], fiber = [2, 2], hunter = [2, 3], kam2 = [2, 4], kamj2 = [3, 4], jam2 = [1, 6], dradar2 = [2, 6]},
 	"Defences": {gun1 = [0, 0], msl1 = [1, 0], rad2 = [2, 0], msl2 = [3, 0], gun2 = [2, 1], bat2 = [3, 2], abm2 = [3, 4], wat1 = [0, 3], atg1 = [0, 4], atn1 = [0, 5], mor1 = [0, 6], rkp1 = [1, 6], dep1 = [1, 3], jms2 = [1, 4], rds2 = [1, 5]},
@@ -33,7 +33,7 @@ func _card(p: String, id: String) -> void: # the name and what kind of thing it 
 	var r := HBoxContainer.new(); r.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(r); var L := [h._lab("", 16, h.INK), h._lab(kind(id), 13), h._lab("", 13), h._lab("", 12, Color(.9, .74, .5))]; r.add_child(L[0]); r.add_child(L[1]); v.add_child(L[2]); v.add_child(L[3]); L[0].size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for i in [0, 2, 3]: L[i].clip_text = true; L[i].text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var c := ColorRect.new(); c.color = h.KH; c.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(c); c.position = Vector2(0, H - 4); c.size = Vector2(0, 4); bar[id] = c; lab[id] = L
-const KIND := {inf = "Infantry", hmv = "Truck", aa = "Air defence", tank = "Tank", spg = "Howitzer", mlrs = "Rocket launcher", apc = "Troop carrier", snip = "Sniper", scout = "Scouts", uh60 = "Transport heli", heli = "Attack heli", jet = "Fighter", bomber = "Bomber", cas = "Attack plane", lfgt = "Light fighter", hfgt = "Heavy fighter", sbomb = "Fast bomber", cargo = "Transport plane", awacs = "Radar aircraft", aew = "Small radar aircraft", ship = "Destroyer", cv = "Carrier", lcu = "Landing craft", rboat = "River boat", usv = "Sea drone"}
+const KIND := {inf = "Infantry", hmv = "Truck", aa = "Air defence", tank = "Tank", spg = "Howitzer", mlrs = "Rocket launcher", apc = "Troop carrier", snip = "Sniper", scout = "Scouts", uh60 = "Transport heli", ch47 = "Heavy transport", f22 = "Stealth fighter", sr71 = "Spy plane", heli = "Attack heli", jet = "Fighter", bomber = "Bomber", cas = "Attack plane", lfgt = "Light fighter", hfgt = "Heavy fighter", sbomb = "Fast bomber", cargo = "Transport plane", awacs = "Radar aircraft", aew = "Small radar aircraft", ship = "Destroyer", cv = "Carrier", lcu = "Landing craft", rboat = "River boat", usv = "Sea drone"}
 func kind(id: String) -> String: return KIND.get(id.left(-1), "") + (", old" if id.ends_with("1") and KIND.has(id.left(-1)) else "")
 func page_of(id: String) -> String:
 	for p in PAGES: if PAGES[p].has(id): return p
@@ -53,8 +53,9 @@ func refresh() -> void:
 	var A: Array = T.active(0); var first: String = T.next(0); var free: int = T.slots(0) - T.run[0].size(); var Q: Array = T.queue[0]
 	var cnt := func(L: Array, f: String) -> int: return L.filter(func(p): return T.land(p) == f).size()
 	for r in h.pickers: for b in r.get_children(): if box.is_ancestor_of(b): var f: String = b.get_meta("f"); b.text = "%s · %d of %d done%s" % [g.FAC[f].n, cnt.call(T.done[0].keys(), f), cnt.call(T.all(0), f), " · %d running" % cnt.call(A, f) if cnt.call(A, f) > 0 else ""]
-	for p in PAGES: var K: Array = PAGES[p].keys().map(func(id): return T.key(0, id)); tabs[p].text = "%s  %d/%d%s" % [p, K.filter(func(q): return T.done[0].has(q)).size(), K.size(), "  ·  running" if K.any(func(q): return A.has(q)) else ""]
+	for p in PAGES: var K: Array = PAGES[p].keys().filter(func(id): return not T.foreign(id, g.fac(0))).map(func(id): return T.key(0, id)); tabs[p].text = "%s  %d/%d%s" % [p, K.filter(func(q): return T.done[0].has(q)).size(), K.size(), "  ·  running" if K.any(func(q): return A.has(q)) else ""]
 	for ty in PAGES[page]:
+		tb[ty].visible = not T.foreign(ty, g.fac(0)); if not tb[ty].visible: continue
 		var id: String = T.key(0, ty); var i := Q.find(id); var L: Array = lab[ty]; var s: String; var st: String; var far := ""; var c: Color = h.INK; var sd: Dictionary = T.unit_of(ty); var miss: Array = T.needs(0, id).filter(func(r): return not T.done[0].has(r)); tb[ty].disabled = T.done[0].has(id)
 		if tb[ty].disabled: s = "ready"; st = "done"; c = Color(.66, .9, .64)
 		elif T.run[0].has(id): st = "run" if A.has(id) else "line"; c = h.KH; s = "%d%%, %s left" % [T.progress(0, id) * 100, h._mins(T.run[0][id])] if A.has(id) else "%d%%, waits for a research centre" % (T.progress(0, id) * 100)
@@ -92,6 +93,7 @@ func _wanted() -> Dictionary: # the project under the mouse and all it needs
 func _draw() -> void:
 	var T = g.tech; var S := _wanted(); var E := lines(page); E.sort_custom(func(a, b): return int(S.has(a[1])) < int(S.has(b[1]))) # the marked ones last, on top
 	for q in E:
+		if T.foreign(q[0], g.fac(0)) or T.foreign(q[1], g.fac(0)): continue
 		var on: bool = S.has(q[1]); var a := _at(page, q[0]); var b := _at(page, q[1]); var P: PackedVector2Array; var w := 3.0 if on else 2.0
 		var c: Color = h.INK if on else Color(.45, .72, .45) if T.done[0].has(T.key(0, q[0])) else Color(.84, .78, .56, .8) if T.queue[0].has(T.key(0, q[0])) else Color(.42, .47, .43)
 		if a.x == b.x: P = [a + Vector2(W / 2, H), b + Vector2(W / 2, -3)]

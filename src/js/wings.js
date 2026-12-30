@@ -19,7 +19,7 @@ Object.assign(DR.u.us,{
  cas:{n:'A-10C Thunderbolt II',w:['gau8','agm65d','hydra','aim9']},
  cas_old:{n:'A-1H Skyraider',role:'Propeller attack plane with a heavy load',hp:760,spd:95,minSpd:45,maxSpd:145,turnR:1.1,flares:0,air:4000,r:7,w:['m3x4','hydra','mk82']},
  lfgt:{n:'F-16C Fighting Falcon',w:['m61a','aim9','gbu32','aim120']},
- hfgt:{n:'F-15EX Eagle II',hp:860,maxSpd:430,w:['m61a','aim120x','sdb2','aim9']},
+ hfgt:{n:'F-15EX Eagle II',hp:860,ecm:[15000,.4],maxSpd:430,w:['m61a','aim120x','sdb2','aim9']},
  sbomb:{n:'B-1B Lancer',stealth:.75,maxSpd:410,w:['mk84','gbu32','lrasm']}});
 Object.assign(DR.u.cn,{
  cas:{n:'Q-5L Fantan',hp:880,spd:190,minSpd:80,maxSpd:300,turnR:1,w:['g23x2','ls250','r90','pl5']},

@@ -9,7 +9,7 @@ const FLY={
  us:{
   jet:[1.05,.63,5.5,190,15200,'hard to see, strong engine, sees far','loses speed in long turns, not the fastest'],
   lfgt:[1.1,.6,7.3,168,15200,'holds 9 G turns longest, climbs and speeds up fast','small radar, few missiles'],
-  hfgt:[1.17,.6,6.9,182,18000,'fastest fighter, great climb, many missiles, far radar','big and easy to see'],
+  hfgt:[1.17,.6,6.9,182,18000,'fastest fighter, many missiles, far radar, jams missiles that fly at friendly planes within 15 km','big and easy to see'],
   cas:[.55,1,3.3,112,13600,'turns tightly at low speed, very tough','very slow, weak engines, no afterburner'],
   bomber:[.24,1,1.9,145,15200,'very hard to see, big load','slow to turn, climb and speed up'],
   sbomb:[.38,.55,2.1,190,15000,'fast at low height, big load','turns widely'],
@@ -19,7 +19,9 @@ const FLY={
   jet_old:[.88,.66,5.6,205,17000,'strong engines, climbs well, keeps its speed','heavy, needs high speed to turn'],
   bomber_old:[.25,1,1.7,145,14500,'very big load','easy to see, turns very widely'],
   cas_old:[.36,1,2.9,82,8700,'turns inside every jet, takes off quickly','propeller: slowest plane of all'],
-  cargo_old:[.3,1,2,98,10000,'lands anywhere','slow, easy target']},
+  cargo_old:[.3,1,2,98,10000,'lands anywhere','slow, easy target'],
+  f22:[1.3,.74,7.6,150,19800,'hardest to see, faster than sound without afterburner, nozzles that swivel, climbs best','no large bombs'],
+  sr71:[.74,.72,3,175,25900,'three times as fast as sound, flies above most missiles, sees a wide strip of land','no weapons, turns extremely widely, needs a long way to get fast']},
  cn:{
   jet:[1.05,.62,5.9,185,18000,'hard to see, fast, sees far','big, average in long turns'],
   lfgt:[1.08,.6,6.4,155,17000,'very sharp first turn (delta wing)','loses speed quickly while turning'],
@@ -49,17 +51,20 @@ const FLY={
   cas_old:[.8,.7,4,178,14200,'very fast near the ground','wide turns, slow to regain speed'],
   cargo_old:[.28,1,2,101,10200,'lands anywhere','slow, easy target']}};
 // Cruising height in metres above the sea, for the way to the target when nobody fights (godot/scripts/airway.gd). Lower than in reality, where jets cruise at 9 to 13 km.
-const CRUISE={jet:6500,lfgt:6000,hfgt:7000,cas:2500,bomber:7000,sbomb:5500,awacs:6500,aew:5500,cargo:5000,jet_old:5500,bomber_old:6500,cas_old:3000,cargo_old:4000};
+const CRUISE={jet:6500,lfgt:6000,hfgt:7000,cas:2500,bomber:7000,sbomb:5500,awacs:6500,aew:5500,cargo:5000,f22:9000,sr71:24000,jet_old:5500,bomber_old:6500,cas_old:3000,cargo_old:4000};
 const CRUISE_F={us:{cas_old:2000},cn:{cas:3000},ru:{}}; // the A-1 has a propeller
 // Top speed high up (11 km and more), with afterburner, as a Mach number: published figures. Near the ground the speeds in the unit tables count, the air is three times as dense there.
-const MACH={us:{jet:1.6,lfgt:2,hfgt:2.5,sbomb:1.25,jet_old:2.2},cn:{jet:2,lfgt:1.8,hfgt:2,cas:1.12,sbomb:1.6,jet_old:2,cas_old:1.12},ru:{jet:2,lfgt:2.25,hfgt:2.25,bomber:1.88,sbomb:2.05,jet_old:2.05,cas_old:1.7}};
+const MACH={us:{f22:2.25,sr71:3.2,jet:1.6,lfgt:2,hfgt:2.5,sbomb:1.25,jet_old:2.2},cn:{jet:2,lfgt:1.8,hfgt:2,cas:1.12,sbomb:1.6,jet_old:2,cas_old:1.12},ru:{jet:2,lfgt:2.25,hfgt:2.25,bomber:1.88,sbomb:2.05,jet_old:2.05,cas_old:1.7}};
+// Height in metres at which a plane gets to that Mach number, for those that need thinner air than 11 km. It also cruises there, at full speed (`hi`).
+const HIGH={us:{sr71:24000}};
 // Helicopters: acc = how fast it speeds up and stops, turn = how fast it turns on the spot, climb = m/s, side = share of its speed sideways and backwards (1 = as fast as forwards).
 const HELI_K=['acc','turn','climb','side','pro','con'];
 const HELI={
- us:{heli:[1.15,1.1,14,.55,'nimble, climbs well','slower than Russian ones'],uh60:[1,1,11,.5,'fast transport','light armour'],heli_old:[1.1,1.1,9,.5,'small and nimble','thin armour, climbs slowly'],uh60_old:[.8,.9,9,.45,'simple, cheap','slow']},
+ us:{heli:[1.15,1.1,14,.55,'nimble, climbs well','slower than Russian ones'],uh60:[1,1,11,.5,'fast transport','light armour'],ch47:[.85,.95,11,.6,'carries 33 soldiers, faster than other transport helicopters, two rotors','very big target'],heli_old:[1.1,1.1,9,.5,'small and nimble','thin armour, climbs slowly'],uh60_old:[.8,.9,9,.45,'simple, cheap','slow']},
  cn:{heli:[1.1,1.1,12,.55,'light and nimble','less armour than an Apache'],uh60:[1,1,11,.5,'fast transport','light armour'],heli_old:[1.05,1.1,8,.5,'light, quite fast','no armour, climbs slowly'],uh60_old:[.6,.75,6,.4,'carries 8 soldiers','piston engine: slowest of all']},
  ru:{heli:[1.1,1.45,16,.75,'two rotors, no tail rotor: turns and flies sideways best, climbs best','big target'],uh60:[.85,.85,10,.45,'strong hull','heavy and slow to stop'],heli_old:[.75,.7,12.5,.35,'fast, armoured, carries heavy rockets','turns and stops slowly'],uh60_old:[.6,.75,6,.4,'carries 8 soldiers','piston engine: slowest of all']}};
 for(const f in FLY)for(const k in FLY[f])FLY[f][k]=Object.fromEntries(FLY_K.map((q,i)=>[q,FLY[f][k][i]]));
 for(const f in HELI)for(const k in HELI[f])FLY[f][k]=Object.fromEntries(HELI_K.map((q,i)=>[q,HELI[f][k][i]]));
 for(const f in MACH)for(const k in MACH[f])FLY[f][k].mach=MACH[f][k];
+for(const f in HIGH)for(const k in HIGH[f])FLY[f][k].hi=HIGH[f][k];
 for(const f in FLY)for(const k in CRUISE)if(FLY[f][k])FLY[f][k].cru=(CRUISE_F[f][k]||CRUISE[k]);

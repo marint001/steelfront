@@ -7,10 +7,20 @@ const EW_AT := 6000.0  # metres; every missile is jammed once, when it comes thi
 var g; var guns := {}  # bomber: [seconds to the next shot, shots left, target]
 func clear() -> void: guns = {}
 func jam(p: Dictionary) -> void:
-	var u: Ent = p.tgt; if not p.w.rad or u == null or not u.unit or randf() >= u.d.get("ew", 0.0): return
+	var u: Ent = p.tgt; if not p.w.rad or u == null or not u.unit: return
+	var by := u; if randf() >= u.d.get("ew", 0.0): by = _help(u); if by == null: return
 	p.tgt = null; p.tpt = u.pos + u.vel * 3 + Vector3(randf_range(-1, 1), randf_range(-.4, .4), randf_range(-1, 1)) * 900; p.loft = 0.0
-	if u.is_player: g.hud.msg("Missile jammed", Color(.62, .96, .62))
-	elif p.owner is Ent and p.owner.is_player: g.hud.msg("%s jammed your missile" % u.d.n, Color(1, .69, .66))
+	if u.is_player: g.hud.msg("Missile jammed" if by == u else "%s jammed the missile" % by.d.n, Color(.62, .96, .62))
+	elif by.is_player: g.hud.msg("You jammed a missile that flew at %s" % u.d.n, Color(.62, .96, .62))
+	elif p.owner is Ent and p.owner.is_player: g.hud.msg("%s jammed your missile" % by.d.n, Color(1, .69, .66))
+func _help(u: Ent) -> Ent: # a friendly plane near it with a strong jammer (`ecm` [metres, chance] in src/js/wings.js). Every one of them tries it once, two at most
+	if u.dom != "jet": return null
+	var n := 0
+	for q in g.live:
+		if q.team != u.team or q == u or q.dom != "jet" or not q.d.has("ecm") or not q.alive or q.gnd or q.pos.distance_squared_to(u.pos) > q.d.ecm[0] * q.d.ecm[0]: continue
+		n += 1; if randf() < q.d.ecm[1]: return q
+		if n >= 2: break
+	return null
 func behind(u: Ent, e: Ent, T: Array) -> bool: # inside the cone of the tail gun
 	var c: Vector3 = e.center() - u.pos; return c.length() < T[1] and c.angle_to(-u.fwd) < T[2]
 func update(dt: float) -> void:

@@ -1,6 +1,6 @@
 extends RefCounted
-# Takeoff and landing. Every aircraft of the domain "jet" starts at a hangar of an airbase (or on the deck of a carrier), taxis to the runway, waits for
-# its turn and takes off. Out of missiles and bombs, or badly damaged, it comes back, lands, is mended and rearmed, and goes again.
+# Takeoff and landing. Every aircraft of the domain "jet" starts at a hangar or stand of an airbase (or on the deck of a carrier), taxis to the runway, lines up
+# as soon as the one before it starts its takeoff run, and takes off. Out of missiles and bombs, or badly damaged, it comes back, lands, is mended and rearmed, and goes again.
 # While that lasts Ent.op holds what it is doing; Ent.gnd is true on the ground, where it counts as a soft target instead of an aircraft. Places are
 # x, z in the coordinates of the base model (src/js/detail_bases.js) or the carrier, so nothing here cares about the moving origin or a moving ship.
 # op: {st, b base, p path, c length up to each point, k corners [length, speed], s metres driven, i point, spot, auto, t, hold, rw has the runway, blk who is in the way, bt how long}
@@ -8,9 +8,14 @@ extends RefCounted
 const TZ := -225.0; const RZ := -400.0; const END := 1338.0; const HOLD := -332.0 # taxiway, runway, its last turn-off, where to wait for it
 const MID := {us = 700.0, cn = 820.0, ru = 450.0} # the turn-off fighters use
 const TOUCH := 1000.0    # where the wheels touch, from the middle of the runway
+const NEAR := {us = 800.0, cn = 1000.0, ru = 800.0} # the same for fighters: closer to the first turn-off
+const EXITS := {us = [0.0, 700.0, END], cn = [-280.0, 280.0, 820.0, END], ru = [0.0, 450.0, END]} # turn-offs after landing, the first one it is slow enough for
+const APRON := {us = 400.0, cn = 560.0, ru = 330.0}; const LANE := -192.0 # half the width of the apron; whoever comes in taxis along here, away from those who go out on the taxiway
+const BRAKE := 6.5       # m/s² after landing
+const GAP := 250.0       # metres the one before must be ahead on its takeoff run
 const LOADS := 2         # magazines of missiles and bombs an aircraft takes along
 const SERVE := 45.0      # seconds to mend and rearm
-const TAXI := 20.0; const SLOPE := .07; const QUEUE := 5 # QUEUE: the AI sends no new aircraft to a base with this many on the ground
+const TAXI := 20.0; const SLOPE := .07; const QUEUE := 18 # QUEUE: the AI sends no new aircraft to a base with this many on the ground
 const HURT := .4         # an AI aircraft below this part of its strength comes home
 const LAUNCH := {us = [Vector2(8, 58), Vector2(8, 160)], cn = [Vector2(8, 58), Vector2(8, 158)], ru = [Vector2(0, -22), Vector2(0, 150)]} # carrier: from, to
 const DECK := {us = 19.6, cn = 19.2, ru = 17.4}; const WIRE := Vector2(-5, -112); const ANG := .157 # height of the flight deck, where the hook catches, angle of the landing deck
@@ -19,6 +24,7 @@ const LOW := 25.0        # speed on the ground that is still taxiing, m/s
 var g; var gl := {}; var fl := {}; var run := {}; var dirs := {}; var retry := {}; var line: MeshInstance3D; var line_t := 0.0; var hint_t := 0.0
 # gl: base: its aircraft on the ground, fl: on final, run: who has the runway
 
+var lots := {} # country: the places of its airbases
 var pose := {} # carrier: where it was a step ago, for the aircraft on its deck
 func clear() -> void:
 	gl = {}; fl = {}; run = {}; dirs = {}; retry = {}; bth = {}; gone = [{}, {}]; pose = {}
@@ -50,19 +56,24 @@ func dir(b: Ent) -> float: # the end of the runway aircraft take off towards: wh
 		dirs[b] = 1.0 if h[0] <= h[1] else -1.0
 	return dirs[b]
 func ahead(b: Ent) -> Vector3: return Vector3.ZERO + (Vector3(sin(b.yaw + ANG), 0, cos(b.yaw + ANG)) if cv(b) else Vector3(dir(b), 0, 0).rotated(Vector3.UP, b.yaw)) # which way they land
-func touch_at(b: Ent) -> Vector3: var q := WIRE if cv(b) else Vector2(-dir(b) * TOUCH, RZ); return g.rep.world(b, Vector3(q.x, top(b, 0), q.y))
+func touch_at(b: Ent, large: bool) -> Vector3: var q := WIRE if cv(b) else Vector2(-dir(b) * (TOUCH if large else float(NEAR[b.fac])), RZ); return g.rep.world(b, Vector3(q.x, top(b, 0), q.y))
 
 # ---------------- places to stand ----------------
 func spots(b: Ent) -> Array: # [place, way out to the taxiway, large, may start inside the hangar]
 	if cv(b): return SPOTS.map(func(p): return [p, [], false, false])
+	if not lots.has(b.fac): lots[b.fac] = _spots(b)
+	return lots[b.fac]
+func _spots(b: Ent) -> Array:
 	var L := []; if b.fac != "ru": L.append([Vector2(0, -30), [Vector2(0, TZ)], false, true])
 	for s in [1.0, -1.0]:
 		L.append([Vector2(s * 178, -30), [Vector2(s * 178, -44), Vector2(s * 163, -84), Vector2(s * 163, TZ)], false, true])
 		L.append([Vector2(s * 116, -30), [Vector2(s * 116, -42), Vector2(s * 72, -84), Vector2(s * 72, TZ)], false, false])
 		var x := 242.0 if s > 0 else -254.0; L.append([Vector2(s * 240, -30), [Vector2(s * 240, -44), Vector2(x, -84), Vector2(x, TZ)], false, false])
 	for q in {us = [Vector2(316, -78), Vector2(379, -78), Vector2(-318, -78), Vector2(-381, -78)], cn = [Vector2(475, -80), Vector2(-312, -78), Vector2(-375, -78), Vector2(-438, -78)], ru = [Vector2(-290, -75), Vector2(0, -90)]}[b.fac]: L.append([q, [Vector2(q.x, TZ)], true, false])
+	for q in Map.meta.STAND[b.fac]: L.append([Vector2(q[0], q[1]), q.slice(3).map(func(p): return Vector2(p[0], p[1])), q[2] > 0, false]) # the stands on the open apron (BASE_STAND in detail_bases.js). Saved games keep the numbers: new places go to the end
 	return L
 func stand(S: Array) -> Vector2: # 30 m out from the hangar, so the player's camera is not inside it
+	if S[0].y < -100: return S[0]
 	var L: Array = [S[0]] + S[1]; var d := 30.0
 	for i in L.size() - 1:
 		var n: float = L[i].distance_to(L[i + 1]); if n >= d: return L[i].lerp(L[i + 1], d / n)
@@ -181,14 +192,17 @@ func _way_in(u: Ent) -> void: # from the touchdown to its place
 	if a.y > RZ + 30: # it stands somewhere on the airfield
 		if absf(a.y - TZ) > 3: P.append(Vector2(a.x, TZ))
 		P.append_array(_lane_in(u, S)); _way(u, P); return
-	var x: float = D * MID[b.fac]; if a.x * D + (u.speed * u.speed - 400) / 11.0 > x * D - 20: x = D * END
-	P.append_array([Vector2(x, RZ), Vector2(x, TZ)]); P.append_array(_lane_in(u, S)); _way(u, P)
-func _lane_in(u: Ent, S: Array) -> Array: var e: Vector2 = stand(S) if u.is_player else S[0]; var W: Array = S[1].filter(func(q): return q.y < e.y - 1); W.reverse(); return W + [e]
+	var x: float = D * END; var far := a.x * D + (u.speed * u.speed - 81) / (1.6 * BRAKE) + 15
+	for q in EXITS[b.fac]: if far < q: x = D * q; break
+	var z := LANE if absf(x) < APRON[b.fac] else TZ
+	P.append_array([Vector2(x, RZ), Vector2(x, z)]); P.append_array(_lane_in(u, S, z)); _way(u, P)
+func _lane_in(u: Ent, S: Array, z := TZ) -> Array: # from the taxiway, or the lane at z
+	var e: Vector2 = stand(S) if u.is_player else S[0]; var W: Array = S[1].filter(func(q): return q.y < e.y - 1).map(func(q): return Vector2(q.x, maxf(q.y, z))); W.reverse(); return W + [e]
 func _blocked(u: Ent, dt: float) -> bool: # somebody stands or drives where this one is about to go
 	var o := u.op; o.blk = null
 	for q in gl.get(o.b, []):
 		if q == u or not q.alive: continue
-		var need: float = (u.r + q.r) * (.62 if cv(o.b) else .95); var p := here(q); var me := here(u)
+		var need: float = (u.r + q.r) * (.62 if cv(o.b) else .78 if q.op.st in ["park", "serve"] and not big(u.d) and not big(q.d) else .95); var p := here(q); var me := here(u)
 		for d in [u.r + 2, u.r + 10, u.r + 20]:
 			var a := _at(o, o.s + d); if a.distance_to(p) > need or a.distance_to(p) > me.distance_to(p) + 1: continue
 			if is_same(q.op.get("blk"), u) and u.get_instance_id() < q.get_instance_id(): continue # both wait for each other: one goes
@@ -203,11 +217,11 @@ func _along(u: Ent, dt: float, most: float, stop: float, brake := 4.0) -> bool: 
 	var a := _at(o, o.s); var n := _at(o, minf(L, o.s + 5)); var turn := 0.0
 	if a.distance_to(n) > .3: turn = angle_difference(u.yaw, o.b.yaw + atan2(n.x - a.x, n.y - a.y))
 	if absf(turn) > .7 and u.speed < 12: v = 0.0 # turns on the spot
-	u.speed = move_toward(u.speed, v, dt * (brake if v < u.speed else 3.0)); o.s = minf(L, o.s + u.speed * dt); u.yaw += clampf(turn, -dt * .8, dt * .8); var p := _at(o, o.s); _put(u, p); return o.s >= L - .4
+	u.speed = move_toward(u.speed, v, dt * (brake if v < u.speed else 3.0 if big(u.d) or cv(o.b) else 4.5)); o.s = minf(L, o.s + u.speed * dt); u.yaw += clampf(turn, -dt * .8, dt * .8); var p := _at(o, o.s); _put(u, p); return o.s >= L - .4
 func _put(u: Ent, p: Vector2) -> void: # onto the concrete
 	var b: Ent = u.op.b; var q: Vector3 = g.rep.world(b, Vector3(p.x, 0, p.y)); u.pos = Vector3(q.x, b.pos.y + top(b, p.y) + gy(u), q.z); _fwd(u); u.vel = u.fwd * u.speed + (b.vel if cv(b) else Vector3.ZERO)
 
-# ---------------- the runway: one at a time ----------------
+# ---------------- the runway: one lands, or one takes off while the next lines up behind it ----------------
 func update() -> void: # once a step
 	gl = {}; fl = {}
 	for u in g.live:
@@ -225,12 +239,25 @@ func _carry(b: Ent, was: Dictionary) -> void: # aircraft on the deck go where th
 	var o := Vector3(was[b][0].x - Map.ox, 0, was[b][0].z - Map.oz); var turn := angle_difference(was[b][1], b.yaw); if o.distance_squared_to(Vector3(b.pos.x, 0, b.pos.z)) > 1e6: return
 	for u in gl[b]: var d: Vector3 = (Vector3(u.pos.x, 0, u.pos.z) - o).rotated(Vector3.UP, turn); u.pos.x = b.pos.x + d.x; u.pos.z = b.pos.z + d.z; u.yaw += turn; _fwd(u)
 func _on(u: Ent) -> bool: var p := here(u); return p.y < HOLD - 12 if not cv(u.op.b) else u.op.st in ["taxi", "roll", "in"] and u.op.get("rw", false)
-func _togo(u: Ent) -> float: return (touch_at(u.op.b) - u.pos).dot(ahead(u.op.b)) # metres to the touchdown
+func _togo(u: Ent) -> float: return (touch_at(u.op.b, big(u.d)) - u.pos).dot(ahead(u.op.b)) # metres to the touchdown
 func _take(u: Ent, land: bool) -> bool: # is the runway mine?
 	var b: Ent = u.op.b; if u.op.get("rw", false): return true
-	if run.has(b) or gl.get(b, []).any(func(q): return q != u and _on(q)): return false
+	var r: Ent = run.get(b); if r != null and r.op.get("rw", false) and not (r.op.st == "climb" or (r.op.st == "roll" and not land)): return false
+	if gl.get(b, []).any(func(q): return q != u and _on(q) and (land or not _rolls(q))): return false
 	if not land and fl.get(b, []).any(func(q): return _togo(q) < (1700.0 if cv(b) else 2300.0)): return false
+	if r != null: r.op.erase("rw") # the one that is leaving hands it on
 	run[b] = u; u.op.rw = true; return true
+func _rolls(q: Ent) -> bool: # on its takeoff run, also the player's own
+	return q.op.st == "roll" or (q.is_player and not q.op.auto and q.throttle > 0 and q.speed > LOW and not cv(q.op.b) and on_strip(q.op.b, here(q)) and _straight(q))
+func _straight(u: Ent) -> bool: return absf(angle_difference(u.yaw, u.op.b.yaw + atan2(dir(u.op.b), 0.0))) < .12
+func _lined(u: Ent) -> bool: return not cv(u.op.b) and u.op.s > u.op.hold + 30 and absf(here(u).y - RZ) < 2 and _straight(u) # in the middle of the runway: it need not stop first
+func _clear(u: Ent) -> bool: # may it start its takeoff run?
+	var b: Ent = u.op.b; var x := here(u).x
+	for q in gl.get(b, []):
+		if q == u or not q.alive or not q.gnd: continue
+		if cv(b): if q.op.st == "roll": return false
+		if not cv(b) and here(q).y < HOLD - 12 and (not _rolls(q) or (here(q).x - x) * dir(b) < GAP): return false
+	return true
 
 # ---------------- what an aircraft does ----------------
 func step(u: Ent, dt: float) -> bool: # false: it flies and fights as usual
@@ -248,16 +275,16 @@ func step(u: Ent, dt: float) -> bool: # false: it flies and fights as usual
 			o.st = "taxi"; way_out(u)
 		"taxi":
 			if not o.has("p"): way_out(u)
-			var go: bool = o.get("rw", false) or ((ok(b) or not b.alive) and o.s > o.hold - 6 and _take(u, false)); var most := 9.0 if cv(b) else TAXI
+			var go: bool = o.get("rw", false) or ((ok(b) or not b.alive) and o.s > o.hold - 20 and o.get("bt", 0.0) == 0.0 and _take(u, false)); var most := 9.0 if cv(b) else TAXI
 			if _blocked(u, dt): u.speed = move_toward(u.speed, 0, 7 * dt); o.s += u.speed * dt; _put(u, _at(o, o.s))
-			elif _along(u, dt, most, INF if go else o.hold): o.st = "roll"; o.t = 0.0
+			elif (go and _lined(u) or _along(u, dt, most, INF if go else o.hold)) and _clear(u): o.st = "roll"; o.t = 0.0
 		"roll": _roll(u, dt)
 		"climb": _climb(u, dt)
 		"inb": _inbound(u, dt)
 		"final": _final(u, dt)
 		"in":
 			var stop: bool = u.speed > LOW; if not stop and _blocked(u, dt): u.speed = move_toward(u.speed, 0, 7 * dt); o.s += u.speed * dt; _put(u, _at(o, o.s))
-			elif _along(u, dt, 7.0 if cv(b) else 38.0 if here(u).y < RZ + 25 else TAXI, INF, 32.0 if cv(b) and stop else 5.5): o.st = "serve"; o.t = 0.0; o.erase("rw")
+			elif _along(u, dt, 7.0 if cv(b) else 50.0 if here(u).y < RZ + 25 else TAXI, INF, 32.0 if cv(b) and stop else BRAKE): o.st = "serve"; o.t = 0.0; o.erase("rw")
 			if o.get("rw", false) and not cv(b) and here(u).y > HOLD - 12: o.erase("rw")
 		"serve": _serve(u, dt)
 	return true
@@ -293,7 +320,7 @@ func _inbound(u: Ent, dt: float) -> void: # to the start of the approach, and ci
 	var o := u.op; var b: Ent = o.b; o.t += dt
 	if not ok(b): u.op = {}; if not home(u): retry[u] = g.match_t + 20; if u.is_player: g.hud.msg("No airbase can take you now", Color(1, .69, .66))
 	if not ok(b): return
-	var far := (8000.0 if big(u.d) else 5500.0); var A := touch_at(b) - ahead(b) * far; A.y += far * SLOPE; A.y = maxf(A.y, Map.ghw(A) + 220); var to := A - u.pos; var hd := Vector2(to.x, to.z).length()
+	var far := (8000.0 if big(u.d) else 5500.0); var A := touch_at(b, big(u.d)) - ahead(b) * far; A.y += far * SLOPE; A.y = maxf(A.y, Map.ghw(A) + 220); var to := A - u.pos; var hd := Vector2(to.x, to.z).length()
 	var turn := 3.2 if big(u.d) else 1.6; var near: bool = hd < 1000 * turn and u.pos.y < A.y + 600
 	if near and fl.get(b, []).all(func(q): return _togo(q) < far - 2600):
 		var s := free_spot(b, big(u.d), u) if o.spot < 0 else int(o.spot)
@@ -314,8 +341,8 @@ func _inbound(u: Ent, dt: float) -> void: # to the start of the approach, and ci
 			u.op = {}; u.tgt = o.foe; u.lk = 0; retry[u] = g.match_t + 12; return
 	g.fly(u, des.normalized(), dt)
 func _final(u: Ent, dt: float) -> void:
-	var o := u.op; var b: Ent = o.b; var T := touch_at(b); var h := ahead(b); var D := _togo(u); var gr := T.y + gy(u); o.t += dt
-	if D < 1000 and not o.get("rw", false) and not (ok(b) and _take(u, true)) or o.t > 150: _again(u); return
+	var o := u.op; var b: Ent = o.b; var T := touch_at(b, big(u.d)); var h := ahead(b); var D := _togo(u); var gr := T.y + gy(u); o.t += dt
+	if D < (1000.0 if big(u.d) or cv(b) else 600.0) and not o.get("rw", false) and not (ok(b) and _take(u, true)) or o.t > 150: _again(u); return
 	var c := T - h * maxf(D - (1100.0 if big(u.d) else 650.0), -600.0); c.y = gr + maxf(0, D - (1100.0 if big(u.d) else 650.0)) * SLOPE
 	var off := Vector3(u.pos.x - T.x, 0, u.pos.z - T.z); off -= h * off.dot(h); var want := gr + maxf(0, D) * SLOPE; var des := h * 420 - off; des.y = clampf((want - u.pos.y) * .9 - 420 * SLOPE * signf(maxf(0, D)), -110, 90) # back to the middle, down the slope
 	var side := Vector3.ZERO; if cv(b): side = (b.vel - h * b.vel.dot(h)) * 420.0 / maxf(40, u.speed); des += side # the landing deck is not in line with the ship: it moves sideways
@@ -396,7 +423,7 @@ func player(u: Ent, dt: float, f: float, s: float, sh: bool) -> void: # replaces
 func _cam(u: Ent, dt: float) -> void: if u.op.get("st", "") in ["roll", "climb", "park"] and u.speed > 30: g.cam_yaw = lerp_angle(g.cam_yaw, u.yaw, minf(1, dt * .8)); if u.op.st == "roll": g.cam_pitch = lerpf(g.cam_pitch, .05, minf(1, dt * .8))
 func on_strip(b: Ent, p: Vector2) -> bool: return on_deck(b, p) and absf(p.x - LAUNCH[b.fac][0].x) < 10 and p.y > LAUNCH[b.fac][0].y - 20 if cv(b) else absf(p.y - RZ) < 27 and absf(p.x) < 1390
 func on_deck(b: Ent, p: Vector2) -> bool: return p.y > -164 and p.y < 163 and p.x > -38 and p.x < (39.0 if p.y < 62 else 24.0)
-func at_stand(b: Ent, p: Vector2) -> bool: return p.x < -18 if cv(b) else p.y > TZ + 14 and p.y < 40 and absf(p.x) < 560
+func at_stand(b: Ent, p: Vector2) -> bool: return p.x < -18 if cv(b) else p.y > TZ + 14 and p.y < 40 and absf(p.x) < 640
 func touch(u: Ent) -> bool: # the player's own landing: true when the wheels are on a runway or a deck
 	if not u.is_player or not u.op.is_empty(): return false
 	for b in bases(u.team, u.type if not big(u.d) else ""):

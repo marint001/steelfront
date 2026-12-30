@@ -20,7 +20,7 @@ const TREE := {
 	jet1 = [125, 240, ["uh601"]], bomber1 = [180, 300, ["jet1"]], ship1 = [170, 300, []],
 	inf2 = [110, 300, ["tank1"]], hmv2 = [70, 240, ["tank1"]], aa2 = [140, 300, ["tank1"]], tank2 = [225, 450, ["tank1"]], spg2 = [195, 360, ["spg1"]],
 	mlrs2 = [280, 540, ["mlrs1", "spg2"]], uh602 = [140, 300, ["uh601"]], heli2 = [250, 450, ["heli1", "uh602"]], jet2 = [365, 600, ["jet1", "aa2"]],
-	cas1 = [95, 210, ["uh601"]], cas2 = [230, 390, ["cas1", "aa2"]], lfgt2 = [270, 480, ["jet1", "aa2"]], hfgt2 = [410, 600, ["lfgt2"]], sbomb2 = [480, 660, ["bomber1", "lfgt2"]],
+	cas1 = [95, 210, ["uh601"]], cas2 = [230, 390, ["cas1", "aa2"]], lfgt2 = [270, 480, ["jet1", "aa2"]], hfgt2 = [410, 600, ["lfgt2"]], f222 = [540, 720, ["jet2", "hfgt2"]], sr712 = [430, 600, ["jet2", "awacs2"]], ch472 = [190, 360, ["uh602"]], sbomb2 = [480, 660, ["bomber1", "lfgt2"]],
 	bomber2 = [450, 660, ["bomber1", "jet2"]], ship2 = [560, 1140, ["ship1", "aa2"]],
 	quad = [40, 120, []], lite = [75, 180, ["quad"]], fpv2 = [85, 180, ["quad"]], fiber = [110, 210, ["fpv2"]], hunter = [80, 180, ["fpv2"]], jam2 = [80, 180, ["quad"]], dradar2 = [80, 180, ["jam2"]],
 	snip1 = [45, 120, []], scout1 = [35, 100, []], snip2 = [90, 210, ["snip1", "inf2"]], scout2 = [80, 210, ["scout1", "inf2"]],
@@ -32,6 +32,7 @@ const TREE := {
 const ORBIT := 560.0 # what the orbital strike of older saves cost
 const PRIZE := .5 # part of the price of what a side destroys that it gets as supply
 const BASE := .5; const FLAG := .06 # supply a second: always, and for every flag that is connected to a base
+const RESCUE := 4.0 # Capture points: a side that holds no flag at all gets at least this much a second, until it has one again (owner, 2026-12-30). The same for both sides and every army size
 const LOW := .75; const HIGH := 1.3; const SPREAD := 1.5 # stronger equipment costs more to research: strength ^ SPREAD, between LOW and HIGH times the cost above. Strengths: Map.meta.POWER, made by tools/arsenal.mjs
 var g
 var done := [{}, {}]; var queue := [[], []]; var run := [{}, {}]; var auto := [false, true]
@@ -57,8 +58,9 @@ func all(t: int) -> Array: # every project of the side
 	var L := []
 	for id in TREE:
 		if STRIKES.has(id): L.append(id)
-		else: for f in countries(t): L.append(key(t, id, f))
+		else: for f in countries(t): if not foreign(id, f): L.append(key(t, id, f))
 	return L
+func foreign(id: String, f: String) -> bool: var o: String = g.only(ident(id).left(-1)); return o != "" and o != f # an aircraft of another country
 func count(t: int) -> int: return done[t].size() - FREE.size() * countries(t).size() # finished projects, without what everybody starts with
 func maker(t: int, ty: String) -> String: # the country a side that has all of them takes a new unit from: mostly one with the modern type, "" when none has it
 	var N: Array = countries(t).filter(func(f): return gen(t, ty, f) == 1); var O: Array = countries(t).filter(func(f): return gen(t, ty, f) == 0)
@@ -69,9 +71,10 @@ func maker(t: int, ty: String) -> String: # the country a side that has all of t
 func gen(t: int, ty: String, f := "") -> int: # -1 locked, 0 Cold War, 1 modern
 	var c: String = g.FAC.us.def.get(ty, {}).get("side", "") # launchers of Thailand and Cambodia: only for the army that fights for that country, with the modern rocket launcher of any arsenal
 	if c != "": return -1 if c != g.side(t) or (on() and not any(t, "mlrs2")) else 1
+	var o: String = g.only(ty); if o != "" and o != (f if f != "" else g.fac(t)): return -1
 	if not on() or has(t, ty + "2", f): return 1
 	return 0 if has(t, ty + "1", f) else -1
-const AIR := ["heli", "jet", "bomber", "cas", "lfgt", "hfgt", "sbomb"]
+const AIR := ["heli", "jet", "bomber", "cas", "lfgt", "hfgt", "sbomb", "f22"]
 func air_max(t: int) -> int: # Cold War air forces are small, until modern jets or attack helicopters are researched
 	return 9999 if not on() or any(t, "jet2") or any(t, "lfgt2") or any(t, "heli2") else maxi(1, roundi(limit(t) / 8.0))
 func air_ok(t: int, ty: String, cnt: Dictionary) -> bool: return not ty in AIR or AIR.reduce(func(n, k): return n + cnt.get(k, 0), 0) < air_max(t)
@@ -84,7 +87,13 @@ func limit(t: int) -> int:
 	if b + f == 0: return 0
 	return maxi(1, roundi(g.S.start * b / float(g.sites[t].size()) + (g.S.size - g.S.start) * clampf((f - HOME) / GROW, 0, 1)))
 func flags(t: int) -> int: return g.points.filter(func(p): return p.owner == t).size()
-func income(t: int) -> float: return k() * (g.city.income(t) if g.city.on() else BASE + FLAG * g.bri.flow(t))
+func income(t: int) -> float: # supply a second, with and without progression
+	var v: float = k() * (g.city.income(t) if g.city.on() else BASE + FLAG * g.bri.flow(t)) if on() else g.S.size / 64.0 * (.5 + .04 * g.bri.flow(t))
+	return maxf(v, RESCUE) if g.S.mode == "capture" and flags(t) == 0 else v
+const SIZES := [1, 2, 4, 8, 16, 24, 32, 48, 64, 80, 96, 128, 160, 192, 256] # what the most units per side can be, in the menu and during a match
+func can_size() -> bool: return g.state != "menu" and not g.demo and not g.net.on and not g.hq.two and not g.S.mode in ["hunt", "sandbox"]
+func resize(n: int) -> void: # the most units per side, changed during a match: for both sides. Research prices, storage and income follow it (k). Nobody loses a unit
+	g.S.size = n; g.S.start = mini(g.S.start, n); for t in 2: g.sup[t] = minf(g.sup[t], storage()) if on() else g.sup[t]
 func bounty(e: Ent, t: int) -> int: # supply for the side that destroyed it
 	if not on() or e.extra or e.dom == "drone": return 0
 	if e.unit: return maxi(1, roundi((Map.meta.COST_OLD if e.gen == 0 else Map.meta.COST).get(e.type, 4) * PRIZE))
@@ -107,7 +116,7 @@ func strength(p: String) -> float: # of what the project gives, 1 = the average 
 	var id := ident(p); return Map.meta.POWER.get(WORKS.get(id, id), {}).get(land(p), 1.0)
 func cost(id: String, t := 0) -> int: var p := key(t, id); return ceili(snappedf(TREE[ident(p)][0] * clampf(pow(strength(p), SPREAD), LOW, HIGH), 5) * k())
 func compare(id: String) -> String: # for the player: how the three countries differ in this
-	var P: Dictionary = Map.meta.POWER.get(WORKS.get(id, id), {})
+	var P: Dictionary = Map.meta.POWER.get(WORKS.get(id, id), {}); var o: String = g.only(ident(id).left(-1)); if o != "": return "Only %s has it" % ("the US" if o == "us" else g.FAC[o].n)
 	if P.is_empty(): return "Shared by your whole side" if STRIKES.has(id) else "Equally strong in all three countries"
 	var s := ", ".join(P.keys().map(func(f): return "%s %d%%" % [g.FAC[f].n, roundi(P[f] * 100)])); return "Strength compared: %s. Stronger equipment costs more to research%s" % [s, ". Every country has to be researched by itself" if g.mixed(0) else ""]
 const TAG := {us = "US", cn = "China", ru = "Russia"}

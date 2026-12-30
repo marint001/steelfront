@@ -1,10 +1,11 @@
 extends RefCounted
-# Saved games: one manual save and two autosaves in user://. Missiles, shells and drones in the air are not kept.
+# Saved games in user://, none of them replaces another: "Save game" writes a new file every time (save_<date>), and every match has its own autosave (auto_<date>),
+# which only that match writes again. Loading a manual save starts a new autosave too. save, auto and auto_old are files from before 2026-12-30: they are
+# still listed and load. A file has a small head for the list (`head`), then everything. Missiles, shells and drones in the air are not kept.
 # Positions are stored in world metres. Missile hunt cannot be saved.
 const VER := 3 # 1: up to 0.9, research without countries; 2: 0.10 and 0.11, without units being built and the reserve. Both still load
-const SLOTS := {save = "Saved game", auto = "Autosave", auto_old = "Older autosave"}
 const EVERY := 300.0
-var g; var t := EVERY; var mine := false; var enabled := true # mine: the "auto" slot belongs to the match being played
+var g; var t := EVERY; var file := ""; var enabled := true # file: the autosave of the match being played, "" until there is one
 func setup(game) -> void: g = game
 func path(slot: String) -> String: return "user://%s.sav" % slot
 func can() -> bool: return not g.demo and not g.hq.two and not g.net.on and g.S.mode != "hunt" and g.state in ["play", "cmd", "spawn", "dead"]
@@ -15,30 +16,41 @@ func tick(dt: float) -> void:
 func autosave() -> void:
 	t = EVERY
 	if not enabled or not can(): return
-	if not mine and FileAccess.file_exists(path("auto")): DirAccess.rename_absolute(path("auto"), path("auto_old"))
-	mine = true
-	if write("auto"): g.hud.feed("Autosaved", 0, "", 0, "")
+	if file == "": file = fresh("auto")
+	if write(file): g.hud.feed("Autosaved", 0, "", 0, "")
 func finished() -> void: # the match is over, so its autosave is of no use
-	if enabled and mine: DirAccess.remove_absolute(path("auto"))
-	mine = false
+	if enabled and file != "": DirAccess.remove_absolute(path(file))
+	file = ""
+func manual() -> bool: return write(fresh("save")) # the button on the pause screen
+func fresh(kind: String) -> String: # a name that no file has yet
+	var n := kind + "_" + Time.get_datetime_string_from_system().replace("-", "").replace(":", "").replace("T", "_"); var s := n; var i := 2
+	while FileAccess.file_exists(path(s)): s = "%s_%d" % [n, i]; i += 1
+	return s
+func files() -> Array: # names of all saved games; tests use other names
+	var L := []
+	for f in DirAccess.get_files_at("user://"): if f.ends_with(".sav") and (f.begins_with("save_") or f.begins_with("auto_") or f in ["save.sav", "auto.sav"]): L.append(f.trim_suffix(".sav"))
+	return L
+func remove(slot: String) -> void: # the player deletes it in the list
+	if slot in files(): DirAccess.remove_absolute(path(slot))
+	if slot == file: file = ""
 func write(slot: String) -> bool: # through a temporary file, so a crash cannot leave half a save
 	var tmp := path(slot) + ".tmp"; var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null: return false
-	var good := f.store_var(pack()); f.close()
+	var d := pack(); var good := f.store_var({head = true, S = d.S, match_t = d.match_t, when = d.when, unix = d.unix, ver = d.ver}) and f.store_var(d); f.close()
 	return good and DirAccess.rename_absolute(tmp, path(slot)) == OK
-func read(slot: String) -> Dictionary:
+func read(slot: String, short := false) -> Dictionary: # short: only what the list needs
 	if not FileAccess.file_exists(path(slot)): return {}
 	var f := FileAccess.open(path(slot), FileAccess.READ)
 	if f == null: return {}
-	var d = f.get_var()
+	var d = f.get_var(); if d is Dictionary and d.has("head") and not short: d = f.get_var()
 	return d if d is Dictionary and d.get("ver", 0) in [1, 2, VER] else {}
 func list() -> Array: # [slot, title, details], newest first
 	var L := []
-	for s in SLOTS:
-		var d := read(s)
+	for s in files():
+		var d := read(s, true)
 		if d.is_empty(): continue
 		var m := int(d.match_t / 60); var F: Dictionary = g.FAC
-		L.append([s, SLOTS[s], "%s vs %s · %s · %s · %d h %02d min played · %s" % [F[d.S.fb].adj if F.has(d.S.fb) else "All arsenals", F[d.S.fr].adj if F.has(d.S.fr) else "all arsenals", {capture = "Capture points", destroy = "Destroy infrastructure", city = "City defence", sandbox = "Sandbox"}[d.S.mode], "commander" if d.S.role == "command" else "one unit", m / 60, m % 60, d.when], d.unix])
+		L.append([s, "Autosave" if s.begins_with("auto") else "Saved game", "%s vs %s · %s · %s · %d h %02d min played · %s" % [F[d.S.fb].adj if F.has(d.S.fb) else "All arsenals", F[d.S.fr].adj if F.has(d.S.fr) else "all arsenals", {capture = "Capture points", destroy = "Destroy infrastructure", city = "City defence", sandbox = "Sandbox"}[d.S.mode], "commander" if d.S.role == "command" else "one unit", m / 60, m % 60, d.when], d.unix])
 	L.sort_custom(func(a, b): return a[3] > b[3]); return L
 
 # ---------------- writing ----------------
@@ -79,7 +91,7 @@ func load_game(slot: String) -> bool:
 	var d := read(slot)
 	if d.is_empty(): return false
 	g.hud.netv.close(); for k in d.S: g.S[k] = d.S[k]
-	g.hq.two = false; g.fort.full = not d.has("forts") or d.forts.get("full", false); g.new_match(false, false); mine = slot == "auto"; t = EVERY; var n := 0; var S: Array = g.ents.duplicate(); var all := []
+	g.hq.two = false; g.fort.full = not d.has("forts") or d.forts.get("full", false); g.new_match(false, false); file = slot if slot.begins_with("auto") else ""; t = EVERY; var n := 0; var S: Array = g.ents.duplicate(); var all := []
 	for q in d.ents: # structures come first and in the same order as new_match builds them
 		if q is Array:
 			var s: Ent = S[n]; n += 1; s.hp = q[1]; all.append(s)

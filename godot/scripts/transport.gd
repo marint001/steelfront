@@ -16,7 +16,7 @@ func leave(u: Ent, k := 0, n := 1) -> bool:
 	if v == null: return false
 	for i in 8:
 		var a: float = v.yaw + PI + ((float(k) / (n - 1) - .5) * 2.6 if n > 1 else 0.0) + i * .8
-		var p: Vector3 = v.pos + Vector3(sin(a), 0, cos(a)) * (v.r + 3 + (4.0 if i > 3 else 0.0))
+		var p: Vector3 = v.pos + Vector3(sin(a), 0, cos(a)) * (v.r + 3 + (4.0 if i > 3 else 0.0) + (k % 3 * 3.0 if n > 12 else 0.0))
 		p.y = Map.stand(p)
 		if p.y <= .3 or (i < 7 and not g.col.room(p, .8)): continue
 		v.cargo.erase(u); u.in_v = null; u.pos = p; u.last = p; u.yaw = v.yaw; u.vy = 0; u.speed = 0; u.goal = Vector3.INF; u.gt = 0; g.sync(u, 0)
@@ -31,7 +31,7 @@ func unload_all(v: Ent, keep_player := false) -> int:
 			n += 1
 			if not v.ord.is_empty() and v.ord.tgt == null: u.ord = order_at(v.ord.x, v.ord.z); u.ord.stay = v.ord.stay
 	return n
-func squad_size(ty: String) -> int: return {uh60 = 7, apc = 8, cargo = 8}.get(ty, 3) # the usual number: the AI and everything that comes by itself
+func squad_size(ty: String) -> int: return {uh60 = 7, ch47 = 14, apc = 8, cargo = 8}.get(ty, 3) # the usual number: the AI and everything that comes by itself
 var men := {}  # how many soldiers the player wants in a new transport, by unit type: "Soldiers on board" on the deploy page and in the respawn window
 var lack := "" # what to tell the player when the last squad was not complete, "" when it was
 func most(ty: String) -> int: return int(g.udef(g.me, ty).get("seats", 0)) # seats of what the side builds now
