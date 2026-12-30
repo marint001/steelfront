@@ -10,7 +10,7 @@ const KEYS := [
 	["Fighting", [[KEY_E, "Third weapon"], [KEY_R, "Reload"], [KEY_F, "Flares"], [KEY_B, "Artillery sight"], [KEY_Z, "Shells land together, in the sight"], [KEY_Q, "Send allies"], [KEY_O, "List of units"], [KEY_F2, "Plan a missile attack"], [KEY_F3, "Drone raid"], [KEY_F6, "Strike plan"], [KEY_X, "Satellite recon"], [KEY_V, "Cruise missile salvo"]]],
 	["Camera and screens", [[KEY_T, "Missile camera"], [KEY_TAB, "Next missile. Commander: newest unit"], [KEY_Y, "Follow every shot. Commander: patrol"], [KEY_M, "Map"], [KEY_U, "Research"], [KEY_L, "Base defences"], [KEY_J, "Redeploy"], [KEY_H, "Show controls"], [KEY_F4, "Event log"], [KEY_N, "Mute"], [KEY_K, "Autopilot, Shift: go home. Commander: tanks shell"]]]]
 const FIXED := [KEY_DELETE, KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F1, KEY_F11, KEY_CTRL, KEY_ALT, KEY_META, KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_MINUS, KEY_EQUAL, KEY_BRACKETLEFT, KEY_BRACKETRIGHT]
-var g; var v := STD.duplicate(); var file := "user://settings.cfg"; var to := {}; var from := {}; var texts := {}; var box: PanelContainer; var body: VBoxContainer; var tab := "Graphics"; var wait := 0; var fps_l: Label; var fps_t := 0.0; var note := ""
+var g; var v := STD.duplicate(); var file := "user://settings.cfg"; var to := {}; var from := {}; var texts := {}; var box: PanelContainer; var body: VBoxContainer; var tab := "Graphics"; var wait := 0; var fps_l: Label; var fps_t := 0.0; var note := ""; var soft := -1
 func setup(game, read: bool) -> void:
 	g = game; process_mode = PROCESS_MODE_ALWAYS; std_keys()
 	if not read: file = "user://settings_test.cfg"
@@ -61,9 +61,10 @@ func apply() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if v.vsync else DisplayServer.VSYNC_DISABLED); Engine.max_fps = v.fps
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if v.scale < 100 else Viewport.SCALING_3D_MODE_BILINEAR; vp.scaling_3d_scale = v.scale / 100.0; vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X][v.aa]
 	g.sun.shadow_enabled = v.shadow > 0
-	if v.shadow > 0: var q: Array = SHADOW[v.shadow]; RenderingServer.directional_shadow_atlas_set_size(q[0], true); g.sun.directional_shadow_max_distance = q[1]; RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q[2]])
+	if v.shadow > 0: var q: Array = SHADOW[v.shadow]; RenderingServer.directional_shadow_atlas_set_size(q[0], true); g.sun.directional_shadow_max_distance = q[1]
+	if v.shadow > 0 and SHADOW[v.shadow][2] != soft: soft = SHADOW[v.shadow][2]; RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][soft]) # only a new value: every call makes the graphics card get all shaders ready again
 	g.env.ssao_enabled = v.fx; g.env.glow_enabled = v.fx; g.world.see(v.trees); if g.world.grass: g.world.grass.level(v.grass)
-	g.cam.fov = v.fov
+	g.cam.fov = v.fov; if g.wrm != null: g.wrm.check()
 	Native.use(v.cpp)
 	if Models.detail != v.detail / 100.0: Models.detail = v.detail / 100.0; for e in g.ents: if e.alive: Models.reach(e.m)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v.vol / 100.0, .0001))); g.fx.beeper.volume_db = linear_to_db(maxf(v.beep / 100.0, .0001)); fps_l.visible = v.show
@@ -145,4 +146,4 @@ func show_box() -> void:
 				var k: int = q[0]; var h := HBoxContainer.new(); col.add_child(h); var l: Label = g.hud._lab(q[1], 15, g.hud.INK); l.custom_minimum_size.x = 190; h.add_child(l)
 				var b: Button = g.hud._btn("..." if wait == k else nm(k), func(): wait = k; note = "Press the new key for \"%s\"" % q[1]; show_box(), wait == k); b.custom_minimum_size.x = 96; b.add_theme_font_size_override("font_size", 15); h.add_child(b)
 	var f := HBoxContainer.new(); c.add_child(f); f.add_child(g.hud._btn("Close", close, true)); f.add_child(g.hud._btn("Everything back to standard", _standard))
-	box.reset_size(); box.position = (g.hud.size - box.size) / 2
+	g.hud.fit(box) # the page with the keys is taller than a small screen

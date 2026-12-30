@@ -319,8 +319,11 @@ func _final(u: Ent, dt: float) -> void:
 	var c := T - h * maxf(D - (1100.0 if big(u.d) else 650.0), -600.0); c.y = gr + maxf(0, D - (1100.0 if big(u.d) else 650.0)) * SLOPE
 	var off := Vector3(u.pos.x - T.x, 0, u.pos.z - T.z); off -= h * off.dot(h); var want := gr + maxf(0, D) * SLOPE; var des := h * 420 - off; des.y = clampf((want - u.pos.y) * .9 - 420 * SLOPE * signf(maxf(0, D)), -110, 90) # back to the middle, down the slope
 	var side := Vector3.ZERO; if cv(b): side = (b.vel - h * b.vel.dot(h)) * 420.0 / maxf(40, u.speed); des += side # the landing deck is not in line with the ship: it moves sideways
-	if D > 2500: des = c - u.pos; if u.pos.y < Map.ghw(u.pos + u.vel * 3) + 60: des.y = absf(des.length()) * .2
-	if u.pos.y < gr + 5: des = h * 420 - off + side; des.y = -maxf(6.0, (u.pos.y - gr) * 7) # flare
+	if D > 2500:
+		des = c - u.pos; var flat := Vector3(des.x, 0, des.z); var nose := Vector3(u.fwd.x, 0, u.fwd.z).normalized(); var a := nose.signed_angle_to(flat, Vector3.UP); des.y = maxf(des.y, -.3 * flat.length())
+		if absf(a) > 1: des = nose.rotated(Vector3.UP, signf(a)) * flat.length() + Vector3(0, des.y, 0) # a turn to the side: the shortest way to the opposite direction would be a dive
+		if u.pos.y < Map.ghw(u.pos + u.vel * 3) + 60: des.y = absf(des.length()) * .2
+	if u.pos.y < gr + 5 and D < 900: des = h * 420 - off + side; des.y = -maxf(6.0, (u.pos.y - gr) * 7) # flare
 	glide(u, des.normalized(), lerpf(vr(u) * 1.02, u.d.minSpd * 1.25, clampf((D - 900) / 2500, 0, 1)), dt, 14.0)
 	if D < 900 and off.length() > (12.0 if cv(b) else 24.0): _again(u); return
 	if cv(b) and D < 8 and D > -60 and u.pos.y < gr + 4: u.pos.y = gr
@@ -427,13 +430,15 @@ func hint(u: Ent) -> Array: # [large, small] for the HUD
 	if on_strip(o.b, here(u)) and u.speed > 20 and u.throttle <= 0: return ["%d km/h" % (u.speed * 3.6), T.call("{S} brakes · {K} taxis to the hangar to rearm · {W} takes off again")]
 	if on_strip(o.b, here(u)): return ["%d of %d km/h" % [u.speed * 3.6, vr(u) * 3.6], T.call("Hold {W} to take off, keep it straight with {A} {D}")]
 	return ["Follow the yellow line to the runway" if not cv(o.b) else "Follow the yellow line to the launch position", T.call("{W} {S} throttle and brake · {A} {D} steer · {K} taxi and take off by itself")]
+func new_line() -> MeshInstance3D: # the painted way to the runway
+	var o := MeshInstance3D.new(); o.mesh = ImmediateMesh.new(); o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Color(1, .8, .15, .75); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.cull_mode = BaseMaterial3D.CULL_DISABLED; o.material_override = m; return o
 func show(dt: float) -> void: # the line on the ground, every frame
 	var u: Ent = g.player; var on: bool = g.state == "play" and u != null and u.alive and not u.op.is_empty() and u.gnd and u.op.st in ["park", "taxi"]
 	if not on:
 		if is_instance_valid(line): line.visible = false
 		return
 	if not is_instance_valid(line):
-		line = MeshInstance3D.new(); line.mesh = ImmediateMesh.new(); line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Color(1, .8, .15, .75); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.cull_mode = BaseMaterial3D.CULL_DISABLED; line.material_override = m; g.add_child(line)
+		line = new_line(); g.add_child(line)
 	var b: Ent = u.op.b; line.visible = true; line.transform = Transform3D(Basis(Vector3.UP, b.yaw), b.pos); line_t -= dt; if line_t > 0: return
 	line_t = .4; var keep := u.op.duplicate(); way_out(u); var P: PackedVector2Array = u.op.p; var tail: Vector2 = P[-1] + (Vector2(0, 90) if cv(b) else Vector2(dir(b) * 700, 0)); P.append(tail); if not keep.auto: u.op = keep
 	else: for q in ["p", "c", "k", "s", "i", "hold"]: if keep.has(q): u.op[q] = keep[q]

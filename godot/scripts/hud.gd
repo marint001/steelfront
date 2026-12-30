@@ -4,9 +4,9 @@ const BLUE := Color(.36, .65, 1); const RED := Color(1, .36, .3); const KH := Co
 const Keys := preload("res://scripts/keys.gd")
 var g; var font: Font; var bold: FontVariation; var map_tex: Texture2D; var span := 10000.0; var big := false; var help := false; var killer := ""; var block_fire := false
 var msg_t := 0.0; var msg_s := ""; var msg_c := INK; var feeds: Array = []; var menu: Control; var spawn_box: Control; var pause_box: Control; var end_box: Control; var end_l: Label; var end_t: VBoxContainer; var pause_t: VBoxContainer; var spawn_n: Label; var sm_t := 0.0; var lic_box: PanelContainer; var spawn_l: Label; var unit_grid: GridContainer; var kit_row: GridContainer; var smap: Control; var sv := {x = 0.0, z = 0.0, span = 0.0}
-var howto; var netv; var fort; var army; var plan; var raid; var flights; var strike; var intel; var evts; var fort_b: Button; var tech_box: PanelContainer; var tb := {}; var tech_l: Label; var tech_n: Label; var tech_a: Button; var tech_t := 0.0; var saves_box: PanelContainer; var save_b: Button; var tech_b: Button; var tech_c: Button
+var howto; var netv; var fort; var army; var plan; var raid; var flights; var strike; var intel; var evts; var fort_b: Button; var tech_box: PanelContainer; var tb := {}; var treev; var tech_t := 0.0; var saves_box: PanelContainer; var save_b: Button; var tech_b: Button
 func keys_changed() -> void: # buttons that show a key
-	tech_b.text = g.opt.t("Research  {U}"); tech_c.text = g.opt.t("Close  {U}"); fort_b.text = g.opt.t("Defences  {L}"); fort.keys_changed(); g.cmd.keys_changed()
+	tech_b.text = g.opt.t("Research  {U}"); treev.keys_changed(); fort_b.text = g.opt.t("Defences  {L}"); fort.keys_changed(); g.cmd.keys_changed()
 func kmh(u: Ent) -> int: return roundi(absf(u.speed if u.dom == "sea" or (u.dom == "ground" and u.kin != "inf") else u.vel.length()) * 3.6)
 func km(m: float) -> String: return "%d m" % roundi(m) if m < 1000 else "%.1f km" % (m / 1000) if m < 10000 else "%d km" % roundi(m / 1000)
 func setup(game) -> void:
@@ -352,12 +352,12 @@ func _draw() -> void:
 		if u.dom == "jet" and g.drn.fly == null: var c := proj(u.pos + u.fwd * 600); if c != Vector2.INF: draw_arc(c, 8, 0, TAU, 20, Color(.6, .95, .6), 2, true)
 	else:
 		_shot_panel(mid)
-	# a slim triangle on every missile that is tracking the player
+	# a triangle with three equal sides (owner) on every missile that is tracking the player
 	var inc: bool = false
 	for p in g.projs:
 		if p.tgt != u: continue
 		inc = true; var c = g.cam.unproject_position(p.pos) if not g.cam.is_position_behind(p.pos) else mid - (g.cam.unproject_position(p.pos) - mid).normalized() * 5000; var ang := 0.0; var q: Vector2 = c - mid; var l := maxf(absf(q.x) / (mid.x * .92), absf(q.y) / (mid.y * .86)); if l > 1: c = mid + q / l; ang = q.angle() + PI / 2
-		var tri := PackedVector2Array([Vector2(0, -19), Vector2(10, 12), Vector2(-10, 12), Vector2(0, -19)]); for i in 4: tri[i] = tri[i].rotated(ang) + c
+		var tri := PackedVector2Array(); for i in 4: tri.append(c + Vector2.from_angle(ang - PI / 2 + i * TAU / 3) * 20)
 		draw_polyline(tri, Color(0, 0, 0, .55), 3.6, true); draw_polyline(tri, Color(1, .23, .19), 1.8, true); tx(c + Vector2(0, 32), km(p.pos.distance_to(u.pos)), 14, Color(1, .45, .4), HORIZONTAL_ALIGNMENT_CENTER, 100)
 	var fpv_in := false
 	for e in g.drn.list: # attack drones coming for the player, once somebody has seen them
@@ -452,50 +452,13 @@ func _drone_panel(mid: Vector2) -> void: # picture and instruments of the drone 
 	if e.jam > 0: tx(Vector2(mid.x, mid.y - 120), "JAMMED · turn away", 26, RED, HORIZONTAL_ALIGNMENT_CENTER, 600)
 
 # ---------------- research and saved games ----------------
-func _tech() -> void:
-	tech_box = _box("Research"); var v: VBoxContainer = tech_box.get_child(0); v.custom_minimum_size.x = 960; v.add_theme_constant_override("separation", 5); v.get_child(0).add_theme_font_size_override("font_size", 30)
-	var h := HBoxContainer.new(); v.add_child(h); tech_l = _lab("", 16, INK); tech_l.size_flags_horizontal = SIZE_EXPAND_FILL; h.add_child(tech_l); tech_a = _btn("Choose for me", func(): g.tech.auto[0] = not g.tech.auto[0]; g.hq.ask("tech_auto", [g.tech.auto[0]]); tech_t = 0); tech_a.toggle_mode = true; h.add_child(tech_a); tech_c = _btn(g.opt.t("Close  {U}"), toggle_tech, true); h.add_child(tech_c); country(v, func(): tech_t = 0)
-	var cols := HBoxContainer.new(); cols.add_theme_constant_override("separation", 18); v.add_child(cols); var gr := GridContainer.new(); gr.columns = 3; gr.add_theme_constant_override("v_separation", 2); cols.add_child(gr); var dc := VBoxContainer.new(); cols.add_child(dc); dc.add_child(_lab("Drones", 14)); var fc := VBoxContainer.new(); cols.add_child(fc); fc.add_child(_lab("Base defences", 14))
-	for id in g.tech.WORKS: if not id in ["rds2", "sil1"]: _tech_btn(fc, id, 316)
-	for id in ["quad", "lite", "fpv2", "fiber", "hunter", "jam2", "dradar2", "kam2", "kamj2", "uav2", "uavl2", "usv2", "rds2"]: _tech_btn(dc, id, 316)
-	fc.add_child(_lab("More aircraft and carriers", 14)); for id in ["lfgt2", "hfgt2", "sbomb2", "awacs2", "aew2", "cv2"]: _tech_btn(fc, id, 316)
-	for t in ["", "Cold War", "Modern"]: gr.add_child(_lab(t, 14))
-	for ty in Map.meta.ORDER.slice(0, 11) + ["cas", "apc", "cargo", "snip", "scout", "lcu", "rboat"]:
-		var l := _lab(g.cmd.SHORT[ty], 15); l.custom_minimum_size.x = 84; gr.add_child(l)
-		for e in ["1", "2"]:
-			if g.tech.TREE.has(ty + e): _tech_btn(gr, ty + e, 316)
-			else: gr.add_child(_lab("", 14))
-	dc.add_child(_lab("Strikes, cruise missiles, guided shells", 14))
-	for id in ["rkt", "sat", "x", "v"]: _tech_btn(dc, id, 316)
-	for id in ["crz2", "sil1", "gsh2", "land2"]: _tech_btn(dc, id, 316)
-	tech_n = _lab("", 14); v.add_child(tech_n)
-func _tech_btn(par: Control, id: String, w: float) -> void:
-	var b := _btn("", func(): g.tech.toggle(id); tech_t = 0); par.add_theme_constant_override("v_separation" if par is GridContainer else "separation", 2); b.custom_minimum_size = Vector2(w, 33); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true; b.add_theme_font_size_override("font_size", 13); par.add_child(b); tb[id] = b
-	for s in ["normal", "hover", "pressed", "disabled"]: var q := _sb(Color(1, 1, 1, .2 if s == "hover" else .08), 6, 7); q.content_margin_top = 0; q.content_margin_bottom = 0; b.add_theme_stylebox_override(s, q)
-	b.add_theme_constant_override("line_spacing", -6)
-func _tech_refresh() -> void:
-	var T = g.tech; tech_l.text = "Supply %d of %d, +%.1f per second   ·   unit limit %d of %d%s" % [g.sup[0], T.storage(), T.income(0), T.limit(0), g.S.size, "" if T.air_max(0) > 999 else "   ·   combat aircraft: %d, more with modern ones" % T.air_max(0)]; tech_a.set_pressed_no_signal(T.auto[0])
-	var A: Array = T.active(0); var first: String = T.next(0); var most: int = 1 + g.fort.items().lab.most; var free: int = T.slots(0) - T.run[0].size(); var all: int = g.fort.labs(0, true); var W: Array = T.queue[0].filter(func(p): return T.run[0].has(p) and not A.has(p))
-	var cnt := func(L: Array, f: String) -> int: return L.filter(func(p): return T.land(p) == f).size()
-	for r in pickers: for b in r.get_children(): if tech_box.is_ancestor_of(b): var f: String = b.get_meta("f"); b.text = "%s · %d of %d done%s" % [g.FAC[f].n, cnt.call(T.done[0].keys(), f), cnt.call(T.all(0), f), " · %d running" % cnt.call(A, f) if cnt.call(A, f) > 0 else ""]
-	tech_n.text = "Running: %s\nProjects at once: %d of %d. %s   Click a project to queue it, with everything it needs. Click again to take it out." % ["   ·   ".join(A.map(func(p): return "%s %d%%" % [T.title(0, p), T.progress(0, p) * 100]) + W.map(func(p): return T.title(0, p) + " waits")) if not T.run[0].is_empty() else "nothing" if first == "" else "nothing yet, %s waits for %d supply" % [T.title(0, first), T.cost(first)], T.slots(0), most, "" if T.slots(0) == most else "Repair your research centre to continue the others." if g.fort.labs(0) < all and g.fort.jobs.all(func(j): return j.t != 0 or j.ty != "lab") else "A research centre is being built." if g.fort.labs(0) < all else g.opt.t("For one more, build a research centre at a base ({L}).")]
-	for ty in tb:
-		var id: String = T.key(0, ty); var b: Button = tb[ty]; var i: int = T.queue[0].find(id); var sd: Dictionary = T.unit_of(ty); b.tooltip_text = ("%s\n%s\n" % [sd.role, army.speed(sd)[1]] if not sd.is_empty() else "") + T.compare(ty); var s: String; var c := INK; var bg := Color(1, 1, 1, .08); b.disabled = T.done[0].has(id)
-		if b.disabled: s = "ready"; c = Color(.62, .9, .6); bg = Color(.3, .6, .3, .2)
-		elif T.run[0].has(id): s = "%d%%, %s left" % [T.progress(0, id) * 100, _mins(T.run[0][id])] if A.has(id) else "%d%%, waits for a research centre" % (T.progress(0, id) * 100); c = KH; bg = Color(.84, .78, .56, .24 if A.has(id) else .12)
-		else:
-			s = "%d supply, %s" % [T.cost(id), _mins(T.TREE[ty][1])]
-			if i >= 0: s = "waiting for %d supply" % T.cost(id) if id == first and free > 0 else "no. %d in line · %s" % [i + 1, s]; c = KH
-			elif not T.open(0, id): s += " · needs " + T.title(0, T.needs(0, id).filter(func(r): return not T.done[0].has(r))[0], T.STRIKES.has(id)); c = DIM
-		if not sd.is_empty(): s = "%s · %s" % [army.speed(sd)[0], s]
-		b.text = "%s\n%s" % [T.title(0, id, false), s]; b.add_theme_color_override("font_color", c); b.add_theme_color_override("font_disabled_color", c)
-		for q in ["normal", "disabled"]: b.get_theme_stylebox(q).bg_color = bg
+func _tech() -> void: treev = load("res://scripts/tech_view.gd").new(); treev.setup(self); tech_box = treev.box; tb = treev.tb # the window itself is in tech_view.gd
+func _tech_refresh() -> void: treev.refresh()
 func _mins(s: float) -> String: return "%d:%02d" % [int(s) / 60, int(s) % 60]
 func toggle_tech() -> void:
 	army.close(); plan.close(); raid.close(); flights.close(); strike.close(); evts.close()
 	if fort.box.visible: fort.toggle()
-	tech_box.visible = not tech_box.visible
-	if tech_box.visible: _pickers(); _tech_refresh(); tech_box.move_to_front(); fit(tech_box)
+	treev.toggle()
 	if g.state == "play": Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if tech_box.visible else Input.MOUSE_MODE_CAPTURED
 	elif g.state == "spawn": show_spawn()
 func show_saves() -> void:

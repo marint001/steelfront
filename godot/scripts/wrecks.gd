@@ -52,8 +52,7 @@ func ruin(e: Ent) -> Array: # buildings break off at a jagged height, with rubbl
 		var q := v[randi() % v.size()]; if q.y > 1.4: at.append(q)
 		if at.size() >= most: break
 	if at.is_empty(): return []
-	if Models.rubble == null: var b := BoxMesh.new(); var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.roughness = 1.0; b.material = m; Models.rubble = b
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = Models.rubble; mm.instance_count = at.size()
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = Models.brick(); mm.instance_count = at.size()
 	for i in at.size():
 		var s := pow(randf(), 2.2) * 1.9 + .25; var c := randf_range(.07, .3); var q: Vector3 = at[i]
 		mm.set_instance_transform(i, Transform3D(Basis.from_euler(g.fx.rv(3)).scaled_local(Vector3(s, s * randf_range(.25, .6), s * randf_range(.4, 1))), Vector3(q.x + randf_range(-1.6, 1.6), randf_range(0, .5), q.z + randf_range(-1.6, 1.6)))); mm.set_instance_color(i, Color(c, c * .95, c * .87))

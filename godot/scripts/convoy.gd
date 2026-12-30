@@ -46,7 +46,7 @@ func near(u: Ent, dt: float) -> void: # helicopters, boats and vehicles: moves u
 	u.routed = false
 func jet(u: Ent) -> Vector3: # where a fighter steers with nothing to shoot at, and u.throttle
 	var v: Ent = u.ord.esc; u.ord.x = v.pos.x + Map.ox; u.ord.z = v.pos.z + Map.oz; u.goal = v.pos; u.gt = 30
-	if v.gnd and v.speed < 5 and u.op.is_empty() and g.ops.home(u): return u.fwd # both land
+	if waits(u) and v.speed < 5 and u.op.is_empty() and g.ops.home(u): return u.fwd # both land; while it queues for the runway to take off, the escort circles
 	var k := maxi(0, rank(u)); var s := 1.0 if k % 2 == 0 else -1.0; var q := Vector3(v.pos.x - u.pos.x, 0, v.pos.z - u.pos.z); var up: float = maxf(v.pos.y + 90, Map.ghw(u.pos) + 350) - u.pos.y
 	if v.gnd or v.speed < u.d.minSpd * 1.15: # it cannot fly that slowly: circles around it
 		var r := 1400.0 + 250 * k; var d := q.length(); var a := q.normalized(); var tan_ := Vector3(a.z, 0, -a.x) * s; var des := (tan_ + a * clampf((d - r) / 500, -1, 3)).normalized(); des.y = clampf(up / 600, -.3, .4); u.throttle = .35 if d < r * 3 else .9; return des.normalized()

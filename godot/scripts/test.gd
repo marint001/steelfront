@@ -36,6 +36,8 @@ func run(game) -> void:
 	g.opt.v.cpp = not "--gdscript" in OS.get_cmdline_user_args(); Native.use(g.opt.v.cpp) # --gdscript: without the C++ library
 	await frames(60)
 	if part in ["all", "native"]: await native()
+	if part in ["all", "tree"]: await tree()
+	if part == "warm": await warm() # measures milliseconds, alone
 	if part in ["all", "core"]: await core()
 	if part in ["all", "wishes"]: await wishes()
 	if part in ["all", "yard"]: await yard()
@@ -223,7 +225,7 @@ func _board_speed() -> void:
 	A.toggle("new"); await frames(3)
 	for k in ["hmv", "lfgt"]: A.pick = k; A.t = 0.0; await frames(30); ok("deploy page: " + k, A.tip.text.contains("km/h") and Rect2(Vector2.ZERO, g.hud.size).encloses(A.box.get_global_rect()), "%s %s" % [A.tip.text, A.box.get_global_rect()]); await snap("board_deploy_" + k)
 	A.close(); var S := _squad(c + Vector3(30, 0, 60), 2); g.step(.05); C.sel = S; A.toggle("units"); await frames(3); A.vc = Vector2(v.pos.x + Map.ox, v.pos.z + Map.oz); A.span = 8000.0; var q: Array = A.aimed(Vector2(A.MAP, A.MAP) / 2); ok("a click on a truck in the list's map", q.size() > 3 and q[3] == v, str(q[2])); A._send(Vector2(A.MAP, A.MAP) / 2); ok("orders them in", v.job.has("seat"), A.said); A.close()
-	g.S.prog = true; g.start(); await frames(5); g.hud.toggle_tech(); await frames(20); ok("research page", "km/h" in g.hud.tb.tank2.text and "Speed:" in g.hud.tb.tank2.tooltip_text and not "km/h" in g.hud.tb.x.text, g.hud.tb.tank2.text.replace("\n", " / ")); ok("fits", Rect2(Vector2.ZERO, g.hud.size).encloses(g.hud.tech_box.get_global_rect())); await snap("board_research"); g.hud.toggle_tech()
+	g.S.prog = true; g.start(); await frames(5); g.hud.toggle_tech(); await frames(20); ok("research page", "km/h" in g.hud.treev.lab.tank2[2].text and "Speed:" in g.hud.tb.tank2.tooltip_text and not "km/h" in g.hud.treev.lab.x[2].text, g.hud.treev.lab.tank2[2].text); ok("fits", Rect2(Vector2.ZERO, g.hud.size).encloses(g.hud.tech_box.get_global_rect())); await snap("board_research"); g.hud.toggle_tech()
 	g.S.prog = false; g.S.role = "fight"; g.start(); await frames(20); ok("respawn page", g.hud.unit_grid.get_children().filter(func(b): return b is Button).size() == g.ORDER.size() and g.hud.unit_grid.get_children().all(func(b): return not b is Button or "km/h" in b.text), g.hud.unit_grid.get_child(1).text.replace("\n", " / ")); await snap("board_spawn")
 func transport() -> void:
 	g.S.size = 32; g.S.role = "fight"; g.hud.menu.hide(); g.start(); await frames(5); g.spawn_sel = at("Aranyaprathet")
@@ -1902,7 +1904,7 @@ func _flights(k: int) -> void:
 		_give("trip_set", [1, [[[false, g.points.find(bo), false, 1, 0.0], [false, g.points.find(pl), false, 2, 0.0]], 2, true, 0, 2]]); ok("he can change it", R.runs[0].stops.size() == 2 and R.runs[0].home); ok("nothing of others", _give("trip", [[_heli(bt, 1)[0].id], sp]) == false)
 		var a: float = await _fly(1500, func(): return bo.owner == 1); ok("Bo Rai is taken for Red", a > 0, "%.0f s" % a); ok("his messages", _said("Bo Rai is ours") or _said("off to Bo Rai")); _give("trip_stop", [1]); ok("and stops it", R.runs.is_empty())
 func sets() -> void: # ready-made sets of defences, scripts/fort_sets.gd: what they contain, places, too little supply, a flag that is taken or lost, saving
-	g.S.prog = true; g.S.size = 64; g.S.start = 10; g.S.mode = "capture"; g.S.role = "command"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); await frames(10); quiet(); g.set_process(false); g.cmd.set_auto(0); var F = g.fort; var T = g.tech; var Q = F.sets; var V = g.hud.fort; F.auto = [false, false]; T.auto = [false, false]
+	g.S.prog = true; g.S.size = 64; g.S.start = 10; g.S.mode = "capture"; g.S.role = "command"; g.S.fb = "us"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); await frames(10); quiet(); g.S.size = 64; g.set_process(false); g.cmd.set_auto(0); var F = g.fort; var T = g.tech; var Q = F.sets; var V = g.hud.fort; F.auto = [false, false]; T.auto = [false, false]
 	var free: Array = g.points.filter(func(p): return g.sites[0].all(func(s): return Vector2(s.x - p.x, s.z - p.z).length() > 4000)); var P: Dictionary = free[0]; P.owner = 0; var S: Dictionary = Q.place(0, P.n, true); ok("a flag far from the bases", S.n == P.n and Q.place(1, P.n, true).is_empty())
 	var types := func(L: Array) -> Array: var r := L.duplicate(); r.sort(); return r
 	ok("only machine guns without research", types.call(Q.bill(0, "quick", S).L) == ["mgp", "mgp"] and Q.bill(0, "quick", S).no == ["atgun", "aaa", "wtow"], str(Q.bill(0, "quick", S)))
@@ -1937,7 +1939,7 @@ func sets() -> void: # ready-made sets of defences, scripts/fort_sets.gd: what t
 	var P2: Dictionary = g.points.filter(func(p): return p.owner != 0 and p.n != P.n and g.sites[0].all(func(s): return Vector2(s.x - p.x, s.z - p.z).length() > 4000))[0]; g.sup[0] = 0.0; Q.update(1.01); ok("nothing for flags we have", Q.waits(0).is_empty()); P2.owner = 0; Q.update(1.01); ok("a taken flag gets its set", Q.waits(0).size() == 6 and Q.waits(0).all(func(q): return q.n == P2.n), str(Q.waits(0).map(func(q): return [q.n, q.ty])))
 	P2.owner = 1; Q.update(1.01); ok("gone with the flag", Q.waits(0).is_empty())
 	# an order of the other commander
-	P2.owner = 1; g.hq.two = true; ok("not at a flag of the other side", int(g.hq.run(1, {n = "fort_set", a = ["quick", P.n, true]})) == 0); var r = g.hq.run(1, {n = "fort_set", a = ["quick", P2.n, true]}); ok("the second commander orders for Red", int(r) == Q.waits(1).size() and int(r) > 0 and Q.waits(0).is_empty(), str(r)); g.hq.two = false; Q.clear()
+	P2.owner = 1; g.hq.two = true; g.hq.begin(); ok("not at a flag of the other side", int(g.hq.run(1, {n = "fort_set", a = ["quick", P.n, true]})) == 0); var r = g.hq.run(1, {n = "fort_set", a = ["quick", P2.n, true]}); ok("the second commander orders for Red", int(r) == Q.waits(1).size() and int(r) > 0 and Q.waits(0).is_empty(), str(r)); g.hq.two = false; Q.clear()
 func strike() -> void: # strike plans, scripts/strike.gd. Cases can run at the same time: 0 the window and a whole strike with escorts, 1 saving, orders, calling off, planes that are ready, 2 a second commander
 	var C := _case(); for k in 3: if C in [-1, k]: await _strike(k)
 func _strike(k: int) -> void:
@@ -5370,7 +5372,7 @@ func _asked() -> void: # the PC of the second commander sends the orders of its 
 		art = func(): C.armed = "art"; C._strike(far), air = func(): C.armed = "air"; C._strike(far), spy = func(): C.armed = "spy"; C._strike(far), lift = func(): C.armed = "lift"; C._lift(far), strike = func(): C.armed = "x"; C._strike(far), buy = func(): C.buy("hmv", P), reserve = func(): C.reserve("hmv"), cancel = func(): g.yard.cancel(0, "hmv", "us"),
 		retire = func(): g.ros.retire(C.sel), upgrade = func(): g.ros.upgrade(C.sel), radar = func(): g.eye_.buy(C.sel), atm = func(): g.ext.buy(C.sel), gsh = func(): g.ext.load_(C.sel), tech = func(): g.tech.toggle(id), fort = func(): g.fort.start(0, "aaa", q.x, q.y), plan = func(): g.pln.add(far.x, far.y); g.pln.launch(), plan_stop = g.pln.cancel,
 		sail = func(): C.sail(boat), escort = func(): C.sel = [u, i, boat]; C.escort(), raid = func(): g.raid.add(far.x, far.y); g.raid.begin(), raid_stop = g.raid.halt, fort_stop = func(): g.fort.cancel({x = q.x, z = q.y, t = 0}), fort_sell = func(): g.fort.sell(post),
-		reinf = func(): C.bt.reinf.pressed.emit(), tech_auto = func(): g.hud.tech_a.pressed.emit(), fort_auto = func(): g.hud.fort.auto_b.pressed.emit()}
+		reinf = func(): C.bt.reinf.pressed.emit(), tech_auto = func(): g.hud.treev.auto_b.pressed.emit(), fort_auto = func(): g.hud.fort.auto_b.pressed.emit()}
 	var bad := []
 	for n in press: C.sel = [u, i, gun]; sent.clear(); press[n].call(); if sent.size() != 1 or sent[0].n != n or not sent[0].sel.has(u.id): bad.append("%s: %s" % [n, sent])
 	ok("%d buttons send their order" % press.size(), bad.is_empty(), str(bad)); ok("and nothing happens here", u.ord.is_empty() and u.alive and g.sup[0] == s0 and g.yard.jobs[0].is_empty() and g.fort.jobs.is_empty() and g.tech.queue[0].is_empty() and g.mis.jobs.is_empty() and g.recon[0].t <= 0 and g.pln.jobs.is_empty() and post.alive and truck.ord.is_empty() and boat.cargo.is_empty())
@@ -5682,3 +5684,63 @@ func _wish_list(w: Vector2) -> void: # many missiles in the air: a list to pick 
 	await frames(3); var m = g.hud.mm; ok("a small map in the missile view", m.visible and m.get_rect().size.x == 240 and g.hud.mm_c.distance_to(Vector2(g.shot.p.pos.x + Map.ox, g.shot.p.pos.z + Map.oz)) < 50, str(m.get_rect())); ok("with the target on it", X.way(g.shot.p) < g.hud.mm_s / 2, "%.0f m, %.0f wide" % [X.way(g.shot.p), g.hud.mm_s])
 	var s0: float = X.span(); var d0: float = g.shot.d; await _wheel(X.frame(g.hud.size).get_center()); ok("the wheel over it zooms only the map", X.span() < s0 and g.shot.d == d0, "%.0f to %.0f" % [s0, X.span()]); await _wheel(g.hud.size / 2); ok("elsewhere the camera", g.shot.d < d0, "%.1f, %.1f" % [d0, g.shot.d]); g._keydown(KEY_BRACKETLEFT); ok("and with the keys", is_equal_approx(X.span(), s0) or X.span() > s0 * .9)
 	g._keydown(KEY_TAB); ok("Tab goes on as before", g.shot != null); g.shot = null; await frames(2); ok("the map is gone", not m.visible)
+
+# ---------------- shaders that are made ready at the start (warm.gd) ----------------
+func warm() -> void: # what is still made ready in the middle of a battle, and how late that picture is. Alone. --plain: without the warm-up, to compare. For a cold card start it with APPDATA and LOCALAPPDATA set to an empty folder
+	var plain := "--plain" in OS.get_cmdline_user_args(); var W = g.wrm; print("SIM at the menu ", W.count(), " (canvas, mesh, surface, draw, specialization)")
+	if not plain:
+		W.begin(); await frames(3); ok("cover over everything", W.visible and W.on); await snap("warm_cover"); while W.on: await frames(1)
+		await snap("warm_menu"); ok("cover gone again", not W.visible and W.key == W.looks()); ok("nothing left at the camera", g.cam.get_children().all(func(n): return n.is_queued_for_deletion() or n is Camera3D)); print("SIM warm-up %.2f s, %d shaders, now %s" % [W.took, W.made, W.count()])
+		var was: int = g.opt.v.aa; g.opt.v.aa = 2; g.opt.apply(); ok("again when a setting needs it", W.on); g.opt.v.aa = was; g.opt.apply(); await frames(2); while W.on: await frames(1)
+		ok("and back", W.key == W.looks()); var n: Array = W.count(); g.opt.v.beep = 40; g.opt.apply(); await frames(10); ok("not for other settings", not W.on and W.count() == n, "%s %s" % [n, W.count()])
+	g.opt.v.merge({vsync = false, fps = 0}, true); g.opt.apply(); g.S.prog = false; g.S.size = 32; g.S.start = 32; g.S.role = "command"; g.S.mode = "capture"; g.S.fb = "us"; g.S.fr = "ru"; g.S.side = "th"; seed(5); g.hud.menu.hide(); g.start(); await frames(60)
+	var f: Dictionary = g.points.filter(func(p): return p.n == "Aranyaprathet")[0]; g.cmd.look(f.x, f.z, 120); await frames(200); print("SIM camera at a flag ", W.count()); var c := Map.local(f.x, f.z, 0.0); var late := []
+	var watch := func(n: String, act: Callable, k: int) -> void:
+		var s := []; for i in 30: var t := Time.get_ticks_usec(); await get_tree().process_frame; s.append((Time.get_ticks_usec() - t) / 1000.0)
+		s.sort(); var a: Array = W.count(); var t1 := Time.get_ticks_usec(); act.call(); var own := (Time.get_ticks_usec() - t1) / 1000.0; var top := 0.0
+		for i in k: var t := Time.get_ticks_usec(); await get_tree().process_frame; top = maxf(top, (Time.get_ticks_usec() - t) / 1000.0)
+		var b: Array = W.count(); var d := range(5).map(func(i): return b[i] - a[i]); if d[1] + d[2] + d[3] > 0: late.append(n)
+		print("SIM %-34s usual %.1f ms, script %.1f ms, longest picture %.1f ms, new shaders %s" % [n, s[15], own, top, d])
+	var i0 := [0]; var at_ := func() -> Vector3: i0[0] += 1; var p := c + Vector3(-60 + i0[0] * 9, 0, 40); p.y = Map.gh(p); return p
+	for again in 2:
+		print("SIM --- time %d" % (again + 1)); var L := []
+		for q in [["tank", 0], ["tank", 1], ["heli", 0], ["jet", 1], ["ship", 0]]: await watch.call("new %s, side %d" % q, func(): var u: Ent = g.make_unit(q[0], q[1], at_.call(), 0.0); u.extra = true; g.live.append(u); L.append(u), 25)
+		await watch.call("shell hits the ground", func(): g.fx.boom(at_.call(), 3.0), 25)
+		await watch.call("a missile flies", func(): var n: Node3D = g._pnode("aim120"); n.position = at_.call() + Vector3(0, 20, 0), 25)
+		await watch.call("a tank is destroyed", func(): g.kill(L[0], null), 40)
+		await watch.call("a helicopter is destroyed", func(): g.kill(L[2], null), 40)
+		var A: Dictionary = g.sites[0].filter(func(s): return s.structs.any(func(e): return e.type == "air"))[0]; g.cmd.look(A.x, A.z, 200); await frames(90)
+		await watch.call("a building is damaged", func(): var e: Ent = A.structs.filter(func(e): return e.alive and not e.aux)[0]; g.damage(e, e.d.hp * .1, null, e.pos, g.W.values().filter(func(w): return w.k == "bomb")[0]), 40)
+		await watch.call("a building is destroyed", func(): g.kill(A.structs.filter(func(e): return e.alive and not e.aux)[0], null), 40)
+		var T: Vector2 = g.world.temple.spot(Map.meta.TEMPLES[0]); await watch.call("camera jumps to a temple", func(): g.cmd.look(T.x, T.y, 200), 90)
+		await watch.call("camera jumps to the sea", func(): g.cmd.look(-60000, Map.hs - 90000, 200), 90)
+		await watch.call("back to the flag", func(): g.cmd.look(f.x, f.z, 120), 90)
+	if not plain: ok("nothing is made ready in the middle of a battle", late.is_empty(), ", ".join(late))
+
+# ---------------- the research window (tech_view.gd) ----------------
+func tree() -> void: # every project has its place, lines go to the right or down, and every page can be read
+	g.S.role = "command"; g.S.prog = true; g.S.mode = "capture"; g.S.fb = "mix"; g.S.fr = "ru"; g.hud.menu.hide(); g.start(); await frames(5); var V = g.hud.treev; var T = g.tech; var all := []; var bad := []
+	for p in V.PAGES:
+		var cells := {}
+		for id in V.PAGES[p]:
+			all.append(id); var q: Array = V.PAGES[p][id]; if cells.has(q) or q[0] > 3 or q[1] >= V.ROWS: bad.append(id)
+			cells[q] = id
+		for q in V.lines(p): # nothing in the way between the two
+			var a: Array = V.PAGES[p][q[0]]; var b: Array = V.PAGES[p][q[1]]; if not (a[0] < b[0] or (a[0] == b[0] and b[1] == a[1] + 2 and not cells.has([a[0], a[1] + 1]))): bad.append(q)
+			for x in range(a[0] + 1, b[0]): if cells.has([x, a[1]]): bad.append(q)
+	ok("every project is on a page, once", all.size() == T.TREE.size() and T.TREE.keys().all(func(id): return all.count(id) == 1), "%d of %d, missing %s" % [all.size(), T.TREE.size(), T.TREE.keys().filter(func(id): return not id in all)]); ok("places and lines", bad.is_empty(), str(bad))
+	g.view[0] = "us"; T.add(0, "mlrs2"); T.add(0, "fpv2"); g.sup[0] = 600.0; T.update(.05); for i in 40: T.update(1.0)
+	g.hud.toggle_tech(); ok("opens where something is running", V.page == V.page_of(T.ident(T.active(0)[0])), V.page); await frames(4); var short := []
+	for f in g.FACS: for p in V.PAGES:
+		g.view[0] = f; g.hud._pickers(); V.go(p); await frames(2)
+		for id in V.PAGES[p]: for i in [0, 2, 3]: var l: Label = V.lab[id][i]; if l.visible and l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x > l.size.x + 1: short.append("%s %s: %s" % [f, id, l.text])
+		if f == "us": await snap("tree_" + p.to_lower())
+	ok("the lines of a card fit into it", V.PAGES.keys().all(func(p): return V.PAGES[p].keys().all(func(id): return V.lab[id][0].get_parent().get_parent().get_combined_minimum_size().y <= V.H)), str(V.lab.bomber2[0].get_parent().get_parent().get_combined_minimum_size())); ok("no name is cut off", short.is_empty(), "%d: %s" % [short.size(), " | ".join(short.slice(0, 14))]); ok("fits", Rect2(Vector2.ZERO, g.hud.size).encloses(g.hud.tech_box.get_rect()) and g.hud.tech_box.scale.x > .9, "%s scale %.2f" % [g.hud.tech_box.get_rect(), g.hud.tech_box.scale.x])
+	g.view[0] = "us"; g.hud._pickers(); V.go("Air"); V.tb.bomber2.mouse_entered.emit(); await frames(3); ok("the way to a project is marked", V._wanted().has("uh601") and V._wanted().has("jet2")); await snap("tree_way"); V.tb.bomber2.mouse_exited.emit()
+	ok("says what it needs first", "Needs first" in V.tb.bomber2.tooltip_text, V.tb.bomber2.tooltip_text.replace("\n", " / ")); V.tb.bomber2.pressed.emit(); ok("a click queues it with everything", T.queue[0].has("us:bomber2") and T.queue[0].has("us:jet1")); V.tb.bomber2.pressed.emit(); ok("again: out", not T.queue[0].has("us:bomber2"))
+	V.tabs.Strikes.pressed.emit(); await frames(2); ok("tabs", V.tb.rkt.visible and not V.tb.jet1.visible); g.hud.toggle_tech(); var top := 0.0; var pic := 0.0; g.opt.v.merge({vsync = false, fps = 0}, true); g.opt.apply()
+	for i in 6:
+		await frames(8); var t := Time.get_ticks_usec(); g.hud.toggle_tech(); var own := (Time.get_ticks_usec() - t) / 1000.0; for k in 3: var t1 := Time.get_ticks_usec(); await get_tree().process_frame; pic = maxf(pic, (Time.get_ticks_usec() - t1) / 1000.0)
+		top = maxf(top, own); g.hud.toggle_tech()
+	print("SIM opening the window: script %.1f ms, longest picture %.1f ms" % [top, pic])
+	g.S.fb = "us"; g.S.prog = true; g.start(); await frames(5); g.hud.toggle_tech(); await frames(4); await snap("tree_one"); ok("fits with one country", Rect2(Vector2.ZERO, g.hud.size).encloses(g.hud.tech_box.get_rect()) and g.hud.tech_box.scale.x > .9, "%s scale %.2f" % [g.hud.tech_box.get_rect(), g.hud.tech_box.scale.x]); g.hud.toggle_tech(); g.S.prog = false

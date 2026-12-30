@@ -206,7 +206,7 @@ const PAGES := {
 "As one unit in a match without research you do not need supply."],
 "Bases, research": [
 "# Research (Capture points with a small force)",
-"{U} opens the research window. You start with old equipment and choose what comes next. Projects cost supply and take a few minutes.",
+"{U} opens the research window. You start with old equipment and choose what comes next. Projects cost supply and take a few minutes. A line leads from what is needed to what it opens. Click a project to queue it with everything it needs, hold the mouse over it to see the way.",
 "As one unit you also have your own points. You get them for destroyed enemies and for flags you take yourself. Better vehicles cost points.",
 "# Base defences",
 "{L} opens the defences window. Research a gun or a missile first, then buy it and place it at a base, a flag or a bridge: green on the map means it fits, red means something is in the way. A red line shows what a defence is shooting at. <Condition> lists health and ammunition of all of them. <Left click> one of your defences on the ground or on the map to see what it is, its range, health and ammunition.",

@@ -49,6 +49,9 @@ func hurt(m: Dictionary, hits: Array) -> void:
 	var a := PackedVector4Array(); for h in hits.slice(0, 24): a.append(Vector4(h.x, h.y, h.z, 0.0 if h.run else h.r)) # a runway gets a crater of its own
 	var n := a.size(); a.resize(24); m.hurt.set_shader_parameter("hits", a); m.hurt.set_shader_parameter("n_hits", n)
 	for q in m.skin: q.material_override = m.hurt
+func brick() -> Mesh: # a piece of a broken house, coloured one by one in a MultiMesh
+	if rubble == null: var b := BoxMesh.new(); var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.roughness = 1.0; b.material = m; rubble = b
+	return rubble
 # burnt out, see wrecks.gd. tyres: they burn off the rims; cut: buildings break off around this height
 func burn(tyres: bool, dent: float, holes: float, cut := 1e6) -> ShaderMaterial:
 	var key: Array = [tyres, dent, holes, roundi(cut), randi() % 4]

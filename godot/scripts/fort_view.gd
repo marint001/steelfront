@@ -14,7 +14,7 @@ func setup(hud) -> void:
 	var r := VBoxContainer.new(); r.custom_minimum_size.x = 700; r.add_theme_constant_override("separation", 5); row.add_child(r)
 	list = GridContainer.new(); list.columns = 5; r.add_child(list); h.country(r, func(): t = 0)
 	var sr := HBoxContainer.new(); r.add_child(sr)
-	for key in g.fort.sets.SETS: set_b[key] = _small(sr, 196, func(): _set(key))
+	for key in g.fort.sets.SETS: set_b[key] = _small(sr, 196, func(): order_set(key))
 	each_b = _small(sr, 190, _each); each_b.tooltip_text = "Orders this set by itself for every flag you take from now on. Click to change it"
 	stop_b = _small(sr, 106, func(): g.fort.sets.stop(0); t = 0); stop_b.tooltip_text = "Takes everything off the waiting list that is not being built yet, at all places. It has cost nothing so far"
 	gr = GridContainer.new(); gr.columns = 2; r.add_child(gr)
@@ -25,7 +25,7 @@ func setup(hud) -> void:
 	sel_l = h._lab("", 15, h.INK); sel_l.custom_minimum_size = Vector2(640, 22); sel_l.clip_text = true; r.add_child(sel_l); acts = HBoxContainer.new(); acts.custom_minimum_size.y = 34; r.add_child(acts)
 	hint = h._lab("", 14); hint.custom_minimum_size = Vector2(640, 40); hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; r.add_child(hint); keys_changed()
 func _small(to: Control, w: float, f: Callable) -> Button: var b: Button = h._btn("", f); b.custom_minimum_size.x = w; b.clip_text = true; b.add_theme_font_size_override("font_size", 14); to.add_child(b); return b
-func _set(key: String) -> void: # orders a whole set for the place in view
+func order_set(key: String) -> void: # orders a whole set for the place in view
 	var T = g.fort.sets; if S.is_empty(): return
 	var B: Dictionary = T.bill(0, key, S); t = 0; armed = ""
 	if B.L.is_empty(): h.msg(_why(B), BAD); return

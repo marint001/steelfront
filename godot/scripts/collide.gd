@@ -134,8 +134,7 @@ func update(dt: float) -> void:
 func _lay(X: Transform3D, a: float, k: float) -> Transform3D: # a tree on its way down in direction a, k from 0 to 1
 	return Transform3D(Basis(Vector3(cos(a), 0, -sin(a)), k * 1.5) * X.basis, X.origin + Vector3(0, .15 * k, 0))
 func _heap(n: Node3D, X: Transform3D, i: int) -> void: # what is left of a house: broken walls around a heap of rubble
-	if Models.rubble == null: var b := BoxMesh.new(); var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.roughness = 1.0; b.material = m; Models.rubble = b
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = Models.rubble; mm.instance_count = 78; var r := RandomNumberGenerator.new(); r.seed = i + 1; var w := X.basis.x.length(); var d := X.basis.z.length(); var B := X.basis.orthonormalized()
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = Models.brick(); mm.instance_count = 78; var r := RandomNumberGenerator.new(); r.seed = i + 1; var w := X.basis.x.length(); var d := X.basis.z.length(); var B := X.basis.orthonormalized()
 	for k in 78:
 		var p: Vector3; var s: Vector3; var e := B; var c := r.randf_range(.3, .55)
 		if k < 28: # the walls, side by side

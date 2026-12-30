@@ -95,11 +95,13 @@ func _show(q: Dictionary) -> void: # the broken walls and the blocks that lie ar
 		for n in 4:
 			var f := func(s: int) -> float: return fposmod(sin(k * 12.99 + n * 78.23 + s * 37.7) * 43758.5, 1.0)
 			X.append([Transform3D(Basis.from_euler(Vector3(f.call(1) - .5, f.call(2) * 6, f.call(3) - .5)) * Basis.from_scale(Vector3(.5 + f.call(4) * .9, .35 + f.call(5) * .4, .4 + f.call(6) * .6)), Vector3(q.x0 + (k % int(q.nx) + .5 + (f.call(7) - .5) * 2.4) * CELL, .15 + f.call(8) * .35, q.z0 + (k / int(q.nx) + .5 + (f.call(9) - .5) * 2.4) * CELL)), STONE[STONE.keys()[q.what[k] - 1]] * (.85 + .3 * f.call(10))])
-	if block == null: # a stone for the stone shader
-		var a := BoxMesh.new().get_mesh_arrays(); var n: int = a[Mesh.ARRAY_VERTEX].size(); var u := PackedVector2Array(); u.resize(n); u.fill(Vector2(1.5, 2)); a[Mesh.ARRAY_TEX_UV] = u; a[Mesh.ARRAY_TANGENT] = null; var c := PackedColorArray(); c.resize(n); c.fill(Color.WHITE); a[Mesh.ARRAY_COLOR] = c; block = ArrayMesh.new(); block.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = block; mm.instance_count = X.size(); for i in X.size(): mm.set_instance_transform(i, X[i][0]); mm.set_instance_color(i, X[i][1])
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = stone_block(); mm.instance_count = X.size(); for i in X.size(): mm.set_instance_transform(i, X[i][0]); mm.set_instance_color(i, X[i][1])
 	q.rub = MultiMeshInstance3D.new(); q.rub.multimesh = mm; q.rub.material_override = mat; q.rub.position = Vector3(q.x, q.y, q.z); q.rub.rotation.y = q.yaw; q.rub.visibility_range_end = 1500; add_child(q.rub)
 	if q.k == "naga": for o in q.n: o.set_instance_shader_parameter("tint", TINT[q.stone])
+func stone_block() -> ArrayMesh: # a stone for the stone shader
+	if block == null:
+		var a := BoxMesh.new().get_mesh_arrays(); var n: int = a[Mesh.ARRAY_VERTEX].size(); var u := PackedVector2Array(); u.resize(n); u.fill(Vector2(1.5, 2)); a[Mesh.ARRAY_TEX_UV] = u; a[Mesh.ARRAY_TANGENT] = null; var c := PackedColorArray(); c.resize(n); c.fill(Color.WHITE); a[Mesh.ARRAY_COLOR] = c; block = ArrayMesh.new(); block.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return block
 func _open() -> Shader: # the same stone, seen from both sides: broken roofs are hollow
 	if open_ == null: open_ = Shader.new(); open_.code = mat.shader.code.replace("diffuse_lambert;", "diffuse_lambert, cull_disabled;")
 	return open_
