@@ -1,5 +1,5 @@
 // Builds the C++ part of the game (native/src -> godot/bin/steelfront.dll), only the files that changed. Usage: node tools/build_native.mjs [--all]
-// Needs one folder with the tools, by default tools/.godot/cpp of the main checkout, or SF_CPP=<folder>:
+// `node tools/get_cpp.mjs` downloads the tools it needs (build-exe.bat offers it). They are in one folder, by default tools/.godot/cpp of the main checkout, or SF_CPP=<folder>:
 //   llvm/       https://github.com/mstorsjo/llvm-mingw (ucrt-x86_64 zip, 20261215 was used)
 //   godot-cpp/  https://github.com/godotengine/godot-cpp, tag 10.0.1-stable. Built once by this script, 1.5 minutes
 //   py/         a Python venv with scons (python -m venv py, then pip install scons), only for that
@@ -8,11 +8,11 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { folder, help, libOf, missing } from './get_cpp.mjs';
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url))), src = path.join(root, 'native/src'), obj = path.join(root, 'native/build'), dll = path.join(root, 'godot/bin/steelfront.dll');
-const git = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, encoding: 'utf8' }).stdout?.trim();
-const cpp = [process.env.SF_CPP, path.join(root, 'tools/.godot/cpp'), git && path.join(path.dirname(git), 'tools/.godot/cpp')].find(d => d && fs.existsSync(path.join(d, 'godot-cpp/SConstruct')));
-if (!cpp) { console.error('C++ tools are missing, see the top of tools/build_native.mjs.'); process.exit(1); }
-const gd = path.join(cpp, 'godot-cpp'), lib = path.join(gd, 'bin/libgodot-cpp.windows.template_release.x86_64.a'), gxx = path.join(cpp, 'llvm/bin/clang++.exe'), env = { ...process.env, PATH: path.join(cpp, 'llvm/bin') + path.delimiter + process.env.PATH };
+const cpp = folder(), need = missing(cpp);
+if (need.length) { console.error(`C++ tools are missing (${need.join(', ')}). Get them with: node tools/get_cpp.mjs\n${help(cpp)}`); process.exit(1); }
+const gd = path.join(cpp, 'godot-cpp'), lib = libOf(cpp), gxx = path.join(cpp, 'llvm/bin/clang++.exe'), env = { ...process.env, PATH: path.join(cpp, 'llvm/bin') + path.delimiter + process.env.PATH };
 if (!fs.existsSync(lib)) {
   const r = spawnSync(path.join(cpp, 'py/Scripts/scons.exe'), ['platform=windows', 'target=template_release', 'api_version=4.8', 'use_mingw=yes', 'use_llvm=yes', 'arch=x86_64', 'use_static_cpp=yes', '-j8'], { cwd: gd, stdio: 'inherit', env });
   if (r.status !== 0) process.exit(1);

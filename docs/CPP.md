@@ -36,6 +36,7 @@ So the aim is **a step of 13 ms instead of 21 (256 per side)**, about 1.6 times 
 - `native/src/sf_map.*` (class `SFMap`, task A), `native/src/sf_units.*` (class `SFUnits`, task B).
 - `godot/scripts/native.gd` loads the library: it lies inside the .exe and is copied to `user://native/`, so the game stays one file. Tested with an exported .exe.
 - `node tools/build_native.mjs` builds `godot/bin/steelfront.dll` (not in git) in seconds; the top of that file says which tools it needs. `build-exe.bat` calls it.
+- `node tools/get_cpp.mjs` downloads these tools (fixed versions, the compiler with a checksum) into `tools/.godot/cpp`; `--check` only looks, `--help` prints the steps by hand. `build-exe.bat` checks first, asks before it downloads, and says at the end whether the C++ part is in the .exe. Only the PC that builds needs them, never the players.
 - `tools/profile_gd.py` measures which function needs how much.
 
 ## Tasks

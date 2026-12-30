@@ -683,7 +683,7 @@ Units, weapons and models are tables in `src/js`; `node tools/export_godot.mjs` 
 1. Install [Node.js](https://nodejs.org) and Git. Chrome or Edge must be there too: the export runs in it.
 2. Get the source and its packages: `git clone -b two-player <address of this repository>`, then `npm install` inside the folder.
 3. Create the folder `tools/.godot`. From the [official Godot 4.8 release](https://godotengine.org/download/archive/4.8-stable/) put these three files in it: `Godot_v4.8-stable_win64.exe` and `Godot_v4.8-stable_win64_console.exe` (Windows, standard version, not .NET), and `windows_release_x86_64.exe` out of the export templates (a `.tpz` file is a zip file).
-4. Double-click `build-exe.bat`, or run `npm run godot:dist`: it writes the exe into `dist/`, named after the version in `godot/project.godot`. To play without building: `npm run godot` (the first time, run `npm run godot -- --import` before it).
+4. Double-click `build-exe.bat`, or run `npm run godot:dist`: it writes the exe into `dist/`, named after the version in `godot/project.godot`. The first time it offers to download the C++ tools (about 200 MB, needs Python 3), which make large battles faster: without them it builds an exe that works but is slower. By hand: `node tools/get_cpp.mjs`, or `--help` for the steps. Players need only the finished exe. To play without building: `npm run godot` (the first time, run `npm run godot -- --import` before it).
 
 ### Watch the C-RAM at work
 
