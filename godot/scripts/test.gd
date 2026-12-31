@@ -71,6 +71,7 @@ func run(game) -> void:
 	if part == "look": await look()
 	if part == "gallery": await gallery()
 	if part in ["all", "rush"]: await rush()
+	if part == "panel": await panel() # measures milliseconds, alone
 	if part in ["all", "bombs"]: await bombs()
 	if part in ["all", "slots"]: await slots()
 	if part in ["all", "bases"]: await bases()
@@ -3489,19 +3490,22 @@ func _halls(f: String, back: bool) -> void: # heavy bombers that wait go from th
 	var see := func(n: String, x: float, z: float, off: Vector3) -> void:
 		var p: Vector3 = g.rep.world(b, Vector3(x, 0, z)); g.cam.position = p + off.rotated(Vector3.UP, b.yaw); g.cam.look_at(p); g.world.update(g.cam.position + Vector3(Map.ox, 0, Map.oz), 40000); for e in g.live: if e.unit: g.sync(e, 0)
 		await frames(20); await snap(n)
-	var t := 0.0; var near := [1e9, ""]; var again := {}; var was := {}; var tail := false; var tag := f + ("_back" if back else "")
+	var t := 0.0; var near := [1e9, ""]; var again := {}; var was := {}; var down := {}; var into := {}; var moved := {}; var tail := false; var tag := f + ("_back" if back else "")
 	var close := func() -> void:
 		var Q: Array = L.filter(func(u): return u.alive and u.gnd)
 		for i in Q.size(): for j in range(i):
 			var d: float = Q[i].pos.distance_to(Q[j].pos) - (Q[i].r + Q[j].r) * .7
 			if d < near[0]: near[0] = d; near[1] = "%.0f s: %d %d, %s %s %v and %s %s %v" % [t, L.find(Q[i]), L.find(Q[j]), Q[i].type, Q[i].op.st, O.here(Q[i]).round(), Q[j].type, Q[j].op.st, O.here(Q[j]).round()]
-	while t < 2400 and L.any(func(u): return u.alive and not O.inside(u)):
+	while t < 2400 and L.any(func(u): return u.alive and not (O.inside(u) and u.op.st == "park")):
 		g.step(.05); t += .05; if int(t * 20) % 80 == 0: close.call(); if int(t * 20) % 400 == 0: await frames(1)
 		for u in L:
 			var s: String = u.op.get("st", ""); if was.get(u, "") == "final" and s == "inb": again[u] = again.get(u, 0) + 1; if again[u] > 3: print("%.0f %s goes around again: %.0f m to go, %.0f m high, %.0f m beside, %.0f m/s" % [t, u.type, O._togo(u), u.pos.y - b.pos.y, (u.pos - O.touch_at(b, O.big(u.d))).dot(O.ahead(b).cross(Vector3.UP)), u.speed])
-			was[u] = s
+			was[u] = s; if u.gnd and not down.has(u): down[u] = t
+			if u.op.has("tow"): moved[u] = true
+			if O.inside(u) and not into.has(u): into[u] = t - down[u]
 		if not tail and L.any(func(u): return u.op.has("rev") and u.op.s > u.op.rev + 20 and O.big(u.d)): tail = true; await see.call("halls_in_" + tag, 1174, 60, Vector3(150, 60, 190))
 	var Z: Array = L.filter(func(u): return O.inside(u)); ok(tag + ": all of them wait in the hangars", Z.size() == L.size(), "%d of %d after %.0f s, not: %s" % [Z.size(), L.size(), t, L.filter(func(u): return not O.inside(u)).map(func(u): return [u.type, u.op.get("st", "air"), u.op.get("spot", -9), u.op.get("t", 0)])])
+	var H: Array = L.slice(0, 14); ok("those who land go straight to a hangar", not H.any(func(u): return moved.has(u)) and H.all(func(u): return into.has(u)), "%d moved over from a stand, %.0f to %.0f s from the touchdown to the hangar" % [H.filter(func(u): return moved.has(u)).size(), H.map(func(u): return into.get(u, 9999.0)).min(), H.map(func(u): return into.get(u, 9999.0)).max()])
 	ok("nobody drives through another one", near[0] > 0, "%.1f m to spare: %s" % near); ok("they face the door", Z.all(func(u): return absf(angle_difference(u.yaw, O.face(u))) < .1)); ok("the stands are free", O.spots(b)[O.free_spot(b, true)].size() < 5 and O.spots(b)[O.free_spot(b, false)].size() < 5); ok("nobody goes around again and again", again.values().all(func(n): return n < 4), str(again.values()))
 	ok("mended and rearmed", Z.all(func(u): return not O.needs(u) and u.op.st == "park")); ok("the list says where", O.doing(L[0])[0].begins_with("In a hangar"), O.doing(L[0])[0])
 	await see.call("halls_" + tag, 1110, 60, Vector3(-60, 330, 420)); await see.call("halls_low_" + tag, 1174, 0, Vector3(20, 12, 75)); await see.call("halls_base_" + tag, 700, -120, Vector3(0, 900, -1100)); await see.call("halls_south_" + tag, 1174, 140, Vector3(-150, 45, -110))
@@ -6099,3 +6103,29 @@ func tree() -> void: # every project has its place, lines go to the right or dow
 		top = maxf(top, own); g.hud.toggle_tech()
 	print("SIM opening the window: script %.1f ms, longest picture %.1f ms" % [top, pic])
 	g.S.fb = "us"; g.S.prog = true; g.start(); await frames(5); g.hud.toggle_tech(); await frames(4); await snap("tree_one"); ok("fits with one country", Rect2(Vector2.ZERO, g.hud.size).encloses(g.hud.tech_box.get_rect()) and g.hud.tech_box.scale.x > .9, "%s scale %.2f" % [g.hud.tech_box.get_rect(), g.hud.tech_box.scale.x]); g.hud.toggle_tech(); g.S.prog = false
+
+# ---------------- how long the defences window takes ----------------
+func panel() -> void: # --load=: a saved game; without it a new match with 14 defences at every flag and base of Blue
+	var slot := ""; for q in OS.get_cmdline_user_args(): if q.begins_with("--load="): slot = q.substr(7)
+	if slot != "": if not g.save.load_game(slot): print("no save"); return
+	if slot == "":
+		g.S.mode = "capture"; g.S.size = 64; g.S.start = 64; g.S.side = "th"; g.S.role = "command"; g.S.prog = true; g.start(); var F = g.fort; g.tech.gift(0) if g.tech.has_method("gift") else null
+		for P in F.places(0) + g.points.filter(func(p): return p.owner == 0).map(func(p): return F.post(0, p)):
+			if P.has("post"): F.posts[0][P.n] = P
+			var i := 0; for ty in ["mgp", "mgp", "atgun", "aaa", "ciws", "ciws", "msl", "pd", "sam", "rdo", "mort", "wtow", "rds", "atgm"]: i += 1; F.put(ty, 0, P.x + cos(i * .45) * 120, P.z + sin(i * .45) * 120, 0.0, "us", P)
+	g.hud.menu.hide(); g.hud.spawn_box.hide(); await frames(200); var V = g.hud.fort; var n := 0; for P in g.fort.places(0): n += g.fort.built(P).size()
+	print("SIM %d places, %d defences, %d wait" % [V._all().size(), n, g.fort.sets.waits(0).size()])
+	var T := {draw = [], refresh = [], tick = []}; g.still = true
+	var base := await _frame_ms(120); V.toggle(); await frames(30)
+	V.map.draw.disconnect(V._draw); V.map.draw.connect(func(): var a := Time.get_ticks_usec(); V._draw(); T.draw.append((Time.get_ticks_usec() - a) / 1000.0))
+	var open := await _frame_ms(240); var res := []
+	for k in ["", "mgp", "cond", "zoom"]:
+		T.draw = []; T.tick = []; V.arm(k) if k == "mgp" else null; if k == "cond": V.armed = ""; V._cond(true)
+		if k == "zoom": V._cond(false); V.span = 600.0
+		await frames(20); var ms := await _frame_ms(120); V.t = 99.0; var a := Time.get_ticks_usec(); V._refresh(); var b := Time.get_ticks_usec(); res.append(ms[0])
+		print("SIM %-5s frame %.1f ms, draw mean %.2f, refresh %.2f ms" % [k if k != "" else "open", ms[0], T.draw.reduce(func(x, y): return x + y, 0.0) / maxf(1, T.draw.size()), (b - a) / 1000.0], "  process %.2f, worst %.1f" % [ms[1], ms[2]])
+	V.toggle(); print("SIM closed frame %.1f ms, process %.2f, worst %.1f" % base); ok("the window costs little", res.all(func(x): return x < base[0] + 3), "%s ms, closed %.1f" % [res, base[0]])
+func _frame_ms(n: int) -> Array: # [mean frame, mean of the scripts, worst frame] in ms
+	var a := Time.get_ticks_usec(); var p := 0.0; var w := 0.0; var l := a
+	for i in n: await get_tree().process_frame; p += Performance.get_monitor(Performance.TIME_PROCESS) * 1000; var b := Time.get_ticks_usec(); w = maxf(w, (b - l) / 1000.0); l = b
+	return [(l - a) / 1000.0 / n, p / n, w]

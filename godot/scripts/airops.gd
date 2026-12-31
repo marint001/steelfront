@@ -4,7 +4,8 @@ extends RefCounted
 # While that lasts Ent.op holds what it is doing; Ent.gnd is true on the ground, where it counts as a soft target instead of an aircraft. Places are
 # x, z in the coordinates of the base model (src/js/detail_bases.js) or the carrier, so nothing here cares about the moving origin or a moving ship.
 # op: {st, b base, p path, c length up to each point, k corners [length, speed], s metres driven, i point, spot, auto, t, hold, rw has the runway, blk who is in the way, bt how long}
-# A plane that is told to wait goes from its stand into a hangar (YARD, BASE_YARD in detail_bases.js; `yard` places), so the stand is free for the next one that lands.
+# Where it parks is decided on the approach (`berth_for`): one that will wait goes straight into a hangar (YARD, BASE_YARD in detail_bases.js) and is mended and rearmed there, the stands are
+# for planes that fly again at once. Only one that is told to wait while it already is on a stand moves over.
 # tow: it is on its way there, from: the stand it leaves, rev: length from which it is pushed back into its place
 # st: park, taxi, roll, climb | inb (on its way home), final, in (rolling out and to its place), serve
 const TZ := -225.0; const RZ := -400.0; const END := 1338.0; const HOLD := -332.0 # taxiway, runway, its last turn-off, where to wait for it
@@ -129,6 +130,10 @@ func _door(u: Ent, going: bool) -> bool: # is there nobody in front of its hanga
 	var x := here(u).x; var Y := _y(u.op.b); var out: float = Y[2]; var far := 80 + absf(here(u).y - Y[3]) * 1.5 # one that comes this way must be further off than one that drives away: until u is on the lane
 	return not gl.get(u.op.b, []).any(func(q): return q != u and (q.op.st == "taxi" or going and q.op.st == "in") and here(q).y > YZ and in_yard(here(q)) and absf(here(q).x - x) < (far if (x - here(q).x) * (out - here(q).x) > 0 else 80.0 if big(u.d) or big(q.d) else 65.0))
 func _stays(u: Ent) -> bool: return u.ord.get("parked", false) and not u.is_player and u.type != "cargo" # a transport plane loads where it stands
+func berth_for(u: Ent) -> int: # its place at the base it lands at, -1: none is free
+	var b: Ent = u.op.b; var i := free_spot(b, big(u.d), u, 1) if _stays(u) else -1
+	return i if i >= 0 else free_spot(b, big(u.d), u)
+func _soon(u: Ent) -> bool: var M: Dictionary = g.stk.of(u); return not M.is_empty() and M.st in ["make", "up"] # its strike starts in a moment: not worth moving
 func _tow(u: Ent) -> void: # frees its stand
 	var o := u.op; if cv(o.b) or _hall(u): return
 	var x := here(u).x; if dir(o.b) > 0 and gl.get(o.b, []).any(func(q): return q != u and q.op.st == "in" and here(q).y < TZ + 60 and here(q).y > RZ - 30 and here(q).x > x - 420 and here(q).x < x + 70): return # somebody comes past on the way there
@@ -243,7 +248,8 @@ func _way_in(u: Ent) -> void: # from the touchdown to its place
 	if cv(b): var e := WIRE + Vector2(sin(ANG), cos(ANG)) * 100; P.append(e); P.append(e + Vector2(sin(ANG), cos(ANG)) * 12); P.append(Vector2(-10, clampf(S[0].y + 6, -100, 34))); P.append(S[0]); _way(u, P); return
 	if S.size() > 4: # into a hangar
 		if a.y <= RZ + 30: # the first turn-off, then the way south of the taxiway or with the others: never against those who go out
-			var x0: float = D * END; for q in EXITS[b.fac]: if a.x * D + (u.speed * u.speed - 81) / (1.6 * BRAKE) + 15 < q: x0 = D * q; break
+			var x0: float = D * END; var alone: bool = not fl.get(b, []).any(func(q): return q != u) and not gl.get(b, []).any(func(q): return q.op.st == "taxi") # with nobody behind it, it rolls on to the end next to the hangars: much faster than taxiing there
+			if D < 0 or not alone: for q in EXITS[b.fac]: if a.x * D + (u.speed * u.speed - 81) / (1.6 * BRAKE) + 15 < q: x0 = D * q; break
 			var tz: float = Map.meta.YARD.tow if D > 0 and x0 < END else TZ; P.append(Vector2(x0, RZ)); P.append(Vector2(x0, tz)); if tz != TZ: P.append(Vector2(_y(b)[0], tz))
 			P.append_array(_yard_in(u, S, Vector2(x0, RZ)))
 		else: P.append_array(_yard_in(u, S, a))
@@ -343,7 +349,7 @@ func step(u: Ent, dt: float) -> bool: # false: it flies and fights as usual
 		"park":
 			if u.is_player and not o.auto: return true
 			if u.type == "cargo" and not u.is_player and g.haul.holds(u) or (u.ord.get("parked", false) or g.cvy.waits(u) or u.rest > g.match_t and u.ord.is_empty()) and not u.is_player: # told to hold here
-				o.t += dt; if o.t > WAIT: o.t = WAIT - 2; if _stays(u): _tow(u)
+				o.t += dt; if o.t > WAIT: o.t = WAIT - 2; if _stays(u) and not _soon(u): _tow(u)
 				return true
 			if inside(u) and not _door(u, true): return true
 			o.st = "taxi"; way_out(u)
@@ -400,7 +406,7 @@ func _inbound(u: Ent, dt: float) -> void: # to the start of the approach, and ci
 	var far := (8000.0 if big(u.d) else 5500.0); var A := touch_at(b, big(u.d)) - ahead(b) * far; A.y += far * SLOPE; A.y = maxf(A.y, Map.ghw(A) + 220); var to := A - u.pos; var hd := Vector2(to.x, to.z).length()
 	var turn := 3.2 if big(u.d) else 1.6; var near: bool = hd < 1000 * turn and u.pos.y < A.y + 600
 	var go := _togo(u); if near and go > far * .75 and fl.get(b, []).all(func(q): return _togo(q) < minf(far, go) - (3400 if big(q.d) else 2600)): # far enough out to get in line with the runway, and the one in front has time to leave it
-		var s := free_spot(b, big(u.d), u) if o.spot < 0 else int(o.spot)
+		var s := berth_for(u) if o.spot < 0 else int(o.spot)
 		if s >= 0: o.spot = s; o.st = "final"; o.t = 0.0; if fl.has(b): fl[b].append(u)
 		else: fl[b] = [u]
 		if s >= 0: return
@@ -443,6 +449,7 @@ func _down(u: Ent) -> void:
 	_land(u, true); u.op.st = "in"; u.op.t = 0.0; if u.op.spot < 0: u.op.spot = maxi(0, free_spot(u.op.b, big(u.d), u))
 	u.yaw = atan2(u.fwd.x, u.fwd.z); _fwd(u); if g.near_cam(u.pos, 2500): for k in 8: g.fx.emit(0, u.pos - Vector3(0, gy(u) - .3, 0) + g.fx.rv(1.5), g.fx.rv(1) + Vector3(0, 1, 0), 1.6, .8, 3, Color(.8, .8, .8, .5), 1.0)
 	if u.is_player and not u.op.auto: return
+	if _stays(u) != _hall(u): var i := berth_for(u); if i >= 0: u.op.spot = i # another order since the approach began
 	_way_in(u)
 func _serve(u: Ent, dt: float) -> void: # mended, rearmed and turned round
 	var o := u.op; var b: Ent = o.b; if b.alive and not ok(b, false): return # nobody works in a ruined base; the engineers mend it first
