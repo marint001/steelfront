@@ -76,7 +76,7 @@ func _refresh() -> void:
 	first = clampi(first, 0, maxi(0, M.targets.size() - RN)); list.queue_redraw()
 	area_b.disabled = not plan; if not plan: arm = false
 	area_b.set_pressed_no_signal(arm); auto_b.disabled = not plan or not (M.own or M.most or M.wings.any(func(w): return w.own) or M.targets.any(func(T): return T.own)); most_b.disabled = not plan; most_b.set_pressed_no_signal(plan and M.most)
-	hint.text = "Draw a box around the targets." if arm else "Draw a box with the right button, or click a base, building or vehicle." if not _danger(M) else "Red circles: enemy air defence. Planes that go in there are shot at."
+	hint.text = "Draw a box around the targets." if arm else "Draw a box with the right button, or click a base, building, bridge or vehicle." if not _danger(M) else "Red circles: enemy air defence. Planes that go in there are shot at."
 func _danger(M: Dictionary) -> bool: return M.targets.any(func(T): return g.awy.danger(P.tm).any(func(q): return Vector2(q[0], q[1]).distance_to(Vector2(T.x, T.z)) < q[2]))
 func _plan_text(M: Dictionary) -> String: # writes what it takes; returns why it cannot start
 	var no: String = P.problem(); var A: Dictionary = P.crew(M); var c: int = P.cost(A.make); var want := 0; for T in M.targets: want += T.n
@@ -133,8 +133,8 @@ func click(p: Vector2, k: int) -> void:
 		first = 0; return
 	var T := _mark(p); if not T.is_empty(): P.more(T, k); return
 	if k < 0: return
-	var A := _aimed(p); if A[1] == null: h.msg("Nothing your side knows of is there. Click an enemy base, building, ship or vehicle"); return
-	P.add(A[0].x, A[0].y, A[1]); first = 1 << 20
+	var A := _aimed(p); if A[1] == null: h.msg("Nothing your side knows of is there. Click an enemy base, building, ship or vehicle, or a bridge"); return
+	_put(A); first = 1 << 20
 var arm := false # the button: the next box is drawn with the left button
 func _box(p: Vector2) -> Rect2: var a := _world(drag.a); return Rect2(a, Vector2.ZERO).expand(_world(p))
 func _map_input(e: InputEvent) -> void: # a box around targets, everything else as in plan_view.gd

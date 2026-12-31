@@ -14,7 +14,7 @@ const REACH := .9          # share of the range at which they drop
 const CLOSE := 25000.0     # metres before the target at which planes without far-reaching weapons leave the formation
 const GATHER := 9000.0     # metres from the base where they gather, on the way to the target
 const VAN := 5000.0        # metres the escorts fly ahead after the holding pattern; those that jam stay with the others
-const LATE := {make = 600.0, up = 300.0, hold = 120.0, sead = 180.0, hit = 900.0} # seconds after which it goes on with those who are there
+const LATE := {make = 600.0, up = 600.0, hold = 120.0, sead = 180.0, hit = 900.0} # seconds after which it goes on with those who are there
 const BAD := Color(1, .69, .66); const GOOD := Color(.62, .96, .62)
 var g; var tm := 0; var twin = null
 var runs: Array = []; var draft := {}; var cur := {}; var last := 0; var t := 0.0; var air_t := 0.0 # cur: what the window shows
@@ -138,9 +138,10 @@ func _cheapest(L: Array) -> Dictionary:
 			var n := ceili(planes); var have := S.filter(func(u): return u.type == ty and u.kit == k).size(); var s: float = maxi(0, mini(n, EACH) - have) * float(g.tech.price(tm, ty)) + n + no * 100.0 + maxi(0, n - EACH) * 60.0 + risk * 120.0 + (120.0 if blind else 0.0)
 			if s < bs: bs = s; b = w
 	return b
-func inside(r: Rect2) -> Array: # what this side knows of in a part of the map: what shoots at planes first, then buildings, then vehicles and ships. No soldiers, nothing that flies
+func inside(r: Rect2) -> Array: # what this side knows of in a part of the map: what shoots at planes first, then buildings, vehicles and ships, bridges. No soldiers, nothing that flies
 	var L: Array = g.live.filter(func(e): return e.team == 1 - tm and e.cls != "air" and e.kin != "inf" and e.dom != "drone" and r.has_point(_w2(e)) and sees(e) and not (tm == 0 and g.city.on() and g.city.deep(e.pos.x + Map.ox, e.pos.z + Map.oz, g.city.AIR))); var rank := func(e: Ent) -> int: return 0 if g.awy.reach(e) > 0 or not g.shd.table(e).is_empty() else 2 if e.unit else 1
-	L.sort_custom(func(a, b): var x: int = rank.call(a); var y: int = rank.call(b); return x < y or x == y and a.id < b.id); return L
+	var B := []; for b in Map.br: if b.up and r.has_point(g.bri.mid(b)) and g.bri.serves(b, 1 - tm) and not (tm == 0 and g.city.on() and g.city.deep(g.bri.mid(b).x, g.bri.mid(b).y, g.city.AIR)): B.append(g.bri.proxy(b, 1 - tm)) # the enemy's bridges come last
+	L.sort_custom(func(a, b): var x: int = rank.call(a); var y: int = rank.call(b); return x < y or x == y and a.id < b.id); return L + B
 func take(L: Array) -> int: # marks all of them; how many are new
 	var n := 0
 	for e in L:
@@ -159,7 +160,7 @@ func add(x: float, z: float, e: Ent) -> Dictionary:
 	var T := {e = e, x = x, z = z, n = mini(BOMBS, hits(e) + 1), sent = 0, own = false, need = 0.0, ok = true}; draft.targets.append(T); return T # one more than needed: some are shot down
 func more(T: Dictionary, k: int) -> void:
 	T.n = mini(BOMBS, T.n + k); T.own = true; if T.n <= 0: draft.targets.erase(T)
-func name_(T: Dictionary) -> String: return T.e.d.n + (", " + T.e.site.n if not T.e.unit and T.e.site is Dictionary and T.e.site.has("n") else "") if T.e != null else "Target"
+func name_(T: Dictionary) -> String: return g.bri.title(T.e) if T.e != null and T.e.type == "bridge" else T.e.d.n + (", " + T.e.site.n if not T.e.unit and T.e.site is Dictionary and T.e.site.has("n") else "") if T.e != null else "Target"
 func sees(e) -> bool: return e != null and e.alive and e.team != tm and g.fog.known(e, tm)
 func places(ty: String) -> Array: return g.cmd.starts(ty) # airbases and carriers it can start from
 func bases() -> Array: # names to choose from in the window
@@ -173,7 +174,7 @@ func place(M: Dictionary, ty: String) -> Dictionary: # the chosen base, or the n
 	return b
 func parked(u: Ent) -> bool: return u.gnd and absf(u.speed) < 2 and u.op.get("st", "") in ["park", "serve"]
 func spare() -> Array: # planes that stand at a base with nothing to do
-	return g.live.filter(func(u): return u.team == tm and u.unit and u.alive and u.dom == "jet" and parked(u) and not u.is_player and not u.extra and u.hp > u.d.hp * .5 and (u.ord.is_empty() or u.ord.get("parked", false) and not u.ord.has("stk")))
+	return g.live.filter(func(u): return u.team == tm and u.unit and u.alive and u.dom == "jet" and (parked(u) or u.op.has("tow")) and not u.is_player and not u.extra and u.hp > u.d.hp * .5 and (u.ord.is_empty() or u.ord.get("parked", false) and not u.ord.has("stk")))
 func crew(M: Dictionary) -> Dictionary: # {use: [[plane, wing number]], make: [[type, wing number]]}
 	var S := spare(); var use := []; var make := []
 	for i in M.wings.size():
@@ -201,7 +202,7 @@ func spec(M: Dictionary) -> Array: return [M.base, M.wings.map(func(w): return [
 func order(L: Array) -> bool: # from the PC of the second commander
 	draft = _new(); cur = draft; draft.base = str(L[0])
 	for q in L[1].slice(0, WINGS): if types(bool(q[3])).has(q[0]): draft.wings.append({ty = q[0], kit = q[1] if kits(q[0]).has(q[1]) else "mix", n = clampi(q[2], 0, EACH), esc = bool(q[3]), own = true})
-	for q in L[2].slice(0, TARGETS): var e: Ent = g.hq.foe(q[0]); if e != null: var T := add(e.pos.x + Map.ox, e.pos.z + Map.oz, e); if not T.is_empty(): T.n = clampi(q[3], 1, BOMBS); T.own = q.size() > 4 and bool(q[4])
+	for q in L[2].slice(0, TARGETS): var e: Ent = g.hq.foe(q[0], q[1], q[2]); if e != null: var T := add(e.pos.x + Map.ox, e.pos.z + Map.oz, e); if not T.is_empty(): T.n = clampi(q[3], 1, BOMBS); T.own = q.size() > 4 and bool(q[4])
 	return begin()
 func begin() -> bool:
 	var no := problem(); if no != "": g.hud.msg(no, BAD); return false
@@ -445,11 +446,11 @@ func state(M: Dictionary) -> String: # one line for the window
 
 # ---------------- saved games and the other PC. f: unit -> number, h: number -> unit or null ----------------
 func pack(f: Callable) -> Array:
-	return runs.map(func(M): return [M.no, M.base, M.wings.map(func(w): return [w.ty, w.kit, w.n, w.esc]), M.targets.map(func(T): return [f.call(T.e), snappedf(T.x, 1), snappedf(T.z, 1), T.n, T.sent, T.own, snappedf(T.need, .1)]), M.crew.map(func(u): return [f.call(u), M.wing[u]]), M.st, M.sent, M.early, M.gx, M.gz, M.all, last, M.held])
+	return runs.map(func(M): return [M.no, M.base, M.wings.map(func(w): return [w.ty, w.kit, w.n, w.esc]), M.targets.map(func(T): return [g.bri.SAVED if T.e.type == "bridge" else f.call(T.e), snappedf(T.x, 1), snappedf(T.z, 1), T.n, T.sent, T.own, snappedf(T.need, .1)]), M.crew.map(func(u): return [f.call(u), M.wing[u]]), M.st, M.sent, M.early, M.gx, M.gz, M.all, last, M.held])
 func unpack(L: Array, h: Callable) -> void:
 	var no: int = cur.no; runs = []; if no > 0: cur = draft
 	for q in L:
 		var M := _new(); M.no = q[0]; M.base = q[1]; M.wings = q[2].map(func(w): return {ty = w[0], kit = w[1], n = w[2], esc = w[3], own = true}); M.st = q[5]; M.sent = q[6]; M.early = q[7]; M.gx = q[8]; M.gz = q[9]; M.all = q[10]; last = maxi(last, q[11]); M.held = q.size() > 12 and q[12]
-		for T in q[3]: var e: Ent = h.call(T[0]); if e != null: M.targets.append({e = e, x = T[1], z = T[2], n = T[3], sent = T[4], own = T[5] if T.size() > 5 else true, need = T[6] if T.size() > 6 else 1.0, ok = true})
+		for T in q[3]: var e: Ent = g.bri.at(T[1], T[2], 1 - tm) if T[0] == g.bri.SAVED else h.call(T[0]); if e != null: M.targets.append({e = e, x = T[1], z = T[2], n = T[3], sent = T[4], own = T[5] if T.size() > 5 else true, need = T[6] if T.size() > 6 else 1.0, ok = true})
 		for k in q[4]: var u: Ent = h.call(k[0]); if u != null: M.crew.append(u); M.wing[u] = k[1]
 		runs.append(M); if M.no == no: cur = M

@@ -10,7 +10,7 @@ const RED := Color(1, .66, .6); const GREEN := Color(.62, .96, .62)
 var g; var nodes := {}; var t := 0.0; var mat: StandardMaterial3D; var proxies := {}; var share := {}; var feed := [{}, {}]; var base := [{}, {}]; var jobs: Array = []; var sig := ""; var told := {}; var hint := 0.0; var full := true; var sure := false # sure: it is worked out whose bridges they are, some steps after the start or after loading
 func wipe() -> void: # nothing here may point to a bridge or road any more: they get new numbers
 	for k in nodes: if is_instance_valid(nodes[k]): nodes[k].queue_free()
-	for k in proxies: proxies[k].release()
+	for k in proxies: proxies[k].alive = false; proxies[k].release()
 	nodes = {}; proxies = {}; roads = {}; legs = {}; _now = [[], []]; share = {}; feed = [{}, {}]; base = [{}, {}]; jobs = []; sig = ""; told = {}; hint = 0.0; full = true; sure = false; t = 1.0
 func clear() -> void:
 	wipe()
@@ -197,20 +197,38 @@ func fall(B: Dictionary, by = null) -> void:
 	if by and by.team == 0 or feed[0].has(B.id) or g.near_cam(c, 15000): g.evt.note("land", "%s%s destroyed%s" % [name_of(B), place(B), " by " + g.evt.who(by) if by is Ent else ""], mid(B), 1 if feed[0].has(B.id) else 0)
 	if by and by.is_player: g.rep.note = "bridge destroyed"; if g.tech.on() and feed[1].has(B.id): g.tech.reward(proxy(B, 1))
 	if not g.demo and (by and by.team == 0 or feed[0].has(B.id) or g.near_cam(c, 15000)): g.hud.msg("%s%s destroyed" % [name_of(B), place(B)], RED if feed[0].has(B.id) and not feed[1].has(B.id) else GREEN)
-	if proxies.has(B.id): proxies[B.id].alive = false
+	for i in 2: if proxies.has(B.id * 2 + i): proxies[B.id * 2 + i].alive = false
 func _down(B: Dictionary) -> void: B.up = false; B.hp = 0.0; B.fix = FIX; Map.re[B.e].gap += 1; Map.stands(B); _changed(B)
 func _changed(B: Dictionary) -> void:
 	Map.rcache.clear(); if nodes.has(B.id): nodes[B.id].queue_free(); nodes.erase(B.id)
 	recount(); for u in g.live: if u.unit and u.dom == "ground" and u.path.size() > 0 and u.pi < u.path.size(): u.routed = false # everybody looks for a new way
 func mend(B: Dictionary) -> void:
-	B.up = true; B.hp = most(B); Map.re[B.e].gap -= 1; Map.stands(B); proxies.erase(B.id); _changed(B)
+	B.up = true; B.hp = most(B); Map.re[B.e].gap -= 1; Map.stands(B); for i in 2: proxies.erase(B.id * 2 + i)
+	_changed(B)
 	if not g.demo and (feed[0].has(B.id) or feed[1].has(B.id)): g.hud.msg("%s%s rebuilt" % [name_of(B), place(B)], GREEN); g.evt.note("land", "%s%s rebuilt" % [name_of(B), place(B)], mid(B), -1)
-func proxy(B: Dictionary, team: int) -> Ent: # stands in for a bridge where a weapon or a pilot needs a target
-	if not proxies.has(B.id): var e := Ent.new(); e.unit = false; e.type = "bridge"; e.cls = "struct"; e.dom = "struct"; e.aux = true; e.d = {n = name_of(B), hp = most(B), cost = 8}; e.hp = B.hp; e.r = 8.0; e.cy = 0.0; e.site = {n = name_of(B)}; e.px = {}; proxies[B.id] = e
-	var e: Ent = proxies[B.id]; e.team = team; e.pos = where(B); return e
+func proxy(B: Dictionary, team: int) -> Ent: # stands in for a bridge where a weapon or a pilot needs a target. team: the side it is a target of the other one for, each has its own
+	var k: int = B.id * 2 + team
+	if not proxies.has(k): var n := Ent.new(); n.id = -10 - B.id; n.unit = false; n.type = "bridge"; n.cls = "struct"; n.dom = "struct"; n.aux = true; n.d = {n = name_of(B), hp = most(B), cost = 8}; n.alive = B.up; n.team = team; n.r = 8.0; n.cy = 0.0; n.site = {n = place(B).strip_edges()} if place(B) != "" else {}; n.px = {}; proxies[k] = n
+	var e: Ent = proxies[k]; e.hp = B.hp; e.pos = where(B); return e
 func of(e: Ent) -> Dictionary:
-	for k in proxies: if proxies[k] == e: return Map.br[k]
+	for k in proxies: if proxies[k] == e: return Map.br[k / 2]
 	return {}
+func shift() -> void: for k in proxies: proxies[k].pos = where(Map.br[k / 2]) # the origin moved
+# ---------------- targets of planned attacks (plan.gd, strike.gd): any bridge that stands, everybody knows where they are ----------------
+const SAVED := -3 # instead of the number of a unit: a bridge, found again by its place
+func title(e: Ent) -> String: # "Bridge near Surin, Mun River": the lists cut off the end
+	var B := of(e); return e.d.n if B.is_empty() or not e.site.has("n") else "Bridge " + e.site.n + (", " + river_name(B) if river_name(B) != "" else "")
+func at(x: float, z: float, team: int) -> Ent: # the target for a bridge in a saved game or in an order from the other PC
+	for B in Map.br: var m := mid(B); if absf(m.x - x) < 2 and absf(m.y - z) < 2: return proxy(B, team)
+	return null
+func pick(w: Vector2, r: float) -> Dictionary: # {b = the standing bridge nearest to a place on the map, d = metres}, {} when none is within r
+	var R := {}
+	for B in Map.br: if B.up: var d: float = Geometry2D.get_closest_point_to_segment(w, B.a, B.b).distance_to(w); if d < r: r = d; R = {b = B, d = d}
+	return R
+func pair(B: Dictionary) -> Array: # with the second carriageway of the same road: supplies stop only when both are down
+	for P in posts: if P.ids.has(B.id): return P.ids.map(func(i): return Map.br[i]).filter(func(q): return q.up)
+	return [B]
+func serves(B: Dictionary, team: int) -> bool: return feed[team].has(B.id) or posts.any(func(P): return P.owner == team and P.ids.has(B.id)) # it belongs to this side, or its supplies cross it
 func target(u: Ent) -> Array: # [cost, bridge] for bombers: one that feeds the other side
 	var L := []
 	for k in feed[1 - u.team]: var B: Dictionary = Map.br[k]; if B.up: var d := where(B).distance_to(u.pos); if d < 60000: L.append([d * (1.5 - .2 * mini(4, feed[1 - u.team][k])) * randf_range(.7, 1.4), k])
@@ -287,7 +305,7 @@ func _shares(now: Array) -> void:
 var _now := [[], []]
 func cut(p: Dictionary) -> bool: return share.get(p.n, 1.0) < .05
 func update(dt: float) -> void:
-	for k in proxies: proxies[k].pos = where(Map.br[k])
+	for k in proxies: proxies[k].pos = where(Map.br[k / 2]); proxies[k].hp = Map.br[k / 2].hp
 	if not jobs.is_empty(): # one search per frame, so that nothing stutters
 		var j: Array = jobs.pop_front(); var r := _reach(j[0], j[1])
 		if j[1]: base[j[0]] = r

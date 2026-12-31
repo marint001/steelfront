@@ -3,7 +3,7 @@ extends "res://scripts/plan_view.gd"
 var speed_b: Button
 const RX := {name = 38.0, less = 300.0, n = 324.0, more = 362.0, sent = 396.0, off = 532.0}
 func setup(hud) -> void:
-	h = hud; g = h.g; P = g.raid; box = h._box("Drone raid"); var v: VBoxContainer = box.get_child(0); v.get_child(0).queue_free(); v.add_theme_constant_override("separation", 8)
+	spans = false; h = hud; g = h.g; P = g.raid; box = h._box("Drone raid"); var v: VBoxContainer = box.get_child(0); v.get_child(0).queue_free(); v.add_theme_constant_override("separation", 8)
 	var top := HBoxContainer.new(); v.add_child(top); head = h._lab("Drone raid", 26, h.INK); head.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(head)
 	still_b = h._btn("", func(): g.net.toggle(); t = 0); still_b.toggle_mode = true; top.add_child(still_b); close_b = h._btn("", close, true); top.add_child(close_b)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 16); v.add_child(row)

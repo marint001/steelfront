@@ -151,7 +151,7 @@ func _origin(x: float, z: float) -> void: # move the local origin, keeping every
 		if e.px.is_empty(): continue
 		e.px.pos -= d; if e.px.tpt != Vector3.INF: e.px.tpt -= d
 	for p in projs: p.pos -= d; p.node.position -= d; if p.tpt != Vector3.INF: p.tpt -= d
-	wr.shift(d); rep.shift(d); fort.shift(d); net.shift(d)
+	wr.shift(d); rep.shift(d); fort.shift(d); net.shift(d); bri.shift()
 	if shot and shot.at != Vector3.INF: shot.at -= d; shot.cp -= d
 	aim -= d; cam.position -= d; fx.shift(d); world.position = Vector3(-x, 0, -z)
 func start() -> void:

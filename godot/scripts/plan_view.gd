@@ -4,7 +4,7 @@ const MAP := 640.0; const W := 560.0; const ROW := 46.0; const ROWS := 9
 const GOLD := Color(1, .82, .3); const GOOD := Color(.62, .96, .62); const BAD := Color(1, .5, .42)
 const X := {name = 38.0, less = 268.0, n = 292.0, more = 330.0, kind = 364.0, off = 532.0}
 var h; var g; var P; var box: PanelContainer; var head: Label; var info: Label; var list: Control; var map: Control; var hint: Label; var go: Button; var stop: Button; var none: Button; var tog: Button; var keep: Button; var still_b: Button; var close_b: Button
-var vc := Vector2.ZERO; var span := 0.0; var drag := {}; var mouse := Vector2.INF; var from := ""; var t := 0.0; var got: Array = []; var first := 0; var reach := 0.0; var S: Array = []
+var vc := Vector2.ZERO; var span := 0.0; var drag := {}; var mouse := Vector2.INF; var from := ""; var t := 0.0; var got: Array = []; var first := 0; var reach := 0.0; var S: Array = []; var spans := true # spans: can bridges be picked as targets?
 func setup(hud) -> void:
 	h = hud; g = h.g; P = g.pln; box = h._box("Plan a missile attack"); var v: VBoxContainer = box.get_child(0); v.get_child(0).queue_free(); v.add_theme_constant_override("separation", 8)
 	var top := HBoxContainer.new(); v.add_child(top); head = h._lab("Plan a missile attack", 26, h.INK); head.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(head)
@@ -56,7 +56,7 @@ func _refresh() -> void:
 	still_b.text = "Continue battle" if g.still else "Pause battle"; still_b.set_pressed_no_signal(g.still); still_b.visible = from == "cmd"
 	go.text = "Launch %d missile%s" % [have, "" if have == 1 else "s"] if have > 0 else "Launch"; go.disabled = have == 0; none.disabled = P.targets.is_empty(); stop.visible = not P.jobs.is_empty(); stop.text = "Stop, %d not launched yet" % P.jobs.size()
 	first = clampi(first, 0, maxi(0, P.targets.size() - ROWS)); list.queue_redraw()
-	hint.text = "Click an enemy, a building or a place to add it. Click it again for one missile more, right click for one less."
+	hint.text = "Click an enemy, a building, a bridge or a place to add it. Click again: one missile more, right click: one less."
 
 # ---------------- list ----------------
 func _draw_list() -> void:
@@ -98,11 +98,17 @@ func _mark(p: Vector2) -> Dictionary: # the target whose sign is under the mouse
 	return {}
 func _aimed(p: Vector2) -> Array: # [place, enemy or null, text]
 	var w := _world(p); var e: Ent = g.cmd._near_world(w, func(q): return g.cmd.seen(q) and q.cls != "air", 10 * span / MAP)
+	var B: Dictionary = g.bri.pick(w, 10 * span / MAP) if spans and span <= BR else {}; if e != null and not B.is_empty() and Vector2(e.pos.x + Map.ox, e.pos.z + Map.oz).distance_to(w) <= B.d: B = {}
+	if not B.is_empty(): var m: Vector2 = g.bri.mid(B.b); var x: Ent = g.bri.proxy(B.b, 1 - P.tm); return [m, x, g.bri.title(x) + (" (yours)" if g.bri.serves(B.b, P.tm) else "")]
 	return [Vector2(e.pos.x + Map.ox, e.pos.z + Map.oz), e, e.d.n] if e != null else [w, null, "This place"]
+const BR := 160000.0 # metres: maps wider than this do not show bridges, see draw_map in bridges.gd
+func _put(A: Array) -> void: # both carriageways of a bridge
+	if A[1] == null or A[1].type != "bridge": P.add(A[0].x, A[0].y, A[1]); return
+	for B in g.bri.pair(g.bri.of(A[1])): var m: Vector2 = g.bri.mid(B); P.add(m.x, m.y, g.bri.proxy(B, 1 - P.tm))
 func click(p: Vector2, k: int) -> void: # k: 1 one missile more, -1 one less
 	t = 0; var T := _mark(p); if not T.is_empty(): P.more(T, k); return
 	if k < 0: return
-	var A := _aimed(p); P.add(A[0].x, A[0].y, A[1]); first = 1 << 20
+	_put(_aimed(p)); first = 1 << 20
 func _map_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
 		mouse = e.position; if drag.has("a") and (drag.has("on") or e.position.distance_to(drag.a) > 6): drag.on = true; vc -= e.relative * span / MAP; _clamp()

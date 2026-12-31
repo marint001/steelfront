@@ -75,7 +75,7 @@ func unit(id) -> Ent: # by its number
 	for e in g.ents: if e.id == id: return e
 	return null
 func own(id) -> Ent: var e := unit(id); return e if e != null and e.alive and e.team == g.me else null
-func foe(id) -> Ent: var e := unit(id); return e if e != null and g.cmd.seen(e) else null # only an enemy this side knows, or an order could be used to look for hidden ones
+func foe(id, x := INF, z := INF) -> Ent: var e: Ent = unit(id) if id > -10 else g.bri.at(x, z, 1 - g.me); return e if e != null and g.cmd.seen(e) else null # only an enemy this side knows, or an order could be used to look for hidden ones
 func run(t: int, O: Dictionary): # carries out one order for side t. Returns what the function returns, null when the order makes no sense
 	return as_(t, _run.bind(O))
 func _run(O: Dictionary):
@@ -134,7 +134,7 @@ func _run(O: Dictionary):
 func _targets(P, L: Array) -> void:
 	P.targets = []
 	for q in L:
-		var e := foe(q[0]) if q[0] != 0 else null; if q[0] != 0 and e == null: continue
+		var e := foe(q[0], q[1], q[2]) if q[0] != 0 else null; if q[0] != 0 and e == null: continue
 		var T: Dictionary = P.add(q[1], q[2], e); T.n = clampi(q[3], 1, P.MOST); T.w = str(q[4]); if T.has("r"): T.r = T.n
 func choose(ty: String, q: Dictionary) -> void: # what a new unit gets: {kit, eye, atm, gsh, men, f (country)}; what is left out is as usual
 	if q.has("kit"): g.ld.sel[ty] = q.kit

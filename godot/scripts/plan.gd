@@ -46,7 +46,7 @@ func flies(u: Ent) -> bool: return busy(u) and not job(u).is_empty()
 func at(T: Dictionary) -> Vector3: # where it is, as far as Blue knows
 	if T.e != null and T.e.alive and sees(T.e): T.x = T.e.pos.x + Map.ox; T.z = T.e.pos.z + Map.oz; return T.e.center()
 	var p: Vector3 = Map.local(T.x, T.z); p.y = maxf(0, Map.ghw(p)); return p
-func name_(T: Dictionary) -> String: return T.e.d.n if T.e != null else "Place near " + g.cmd.place(T.x, T.z).get_slice(",", 0)
+func name_(T: Dictionary) -> String: return g.bri.title(T.e) if T.e != null and T.e.type == "bridge" else T.e.d.n if T.e != null else "Place near " + g.cmd.place(T.x, T.z).get_slice(",", 0)
 func hits(T: Dictionary) -> int: # so many of the missile it gets destroy it, 0 for a place
 	if T.e == null: return 0
 	var w := {}; for q in _choices(T): if w.is_empty() or q[2].dmg > w.dmg: w = q[2]
@@ -166,6 +166,6 @@ func _shoot(j: Dictionary) -> bool:
 	return g.fire(u, j.i, p, e if see and w.lock != "" else null)
 
 # ---------------- saved games: the targets, not what already waits to be launched ----------------
-func pack(idx: Dictionary) -> Array: return targets.map(func(T): return [idx.get(T.e, -1) if T.e != null else -2, T.x, T.z, T.n, T.w])
+func pack(idx: Dictionary) -> Array: return targets.map(func(T): return [-2 if T.e == null else g.bri.SAVED if T.e.type == "bridge" else idx.get(T.e, -1), T.x, T.z, T.n, T.w])
 func unpack(L: Array, ents: Array) -> void:
-	targets = []; for q in L: if q[0] != -1: targets.append({e = ents[q[0]] if q[0] >= 0 else null, x = q[1], z = q[2], n = q[3], w = q[4]})
+	targets = []; for q in L: if q[0] != -1: targets.append({e = ents[q[0]] if q[0] >= 0 else g.bri.at(q[1], q[2], 1 - tm) if q[0] == g.bri.SAVED else null, x = q[1], z = q[2], n = q[3], w = q[4]})

@@ -6,7 +6,7 @@
 // Naval base: +z is the sea, quay face at z = 60, ground at y = 0, water at y = -3 (tools/export_godot.mjs shapes land and seabed to fit).
 // Footprints [x0, z0, x1, z1] in model coordinates: runway, taxiway, apron, buildings, piers
 const BASE_FOOT={
- air:[[-1440,-430,1440,-370],[-1350,-370,1350,-206],[-560,-206,560,-15],[-1250,-206,-560,-40],[560,-206,1250,-40],[-480,-22,480,40],[-500,40,700,250],[-1260,-20,-840,240]],
+ air:[[-1440,-430,1440,-370],[-1350,-370,1350,-206],[-560,-206,560,-15],[-1250,-206,-560,-40],[560,-206,1250,-40],[-480,-22,480,40],[-500,40,700,250],[-1260,-20,-840,240],[744,-48,1480,186],[1250,-206,1344,-48]],
  port:[[-330,-20,330,62],[-420,-330,420,-20],[-184,60,-156,302],[156,60,184,302],[236,68,288,222],[-330,60,-250,105]]};
 // Stands on the open apron, besides the places in front of the hangars (spots in godot/scripts/airops.gd): [x, z, large, way out [x, z]...]. Only real aircraft stand there.
 // The first row (z = -140) rolls straight out, the second one between two stands of the first. Keep 14 m from every way of another stand. New ones go to the end, saved games count them.
@@ -14,6 +14,11 @@ const BASE_STAND={};for(const f of['us','cn','ru']){const L=BASE_STAND[f]=[],row
  for(const x of[36,-36,100,-100,135,-135,189,-189,224,-224])row(x);if(f!=='ru')row(270);
  for(const s of[1,-1])L.push([s*36,-82,0,[s*72,-112],[s*72,-225]],[s*125,-88,0,[s*117.5,-106],[s*117.5,-225]],[s*206.5,-88,0,[s*206.5,-225]]);
  for(const[x,z]of{us:[[-520,-120],[-590,-120]],cn:[[330,-120],[395,-120]],ru:[[290,-118]]}[f])L.push([x,z,1,[x,-225]]);}
+// The hangars where planes wait that have nothing to do, the same in every country, east of the apron (driven by godot/scripts/airops.gd). halls: [x, z of the middle, 1 = opens towards +z
+// or -1, planes inside]: two large ones or six fighters each. at: the two ways between them and the taxiway, lane: the two lanes in front of them, one leads in and one out;
+// which one depends on the direction of the runway, so nobody meets head-on. tow: the way from the stands, south of the taxiway. New halls go to the end, saved games count the places.
+const BASE_YARD={at:[1262,1318],lane:[48,90],tow:-280,halls:[[1174,-13,1,2],[1294,151,-1,2],[1174,151,-1,2],[1054,-13,1,2],[1054,151,-1,2],[934,-13,1,2],[934,151,-1,2],[814,-13,1,2],[814,151,-1,2],[1406,-13,1,6],[1412,151,-1,6]]};
+const yardPlaces=()=>BASE_YARD.halls.flatMap(([x,z,s,n])=>Array.from({length:n},(_,k)=>[x+(n===2?56*(k-.5):19*(k-2.5)),z,n===2?1:0,s]));
 {
 const V3=(x,y,z)=>new THREE.Vector3(x,y,z),PI=Math.PI;
 const PG=new THREE.PlaneGeometry(1,1),PU=PG.clone();PU.rotateX(-PI/2);
@@ -53,6 +58,14 @@ function hangar(p,x,z,w,h,d,m,lo,o={}){const g=at(p,x,z,o.ry===undefined?PI:o.ry
  box(g,w*1.02,.4,1,m.st,0,h*.95,d/2+.5);for(const s of[-1,1]){const S=grp(g,s*(w/2+.03),0,0);S.rotation.y=s*PI/2;for(let i=0;i<5;i++)up(S,d/5*.6,h*.16,m.gl,(i-2)*d/5,h*.72,.03);for(let i=0;i<6;i++)box(S,.35,h,.3,m.trim,(i-2.5)*d/5.2,h/2,.1);up(S,1.4,2.3,m.dk,d*.3,1.15,.05);}
  const Bk=grp(g,0,0,-d/2-.05);Bk.rotation.y=PI;for(let i=0;i<7;i++)up(Bk,w/7*.6,h*.16,m.gl,(i-3)*w/7,h*.72,0);
  if(ar)for(let i=1;i<6;i++){const zz=-d/2+i*d/6,q=bow(w+.9,h,r+.12,8);for(let j=0;j<8;j++)rod(g,[...q[j],zz],[...q[j+1],zz],.09,m.trim,3);}else for(const s of[-1,1])for(let i=0;i<4;i++)box(g,1.6,.7,1.6,m.st,s*w*.12,h+r*.8,-d/2+(i+.5)*d/4);
+ return g;}
+// a wide hangar without doors, 118 x 62 m, 20 m high: real planes stand inside. Opens towards +z of its group. The walls are thick enough to stop vehicles (solids in tools/export_godot.mjs)
+function hall(p,x,z,ry,m,lo,tm,arch){const g=at(p,x,z,ry),w=118,d=62,h=20,r=arch?9:6,n=lo?5:14,P=arch?bow(w+.8,h,r,n):[[w/2+.4,h],[0,h+r],[-w/2-.4,h]];
+ fl(g,w,d+3,m.cn,0,.1,0);for(const s of[-1,1])box(g,2.4,h,d,m.hall,s*(w/2-1.2),h/2,0);box(g,w,h,2.4,m.hall,0,h/2,-d/2+1.2);ext(g,P,-d/2-.4,d/2+.4,m.roof);box(g,w,1.5,1,tm,0,h-.75,d/2-.3);if(lo)return g;
+ for(const s of[-1,1]){const S=grp(g,s*(w/2+.03),0,0);S.rotation.y=s*PI/2;for(let i=0;i<7;i++)up(S,d/7*.6,2.6,m.gl,(i-3)*d/7,14.5,.03);for(let i=0;i<8;i++)box(S,.4,h,.4,m.trim,(i-3.5)*d/7.3,h/2,.1);box(g,1,h,1.6,m.trim,s*(w/2-.5),h/2,d/2);}
+ const B=grp(g,0,0,-d/2-.03);B.rotation.y=PI;for(let i=0;i<12;i++){up(B,w/12*.6,2.6,m.gl,(i-5.5)*w/12,14.5,.03);box(B,.4,h,.4,m.trim,(i-5.5)*w/12+w/24,h/2,.1);}
+ for(let k=0;k<6;k++){const Z=-d/2+5+k*10.4;box(g,w-5,.5,.5,m.st,0,h-.5,Z);for(let i=0;i<5;i++)box(g,5,.18,.7,m.wh,(i-2)*22,h-.95,Z);}
+ for(let k=0;k<7;k++){box(g,2.2,1.4,1.1,k%3?m.or:m.st,(k-3)*16+4,.8,-d/2+3.4);if(k%2)box(g,1.2,2.4,.9,m.bl,(k-3)*16-1,1.3,-d/2+3.2);}
  return g;}
 // hardened aircraft shelter, opening towards +z of its group. American arch, Chinese earth-coloured vault, Russian one under a grass mound
 function shelter(p,x,z,ry,m,lo,o={}){const g=at(p,x,z,ry),n=lo?5:9,ru=m.f==='ru',w=ru?21:23,L=34,h=9.2;ext(g,m.f==='cn'?[[w/2,0],[w/2,3.4],[w*.3,8],[-w*.3,8],[-w/2,3.4],[-w/2,0]]:bow(w,0,h,n),-L/2,L/2,m.has);
@@ -130,6 +143,11 @@ function airbase(f,t,lo){const m=MT(f),g=new THREE.Group(),tm=dm('team',TEAM[t].
  if(us){for(const s of[1]){fl(g,800,20,m.tx,820,yT-.006,-125);fl(g,800,lo?1.2:.5,m.ye,820,yM-.02,-125);for(const x of[1210])fl(g,20,90,m.tx,x,yT-.008,-170);for(let k=0;k<11;k++){const x=450+k*68,S=k%2===0;if(k===0)continue;pad(x,S?-160:-90,0,22,50);shelter(g,x,S?-178+0:-72,S?0:PI,m,lo,{open:k%3===1});}}}
  else if(cn){for(const s of[-1,1]){for(let k=0;k<6;k++){const x=s*(640+k*100);pad(x,-170,0,26,90);shelter(g,x,-122,PI,m,lo,{open:k%3===1});if(hi)berm(g,x+s*50,-135,PI/2,60,14,4.5,m.gs2);}}}
  else for(const s of[-1,1])for(let k=0;k<8;k++){const x=s*(410+k*104),a=PI+s*.5;pad(x,-176,a,26,84);const zz=-132,xx=x+s*Math.tan(.5)*-44*-1;if(k%2){shelter(g,xx,zz,a,m,lo,{open:k%4===1});}else{pad(xx,zz,a,42,42);if(hi)for(const[dx,dz,r,l]of[[-26,0,PI/2,44],[26,0,PI/2,44],[0,-26,0,52]])berm(at(g,xx,zz,a),dx,dz,r,l,11,4.2,m.gs2);}}
+ // ---- hangars for planes that wait (BASE_YARD): two ways from the taxiway, two lanes, the way from the stands south of the taxiway
+ {const Y=BASE_YARD,[a,b]=Y.at,[c,d]=Y.lane,e=lo?1.2:.5;fl(g,1930,23,m.tx,365,yT-.012,Y.tow);fl(g,1918,e,m.ye,359,yM-.02,Y.tow);fl(g,24,44,m.tx,b,yT-.014,-248);fl(g,e,55,m.ye,b,yM-.02,-252);
+  fl(g,110,234,m.ap,(a+b)/2,yA+.004,-97);fl(g,726,102,m.ap,1111,yA,69);for(const x of[a,b])fl(g,e,(x===a?c:c)-TZ,m.ye,x,yM-.03,(c+TZ)/2);fl(g,e,d-c,m.ye,a,yM-.03,(c+d)/2);fl(g,e,d-c,m.ye,b,yM-.03,(c+d)/2);for(const z of Y.lane)fl(g,680,e,m.ye,1112,yM-.03,z);
+  if(hi){for(let k=0;k<18;k++)fl(g,.3,102,m.jt,768+k*40,yA+.02,69);for(let k=1;k<3;k++)fl(g,726,.3,m.jt,1111,yA+.02,18+k*34);for(let k=0;k<5;k++)fl(g,110,.3,m.jt,(a+b)/2,yA+.02,-190+k*40);for(let k=0;k<22;k++)fl(g,39.6,33.6,m.ap2,788+Math.floor(R()*17)*40,yA+.012,35+Math.floor(R()*3)*34);}
+  for(const[x,z,s]of Y.halls)hall(g,x,z,s>0?0:PI,m,lo,tm,!ru);if(hi)for(const[x,z,l,s]of yardPlaces()){const f=s>0?c:d;fl(g,.45,Math.abs(f-z),m.ye,x,yM-.03,(f+z)/2);fl(g,l?14:6,.45,m.wh,x,yM-.03,z+s*(l?27:11));}}
  // ---- bomb dump: earth-covered magazines, bunds, its own fence
  const B=grp(g,-1050,0,110);if(!lo){fl(B,380,9,m.rd2,0,yR,0);fl(B,9,190,m.rd2,-190,yR,5);fl(B,9,190,m.rd2,190,yR,5);fence(B,-205,-110,205,112,m,lo);}for(let r=0;r<2;r++)for(let k=0;k<5;k++){const q=at(B,-148+k*74,r?46:-46,r?PI:0);loft(q,[[[-21,0,-16],[21,0,-16],[21,0,17],[-21,0,17]],[[-8,6.6,-7],[8,6.6,-7],[8,6.6,16],[-8,6.6,16]]],m.gs2);if(hi){box(q,17,5.4,1,m.has,0,2.7,17.2);box(q,5.6,4,.3,m.door,0,2,17.8);for(const s of[-1,1])box(q,.7,3,9,m.has,s*9,1.5,21.5);fl(q,16,14,m.cn,0,yR-.015,25);pole(q,0,-4,6,8.6,.5,m.st,6);}else up(q,16,5,m.has,0,2.5,17.3);}
  if(hi){for(let k=0;k<14;k++)hcyl(B,.35,2.6,k%3?m.gs2:m.gr,-30+k%7*1.1,k>6?.95:.4,12,'z',6);truck(B,60,0,1.57,m,m.gs2,'flat');}

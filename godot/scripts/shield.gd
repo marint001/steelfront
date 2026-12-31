@@ -89,7 +89,7 @@ func _harms(tm: int, p: Dictionary) -> bool:
 		var q: Vector3 = e.pos + e.vel * s - c; if Vector2(q.x, q.z).length() < r + (g.hull(e)[2] if g.hulled(e) else e.r): return true
 	for S in g.sites[tm]: for e in S.structs: if e.alive and g.foot.has(e.type) and minf(e.center().distance_to(c) - e.r * .6, g.off_base(e, c)) < r: return true
 	var i := Map._vc(c.x + Map.ox, c.z + Map.oz)
-	return i >= 0 and Map.vmask[i] & 2 != 0 and Map.bhash[Vector2i(floori((c.x + Map.ox) / 500.0), floori((c.z + Map.oz) / 500.0))].any(func(k): return Map.br[k].up and g.bri.gap(Map.br[k], c) < r)
+	return i >= 0 and Map.vmask[i] & 2 != 0 and Array(Map.bhash[Vector2i(floori((c.x + Map.ox) / 500.0), floori((c.z + Map.oz) / 500.0))]).any(func(k): return Map.br[k].up and g.bri.gap(Map.br[k], c) < r)
 
 # ---------------- close-in guns and machine guns ----------------
 func _near(p: Dictionary) -> float: return (1.0 + p.w.stl) / 2 # guns find a stealthy missile late too, but they have cameras as well

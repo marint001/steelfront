@@ -120,7 +120,7 @@ func look(wx: float, wz: float, dist := 0.0) -> void:
 func possess(u: Ent) -> void:
 	if not selectable(u): return
 	if g.hq.two or g.net.on: h.msg("With two commanders nobody steers a unit himself yet"); return
-	unfollow(); g.still = false; g._origin(u.pos.x + Map.ox, u.pos.z + Map.oz); g.shot = null; g.player = u; u.is_player = true; g.stats.me = true; u.ord = {}; g.state = "play"; speed = 1; g.cam_yaw = u.yaw; g.cam_pitch = -.05 if u.dom == "jet" else -.12; g.zoom = 1; g.lock_c = null; g.lock_t = 0; g.out_t = 0
+	unfollow(); g.ops.step_out(u); g.still = false; g._origin(u.pos.x + Map.ox, u.pos.z + Map.oz); g.shot = null; g.player = u; u.is_player = true; g.stats.me = true; u.ord = {}; g.state = "play"; speed = 1; g.cam_yaw = u.yaw; g.cam_pitch = -.05 if u.dom == "jet" else -.12; g.zoom = 1; g.lock_c = null; g.lock_t = 0; g.out_t = 0
 	h.big = false; h.span = 40000.0 if u.cls == "air" or u.dom == "sea" or u.dom == "jet" else 10000.0; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; h.msg(u.d.n + " · J returns to command")
 func unpossess() -> void:
 	var u: Ent = g.player
@@ -131,14 +131,15 @@ func unpossess() -> void:
 func follow() -> void: # the button and C: the camera flies behind the first selected unit
 	if fol != null: unfollow(); return
 	if sel.is_empty(): h.msg("Select a unit first, then the camera can follow it"); return
-	was = [d, pitch]; fol = sel[0]; f_off = 0.0; f_z = 1.0; f_yaw = _heading(fol); pitch = -.2; g.shot = null; set_big(false); f_in = true; ui_t = 0
+	was = [d, pitch]; fol = sel[0]; f_off = 0.0; f_z = 1.0; f_yaw = _behind(fol); pitch = -.2; g.shot = null; set_big(false); f_in = true; ui_t = 0
 func unfollow() -> void:
 	if fol != null: fol = null; d = was[0]; pitch = was[1]; ui_t = 0
+func _behind(u: Ent) -> float: return _heading(u) + (PI if g.ops.inside(u) else 0.0) # a plane in a hangar is seen from the front
 func _heading(u: Ent) -> float: return atan2(u.fwd.x, u.fwd.z) if u.dom == "jet" and not u.gnd else u.yaw
 func _ride(dt: float) -> Ent: # moves the camera with the unit, or with the vehicle it sits in. null when it is lost: then the view stays where it was
 	var v := fol; while v.in_v != null: v = v.in_v
 	if not fol.alive or not v.alive: h.msg("%s is lost" % fol.d.n, Color(1, .69, .66)); fol = null; pitch = minf(pitch, -.18); ui_t = 0; return null
-	f_off += g.ax(KEY_Q, KEY_E) * 1.4 * dt; f_yaw += angle_difference(f_yaw, _heading(v)) * minf(1, dt * 3 * (0 if g.still else speed)); yaw = f_yaw + f_off
+	f_off += g.ax(KEY_Q, KEY_E) * 1.4 * dt; f_yaw += angle_difference(f_yaw, _behind(v)) * minf(1, dt * 3 * (0 if g.still else speed)); yaw = f_yaw + f_off
 	x = v.pos.x + Map.ox; z = v.pos.z + Map.oz; y = v.pos.y + v.d.camH + v.cy * .5; d = v.d.camD * f_z
 	var now := absf(x - vc.x) < vspan * .45 and absf(z - vc.y) < vh() * .45 # the small map goes along
 	if f_in and not now and not big and not drag.has("pan"): vc = Vector2(x, z); _clamp_view(); now = true
@@ -246,7 +247,7 @@ func seen(e: Ent) -> bool: return e.team != g.me and e.alive and g.fog.known(e, 
 func add_sel(L: Array, keep: bool) -> void:
 	if not keep: sel = []
 	for e in L: if not sel.has(e): sel.append(e)
-	if fol != null and not L.is_empty() and not sel.has(fol): fol = L[0]; f_yaw = _heading(fol); f_off = 0.0 # another unit was picked
+	if fol != null and not L.is_empty() and not sel.has(fol): fol = L[0]; f_yaw = _behind(fol); f_off = 0.0 # another unit was picked
 	ui_t = 0; map_t = 0
 func _nearest(at: Vector2, f: Callable, r: float) -> Ent: # on screen
 	var b: Ent = null; var bd := r

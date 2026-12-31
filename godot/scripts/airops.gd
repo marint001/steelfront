@@ -4,6 +4,8 @@ extends RefCounted
 # While that lasts Ent.op holds what it is doing; Ent.gnd is true on the ground, where it counts as a soft target instead of an aircraft. Places are
 # x, z in the coordinates of the base model (src/js/detail_bases.js) or the carrier, so nothing here cares about the moving origin or a moving ship.
 # op: {st, b base, p path, c length up to each point, k corners [length, speed], s metres driven, i point, spot, auto, t, hold, rw has the runway, blk who is in the way, bt how long}
+# A plane that is told to wait goes from its stand into a hangar (YARD, BASE_YARD in detail_bases.js; `yard` places), so the stand is free for the next one that lands.
+# tow: it is on its way there, from: the stand it leaves, rev: length from which it is pushed back into its place
 # st: park, taxi, roll, climb | inb (on its way home), final, in (rolling out and to its place), serve
 const TZ := -225.0; const RZ := -400.0; const END := 1338.0; const HOLD := -332.0 # taxiway, runway, its last turn-off, where to wait for it
 const MID := {us = 700.0, cn = 820.0, ru = 450.0} # the turn-off fighters use
@@ -71,6 +73,7 @@ func _spots(b: Ent) -> Array:
 		var x := 242.0 if s > 0 else -254.0; L.append([Vector2(s * 240, -30), [Vector2(s * 240, -44), Vector2(x, -84), Vector2(x, TZ)], false, false])
 	for q in {us = [Vector2(316, -78), Vector2(379, -78), Vector2(-318, -78), Vector2(-381, -78)], cn = [Vector2(475, -80), Vector2(-312, -78), Vector2(-375, -78), Vector2(-438, -78)], ru = [Vector2(-290, -75), Vector2(0, -90)]}[b.fac]: L.append([q, [Vector2(q.x, TZ)], true, false])
 	for q in Map.meta.STAND[b.fac]: L.append([Vector2(q[0], q[1]), q.slice(3).map(func(p): return Vector2(p[0], p[1])), q[2] > 0, false]) # the stands on the open apron (BASE_STAND in detail_bases.js). Saved games keep the numbers: new places go to the end
+	for q in Map.meta.YARD.places: L.append([Vector2(q[0], q[1]), [], q[2] > 0, false, q[3]]) # in the hangars
 	return L
 func stand(S: Array) -> Vector2: # 30 m out from the hangar, so the player's camera is not inside it
 	if S[0].y < -100: return S[0]
@@ -81,29 +84,74 @@ func stand(S: Array) -> Vector2: # 30 m out from the hangar, so the player's cam
 	return L[-1]
 func view(u: Ent, c: Vector3) -> Vector3: # the camera behind an aircraft on the ground stays out of the hangars
 	if not u.gnd or u.op.is_empty() or cv(u.op.b): return c
-	var b: Ent = u.op.b; var p := here(u); var q: Vector3 = g.rep.local(b, c); if q.z < -19 or p.y > -24 or q.y > 24: return c
+	var b: Ent = u.op.b; var p := here(u); var q: Vector3 = g.rep.local(b, c)
+	if in_yard(p) and p.y > YZ: # in front of the hangars there
+		if p.y > 24 and q.z < 20: return u.pos.lerp(c, (20 - p.y) / (q.z - p.y)) + Vector3(0, 3, 0)
+		return u.pos.lerp(c, (118 - p.y) / (q.z - p.y)) + Vector3(0, 3, 0) if p.y < 114 and q.z > 118 else c
+	if q.z < -19 or p.y > -24 or q.y > 24: return c
 	var f: float = (-19 - p.y) / maxf(.1, q.z - p.y); return u.pos.lerp(c, f) + Vector3(0, 4 * (1 - f), 0)
-func free_spot(b: Ent, large: bool, me: Ent = null) -> int:
+func free_spot(b: Ent, large: bool, me: Ent = null, yard := 0) -> int: # yard 1: only in the hangars, 0: a stand, or a hangar when no stand is free. The player's own plane stays out of them
 	var S := spots(b); var used := {}
 	for u in g.ents:
 		if u == me or not u.alive or u.op.is_empty() or not is_same(u.op.b, b) or u.op.spot < 0: continue
 		if u.op.st != "taxi" or here(u).distance_to(S[u.op.spot][0]) < 34 + u.r: used[u.op.spot] = true
-	var L := range(S.size()).filter(func(i): return S[i][2] == large and not used.has(i)); return L[0] if not L.is_empty() else -1
+		if u.op.has("from") and here(u).distance_to(S[u.op.from][0]) < 34 + u.r: used[u.op.from] = true
+	for i in S.size(): if S[i][2] == large and not used.has(i) and (S[i].size() > 4 or yard == 0) and not (S[i].size() > 4 and me != null and me.is_player): return i
+	return -1
+func room(b: Ent, large: bool, me: Ent = null) -> int: # places that are left when everybody who is on the way there has landed
+	var n: int = spots(b).filter(func(S): return S[2] == large).size()
+	for u in g.ents: if u != me and u.alive and not u.op.is_empty() and is_same(u.op.b, b) and big(u.d) == large and not u.op.st in ["taxi", "roll", "climb"]: n -= 1
+	return n
+func outside(b: Ent) -> int: return gl.get(b, []).filter(func(u): return not inside(u)).size() # aircraft on the ground that are not put away
+
+# ---------------- the hangars east of the apron: two lanes in front of them, one leads in and one out ----------------
+const WAIT := 15.0; const YX := 740.0; const YZ := -50.0 # seconds on a stand before a waiting plane goes into a hangar; where the yard begins
+func _y(b: Ent) -> Array: var Y: Dictionary = Map.meta.YARD; var k := 1 if dir(b) > 0 else 0; return [float(Y.at[k]), float(Y.lane[k]), float(Y.at[1 - k]), float(Y.lane[1 - k])] # [way in x, lane in z, way out x, lane out z]
+func in_yard(p: Vector2) -> bool: return p.y > YZ and p.y < 200 and p.x > YX and p.x < 1480 or p.y > TZ + 14 and p.y <= YZ and absf(p.x - 1290) < 54
+func _hall(u: Ent) -> bool: return not u.op.is_empty() and u.op.spot >= 0 and not cv(u.op.b) and spots(u.op.b)[u.op.spot].size() > 4 # is its place in a hangar?
+func inside(u: Ent) -> bool: return u.gnd and _hall(u) and u.op.st in ["park", "serve"] and here(u).distance_to(spots(u.op.b)[u.op.spot][0]) < 12
+func face(u: Ent) -> float: return u.op.b.yaw + (PI / 2 if cv(u.op.b) else 0.0 if _hall(u) and spots(u.op.b)[u.op.spot][4] > 0 else PI) # which way it stands at its place
+func _yard_out(b: Ent, a: Vector2) -> Array: # from anywhere in the yard to the taxiway
+	if a.y <= YZ: return [Vector2(a.x, TZ)]
+	var Y := _y(b); var P := []; if absf(a.y - Y[3]) > 3: P.append(Vector2(a.x, Y[3]))
+	return P + [Vector2(Y[2], Y[3]), Vector2(Y[2], TZ)]
+func _yard_in(u: Ent, S: Array, a: Vector2) -> Array: # from a to its place in a hangar, the last stretch backwards
+	var b: Ent = u.op.b; var Y := _y(b); var q: Vector2 = S[0]; var P := []
+	if absf(a.x - q.x) < 4 and in_yard(a) and a.y > YZ: return [q]
+	if not in_yard(a) and a.y > RZ + 30: # from a stand; planes that go out to the runway may come the other way on the taxiway, then it goes past south of it
+		var T: float = Map.meta.YARD.tow; var x: float = a.x; if u.op.has("from"): var L: Array = spots(b)[u.op.from][1]; P.append_array(L.slice(0, -1).filter(func(p): return p.y < a.y - 3)); x = L[-1].x
+		if a.y > TZ - 14: P.append(Vector2(x, TZ))
+		if dir(b) > 0: P.append(Vector2(x, T)); P.append(Vector2(Y[0], T))
+	if in_yard(a): P.append(Vector2(a.x, Y[1]))
+	else: P.append(Vector2(Y[0], TZ)); P.append(Vector2(Y[0], Y[1]))
+	P.append(Vector2(q.x, Y[1])); P.append(q); return P
+func _door(u: Ent, going: bool) -> bool: # is there nobody in front of its hangar? It waits inside, or on the lane before it is pushed back across the other one
+	var x := here(u).x; var Y := _y(u.op.b); var out: float = Y[2]; var far := 80 + absf(here(u).y - Y[3]) * 1.5 # one that comes this way must be further off than one that drives away: until u is on the lane
+	return not gl.get(u.op.b, []).any(func(q): return q != u and (q.op.st == "taxi" or going and q.op.st == "in") and here(q).y > YZ and in_yard(here(q)) and absf(here(q).x - x) < (far if (x - here(q).x) * (out - here(q).x) > 0 else 80.0 if big(u.d) or big(q.d) else 65.0))
+func _stays(u: Ent) -> bool: return u.ord.get("parked", false) and not u.is_player and u.type != "cargo" # a transport plane loads where it stands
+func _tow(u: Ent) -> void: # frees its stand
+	var o := u.op; if cv(o.b) or _hall(u): return
+	var x := here(u).x; if dir(o.b) > 0 and gl.get(o.b, []).any(func(q): return q != u and q.op.st == "in" and here(q).y < TZ + 60 and here(q).y > RZ - 30 and here(q).x > x - 420 and here(q).x < x + 70): return # somebody comes past on the way there
+	var i := free_spot(o.b, big(u.d), u, 1); if i < 0: return
+	if o.spot >= 0: o.from = o.spot
+	o.spot = i; o.st = "in"; o.tow = true; _way_in(u)
+func step_out(u: Ent) -> void: # the player takes over a plane that stands in a hangar: it is in front of it at once
+	if u.dom == "jet" and inside(u): var S: Array = spots(u.op.b)[u.op.spot]; u.yaw = face(u); _put(u, S[0] + Vector2(0, S[4] * 48)); u.op.spot = -1; u.op.erase("p"); g.sync(u, 0)
 func place(t: int, d: Dictionary, ty: String, ref: Vector3, sp: Dictionary, ai: bool) -> Array: # where a new aircraft starts: [position, heading, base, place], [] when every place is taken
 	var B: Array = bases(t, ty).filter(func(b): return ok(b))
 	if sp.get("kind", "") == "cv": B = B.filter(func(b): return is_same(b, sp.cv))
 	B.sort_custom(func(a, b): return a.pos.distance_squared_to(ref) < b.pos.distance_squared_to(ref))
 	if ty == "aew": B = B.filter(cv) + B.filter(func(b): return not cv(b)) # it belongs on the carrier; without one it starts from an airbase
 	for b in B:
-		if ai and gl.get(b, []).size() >= (3 if cv(b) else QUEUE): continue
+		if ai and outside(b) >= (3 if cv(b) else QUEUE): continue
 		var i := free_spot(b, big(d)); if i < 0: continue
-		var S: Array = spots(b)[i]; var p: Vector2 = S[0] if cv(b) else Vector2(S[0].x, 2) if ai and S[3] else S[0] if ai else stand(S); var q: Vector3 = g.rep.world(b, Vector3(p.x, 0, p.y)); q.y = b.pos.y + top(b, p.y); return [q, b.yaw + (PI / 2 if cv(b) else PI), b, i]
+		var S: Array = spots(b)[i]; var p: Vector2 = S[0] if cv(b) or S.size() > 4 else Vector2(S[0].x, 2) if ai and S[3] else S[0] if ai else stand(S); var q: Vector3 = g.rep.world(b, Vector3(p.x, 0, p.y)); q.y = b.pos.y + top(b, p.y); return [q, b.yaw + (PI / 2 if cv(b) else 0.0 if S.size() > 4 and S[4] > 0 else PI), b, i]
 	return []
 func start(u: Ent, r: Array) -> void: # r from place(): stand there, the AI rolls at once
 	if u.dom != "jet" or r.size() < 4: return
 	u.op = {st = "park", b = r[2], spot = r[3], auto = not u.is_player, t = 0.0}; _land(u, true); u.speed = 0; u.vel = Vector3.ZERO; u.yaw = r[1]; _fwd(u); u.pos.y = r[0].y + gy(u); fill(u); g.sync(u, 0)
 	if not gl.has(r[2]): gl[r[2]] = []
-	gl[r[2]].append(u)
+	gl[r[2]].append(u); if u.is_player: step_out(u)
 func lift(u: Ent, h := 550.0) -> void: # straight into the air above where it is: units already there when a match begins, and tests
 	u.op = {}; _land(u, false); u.pos.y = Map.ghw(u.pos) + h; u.speed = u.d.spd; _fwd(u); u.vel = u.fwd * u.speed; u.last = u.pos; g.sync(u, 0)
 func fill(u: Ent) -> void:
@@ -152,15 +200,17 @@ func care(u: Ent, e: Ent) -> float: # which aircraft a fighter goes for, below 1
 	return 1.6 if e.op.get("st", "") in ["inb", "final"] else 1.0
 
 # ---------------- ways ----------------
-func _way(u: Ent, P: Array) -> void: # rounds the corners and measures the way
-	var L := PackedVector2Array([P[0]]); var K := []
+func _way(u: Ent, P: Array, back := false) -> void: # rounds the corners and measures the way. back: the last stretch backwards, it turns on the spot before it
+	var L := PackedVector2Array([P[0]]); var K := []; var rev := 0; u.op.erase("rev")
 	for i in range(1, P.size()):
 		var a: Vector2 = L[-1]; var p: Vector2 = P[i]; if a.distance_to(p) < .5: continue
 		if i == P.size() - 1: L.append(p); break
+		if back and i == P.size() - 2: L.append(p); rev = L.size() - 1; continue
 		var n: Vector2 = P[i + 1]; var d0 := (p - a).normalized(); var d1 := (n - p).normalized(); var r := minf(24.0 if big(u.d) else 16.0, minf(p.distance_to(a), p.distance_to(n)) * .48)
 		if absf(d0.angle_to(d1)) < .05: L.append(p); continue
 		var s := p - d0 * r; var e := p + d1 * r; K.append(L.size()); for k in 7: var f := k / 6.0; L.append(s.lerp(p, f).lerp(p.lerp(e, f), f))
 	var C := PackedFloat32Array([0.0]); for i in range(1, L.size()): C.append(C[-1] + L[i].distance_to(L[i - 1]))
+	if back: u.op.rev = C[rev]
 	u.op.p = L; u.op.c = C; u.op.k = K.map(func(i): return C[i]); u.op.s = 0.0; u.op.i = 0
 func _at(o: Dictionary, s: float) -> Vector2:
 	var C: PackedFloat32Array = o.c; var i: int = o.i
@@ -180,17 +230,27 @@ func way_out(u: Ent) -> void: # from wherever it stands to the start of the take
 		else: P.append(Vector2(a.x + D * 25, RZ)); P.append(Vector2(a.x + D * 60, RZ))
 		_way(u, P); return
 	var lane: Array = spots(b)[o.spot][1] if o.spot >= 0 and a.distance_to(spots(b)[o.spot][0]) < 60 else []
+	var yard := in_yard(a); if yard and D < 0: x = END # otherwise it would meet those who come from the stands
 	if a.y < TZ - 14 and absf(a.x - x) < 30: pass # in the turn-off
+	elif yard: P.append_array(_yard_out(b, a))
 	elif not lane.is_empty(): P.append_array(lane.filter(func(q): return q.y < a.y - 3))
 	elif absf(a.y - TZ) > 3: P.append(Vector2(a.x - D * 12, TZ))
-	if a.y >= TZ - 14: P.append(Vector2(x, TZ))
+	if a.y >= TZ - 14 or absf(a.x - x) >= 30: P.append(Vector2(x, TZ))
 	P.append(Vector2(x, RZ)); P.append(Vector2(x + D * 45, RZ)); _way(u, P)
 	for i in o.p.size(): if o.p[i].y >= HOLD: o.hold = o.c[i] + maxf(0, o.p[i].y - HOLD)
 func _way_in(u: Ent) -> void: # from the touchdown to its place
 	var o := u.op; var b: Ent = o.b; var a := here(u); var D := dir(b); var P := [a]; var S: Array = spots(b)[o.spot]
 	if cv(b): var e := WIRE + Vector2(sin(ANG), cos(ANG)) * 100; P.append(e); P.append(e + Vector2(sin(ANG), cos(ANG)) * 12); P.append(Vector2(-10, clampf(S[0].y + 6, -100, 34))); P.append(S[0]); _way(u, P); return
+	if S.size() > 4: # into a hangar
+		if a.y <= RZ + 30: # the first turn-off, then the way south of the taxiway or with the others: never against those who go out
+			var x0: float = D * END; for q in EXITS[b.fac]: if a.x * D + (u.speed * u.speed - 81) / (1.6 * BRAKE) + 15 < q: x0 = D * q; break
+			var tz: float = Map.meta.YARD.tow if D > 0 and x0 < END else TZ; P.append(Vector2(x0, RZ)); P.append(Vector2(x0, tz)); if tz != TZ: P.append(Vector2(_y(b)[0], tz))
+			P.append_array(_yard_in(u, S, Vector2(x0, RZ)))
+		else: P.append_array(_yard_in(u, S, a))
+		_way(u, P, true); return
 	if a.y > RZ + 30: # it stands somewhere on the airfield
-		if absf(a.y - TZ) > 3: P.append(Vector2(a.x, TZ))
+		if in_yard(a): P.append_array(_yard_out(b, a))
+		elif absf(a.y - TZ) > 3: P.append(Vector2(a.x, TZ))
 		P.append_array(_lane_in(u, S)); _way(u, P); return
 	var x: float = D * END; var far := a.x * D + (u.speed * u.speed - 81) / (1.6 * BRAKE) + 15
 	for q in EXITS[b.fac]: if far < q: x = D * q; break
@@ -198,6 +258,14 @@ func _way_in(u: Ent) -> void: # from the touchdown to its place
 	P.append_array([Vector2(x, RZ), Vector2(x, z)]); P.append_array(_lane_in(u, S, z)); _way(u, P)
 func _lane_in(u: Ent, S: Array, z := TZ) -> Array: # from the taxiway, or the lane at z
 	var e: Vector2 = stand(S) if u.is_player else S[0]; var W: Array = S[1].filter(func(q): return q.y < e.y - 1).map(func(q): return Vector2(q.x, maxf(q.y, z))); W.reverse(); return W + [e]
+func _first(u: Ent, q: Ent) -> bool: # who goes when both wait for each other: the one that comes out of a hangar, it stands in the way
+	if u.op.st == "taxi" and q.op.st == "taxi" and not cv(u.op.b) and in_yard(here(u)) and in_yard(here(q)): return u.op.get("s", 0.0) < q.op.get("s", 0.0)
+	if u.op.has("rw") != q.op.has("rw"): return u.op.has("rw") # it has to leave the runway
+	return u.get_instance_id() < q.get_instance_id()
+func _corner(u: Ent) -> bool: # where both lanes meet on the way out of the yard: does it wait for one from another side that is closer?
+	var b: Ent = u.op.b; if cv(b) or u.op.st != "taxi" or not in_yard(here(u)): return false
+	var Y := _y(b); var C := Vector2(Y[2], Y[3]); var a := here(u) - C; if a.y < -4 or a.length() < 45 or a.length() > 85: return false
+	return gl.get(b, []).any(func(q): return q != u and q.op.st == "taxi" and here(q).distance_to(C) < a.length() and (here(q) - C).normalized().dot(a.normalized()) < .7)
 func _blocked(u: Ent, dt: float) -> bool: # somebody stands or drives where this one is about to go
 	var o := u.op; o.blk = null
 	for q in gl.get(o.b, []):
@@ -205,18 +273,20 @@ func _blocked(u: Ent, dt: float) -> bool: # somebody stands or drives where this
 		var need: float = (u.r + q.r) * (.62 if cv(o.b) else .78 if q.op.st in ["park", "serve"] and not big(u.d) and not big(q.d) else .95); var p := here(q); var me := here(u)
 		for d in [u.r + 2, u.r + 10, u.r + 20]:
 			var a := _at(o, o.s + d); if a.distance_to(p) > need or a.distance_to(p) > me.distance_to(p) + 1: continue
-			if is_same(q.op.get("blk"), u) and u.get_instance_id() < q.get_instance_id(): continue # both wait for each other: one goes
+			if is_same(q.op.get("blk"), u) and _first(u, q): continue # both wait for each other: one goes
 			o.blk = q; break
 		if o.blk != null: break
-	if o.blk == null: o.bt = 0.0; return false
+	if o.blk == null: o.bt = 0.0; return _corner(u)
 	o.bt = o.get("bt", 0.0) + dt; return o.bt < 25.0 or not (o.blk.is_player or o.blk.op.st in ["park", "serve"]) # nobody waits forever for a parked one
 func _along(u: Ent, dt: float, most: float, stop: float, brake := 4.0) -> bool: # drives along its way; true at the end
-	var o := u.op; var L: float = o.c[-1]; stop = minf(stop, L); var v := most
+	var o := u.op; var L: float = o.c[-1]; stop = minf(stop, L); var v := most; var back: bool = o.has("rev") and o.s >= o.rev - .3
+	if back: o.s = maxf(o.s, o.rev); v = minf(v, 4)
+	elif o.has("rev"): stop = minf(stop, o.rev)
 	for c in o.k: if c > o.s - 26: v = minf(v, sqrt(81.0 + 2 * brake * .8 * maxf(0, c - o.s)))
 	v = minf(v, sqrt(2 * brake * .8 * maxf(0, stop - o.s))); if stop - o.s > .6: v = maxf(v, 1.2)
 	var a := _at(o, o.s); var n := _at(o, minf(L, o.s + 5)); var turn := 0.0
-	if a.distance_to(n) > .3: turn = angle_difference(u.yaw, o.b.yaw + atan2(n.x - a.x, n.y - a.y))
-	if absf(turn) > .7 and u.speed < 12: v = 0.0 # turns on the spot
+	if a.distance_to(n) > .3: turn = angle_difference(u.yaw, o.b.yaw + atan2(n.x - a.x, n.y - a.y) + (PI if back else 0.0))
+	if absf(turn) > (.06 if back else .7) and u.speed < 12: v = 0.0 # turns on the spot
 	u.speed = move_toward(u.speed, v, dt * (brake if v < u.speed else 3.0 if big(u.d) or cv(o.b) else 4.5)); o.s = minf(L, o.s + u.speed * dt); u.yaw += clampf(turn, -dt * .8, dt * .8); var p := _at(o, o.s); _put(u, p); return o.s >= L - .4
 func _put(u: Ent, p: Vector2) -> void: # onto the concrete
 	var b: Ent = u.op.b; var q: Vector3 = g.rep.world(b, Vector3(p.x, 0, p.y)); u.pos = Vector3(q.x, b.pos.y + top(b, p.y) + gy(u), q.z); _fwd(u); u.vel = u.fwd * u.speed + (b.vel if cv(b) else Vector3.ZERO)
@@ -245,6 +315,7 @@ func _take(u: Ent, land: bool) -> bool: # is the runway mine?
 	var r: Ent = run.get(b); if r != null and r.op.get("rw", false) and not (r.op.st == "climb" or (r.op.st == "roll" and not land)): return false
 	if gl.get(b, []).any(func(q): return q != u and _on(q) and (land or not _rolls(q))): return false
 	if not land and fl.get(b, []).any(func(q): return _togo(q) < (1700.0 if cv(b) else 2300.0)): return false
+	if not land and not cv(b) and gl.get(b, []).any(func(q): return q != u and _rolls(q) and (here(q).x - u.op.p[-1].x) * dir(b) < -60): return false # one that started further back comes past here first
 	if r != null: r.op.erase("rw") # the one that is leaving hands it on
 	run[b] = u; u.op.rw = true; return true
 func _rolls(q: Ent) -> bool: # on its takeoff run, also the player's own
@@ -271,7 +342,10 @@ func step(u: Ent, dt: float) -> bool: # false: it flies and fights as usual
 	match o.st:
 		"park":
 			if u.is_player and not o.auto: return true
-			if u.type == "cargo" and not u.is_player and g.haul.holds(u) or (u.ord.get("parked", false) or g.cvy.waits(u) or u.rest > g.match_t and u.ord.is_empty()) and not u.is_player: return true # told to hold here
+			if u.type == "cargo" and not u.is_player and g.haul.holds(u) or (u.ord.get("parked", false) or g.cvy.waits(u) or u.rest > g.match_t and u.ord.is_empty()) and not u.is_player: # told to hold here
+				o.t += dt; if o.t > WAIT: o.t = WAIT - 2; if _stays(u): _tow(u)
+				return true
+			if inside(u) and not _door(u, true): return true
 			o.st = "taxi"; way_out(u)
 		"taxi":
 			if not o.has("p"): way_out(u)
@@ -283,8 +357,10 @@ func step(u: Ent, dt: float) -> bool: # false: it flies and fights as usual
 		"inb": _inbound(u, dt)
 		"final": _final(u, dt)
 		"in":
+			if o.has("tow") and not _stays(u): o.st = "taxi"; o.erase("tow"); way_out(u); return true # a new order on the way
+			if o.has("rev") and absf(o.s - o.rev) < .5 and u.speed < .5 and not _door(u, false): return true
 			var stop: bool = u.speed > LOW; if not stop and _blocked(u, dt): u.speed = move_toward(u.speed, 0, 7 * dt); o.s += u.speed * dt; _put(u, _at(o, o.s))
-			elif _along(u, dt, 7.0 if cv(b) else 50.0 if here(u).y < RZ + 25 else TAXI, INF, 32.0 if cv(b) and stop else BRAKE): o.st = "serve"; o.t = 0.0; o.erase("rw")
+			elif _along(u, dt, 7.0 if cv(b) else 50.0 if here(u).y < RZ + 25 else TAXI, INF, 32.0 if cv(b) and stop else BRAKE): o.st = "park" if o.has("tow") else "serve"; o.t = 0.0; u.speed = 0; u.vel = Vector3.ZERO if not cv(b) else b.vel; for q in ["rw", "tow", "from", "rev"]: o.erase(q)
 			if o.get("rw", false) and not cv(b) and here(u).y > HOLD - 12: o.erase("rw")
 		"serve": _serve(u, dt)
 	return true
@@ -310,10 +386,11 @@ func _climb(u: Ent, dt: float) -> void:
 func glide(u: Ent, des: Vector3, v: float, dt: float, acc := 10.0) -> void: # flies without stalling and without looking at the ground, for takeoff and landing
 	var ph := atan2(u.fwd.x, u.fwd.z); u.fwd = g.turn_to(u.fwd, des, g.turn_rate(u) * dt); u.speed = move_toward(u.speed, v, acc * dt); u.vel = u.fwd * u.speed; u.pos += u.vel * dt; u.yaw = atan2(u.fwd.x, u.fwd.z)
 	u.roll = lerpf(u.roll, clampf(-angle_difference(ph, u.yaw) / maxf(dt, .001) * 1.4, -.9, .9), minf(1, dt * 3))
+const FULL := 25.0 # a base without a free place counts as five times as far away
 func home(u: Ent, b: Ent = null) -> bool: # go and land; false when there is nowhere to go
 	if b == null:
 		var bd := 1e18
-		for q in bases(u.team, u.type if not big(u.d) else ""): if ok(q): var d: float = q.pos.distance_squared_to(u.pos) * (1.0 + gl.get(q, []).size() * .3); if d < bd: bd = d; b = q
+		for q in bases(u.team, u.type if not big(u.d) else ""): if ok(q): var d: float = q.pos.distance_squared_to(u.pos) * (1.0 + outside(q) * .3) * (1.0 if room(q, big(u.d), u) > 0 else FULL); if d < bd: bd = d; b = q
 	if b == null: return false
 	u.op = {st = "inb", b = b, spot = -1, auto = true, t = 0.0}; u.tgt = null; u.egress = 0; return true
 func _inbound(u: Ent, dt: float) -> void: # to the start of the approach, and circle there until it is free
@@ -322,11 +399,14 @@ func _inbound(u: Ent, dt: float) -> void: # to the start of the approach, and ci
 	if not ok(b): return
 	var far := (8000.0 if big(u.d) else 5500.0); var A := touch_at(b, big(u.d)) - ahead(b) * far; A.y += far * SLOPE; A.y = maxf(A.y, Map.ghw(A) + 220); var to := A - u.pos; var hd := Vector2(to.x, to.z).length()
 	var turn := 3.2 if big(u.d) else 1.6; var near: bool = hd < 1000 * turn and u.pos.y < A.y + 600
-	if near and fl.get(b, []).all(func(q): return _togo(q) < far - 2600):
+	var go := _togo(u); if near and go > far * .75 and fl.get(b, []).all(func(q): return _togo(q) < minf(far, go) - (3400 if big(q.d) else 2600)): # far enough out to get in line with the runway, and the one in front has time to leave it
 		var s := free_spot(b, big(u.d), u) if o.spot < 0 else int(o.spot)
 		if s >= 0: o.spot = s; o.st = "final"; o.t = 0.0; if fl.has(b): fl[b].append(u)
 		else: fl[b] = [u]
 		if s >= 0: return
+		if o.t > 40: # every place is taken: on to another base that has one
+			o.t = 0.0; var B: Array = bases(u.team, u.type if not big(u.d) else "").filter(func(q): return q != b and ok(q) and room(q, big(u.d), u) > 0); B.sort_custom(func(p, q): return p.pos.distance_squared_to(u.pos) < q.pos.distance_squared_to(u.pos))
+			if not B.is_empty(): home(u, B[0]); return
 	var c := A
 	if hd < 1500 * turn: var w := Vector3(-to.x, 0, -to.z).normalized().rotated(Vector3.UP, .7) * 1000 * turn; c = A + w
 	var way: Vector3 = g.awy.next(u, A) if hd > 15000 and o.get("foe") == null else c; var des := (way - u.pos).normalized(); var gr := maxf(maxf(Map.ghw(u.pos), Map.ghw(u.pos + u.vel * 3)), maxf(Map.ghw(u.pos + u.vel * 6), Map.ghw(u.pos + u.vel * 10))); if hd > 4000: des.y = g.awy.slope(u, g.awy.level(u)) if hd > g.awy.descent(u, gr + 500, .15) + 4000 and o.get("foe") == null else clampf((gr + 500 - u.pos.y) * .002, -.2, .35) # high over the front, out of reach of most anti-aircraft vehicles; level or down with a fighter behind it, that is faster
@@ -352,7 +432,7 @@ func _final(u: Ent, dt: float) -> void:
 		if u.pos.y < Map.ghw(u.pos + u.vel * 3) + 60: des.y = absf(des.length()) * .2
 	if u.pos.y < gr + 5 and D < 900: des = h * 420 - off + side; des.y = -maxf(6.0, (u.pos.y - gr) * 7) # flare
 	glide(u, des.normalized(), lerpf(vr(u) * 1.02, u.d.minSpd * 1.25, clampf((D - 900) / 2500, 0, 1)), dt, 14.0)
-	if D < 900 and off.length() > (12.0 if cv(b) else 24.0): _again(u); return
+	if D < 900 and off.length() > (12.0 if cv(b) else 24.0 + maxf(0, D - 300) * .05): _again(u); return
 	if cv(b) and D < 8 and D > -60 and u.pos.y < gr + 4: u.pos.y = gr
 	if u.pos.y <= gr + .15 and D < 260: _down(u)
 	elif D < -500: _again(u)
@@ -367,7 +447,7 @@ func _down(u: Ent) -> void:
 func _serve(u: Ent, dt: float) -> void: # mended, rearmed and turned round
 	var o := u.op; var b: Ent = o.b; if b.alive and not ok(b, false): return # nobody works in a ruined base; the engineers mend it first
 	o.t += dt; u.speed = 0; u.hp = minf(u.d.hp, u.hp + u.d.hp * dt / SERVE)
-	if not (u.is_player and not o.auto): u.yaw += clampf(angle_difference(u.yaw, b.yaw + (PI / 2 if cv(b) else PI)), -dt * .35, dt * .35)
+	if not (u.is_player and not o.auto): u.yaw += clampf(angle_difference(u.yaw, face(u)), -dt * .35, dt * .35)
 	_put(u, here(u))
 	if o.t < SERVE and b.alive: return
 	fill(u); u.hp = maxf(u.hp, u.d.hp * .5) if not b.alive else u.d.hp; o.st = "park"; o.t = 0.0; o.erase("p")
@@ -479,15 +559,15 @@ func show(dt: float) -> void: # the line on the ground, every frame
 func doing(u: Ent) -> Array: # for the list of units
 	var o := u.op
 	match o.st:
-		"park": return ["At " + name(o.b), "wait"]
+		"park": return [("In a hangar at " if inside(u) else "At ") + name(o.b), "wait"]
 		"taxi": var w := wait_for(u); return [w.left(1).to_upper() + w.substr(1), "wait"] if w != "" else ["Taxiing to the runway", "move"]
 		"roll", "climb": return ["Taking off", "move"]
 		"inb", "final": return ["Landing at " + name(o.b) if o.st == "final" else "Returning to " + name(o.b), "move"]
-		"in": return ["Landed at " + name(o.b), "move"]
+		"in": return ["Into a hangar at " + name(o.b) if o.has("tow") else "Landed at " + name(o.b), "move"]
 	return ["Mended and rearmed, %d s" % ceili(maxf(0, SERVE - o.t)), "wait"]
 func pack(u: Ent, idx: Dictionary) -> Dictionary:
 	var a := {gnd = u.gnd, res = Array(u.res)}; var o := u.op
-	if not o.is_empty() and idx.has(o.b): var p := here(u); a.merge({st = o.st, b = idx[o.b], spot = o.spot, auto = o.auto, t = o.t, x = p.x, z = p.y, rw = o.get("rw", false)})
+	if not o.is_empty() and idx.has(o.b): var p := here(u); a.merge({st = o.st, b = idx[o.b], spot = o.spot, auto = o.auto, t = o.t, x = p.x, z = p.y, rw = o.get("rw", false), tow = o.has("tow")})
 	return a
 func unpack(u: Ent, a: Dictionary, all: Array) -> void: # everything else is there already
 	u.res = []; for n in a.get("res", []): u.res.append(int(n))
@@ -496,6 +576,7 @@ func unpack(u: Ent, a: Dictionary, all: Array) -> void: # everything else is the
 	if not a.gnd: if a.st == "final": u.op.st = "inb"; u.op.spot = -1
 	if not a.gnd: return
 	var v := u.speed; _land(u, true); u.speed = v; _put(u, Vector2(a.x, a.z)); if a.rw: u.op.rw = true; run[u.op.b] = u
+	if a.get("tow", false): u.op.tow = true
 	if a.st == "in" and not (u.is_player and not a.auto): _way_in(u)
 
 # ---------------- units in the air at the start, limits, orders ----------------
