@@ -124,10 +124,10 @@ func _run(O: Dictionary):
 		"plan_stop": return g.pln.cancel()
 		"raid": _targets(g.raid, a[0]); g.raid.pace = clampi(a[1], 0, g.raid.PACE.size() - 1); return g.raid.begin()
 		"raid_stop": g.raid.halt("Drone raid stopped")
-		"trip": g.flt.draft = g.flt._new(); g.flt.read(g.flt.draft, a[1]); g.flt.draft.pick = a[0].map(own).filter(func(u): return u != null and g.flt.spare().has(u)); return not g.flt.draft.pick.is_empty() and g.flt.begin()
+		"trip": g.flt.draft = g.flt._new(); g.flt.read(g.flt.draft, a[1]); g.flt.cur = g.flt.draft; g.flt.choose(a[0].map(own).filter(func(u): return u != null and g.flt.spare().has(u))); return not g.flt.draft.pick.is_empty() and g.flt.begin()
 		"trip_set": g.flt.set_(a[0], a[1])
 		"trip_stop": g.flt.halt(a[0])
-		"sortie": return g.stk.order(a[0]) # [base, planes, targets], see spec in strike.gd
+		"sortie": return g.stk.order(a[0]) # [base, planes, targets, planes picked, planes that stay], see spec in strike.gd
 		"sortie_stop": g.stk.halt(a[0])
 		_: return null
 	return true

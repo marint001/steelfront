@@ -2,6 +2,42 @@
 
 Written 2026-12-24, last changed 2027-01-01 (0.34.0 and later work on the branch `cpp`). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
 
+## Stronger bombs, planes that bomb what is under them, a new F-35 (built 2027-01-01, branch `cpp`, not in an .exe yet)
+
+The owner: the F-35 "just does not look right, try to copy as many angles as possible"; "why is JDAM so weak, those are 1000 lb bombs"; F-35s sent to a place or on patrol kept all bombs "and the target is just right down there".
+
+- **Bombs by weight** (`NEWER.fix`, end of `newer.js`, both sides): 500 lb 1250 damage, 42 m; 1000 lb (the JDAM of the F-35) 2250 to 2450, 56 to 58 m, before 1050 and 26 m; 2000 lb (Mk 84) 4000, 74 m, before 1500 and 30 m; 1500 kg 5500, 88 m; GBU-57 9000, 80 m; FAB-3000 9000, 120 m. Small guided bombs and missiles are unchanged.
+- Craters grow less than the blast (`rep.pit_`), and a bomb in the concrete costs a base at most `CONCRETE` (`game.gd`), so runway bombs still close a base without destroying it.
+- **Planes find targets for bombs** (`bombs.gd`: `may`, `finds`, `worth`, `served`; asked by `pick_target`). Before, the distance was measured through the air and bombs counted only within 6 km, but planes cruise 6.5 to 11.6 km up: nothing was ever near enough. Now distance counts over the ground, a plane with a place or a patrol stays at bomb height and bombs what stands within 6 km of it: radars and air defence first, base buildings last. Targets that already have enough bombs on the way come last. A plane without an order uses its missiles first.
+- **F-35A** (`detail_jets.js`): one smooth skin with one sharp edge (`hjSkin`), outlines from a three-view drawing, compared with nine photos.
+- **F-22 and B-1B** (the owner: from the front "you can see where the body meets the wing"): `waBlend` in `detail_wings_a.js` lays a skin that leaves the body at its own slope and arrives flat on the wing. B-1B also got windows in their real shape (`waPane`), the small wings at the nose in their real place (4.1 to 5.4 m behind the tip, 28 degrees down), refuelling marks, a rounder nose and a flatter back.
+- `tools/preview_model.mjs --view=x,y,z,angle,zoom/...` renders a model from the angle of a photo. Pictures of the F-35, B-1B and F-22: `dist/planes/index.html`.
+- Glide bombs (StormBreaker, JDAM-ER and the like) follow the same rules. Before, a plane with them never chose a defence by itself: `pick_target` refused every building more than 4 km away unless the weapon fires over hills. Small ones are not used on the buildings of a base.
+- Tests: `--test=bombs --case=6..8` (on patrol, where it was sent, without an order), `9` and `10` (F-22 with StormBreakers, F-35 with JDAM-ER), `repair`.
+- Depends on chance, as often with the code from before: `loads2` (a base's SAM shoots down the Russian fighter, 3 of 9 runs now, 4 of 9 before), `rush --case=7` (F-22 against Su-35), `strike --case=4` (known).
+
+## Onto the road and off it at a slant (built 2027-01-01, branch `cpp`, not in an .exe yet)
+
+The owner: when vehicles change between "Straight on" and the road they should not turn hard left or right, but "go diagonal or a way that saves time and distance".
+
+- `Map.route` begins and ends at the nearest point of the road, so everybody drove there at a right angle. Now `join` in `bridges.gd` picks the point further along that saves most, at both ends: a metre across country counts as 1.35 on the road (`ROUGH`), which gives about 40 degrees. The line must be dry, allowed and not too steep (`open_way`), and at most 2.5 times the shortest way to the road (`SLANT`).
+- It is in `bri._way`, so units, the autopilot and the line on the map all use it. Driving itself and the C++ library are unchanged.
+- Measured (`--test=ways --case=6`, 60 drives of 3 to 7 km, before and now side by side): turn onto the road 87 degrees before, 42 now; 339 s before, 294 s now; none slower.
+
+## Flight and strike plan: the player picks who flies, soldiers from flags (built 2027-01-01, branch `cpp`, not in an .exe yet)
+
+The owner: "let me pick what heli to go on that mission because you did not pick the nearest heli". Their saves had three transport helicopters 35 to 70 km apart; the window took two without showing which ones.
+
+- Window F5 (`flight_view.gd`): a list of all free transport helicopters with place, distance, minutes to the first flag, soldiers on board and what they do now. A click in the list or on the map says who flies. "Take the nearest" goes back to the choice of the game.
+- `flights.gd`: `hand` and `pick` = chosen by the player (`choose`, `toggle`, `count`), otherwise `spare()` in the order of arrival (`secs`, with the way to a base when it has to load first). `n` = 0: the first one, and a second one only within 15 km of it (`CLOSE`).
+- Helicopters selected before the window opens are the ones picked. A plan without stops starts anew when the window opens.
+- Only helicopters: transport planes cannot land at flags. Escorts are still chosen by the game, the nearest first.
+- **Soldiers from flags** (the owner: helicopters "do not have to go all the way back to base", and "if there is no unit at that flag spawn them"). `source(u, M)`: the base or an own flag, whatever is less of a detour; a flag must save 3 km (`DETOUR`), must not be under attack (`prog`) or in reach of known air defence. There the soldiers within 300 m get in (`men_at`), all but the guards of the plan and, when the game chose the flag, those on Hold or Patrol; the rest is new and costs supply as at a base.
+- A stop at an own flag has `load`: "Pick up" or "Leave guards" (button in the list). Pick up is the default for the first stop and where more soldiers stand than the guards. If the flag is lost on the way it is attacked like any other. `M.base` can be a flag (`flag(b)`), saved as its number.
+- Only flight plans do this. Helicopters that act by themselves still fetch soldiers at a base.
+- **Strike plan** (F6): ready planes are taken by distance to the first target (before: in the order of the list). Page "Planes at your bases" (`pools`, `send` in `strike.gd`): one row for each kind, loadout and base, with - and +. `pick` and `skip` of the plan; `sortie` sends both to the other PC.
+- Tests: `--test=flights --case=7..9`, `--test=strike --case=10`. All cases of both pass, except `strike --case=4`, which depends on chance: 2 of 4 runs fail, with the code from before too (an S-400 and a gun stay although the window says that all should be destroyed).
+
 ## Endless matches, a Red that comes back, helipads, F/A-18E, F-35, swing wings (built 2027-01-01, branch `cpp`, not in an .exe yet)
 
 The owner's endless match ended suddenly and its autosave was gone. They also asked for a better wing sweep of the B-1, an F-35 built to drawings like the F-22, the F-18, a helipad to build at flags, a Red that tries to get its flags back, and a Veteran AI trained with their own games, with the two other levels toned down.

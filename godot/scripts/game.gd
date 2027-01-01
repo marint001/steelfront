@@ -638,10 +638,10 @@ func splash(pos: Vector3, w: Dictionary, o, team: int, skip: Ent) -> Array:
 	for s in sites[1 - team]: for e in s.structs: # airfields and ports are much larger than their hit sphere: a runway or quay counts too, but less than the buildings
 		if e == skip or not e.alive or not foot.has(e.type): continue
 		var d := maxf(0, e.center().distance_to(pos) - e.r * .6); var f := 1.0
-		if d >= w.splash: d = off_base(e, pos); f = RUNWAY
+		if d >= w.splash: d = off_base(e, pos); f = minf(RUNWAY, CONCRETE / maxf(1, w.dmg))
 		if d < w.splash: damage(e, w.dmg * clampf(1 - d / w.splash, 0, 1) * .85 * f * Map.meta.DMUL[w.dt][e.cls], o, pos, w); n += 1; if not e.alive: k += 1
 	return [n, k]
-const RUNWAY := .25 # craters close a runway (repairs.gd); destroying the base takes hits on its buildings
+const RUNWAY := .25; const CONCRETE := 450.0 # craters close a runway (repairs.gd); destroying the base takes hits on its buildings. A large bomb in the concrete costs the base no more than CONCRETE
 var foot: Dictionary: # paved areas and buildings of a base type in its own coordinates [[x0, z0, x1, z1], ...]
 	get: return Map.meta.get("FOOT", {})
 func off_base(e: Ent, p: Vector3) -> float: # metres from a point to the nearest part of a base
@@ -777,26 +777,30 @@ func pick_target(u: Ent) -> void:
 			u.tgt = o; u.los = ol; return
 	if u.kin == "kam": u.tgt = drn.strategic(u) if u.ammo[0] > 0 and not (u.ord.get("load", false) and u.ord.done < 0) else null; u.los = true; return
 	if crz.one(u): u.tgt = null; return
-	var c := []; var sp: Dictionary = spotted[u.team]; var gunner: bool = not u.unit or u.type in drn.GUNNERS or u.cls == "air"; var fl: float = maxf(u.max_r, drn.FLAK if drn.flak(u) else 0.0); var m2 := u.max_r * u.max_r
+	var c := []; var sp: Dictionary = spotted[u.team]; var gunner: bool = not u.unit or u.type in drn.GUNNERS or u.cls == "air"; var fl: float = maxf(u.max_r, drn.FLAK if drn.flak(u) else 0.0); var m2 := u.max_r * u.max_r; var bay: bool = bmb.may(u); if bay: fl = maxf(fl, bmb.LOOK + 3000) # guided bombs: see bombs.gd
 	for e: Ent in nat.prey(1 - u.team, u.pos, fl, Map.ox, Map.oz, sp, fog.inview[u.team], match_t, u.dom == "jet") if nat != null else around(1 - u.team, u.pos, fl):
 		if not e.alive or e.in_v != null: continue
+		if bay and bmb.finds(u, e) and not sto.barred(u, e) and not city.no(u, e.pos): var bd := e.pos.distance_to(u.pos); c.append([bmb.worth(u, e, bd) * ld.bias(u, e), e, bd]); continue
 		var d2 := e.pos.distance_squared_to(u.pos); if d2 > (fl * fl if drn.spy_(e) else m2) or (d2 > 490000 * pow(scp.veil(e), 2) and e.unit and sp.get(e, 0.0) < match_t): continue
 		if e.dom == "drone" and ((d2 > 90000 and sp.get(e, 0.0) < match_t) or (d2 > 250000 and not gunner) or (u.dom == "jet" and drn.small(e))): continue
 		if u.dom == "jet" and e.cls != "air" and (sto.barred(u, e) or u.ord.get("tgt") != null and u.ord.tgt.alive and u.ord.tgt != e): continue # with an order it keeps its weapons for that target
 		if e.type == "strip" or not e.unit and (e.aux or u.dom != "jet") and not fog.target(u.team, e): continue # nobody of its side has found this defence, or sees this base now. Planes know where the bases are
 		if ops.let_go(u, e) or u.ord.get("esc") != null and u.ord.esc.alive and not cvy.hunts(u, e): continue
 		var d := sqrt(d2); if city.no(u, e.pos): continue
-		if not e.unit and S.mode in ["capture", "city"] and d > 4000 and ai_weapon(u, e, d, false, false) < 0: continue
+		if not e.unit and S.mode in ["capture", "city"] and d > 4000 and ai_weapon(u, e, d, u.dom == "jet" and e.aux, false) < 0: continue # a plane looks down on defences, no hill is in the way
 		if ai_weapon(u, e, d, true, false) < 0 and not (u.dom == "jet" and e.cls != "air" and d < 6000 and ld.bombs(u)): continue
 		if u.type == "heli" and e.cls == "air" and d > 1500 and ai_weapon(u, e, d, true) < 0: continue # only while a missile against aircraft is loaded
 		var more: float = 1.0 + .6 * shd.claims.get(e, 0) if u.missiles and e != u.tgt else 1.0 # others have already fired a missile at it: take the next one
 		c.append([d * more * ld.bias(u, e) * ops.care(u, e) * (1.8 if not e.unit else 3.0 if drn.spy_(e) else 1.0) * (.8 if e == u.tgt else 1.0), e, d])
 	if u.dom == "jet" and not u.ord.is_empty() and u.ord.done >= 0 and not u.ord.ret: var mid := Map.local(u.ord.x, u.ord.z); var far: float = tr.PATCH + u.ord.pat; c = c.filter(func(q): return Vector2(q[1].pos.x - mid.x, q[1].pos.z - mid.z).length() < far) # it holds a place or patrols
-	c.sort_custom(func(a, b): return a[0] < b[0]); var best: Ent = null; var los := true
-	for i in mini(4, c.size()):
-		var e: Ent = c[i][1]
+	c.sort_custom(func(a, b): return a[0] < b[0]); var best: Ent = null; var los := true; var care: Ent = null
+	for i in mini(12 if bay else 4, c.size()):
+		var e: Ent = c[i][1]; if bay and e.cls != "air" and bmb.finds(u, e) and bmb.served(u, e):
+			if care == null: care = e
+			continue
 		if (not needs_los(u, e) or eye(u, e)) and (e.cls != "air" or not emc.beam(u) or emc.view(u, e)): best = e; break
 		if ai_weapon(u, e, c[i][2], false, false) >= 0: best = e; los = false; break
+	if best == null and care != null: best = care # nothing else to do: it stays near until that one is gone, what is on the way may miss
 	if best != u.tgt: u.lk = 0
 	u.tgt = best; u.los = los
 func pick_goal(u: Ent) -> void:

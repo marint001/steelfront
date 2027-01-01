@@ -78,6 +78,7 @@ func _way(a: Vector2, b: Vector2, off: bool, foot := false, ban := 0) -> Array: 
 	if off: X = across(a, b, ford, ban); if X[1] == 0: return X[2]
 	var R := Map.route(a.x, a.y, b.x, b.y, ban)
 	if R.is_empty(): return X[2] if off else across(a, b, ford, ban)[2]
+	if not plain: R = _back(join(b, _back(join(a, R, foot, ban)), foot, ban)) # onto the road and off it again at a slant
 	var n := R.size(); var r0 := Vector2(R[0], R[1]); var r1 := Vector2(R[n - 2], R[n - 1]); var A := across(a, r0, ford, ban); var B := across(r1, b, ford, ban)
 	if off or a.distance_to(b) < SHORT or A[1] > 0 or B[1] > 0 or not A[2][0].is_empty() or not B[2][0].is_empty(): # is the road worth the trouble of getting to it?
 		var c: float = A[0] + B[0]; for i in range(2, n, 2): c += Vector2(R[i] - R[i - 2], R[i + 1] - R[i - 1]).length()
@@ -85,6 +86,35 @@ func _way(a: Vector2, b: Vector2, off: bool, foot := false, ban := 0) -> Array: 
 		if X[0] < c * (1.0 if off else .8): return X[2]
 	var H := PackedByteArray(); H.resize(n / 2); H.fill(1); H[0] = 0
 	return [A[2][0] + R + B[2][0], A[2][1] + H + B[2][1]]
+# Map.route() begins and ends at the nearest point of the road: a vehicle would drive there at a right angle and turn hard. It is quicker to head for a point further along.
+const ROUGH := {wheels = 1.35, feet = 1.1} # a metre across country costs as much as this many on a road (1.25 times the speed there, and it is never quite straight). It gives a slant of about 40 degrees
+const SLANT := 2.5; const STEEP := .45    # never further across country than so many times the shortest way to the road; rise per metre that is too much
+var plain := false                         # for tests: as it was before
+func join(a: Vector2, R: PackedFloat64Array, foot := false, ban := 0) -> PackedFloat64Array: # the same road, but from the point where somebody at a gets on it best
+	var d0 := a.distance_to(Vector2(R[0], R[1])); if d0 < 25: return R
+	var k: float = ROUGH.feet if foot else ROUGH.wheels; var gap := clampf(d0 / 8, 15, 150); var s := 0.0; var C := []; var p := Vector2(R[0], R[1])
+	for i in range(2, R.size(), 2):
+		var q := Vector2(R[i], R[i + 1]); var l := p.distance_to(q); var n := maxi(1, ceili(l / gap))
+		for j in range(1, n + 1):
+			var c := p.lerp(q, float(j) / n); var d := a.distance_to(c); var won := (d0 - d) * k + s + l * j / n # metres of road it saves
+			if won > 5 and d < d0 * SLANT: C.append([won, c, i, j == n])
+		s += l; p = q; if s > d0 * SLANT * 2: break
+	C.sort_custom(func(x, y): return x[0] > y[0]); var no := []
+	for c in C:
+		if no.any(func(q): return q.distance_to(c[1]) < gap * 2.5): continue
+		if open_way(a, c[1], ban): return (PackedFloat64Array() if c[3] else PackedFloat64Array([c[1].x, c[1].y])) + R.slice(c[2])
+		no.append(c[1]); if no.size() >= 6: break
+	return R
+func open_way(a: Vector2, b: Vector2, ban := 0) -> bool: # dry, not steep and allowed
+	if leg(a, b, ban) != Vector2.ZERO: return false
+	var n := ceili(a.distance_to(b) / 40.0); var was := Map.height(a.x, a.y); var most := a.distance_to(b) / n * STEEP
+	for i in range(1, n + 1):
+		var q := a.lerp(b, float(i) / n); var y := Map.height(q.x, q.y); if absf(y - was) > most: return false
+		was = y
+	return true
+func _back(R: PackedFloat64Array) -> PackedFloat64Array: # the other way round
+	var L := PackedFloat64Array(); for i in range(R.size() - 2, -1, -2): L.append(R[i]); L.append(R[i + 1])
+	return L
 func _ends(B: Dictionary) -> Array: # where a driver lines up on both sides
 	if not B.has("ends"):
 		B.ends = []

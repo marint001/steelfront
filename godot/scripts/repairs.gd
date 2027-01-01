@@ -6,6 +6,7 @@ const FULL := 360.0 # seconds to mend a building that is almost gone; twice as l
 const PART := .35; const SOON := 15.0 # base defences: part of the time it takes to build one, and seconds without a hit. Mending is always faster than building a new one
 const DOWN := .5; const UP := .65 # stops working below, works again above this part of its strength
 const HEAVY := 12.0 # metres of splash that make a crater
+static func pit_(sp: float) -> float: return sp if sp <= 30 else 30 + (sp - 30) * .25 # the blast of a large bomb reaches far, its crater grows much less
 const RUN := {air = [[-1350, -423, 1350, -377]], port = [[-330, -20, 330, 62], [-184, 60, -156, 302], [156, 60, 184, 302]], strip = [[-1350, -23, 1350, 23]]} # runway, quay and piers in model coordinates (src/js/detail_bases.js)
 const SHUT := {air = [3, 1], port = [4, 2], strip = [3, 1]} # craters that close it, craters left when it opens again
 const NAME := {air = "runway", port = "quay", strip = "second runway"}
@@ -57,8 +58,8 @@ func craters(e: Ent) -> int: return e.hits.filter(func(h): return h.run).size()
 
 # ---------------- hits ----------------
 func hit(e: Ent, amt: float, at: Vector3, w: Dictionary, by) -> void: # the damage itself is already taken off
-	var sp: float = w.get("splash", 0.0); var q := local(e, at if at != Vector3.INF else e.center()); q.y = maxf(q.y, 0); g.fort.hurt(e, amt); var run: bool = sp >= HEAVY and w.get("dt", "") == "he" and on_run(e, q, sp * .15); e.quiet = 0
-	var h := {x = q.x, y = q.y, z = q.z, r = clampf(sp * .24, 1.0, 8.0), hp = amt, work = maxf(amt / e.d.hp * full(e), sp * 2.5 if run else 0.0), run = run}
+	var sp: float = w.get("splash", 0.0); var q := local(e, at if at != Vector3.INF else e.center()); q.y = maxf(q.y, 0); g.fort.hurt(e, amt); var run: bool = sp >= HEAVY and w.get("dt", "") == "he" and on_run(e, q, pit_(sp) * .15); e.quiet = 0
+	var h := {x = q.x, y = q.y, z = q.z, r = clampf(pit_(sp) * .24, 1.0, 8.0), hp = amt, work = maxf(amt / e.d.hp * full(e), pit_(sp) * 2.5 if run else 0.0), run = run}
 	var near = null; var bd := (4.0 if amt < e.d.hp * .02 else 0.0) if e.hits.size() < MOST else 1e9 # bullets on one spot are one hit; when the list is full the closest takes it
 	if not run or e.hits.size() >= MOST:
 		for o in e.hits: var d := Vector3(o.x - q.x, o.y - q.y, o.z - q.z).length(); if d < bd and (not run or o.run): bd = d; near = o
@@ -110,7 +111,7 @@ func _pit_mesh() -> Mesh: # earth thrown up around a black hole, flat enough to 
 	st.generate_normals(); var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.roughness = 1; m.cull_mode = BaseMaterial3D.CULL_DISABLED; var o := st.commit(); o.surface_set_material(0, m); return o
 func crater(p: Vector3, splash: float, keep := false) -> Dictionary:
 	if pit == null: pit = _pit_mesh()
-	var n := MeshInstance3D.new(); n.mesh = pit; n.visibility_range_end = 5000; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.add_child(n); var r := splash * .19; var up := Vector3.UP
+	var n := MeshInstance3D.new(); n.mesh = pit; n.visibility_range_end = 5000; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.add_child(n); var r := pit_(splash) * .19; var up := Vector3.UP
 	if not keep:
 		up = Vector3(Map.gh(p - Vector3(4, 0, 0)) - Map.gh(p + Vector3(4, 0, 0)), 8, Map.gh(p - Vector3(0, 0, 4)) - Map.gh(p + Vector3(0, 0, 4))).normalized(); p.y = Map.gh(p) + .1
 	n.position = p; n.basis = Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, randf() * TAU) * Basis.from_scale(Vector3(r, clampf(r * .6, 1.0, 3.5), r)); var o := {n = n, t = 600.0, keep = keep}; pits.append(o)
@@ -120,7 +121,7 @@ func _free_pit(p: Dictionary) -> void:
 	pits.erase(p); if is_instance_valid(p.n): p.n.queue_free()
 func ground(p: Vector3, w: Dictionary) -> void: # a shot that landed in the open
 	if w.splash < HEAVY or w.dt != "he" or not g.near_cam(p, 9000) or p.y > Map.gh(p) + 2 or Map.wet(p): return
-	for T in g.sites: for S in T: for e in S.structs: if g.foot.has(e.type) and e.pos.distance_squared_to(p) < 2.6e6 and on_run(e, local(e, p), w.splash * .15): return # hit() makes that one
+	for T in g.sites: for S in T: for e in S.structs: if g.foot.has(e.type) and e.pos.distance_squared_to(p) < 2.6e6 and on_run(e, local(e, p), pit_(w.splash) * .15): return # hit() makes that one
 	crater(p, w.splash)
 
 # ---------------- AI ----------------

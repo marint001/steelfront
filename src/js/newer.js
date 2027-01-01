@@ -51,3 +51,12 @@ for(const k of['kalibr','kal_t','kal_s'])NEWER.fix[k]={spd:265};
 Object.assign(NEWER.fix,{kh101:{spd:250,stl:.6},jassm:{spd:290,stl:.45},lrasm:{spd:305,stl:.45},harp:{spd:240}});
 // ---------------- missiles of planes that can also hit missiles (godot/scripts/aam.gd): long range, with a radar of their own ----------------
 for(const k of['aim120','aim120x','pl15','pl15x','r77','r77x'])NEWER.fix[k]={amm:true};
+// ---------------- bombs: damage and blast by their weight (owner, 2027-01-01: "those are 1000 lb bombs, why is the blast radius so small") ----------------
+// Before, a 1,000 lb JDAM (1,050 damage, 26 m) did not even destroy a tank it hit. Now one of that size destroys every tank it hits or misses by less than about 12 m, and trucks within 40 m.
+// Glide bombs carry the same warheads. Small bombs against single targets (StormBreaker, TL-20, LS-250) stay as they are. Craters grow more slowly: pit() in godot/scripts/repairs.gd.
+for(const[dmg,splash,L]of[
+ [1250,42,['mk82','b52l','fab250c','b250','h6l','f250','t16l']], // 500 lb, 250 kg
+ [2250,56,['gbu32','gbu62']],                                    // 1,000 lb
+ [2450,58,['ls6','ls6w','kab500','fab500','umpk']],              // 500 kg
+ [2900,58,['ls500']],[4000,74,['jdam','mk84']],                  // 2,000 lb
+ [5500,88,['kab1500']],[9000,80,['gbu57']],[9000,120,['fab3000']]])for(const k of L)NEWER.fix[k]={...NEWER.fix[k],dmg,splash};

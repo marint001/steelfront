@@ -1,10 +1,12 @@
 extends "res://scripts/plan_view.gd"
 # The window for strike plans (key F6, rules in strike.gd): on the left the planes with their loadout, on the right the map where the targets are marked.
 # The planes, their number and the bombs for each target are worked out by the game (plan in strike.gd), until the player changes them.
+# The list under them has two pages: the targets, and the planes that stand ready at each base, to say which ones fly.
 # Strikes on their way have a button at the top each and can be called off there.
-const RN := 6; const WIDE := 60000.0 # targets shown at once; metres: on a map wider than this a click on an enemy base takes all its buildings
+const RN := 5; const WIDE := 60000.0 # targets shown at once; metres: on a map wider than this a click on an enemy base takes all its buildings
 const SX := {name = 38.0, less = 392.0, n = 416.0, more = 454.0, off = 532.0}
 var tabs: HBoxContainer; var rows: Array = []; var plus_s: Button; var plus_e: Button; var base_b: Button; var shown := []; var sig := ""; var area_b: Button; var auto_b: Button; var most_b: Button
+var tg_b: Button; var pl_b: Button; var planes := false; var pool: Array = [] # planes: the second page; pool: its rows, see pools in strike.gd. On its way: the planes themselves
 func setup(hud) -> void:
 	h = hud; g = h.g; P = g.stk; box = h._box("Strike plan"); var v: VBoxContainer = box.get_child(0); v.get_child(0).queue_free(); v.add_theme_constant_override("separation", 8)
 	var top := HBoxContainer.new(); v.add_child(top); head = h._lab("Strike plan", 26, h.INK); head.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(head)
@@ -19,6 +21,8 @@ func setup(hud) -> void:
 	for i in P.WINGS: rows.append(_row(l, i))
 	var a := HBoxContainer.new(); l.add_child(a); plus_s = _small(a, "+ Strike planes", func(): P.add_wing(false); P.draft.own = true; sig = ""; t = 0); plus_e = _small(a, "+ Escorts", func(): P.add_wing(true); sig = ""; t = 0); base_b = _small(a, "", _base); base_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; base_b.clip_text = true
 	base_b.tooltip_text = "Where the planes start. Press for the next airbase or carrier"
+	var pg := HBoxContainer.new(); l.add_child(pg); tg_b = _small(pg, "", func(): _turn_to(false)); pl_b = _small(pg, "", func(): _turn_to(true)); pl_b.tooltip_text = "Which planes fly, and from which base. The nearest ones go if you change nothing"
+	for b in [tg_b, pl_b]: b.toggle_mode = true; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list = Control.new(); list.clip_contents = true; list.custom_minimum_size = Vector2(W, ROW * RN); list.draw.connect(_draw_list); list.gui_input.connect(_list_input); l.add_child(list)
 	var b2 := HBoxContainer.new(); l.add_child(b2); go = h._btn("Start the strike", _go, true); go.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b2.add_child(go); none = h._btn("Clear targets", func(): P.draft.targets.clear(); t = 0); b2.add_child(none)
 	var r := VBoxContainer.new(); r.add_theme_constant_override("separation", 7); row.add_child(r)
@@ -45,7 +49,7 @@ func _go() -> void:
 	if P.cur.no > 0: P.halt(P.cur.no)
 	else: P.begin()
 	first = 0; sig = ""; t = 0
-func _show(M: Dictionary) -> void: P.cur = M; first = 0; sig = ""; t = 0
+func _show(M: Dictionary) -> void: P.cur = M; pool = []; first = 0; sig = ""; t = 0
 func _key() -> String: return "{F6}"
 func _word() -> String: return "bombs"
 func open() -> void:
@@ -55,8 +59,9 @@ func open() -> void:
 	for q in [h.army, h.plan, h.raid, h.flights, h.evts]: q.close()
 	if h.tech_box.visible: h.toggle_tech()
 	if h.fort.box.visible: h.fort.toggle()
-	from = g.state; drag = {}; arm = false; first = 0; shown = []; sig = ""; if span <= 0: _all()
+	from = g.state; drag = {}; arm = false; planes = false; first = 0; shown = []; sig = ""; if span <= 0: _all()
 	close_b.text = g.opt.t("Close  " + _key()); box.show(); _refresh(); box.move_to_front(); h.fit(box)
+func _turn_to(p: bool) -> void: planes = p; first = 0; t = 0
 func _all() -> void: vc = Map.mid; span = Map.full; _clamp()
 
 # ---------------- what it shows ----------------
@@ -70,10 +75,12 @@ func _refresh() -> void:
 	if plan: no = _plan_text(M)
 	else: info.add_theme_color_override("font_color", h.INK); info.text = "%s\n%d planes, %d escorts still with it." % [P.state(M), M.crew.size(), M.crew.filter(func(u): return P.esc(M, u)).size()]
 	plus_s.disabled = not plan or M.wings.size() >= P.WINGS; plus_e.disabled = plus_s.disabled; base_b.disabled = not plan; var pl: Dictionary = P.place(M, M.wings[0].ty) if not M.wings.is_empty() else {}
-	base_b.text = "From %s" % pl.get("n", "–") + (" (nearest)" if M.base == "" and not pl.is_empty() else "")
+	base_b.text = ("New ones from %s" if plan and not M.pick.is_empty() else "From %s") % pl.get("n", "–") + (" (nearest)" if M.base == "" and not pl.is_empty() else "")
 	still_b.text = "Continue battle" if g.still else "Pause battle"; still_b.set_pressed_no_signal(g.still)
 	go.text = "Start the strike" if plan else "They fly home already" if M.st == "home" else "Call it off, fly home"; go.disabled = no != "" if plan else M.st == "home"; none.disabled = not plan or M.targets.is_empty()
-	first = clampi(first, 0, maxi(0, M.targets.size() - RN)); list.queue_redraw()
+	pool = P.pools() if plan else M.crew.duplicate(); var go_: int = pool.reduce(func(n, r): return n + r.go, 0) if plan else pool.size(); var all_: int = pool.reduce(func(n, r): return n + r.L.size(), 0) if plan else 0
+	tg_b.text = "Targets (%d)" % M.targets.size(); pl_b.text = "Planes at your bases (%d of %d fly)" % [go_, all_] if plan else "Planes (%d)" % go_; tg_b.set_pressed_no_signal(not planes); pl_b.set_pressed_no_signal(planes)
+	first = clampi(first, 0, maxi(0, (pool if planes else M.targets).size() - RN)); list.queue_redraw()
 	area_b.disabled = not plan; if not plan: arm = false
 	area_b.set_pressed_no_signal(arm); auto_b.disabled = not plan or not (M.own or M.most or M.wings.any(func(w): return w.own) or M.targets.any(func(T): return T.own)); most_b.disabled = not plan; most_b.set_pressed_no_signal(plan and M.most)
 	hint.text = "Draw a box around the targets." if arm else "Draw a box with the right button, or click a base, building, bridge or vehicle." if not _danger(M) else "Red circles: enemy air defence. Planes that go in there are shot at."
@@ -101,7 +108,27 @@ func _wings(M: Dictionary, plan: bool) -> void:
 		R.kit.selected = R.kits.find(w.kit); R.kit.tooltip_text = g.ld.text(w.ty, w.kit)
 
 # ---------------- targets ----------------
+func _draw_planes() -> void:
+	list.draw_rect(Rect2(Vector2.ZERO, list.size), Color(0, 0, 0, .3)); var plan: bool = P.cur.no == 0; var R: Font = h.font
+	if pool.is_empty(): h.tx(Vector2(W / 2, 70), "No plane stands ready. All of them will be built." if plan else "No plane is left.", 17, h.DIM, HORIZONTAL_ALIGNMENT_CENTER, W, list)
+	for r in mini(RN, pool.size() - first):
+		var y := r * ROW; var q = pool[first + r]; var on: bool = not plan or q.go > 0; list.draw_rect(Rect2(0, y, W, ROW - 2), Color(GOLD, .16) if on and plan else Color(1, 1, 1, .05))
+		var a: String = "%s · %s" % [g.udef(P.tm, q.ty).n, g.ld.title(q.kit)] if plan else q.d.n; var b: String = "%s%s · %d stand ready" % [q.at, ", %s to the first target" % h.km(q.d) if q.d > 0 else "", q.L.size()] if plan else str(g.cmd.doing(q)[0])
+		list.draw_string(R, Vector2(14, y + 19), _cut(a, 364, 15), HORIZONTAL_ALIGNMENT_LEFT, 368, 15, h.INK); list.draw_string(R, Vector2(14, y + 37), _cut(b, 364 if plan else 530, 12), HORIZONTAL_ALIGNMENT_LEFT, 368 if plan else 534, 12, GOLD if on else h.DIM)
+		if not plan: continue
+		for k in [[SX.less, "−"], [SX.more, "+"]]: list.draw_rect(Rect2(k[0], y + 10, 24, 24), Color(1, 1, 1, .16)); h.tx(Vector2(k[0] + 12, y + 28), k[1], 18, h.INK, HORIZONTAL_ALIGNMENT_CENTER, 24, list)
+		h.tx(Vector2(SX.n + 19, y + 28), str(q.go), 18, h.INK, HORIZONTAL_ALIGNMENT_CENTER, 38, list); h.tx(Vector2(W - 10, y + 27), "fly" if q.go > 0 else "stay", 13, GOLD if on else h.DIM, HORIZONTAL_ALIGNMENT_RIGHT, 60, list)
+	if pool.size() > RN: h.tx(Vector2(W - 8, ROW * RN - 6), "wheel: %d to %d of %d" % [first + 1, first + RN, pool.size()], 12, h.DIM, HORIZONTAL_ALIGNMENT_RIGHT, 200, list)
+func _list_input(e: InputEvent) -> void:
+	if not planes or not (e is InputEventMouseButton and e.pressed) or e.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]: super(e); return
+	var i := first + int(e.position.y / ROW); if i < 0 or i >= pool.size() or e.button_index != MOUSE_BUTTON_LEFT: return
+	t = 0; var q = pool[i]; var x: float = e.position.x; var k := 5 if e.shift_pressed else 1
+	if P.cur.no > 0: vc = P._w2(q); _clamp()
+	elif x < SX.less: vc = Vector2(q.x, q.z); _clamp()
+	elif x < SX.less + 24: P.send(q, -k); sig = ""
+	elif x >= SX.more and x < SX.more + 24: P.send(q, k); sig = ""
 func _draw_list() -> void:
+	if planes: _draw_planes(); return
 	list.draw_rect(Rect2(Vector2.ZERO, list.size), Color(0, 0, 0, .3)); var f := func(x: float, y: float, s: String, sz: int, c: Color, w: float) -> void: list.draw_string(h.font, Vector2(x, y), s, HORIZONTAL_ALIGNMENT_LEFT, w, sz, c, TextServer.JUSTIFICATION_NONE)
 	var M: Dictionary = P.cur; var plan: bool = M.no == 0; if M.targets.is_empty(): h.tx(Vector2(W / 2, 70), "No targets yet. Draw a box around them on the map.", 17, h.DIM, HORIZONTAL_ALIGNMENT_CENTER, W, list)
 	for r in mini(RN, M.targets.size() - first):
@@ -159,8 +186,12 @@ func _draw_map() -> void:
 		var here: bool = is_same(M, P.cur); var c := Vector2.INF
 		for u in M.crew: if u.alive: map.draw_arc(_at(P._w2(u)), 7, 0, TAU, 16, Color(GOOD if P.esc(M, u) else GOLD, 1.0 if here else .4), 1.8, true)
 		if M.no > 0: var v: Ent = P.lead(M); if v != null: c = P._w2(v)
+		if M.no == 0: for q in pool: if q.go > 0: c = Vector2(q.x, q.z); break
 		if c == Vector2.INF and not M.wings.is_empty(): var b: Dictionary = P.place(M, M.wings[0].ty); if not b.is_empty(): c = Vector2(b.x, b.z)
 		if c != Vector2.INF and not M.targets.is_empty() and M.st != "home": map.draw_dashed_line(_at(c), _at(P.centre(M)), Color(GOLD, .8 if here else .3), 2.0, 8.0)
+	if P.cur.no == 0: # where planes stand ready
+		var B := {}; for q in pool: var b: Array = B.get(q.at, [q.x, q.z, 0, 0]); b[2] += q.go; b[3] += q.L.size(); B[q.at] = b
+		for n in B: var b: Array = B[n]; var p := _at(Vector2(b[0], b[1])); map.draw_arc(p, 9, 0, TAU, 20, GOLD if b[2] > 0 else Color(.75, .88, 1, .9), 1.8, true); if planes: h.tx(p + Vector2(0, 24), "%d of %d fly" % [b[2], b[3]], 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 120, map)
 	for i in P.cur.targets.size():
 		var T: Dictionary = P.cur.targets[i]; var p := _at(Vector2(T.x, T.z)); map.draw_circle(p, 12, Color(.5, .08, .05, .85) if T.e.alive else Color(.3, .3, .3, .85)); map.draw_arc(p, 12, 0, TAU, 28, GOLD, 2.2, true); h.tx(p + Vector2(0, 5), str(i + 1), 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 30, map)
 	if mouse != Vector2.INF and not drag.has("on") and P.cur.no == 0:

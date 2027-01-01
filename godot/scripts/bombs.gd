@@ -8,6 +8,10 @@ const LOWEST := .75    # share of the height it should have; below that it flies
 const FACING := .3     # radians the target may be off the nose
 const RUN := 90000.0   # metres before the target at which it goes for it
 const NEAR := .3       # share of the reach: closer than that it flies past and comes back
+const LOOK := 45000.0  # metres along the ground at which it still keeps a target it found by itself: it needs room for the run
+const EASY := 4500.0   # metres above a target without air defence from which it also drops, when nobody ordered the attack: no long climb for one truck
+const BASE := 6000.0   # metres around the place it was sent to in which it also bombs the buildings of a base
+const LATER := 12000.0 # metres added to the distance of such a target when it chooses: enemy aircraft that are not far away come first
 var g; var hs := {}    # hs: height for each kind of plane
 func clear() -> void: hs = {}
 func guided(w: Dictionary) -> bool: return w.k == "bomb" and w.guide != ""
@@ -21,9 +25,29 @@ func pick(u: Ent, e: Ent) -> int: # the best guided bomb for it that is still on
 func high(u: Ent) -> bool: # is it on the way to drop some? airway.gd takes the height from here
 	if u.dom != "jet" or u.is_player or u.rtb or not u.d.has("fly"): return false
 	var e = u.ord.get("tgt") if u.ord.get("tgt") != null else u.tgt; var plan: bool = g.stk.flies(u)
+	if not plan and (e == null or not e.alive) and placed(u) and may(u): return true # on patrol, or at the place it was sent to: ready for what it finds there
 	if not plan and (e == null or not e.alive or e.cls == "air" or u.ord.get("esc") != null): return false
 	for i in u.w.size(): if (guided(u.w[i]) or glides(u.w[i]) and (plan or g.can_hit(u.w[i], e))) and g.sto.left(u, i) > 0: return true
 	return false
+# What a plane with guided or glide bombs finds by itself: on patrol, at the place it was sent to, or without an order (owner, 2027-01-01: F-35s on patrol flew over defences with full bays).
+# The rules in pick_target measure the distance through the air, and a plane at 7 to 11 km is never closer than that to anything on the ground.
+func placed(u: Ent) -> bool: return not u.ord.is_empty() and u.ord.tgt == null and u.ord.get("esc") == null and not u.ord.ret and not u.ord.get("parked", false) and not u.ord.has("stk")
+func may(u: Ent) -> bool:
+	if u.dom != "jet" or u.is_player or u.gnd or u.rtb or not u.op.is_empty() or not u.ord.is_empty() and not placed(u): return false
+	for i in u.w.size(): if (guided(u.w[i]) or glides(u.w[i])) and g.sto.left(u, i) > 0: return true
+	return false
+func finds(u: Ent, e: Ent) -> bool: # only for a plane that may(): vehicles and defences its side sees or knows; the buildings of a base only where the player sent it
+	if e.cls == "air" or e.cls == "ship" or e.kin == "inf" or e.dom == "drone" or e.type == "strip": return false
+	var on: bool = placed(u); if not on and (not e.unit and not e.aux or g.sto.pick(u, e) >= 0): return false # without an order its missiles come first, with their own rules
+	if pick(u, e) < 0 and (g.sto.pick(u, e) < 0 or not e.unit and not e.aux and u.w[g.sto.pick(u, e)].dt != "he"): return false # small glide bombs are not for the buildings of a base
+	var d := Vector2(e.pos.x - u.pos.x, e.pos.z - u.pos.z).length(); var mine: bool = e == u.tgt; if d > (LOOK if mine else g.tr.PATCH if not on else LOOK): return false
+	if (e.unit or e.aux) and not g.fog.target(u.team, e): return false
+	return not on or Vector2(e.pos.x + Map.ox - u.ord.x, e.pos.z + Map.oz - u.ord.z).length() < (g.tr.PATCH if e.unit or e.aux else BASE) + u.ord.pat
+func worth(u: Ent, e: Ent, d: float) -> float: # the lower, the sooner. Radars and what shoots at planes come before other defences and vehicles, those before the buildings of a base
+	return (d + LATER + (0.0 if e.unit or e.aux else 30000.0)) * (.5 if e == u.tgt else 1.0) * (.8 if not e.out and (e.see > 8000 or g.awy.reach(e) > 0) else 1.0)
+func served(u: Ent, e: Ent) -> bool: # those on their way will do: the next target
+	var i := pick(u, e); if i >= 0: return enough(u, e, u.w[i])
+	i = g.sto.pick(u, e); return i < 0 or g.sto.enough(u, e, u.w[i])
 func early(u: Ent) -> Ent: # the target of its order, long before the pilot could see it: bombs from this height need a long run
 	var e: Ent = u.ord.tgt; return e if e.alive and e.team != u.team and pick(u, e) >= 0 and g.fog.known(e, u.team) and u.pos.distance_squared_to(e.pos) < RUN * RUN else null
 func height(u: Ent) -> float: # TOP, or where the engines of this kind still carry it at a good speed
@@ -48,7 +72,7 @@ func steer(u: Ent, e: Ent, c: Vector3) -> Vector3: # where an AI pilot flies aga
 	if i < 0:
 		if not u.w.any(guided) or not g.sto.covered(u.team, e): return Vector3.ZERO
 		g.ops.home(u); return g.sto.away(u, c, 45000.0) # it does not go down to the guns with what is left
-	var w: Dictionary = u.w[i]; var to := Vector3(c.x - u.pos.x, 0, c.z - u.pos.z); var d := to.length(); var hot: bool = g.sto.covered(u.team, e); var R := reach(u, c); var up: bool = u.pos.y - c.y > height(u) * LOWEST
+	var w: Dictionary = u.w[i]; var to := Vector3(c.x - u.pos.x, 0, c.z - u.pos.z); var d := to.length(); var hot: bool = g.sto.covered(u.team, e); var R := reach(u, c); var up: bool = u.pos.y - c.y > (height(u) * LOWEST if hot or u.ord.get("tgt") != null else minf(EASY, height(u) * LOWEST))
 	if u.rel[i] > 0 or u.ammo[i] <= 0 or enough(u, e, w): u.lk = 0; L.erase("over"); return g.sto.away(u, c, 45000.0 if hot else 26000.0)
 	if d < R * NEAR or not up and d < 16000: L.over = true
 	elif d > (R * 1.5 if up else 34000.0): L.erase("over")

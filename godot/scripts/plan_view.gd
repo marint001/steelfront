@@ -75,6 +75,8 @@ func _cut(s: String, w: float, sz: int) -> String:
 	if h.font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x <= w: return s
 	while s.length() > 1 and h.font.get_string_size(s + "…", HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > w: s = s.left(-1)
 	return s + "…"
+func check(c: Control, p: Vector2, on: bool) -> void: # a box that is ticked or not
+	c.draw_rect(Rect2(p, Vector2(16, 16)), GOLD if on else Color(1, 1, 1, .5), on, -1.0 if on else 1.4); if on: c.draw_polyline(PackedVector2Array([p + Vector2(3.5, 8), p + Vector2(7, 12), p + Vector2(13, 4)]), Color(.1, .1, .06), 2.2, true)
 func _list_input(e: InputEvent) -> void:
 	if not (e is InputEventMouseButton and e.pressed): return
 	if e.button_index == MOUSE_BUTTON_WHEEL_DOWN: first += 1; t = 0

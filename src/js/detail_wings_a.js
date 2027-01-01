@@ -145,28 +145,51 @@ DETAIL.us.hfgt=(t,lo)=>{const M=avI(t,lo,{pt:0x565f65,lt:0x5f686e,ln:0x363d42,gl
  return{g,mz:[mz(g,-1.62,.5,2.7),mz(g,3.35,-.82,1.2),mz(g,0,-1.05,.6),mz(g,3.6,-.2,1)],canopy:M.can,panel:[1.0,.5,1.1,.75],camo:[0x4d565c,0x5e676d],camoScale:.25,dust:0};};
 
 // ---------------- B-1B Lancer ----------------
+// skin that flows from a body into a wing without a corner. Q: rows from the front to the back on the left side, each {a, ta, b, tb}: point on the body and the way its skin runs on from there, point on the wing and the way the skin arrives there;
+// up = 1 above, -1 below; s = side; ln: rows (numbers, also broken ones) that get a panel line
+function waBlend(p,Q,m,s,up,ln,lm){const k=avLO?3:12,on=(q,u)=>{const L=Math.hypot(...q.b.map((v,i)=>v-q.a[i])),n=t=>{const l=Math.hypot(...t)||1;return t.map(v=>v/l*L);},A=n(q.ta),B=n(q.tb),u2=u*u,u3=u2*u;return[0,1,2].map(i=>(q.a[i]*(2*u3-3*u2+1)+A[i]*(u3-2*u2+u)+q.b[i]*(3*u2-2*u3)+B[i]*(u3-u2))*(i?1:s));},
+ R=avLO?Q.filter((q,i)=>i%3===0||i===Q.length-1):Q,T=[];for(let i=0;i<R.length-1;i++)for(let j=0;j<k;j++){const a=on(R[i],j/k),b=on(R[i],(j+1)/k),c=on(R[i+1],(j+1)/k),d=on(R[i+1],j/k);T.push([a,b,c],[a,c,d]);}
+ avTri(p,T,m,()=>[s*.5,up,0],true);
+ if(!avLO)for(const f of ln||[]){const i=Math.min(Q.length-2,Math.floor(f)),O=[];for(let j=0;j<k;j++){const g=(u,d)=>{const a=on(Q[i],u),b=on(Q[i+1],u),w=f-i+d/Math.max(.05,Math.abs(a[2]-b[2]));return a.map((v,x)=>v+(b[x]-v)*w+(x===1?up*.007:x?0:s*.002));};const a=g(j/k,0),b=g((j+1)/k,0),c=g((j+1)/k,.018),d=g(j/k,.018);O.push([a,b,c],[a,c,d]);}avTri(p,O,lm,()=>[s*.5,up,0]);}}
+// flat shape with corners [z, angle] laid on the skin of F, for windows that are no rectangles
+function waPane(p,F,Q,m,e){const c=[0,1].map(k=>Q.reduce((s,q)=>s+q[k],0)/Q.length),n=avLO?1:5,T=[],P=(a,b,u,v)=>F.pt(c[0]+(a[0]-c[0])*u+(b[0]-a[0])*v,c[1]+(a[1]-c[1])*u+(b[1]-a[1])*v,e);
+ Q.forEach((a,i)=>{const b=Q[(i+1)%Q.length];for(let j=0;j<n;j++)for(let k=0;k<=j;k++){T.push([P(a,b,j/n,k/n),P(a,b,(j+1)/n,k/n),P(a,b,(j+1)/n,(k+1)/n)]);if(k<j)T.push([P(a,b,j/n,k/n),P(a,b,(j+1)/n,(k+1)/n),P(a,b,j/n,(k+1)/n)]);}});
+ const o=F.pt(c[0],c[1],1),i=F.pt(c[0],c[1],0);avTri(p,T,m,()=>o.map((v,k)=>v-i[k]),true);}
+// row ends: F at z and the angle a (0 = side, 90 = top, -90 = bottom), running on outwards
+const waOut=(F,z,a)=>{const e=a<0?-1:1,p=F.pt(z,a),q=F.pt(z,a+e*1.5);return{a:p,ta:[p[0]-q[0],p[1]-q[1],0]};};
 // a wing that swings: a part of its own (w1 on the +x side, w2 on the other) that turns around the pivot x, z. `sweep` of a model: angles fully forward and fully back, from the drawn position. The root runs on inside the body, so no gap opens
 const waPan=(g,o,s,x,z)=>{const q=grp(g,s*x,0,z);o[s>0?'w1':'w2']=q;return grp(q,-s*x,0,-z);};
 DETAIL.us.sbomb=(t,lo)=>{const M=avI(t,lo,{sk:0x495157,lt:0x50585e,ln:0x2c3237,gl:0x12171a,fine:1}),g=M.root,hi=M.hi,sk=M.sk,lt=M.lt;const dg=dm('skin',0x363d42),lg=dm('plain',0x272c30);
- const F=avFus([[22.3,.05,.06,-.8,0,2],[21.3,.42,.42,-.72,0,2],[19.7,.84,.88,-.48,0,2],[17.8,1.18,1.32,-.12,0,2],[15.6,1.38,1.66,.08,0,2.1],[12,1.48,1.7,.08,0,2.2],[6,1.56,1.56,0,0,2.5],[-2,1.62,1.42,0,0,2.7],[-8,1.46,1.34,.1,0,2.5],[-13,1.1,1.2,.3,0,2.3],[-17.5,.64,.84,.6,0,2.1],[-20.6,.24,.34,.85,0,2],[-21.6,.04,.07,.9,0,2]],38);F.t(g,sk);F.b(g,20.4,22.28,dm('skin',0x3f464b),.006);
- caWin(g,F,M,[[17.35,18.3,71,89,1],[17.25,18.25,50,69,1],[16.75,17.85,30,48,1],[16.1,16.7,34,48,1]]);
+ const F=avFus([[22.3,.05,.06,-.8,0,2],[22.1,.22,.23,-.79,0,2],[21.3,.52,.53,-.72,0,2],[19.7,.9,.94,-.48,0,2],[17.8,1.18,1.32,-.12,0,2],[15.6,1.38,1.66,.08,0,2.1],[12,1.48,1.7,.08,0,2.2],[6,1.56,1.56,0,0,2.5],[-2,1.62,1.42,0,0,2.7],[-8,1.46,1.34,.1,0,2.5],[-13,1.1,1.2,.3,0,2.3],[-17.5,.64,.84,.6,0,2.1],[-20.6,.24,.34,.85,0,2],[-21.6,.04,.07,.9,0,2]],38);F.t(g,sk);F.b(g,20.4,22.28,dm('skin',0x3f464b),.006);
+ // two large panes in front, one at each side, a small one above it; light frames around them. Refuelling door and its white marks
+ for(const s of[-1,1])for(const Q of[[[18.3,89],[18.2,68],[17.55,49],[17.0,56],[16.95,89]],[[17.4,46],[16.9,52],[16.1,50],[16.1,32],[16.95,31]],[[16.82,57],[16.82,72],[16.35,70],[16.4,58]]]){const q=(k)=>{const c=[0,1].map(j=>Q.reduce((a,v)=>a+v[j],0)/Q.length);return Q.map(v=>{const z=c[0]+(v[0]-c[0])*k,a=v[1]>88?(k>1?89.9:88.9):c[1]+(v[1]-c[1])*k;return[z,s>0?a:180-a];});};if(hi)waPane(g,F,q(1.09),lt,.012);waPane(g,F,q(1),M.gl,lo?.04:.02);}
+ if(hi){const w=dm('plain',0xb4b8b6);F.b(g,18.75,19.25,w,.008,84,96);F.b(g,18.82,19.18,M.ln,.012,86.5,93.5);F.b(g,19.25,20.3,w,.008,89,91);for(const[z,a]of[[20.26,52],[19.9,38],[19.55,28]])F.b(g,z,z+.05,w,.008,90-a,90+a);}
  const sw={};for(const s of[-1,1]){const W=waPan(g,sw,s,3.64,-1.07);
   // Outlines from the three-view drawing. The fixed inner wing ends where the front edges of the spread wing (15 degrees) and of the swept one (67.5) cross, so its edge runs on into the swept wing in one line; it covers the round root of the wing at every angle
-  const G0=[s*.7,.1,14.2,-12.6,2.1],G1=[s*1.7,.08,9.9,-11.6,1.7],G2=[s*3.0,.05,5.5,-10.9,1.35],G3=[s*4.3,.02,2.6,-10.3,1.12],G4=[s*5.24,.0,.62,-9.5,.98];for(const[a,b]of[[G0,G1],[G1,G2],[G2,G3],[G3,G4]])avS(g,a,b,sk);
+  const G0=[s*.7,.1,14.2,-12.6,.9],G1=[s*1.7,.08,9.9,-11.6,.55],G2=[s*3.0,.05,5.5,-10.9,.5],G3=[s*4.3,.02,2.6,-10.3,.66],G4=[s*5.24,.0,.62,-9.5,.8];for(const[a,b]of[[G0,G1],[G1,G2],[G2,G3],[G3,G4]])avS(g,a,b,sk);
+  // the body flows into it: along the front edge, across, and back along the rear edge
+  {const E=[[.7,14.2],[1.7,9.9],[3.0,5.5],[4.3,2.6],[5.24,.62]],H=[[.7,-12.6],[1.7,-11.6],[3.0,-10.9],[4.3,-10.3],[5.24,-9.5]],zx=(L,x)=>{let i=0;while(i<3&&x>L[i+1][0])i++;return avLerp(L[i],L[i+1],(x-L[i][0])/(L[i+1][0]-L[i][0]))[1];},yx=x=>.1-(x-.7)*.022,W1=5.22,sm=u=>{u=Math.min(1,Math.max(0,u));return u*u*(3-2*u);},top=[],bot=[],
+   P=[[G0,G1],[G1,G2],[G2,G3],[G3,G4]].map(([a,b])=>[a,b].map(q=>[Math.abs(q[0]),...q.slice(1)])),on=(x,z,d)=>{const[a,b]=P.find(q=>x<=q[1][0])||P[3];return avOn(a,b)(x-a[0],z,0,d);};
+   for(let i=0;i<=12;i++){const x=1.5+(W1-1.5)*i/12,z=zx(E,x),w=sm(i/8);top.push({...waOut(F,z+.3*(1-i/12),3+43*w),b:[x,yx(x),z],tb:[1,-.32,0]});bot.push({...waOut(F,z+.3*(1-i/12),-3-47*w),b:[x,yx(x)-.01,z],tb:[1,.25,0]});}
+   for(let i=1;i<=14;i++){const z=.62-(i<4?[0,.12,.4,.9][i]:.9+(i-3)*.83);top.push({...waOut(F,z,46),b:on(W1,z,1),tb:[1,-.02,0]});}
+   for(let i=1;i<=8;i++){const x=W1-(W1-1.45)*i/8,z=zx(H,x);top.push({...waOut(F,z,46-40*sm(i/8)),b:[x,yx(x)+.02,z+.02],tb:[1,-.2,0]});}
+   for(let i=1;i<=10;i++){const z=.62-i*1.1,x=W1-(W1-2.62)*sm(i/3);bot.push({...waOut(F,z,-50),b:on(x,z,-1),tb:[1,.05,0]});}
+   waBlend(g,top,sk,s,1,[3,6,9.5,16,20,24],M.ln);waBlend(g,bot,sk,s,-1,[3,6],M.ln);}
   // the wing, drawn spread: root of radius 2.05 around the pivot, straight edges, cut tip
   const A=[s*4.15,.0,.92,-4.85,.82],B=[s*20.45,-.12,-3.3,-6.02,.2],C=[s*20.9,-.12,-3.85,-6.05,.08];avS(W,[s*2.1,.0,.3,-3.3,.6],[s*2.9,.0,.84,-4.3,.78],sk);avS(W,[s*2.9,.0,.84,-4.3,.78],A,sk);avW(W,M,A,B,sk,{tm:[.72,.82],fl:[.14,.97,.76],cut:[.14,.36,.58,.97],sl:.1});avS(W,B,C,sk);
   // box with two engines: slanted mouth with a wall in the middle, two long nozzles
   waDuct(g,M,[[-.9,1.32,.82,-1.1,s*3.95,7],[-3.5,1.4,.98,-1.12,s*3.95,6],[-7.5,1.4,.95,-1.02,s*3.95,5],[-10.2,1.36,.74,-.92,s*3.95,3.6]],sk,{sl:.55,sx:-s*.35,deep:2.6,k:.93,run:2.4});if(hi)avC(g,.1,1.5,2.6,sk,s*3.95,-1.1,-2.3,.03);
   for(const a of[-.66,.66]){avNoz(g,M,.64,.5,1.7,s*3.95+a,-.92,-10.0,M.st,{n:14,two:M.bn});if(hi)avRev(g,[[.6,-.5],[.67,0],[.66,.7]],sk,s*3.95+a,-.92,-9.9,30);}
   // vanes on the nose, tailplane part way up the fin
-  avS(g,[s*.7,-.6,19.6,18.3,.14],[s*1.95,-1.25,18.7,18.0,.05],sk);const H=[s*.12,2.75,-15.4,-20.4,.55],K=[s*6.83,2.75,-20.7,-22.2,.16];avW(g,M,H,K,sk,{tm:[.66,.84],fl:[.05,.98,.8]});
+  {const p=F.pt(17.5,-30),q=[p[0]-.16,p[1]+.085];avS(g,[s*q[0],q[1],18.2,16.92,.13],[s*(q[0]+.96),q[1]-.5,16.98,16.66,.045],sk);} // the small wings below the cockpit: swept back, pointing down 28 degrees
+ const H=[s*.12,2.75,-15.4,-20.4,.55],K=[s*6.83,2.75,-20.7,-22.2,.16];avW(g,M,H,K,sk,{tm:[.66,.84],fl:[.05,.98,.8]});
   if(hi){avLamp(W,s*20.85,-.12,-4.2,s>0?0x8a2020:0x1f7a3a,.09);avS(W,A,B,M.st,0,1,0,.016,.004);for(const f of[.34,.58])avS(W,A,B,M.ln,f,f+.1,.44,.54,.006);
    const f0=[0,1.1,-12.6,-20.0,.8],f1=[0,7.05,-19.2,-22.0,.28];avInsig(g,'us',waUp(avSide(F,12.6,8,s)),.55,0x2e353a);avInsig(W,'us',waUp(avWingP(A,B,8.2,-3.0)),.8,0x2e353a);avNum(g,'AF',waUp(avFinP(f0,f1,3.5,-20.1,s)),.95,lg);avNum(g,'60140',waUp(avFinP(f0,f1,2.55,-19.5,s)),.42,lg);avNum(g,'140',avSide(F,15.0,-6,s),.42,lg);
    avWick(W,M,A,B,[.66,.76,.86,.96]);avWick(g,M,f0,f1,[.5,.7,.9]);avWick(g,M,H,K,[.6,.9]);avProbe(g,F,M,20.0,s,.5);avHatch(g,F,M,10,11.4,s>0?50:112,s>0?68:130);for(const z of[4,1,-2,-5,-10])avHatch(g,F,M,z,z+1.8,s>0?48:114,s>0?66:132);
    for(const a of[s>0?-66:246])F.b(g,-9.6,10.6,M.ln,.008,a-.35,a+.35);for(let k=0;k<4;k++)avC(g,.02,.3,.42,M.bk,s*5.352,-.95,-3.2-k*.6,.004);}}
  // fin, bullet where the tailplane crosses it, dorsal line, tail cone with aerials
- avW(g,M,[0,1.1,-12.6,-20.0,.8],[0,7.05,-19.2,-22.0,.28],sk,{tm:[.76,.9],fl:[.36,.96,.76]});avFus([[-14.0,.05,.05,2.75,0,2],[-15.4,.26,.24,2.75,0,2],[-19.6,.3,.26,2.75,0,2],[-21.4,.05,.06,2.75,0,2]],16).t(g,sk);waC(()=>{avFus([[9,.05,.05,1.5,0,2],[7,.42,.22,1.5,0,2.4],[-6,.42,.24,1.4,0,2.4],[-12.4,.2,.14,1.4,0,2.2]],20).t(g,sk);});
- F.b(g,14.4,15.2,M.tm,lo?.12:.02,28,152);if(hi){F.l(g,[20.38,15.7,11.6,7.8,3.2,-1.2,-6.4,-11,-15.6],M.ln);for(const z of[10.6,5.4,.3,-4.8,-9.6])F.b(g,z,z+.03,M.ln,.008,-114,-66);avAnt(g,M,0,1.76,11.4,.4,M.ln);avAnt(g,M,0,-1.6,12.4,-.36,M.ln);avAnt(g,M,0,-1.58,-11.0,-.0,M.ln);F.b(g,19.2,19.9,M.ln,.006,82,98);avC(g,.7,.24,1.2,lt,0,-1.5,14.4,.06);}
+ avW(g,M,[0,1.1,-12.6,-20.0,.8],[0,7.05,-19.2,-22.0,.28],sk,{tm:[.76,.9],fl:[.36,.96,.76]});avFus([[-14.0,.05,.05,2.75,0,2],[-15.4,.26,.24,2.75,0,2],[-19.6,.3,.26,2.75,0,2],[-21.4,.05,.06,2.75,0,2]],16).t(g,sk);waC(()=>{avFus([[9,.05,.05,1.5,0,2],[7,.5,.16,1.45,0,2],[-6,.5,.18,1.32,0,2],[-12.4,.2,.14,1.4,0,2]],20).t(g,sk);});
+ F.b(g,14.4,15.2,M.tm,lo?.12:.02,28,152);if(hi){F.l(g,[20.38,15.7,11.6,7.8,3.2,-1.2,-6.4,-11,-15.6],M.ln);for(const z of[10.6,5.4,.3,-4.8,-9.6])F.b(g,z,z+.03,M.ln,.008,-114,-66);avAnt(g,M,0,1.76,11.4,.4,M.ln);avAnt(g,M,0,-1.6,12.4,-.36,M.ln);avAnt(g,M,0,-1.58,-11.0,-.0,M.ln);avC(g,.7,.24,1.2,lt,0,-1.5,14.4,.06);}
  return{g,...sw,sweep:[0,.916],mz:[mz(g,0,-1.9,8),mz(g,0,-1.8,2.8),mz(g,0,-1.7,-7)],canopy:M.can,panel:[1.8,.6,1.7,.75],dust:0};};
 
 // ---------------- Tu-160M ----------------
