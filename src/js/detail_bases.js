@@ -6,6 +6,7 @@
 // Naval base: +z is the sea, quay face at z = 60, ground at y = 0, water at y = -3 (tools/export_godot.mjs shapes land and seabed to fit).
 // Footprints [x0, z0, x1, z1] in model coordinates: runway, taxiway, apron, buildings, piers
 const BASE_FOOT={
+ strip:[[-1440,-30,1440,30]], // the second runway (`strip` below), origin in its middle
  air:[[-1440,-430,1440,-370],[-1350,-370,1350,-206],[-560,-206,560,-15],[-1250,-206,-560,-40],[560,-206,1250,-40],[-480,-22,480,40],[-500,40,700,250],[-1260,-20,-840,240],[744,-48,1480,186],[1250,-206,1344,-48]],
  port:[[-330,-20,330,62],[-420,-330,420,-20],[-184,60,-156,302],[156,60,184,302],[236,68,288,222],[-330,60,-250,105]]};
 // Stands on the open apron, besides the places in front of the hangars (spots in godot/scripts/airops.gd): [x, z, large, way out [x, z]...]. Only real aircraft stand there.
@@ -99,11 +100,8 @@ const lot=(p,x,z,n,m,R,C)=>{fl(p,n*3+4,18,m.rd2,x,.055,z);for(let k=0;k<=n;k++)f
 const DIG={1:[[1,0,1,4]],8:[[0,0,0,4],[2,0,2,4],[0,0,2,0],[0,2,2,2],[0,4,2,4]],3:[[2,0,2,4],[0,0,2,0],[.6,2,2,2],[0,4,2,4]],6:[[0,0,0,4],[2,0,2,2],[0,0,2,0],[0,2,2,2],[0,4,2,4]]};
 function digits(p,s,x,z,dir,k,m,y){[...s].forEach((c,i)=>{const oz=(i-(s.length-1)/2)*3.4*k-k;for(const[a,b,c2,d]of DIG[c]){const u0=Math.min(b,d)*k*1.35-.45*k,u1=Math.max(b,d)*k*1.35+.45*k,v0=oz+Math.min(a,c2)*k-.4*k,v1=oz+Math.max(a,c2)*k+.4*k;fl(p,u1-u0,v1-v0,m,x+dir*(u0+u1)/2,y,z+dir*(v0+v1)/2);}});}
 
-// ================= airbase =================
-function airbase(f,t,lo){const m=MT(f),g=new THREE.Group(),tm=dm('team',TEAM[t].col),R=rnd(77),hi=!lo,HL=1350,RZ=-400,TZ=-225,us=f==='us',cn=f==='cn',ru=f==='ru';
- // heights: road < apron < taxiway < runway < marks; the light version lies a little lower because it casts the shadows of the close one
- const yR=.06,yA=lo?.03:.08,yT=lo?.05:.1,yW=lo?.07:.12,yM=lo?.13:.17,yB=.145,AX=us?400:cn?560:330;
- // ---- runway with overruns
+// a whole runway along x at z = RZ, 2700 x 45 m with overruns, marks and lights
+function rway(g,m,f,lo,R,RZ){const HL=1350,us=f==='us',hi=!lo,yT=lo?.05:.1,yW=lo?.07:.12,yM=lo?.13:.17,yB=.145;
  fl(g,HL*2,45,m.rw,0,yW,RZ);fl(g,HL*2,61,m.jt,0,yT-.02,RZ);for(const s of[-1,1]){fl(g,us?300:120,45,m.rw2,s*(HL-(us?150:60)),yW+.012,RZ);fl(g,90,45,m.jt,s*(HL+45),yT,RZ);}
  for(const s of[-1,1])fl(g,HL*2-4,lo?1.6:.9,m.wh,0,yM,RZ+s*21.4);
  for(let k=-24;k<=24;k++)if(Math.abs(k)<23)fl(g,30,lo?1.4:.9,m.wh,k*50,yM,RZ);
@@ -117,10 +115,41 @@ function airbase(f,t,lo){const m=MT(f),g=new THREE.Group(),tm=dm('team',TEAM[t].
   for(let k=0;k<4;k++)box(g,1.2,.7,1,m.or,s*(HL-330),.5,RZ-s*(38+k*4.5));}
  if(hi){for(let k=0;k<=45;k++)for(const s of[-1,1])cone(g,-HL+k*60,yW,RZ+s*24.3,.3,.45,k<11||k>34?m.ye:m.wh);
   // slab joints and patches: concrete plates, or fresh asphalt
-  if(!us)for(let k=1;k<108;k++)fl(g,.28,45,m.jt,-HL+k*25,yW+.012,RZ);if(!us)for(const q of[-2,-1,1,2])fl(g,HL*2,.25,m.jt,0,yW+.012,RZ+q*7.5);for(let k=0;k<26;k++)fl(g,20+R()*70,7.4,m.rw2,(R()-.5)*(HL*2-900),yW+.008,RZ+(Math.floor(R()*6)-2.5)*7.5);
+  if(!us)for(let k=1;k<108;k++)fl(g,.28,45,m.jt,-HL+k*25,yW+.012,RZ);if(!us)for(const q of[-2,-1,1,2])fl(g,HL*2,.25,m.jt,0,yW+.012,RZ+q*7.5);for(let k=0;k<26;k++)fl(g,20+R()*70,7.4,m.rw2,(R()-.5)*(HL*2-900),yW+.008,RZ+(Math.floor(R()*6)-2.5)*7.5);}
+}
+const LINKS={us:[-1338,-700,0,700,1338],cn:[-1338,-820,-280,280,820,1338],ru:[-1338,-450,0,450,1338]}; // ways between the runways, in line with the turn-offs of the first one
+// The second runway (`strip`, godot/scripts/forts.gd): 240 m north of the first one, origin in its own middle, +z towards the base. stage 0: levelled earth, 1: gravel and the first
+// concrete, 2: all paved but closed, with crosses at both ends and machines on it, 3: open.
+function strip(f,t,lo,stage){const m=MT(f),g=new THREE.Group(),R=rnd(91+stage),hi=!lo,e=lo?1.2:.5,yT=lo?.05:.1,yW=lo?.07:.12,yM=lo?.13:.17,Z0=22.5,Z1=209.5,link=(w,mm,y,z0=Z0,z1=Z1)=>{for(const x of LINKS[f])fl(g,w,z1-z0,mm,x,y,(z0+z1)/2);};
+ const machine=(x,z,ry,kind)=>{const q=at(g,x,z,ry,.1);if(lo){box(q,2.8,2.6,6,m.ye,0,1.4,0);return;}
+  if(kind==='roller'){hcyl(q,1.05,2.4,m.st,0,1.05,2.3,'x',12);hcyl(q,.95,2.2,m.bk,0,.95,-1.9,'x',10);box(q,2.2,1,3.4,m.ye,0,1.6,-.6);}
+  else if(kind==='paver'){box(q,6.4,1.5,3.4,m.ye,0,1.3,0);box(q,8.6,.7,1.3,m.st,0,.5,-2.6);box(q,3.2,1.1,2.2,m.st,0,1.2,2.8);for(const s of[-1,1])box(q,.7,1.1,3.8,m.bk,s*2.4,.6,0);}
+  else{for(const s of[-1,1])box(q,.75,1.2,4.6,m.bk,s*1.25,.65,0);box(q,2.1,1.1,3.6,m.ye,0,1.7,.2);box(q,4,1.4,.35,m.st,0,.8,3.1);for(const s of[-1,1])box(q,.25,.3,2,m.ye,s*1.45,.8,2.2);}
+  box(q,1.7,1.5,1.5,m.gl,0,2.9,-.7);box(q,2,.18,1.9,m.ye,0,3.7,-.7);};
+ if(stage===3){rway(g,m,f,lo,R,0);link(24,m.tx,yT-.004);link(e,m.ye,yM-.02,12);
+  for(const x of LINKS[f])for(const z of[66,174]){for(const q of[0,1.6])if(hi)fl(g,24,.45,m.ye,x,yM-.02,z+q);if(hi)for(const s of[-1,1])box(g,.25,1.1,2.6,m.rd,x+s*17,.8,z);}return{g,mz:[]};}
+ fl(g,2790,64,m.dirt,0,.03,0);link(stage?28:20,m.dirt,.028,30,stage?Z1:120);
+ if(hi)for(let k=0;k<70;k++)fl(g,14+R()*60,3+R()*9,k%3?m.has:m.cn,(R()-.5)*2650,.04+k*.0004,(R()-.5)*52,(R()-.5)*.25);
+ if(stage===0){{const H=rnd(17);for(let k=0;k<18;k++)cone(g,-1280+k*150+H()*40,0,(k%2?-1:1)*(40+H()*8),7+H()*6,3+H()*3,m.dirt,lo?6:9);} // the same places in both versions: the light one casts the shadows
+  if(hi)for(let k=0;k<=54;k++)for(const s of[-1,1])box(g,.12,1.1,.12,m.or,-1350+k*50,.55,s*31);
+  for(const[x,z,a]of[[-1010,6,1.5],[-985,-9,1.7],[-420,3,1.57],[-392,16,1.4],[130,-8,-1.5],[640,8,1.6],[668,-7,1.5],[1120,2,-1.6]])machine(x,z,a,'dozer');}
+ if(stage>=1){fl(g,2720,52,m.c2,0,.075,0);link(24,m.c2,.07);}
+ if(stage===1){const x1=-150;fl(g,x1+1350,45,m.rw,(x1-1350)/2,yW,0);if(hi){for(let k=0;k<48;k++)fl(g,.28,45,m.jt,-1350+k*25,yW+.012,0);for(let k=0;k<12;k++)hcyl(g,.5,6,m.cn,60+k%6*1.2,k>5?1.5:.5,41,'z',8);}
+  for(const z of[-15,0,15])machine(x1+6,z,-PI/2,'paver');for(const[x,z]of[[90,-12],[210,9],[520,-4],[800,13]])machine(x,z,1.57,'roller');}
+ if(stage===2){fl(g,2700,61,m.jt,0,yT-.02,0);fl(g,2700,45,m.rw,0,yW,0);link(24,m.tx,yT-.004);if(hi&&f!=='us'){for(let k=1;k<108;k++)fl(g,.28,45,m.jt,-1350+k*25,yW+.012,0);}
+  for(let k=-24;k<4;k++)fl(g,30,lo?1.4:.9,m.wh,k*50,yM,0);for(const s of[-1,1])for(const a of[-1,1])fl(g,60,5,m.ye,s*1240,yM+.01+a*.004,0,a*.7);
+  machine(215,0,1.57,'roller');for(const[x,z]of[[-640,16],[420,-14],[980,12]])machine(x,z,1.57,'roller');}
+ if(hi){for(const[x,z,k]of[[-700,44,'flat'],[-660,45,'box'],[-20,45,'flat'],[320,-44,'flat'],[355,-45,'tank'],[1010,44,'box']])truck(g,x,z,1.57,m,m.ye,k);for(let k=0;k<5;k++)box(g,3,2.6,7,k%2?m.wh:m.bl,-60+k*14,1.4,62);for(const x of LINKS[f])for(let k=-3;k<4;k++)box(g,2.4,.9,.4,k%2?m.rd:m.wh,x+k*3.2,.5,202);}
+ return{g,mz:[]};}
+// ================= airbase =================
+function airbase(f,t,lo){const m=MT(f),g=new THREE.Group(),tm=dm('team',TEAM[t].col),R=rnd(77),hi=!lo,HL=1350,RZ=-400,TZ=-225,us=f==='us',cn=f==='cn',ru=f==='ru';
+ // heights: road < apron < taxiway < runway < marks; the light version lies a little lower because it casts the shadows of the close one
+ const yR=.06,yA=lo?.03:.08,yT=lo?.05:.1,yW=lo?.07:.12,yM=lo?.13:.17,yB=.145,AX=us?400:cn?560:330;
+ rway(g,m,f,lo,R,RZ);
+ if(hi){
   for(let k=0;k<54;k++){const X=-HL+25+k*50;for(const s of[-1,1])if(Math.abs(X)>AX||s<0)cone(g,X,yT,TZ+s*12.4,.22,.4,m.bl);}}
  // ---- parallel taxiway and connectors
- fl(g,HL*2,23,m.tx,0,yT,TZ);fl(g,HL*2,lo?1.2:.5,m.ye,0,yM-.02,TZ);const CX=us?[-HL+12,-700,0,700,HL-12]:cn?[-HL+12,-820,-280,280,820,HL-12]:[-HL+12,-450,0,450,HL-12];
+ fl(g,HL*2,23,m.tx,0,yT,TZ);fl(g,HL*2,lo?1.2:.5,m.ye,0,yM-.02,TZ);const CX=LINKS[f];
  for(const x of CX){fl(g,24,RZ+22.5-TZ+11,m.tx,x,yT-.004,(RZ+22.5+TZ-11)/2).scale.set(24,1,Math.abs(RZ+22.5-TZ+11));fl(g,lo?1.2:.5,-RZ+TZ-20,m.ye,x,yM-.02,(RZ+TZ)/2);if(hi){for(const q of[0,1.6])fl(g,24,.45,m.ye,x,yM-.02,RZ+66+q);for(const s of[-1,1]){box(g,.25,1.1,2.6,s<0?m.rd:m.ye,x+s*17,.8,RZ+68);}}}
  if(us)for(const s of[-1,1]){const q=fl(g,215,24,m.tx,s*330,yT-.008,(RZ+TZ)/2,0);q.rotation.y=s*.85;const l=fl(g,225,lo?1.2:.5,m.ye,s*330,yM-.02,(RZ+TZ)/2);l.rotation.y=s*.85;}
  // ---- apron: concrete plates, stands, floodlights
@@ -155,7 +184,7 @@ function airbase(f,t,lo){const m=MT(f),g=new THREE.Group(),tm=dm('team',TEAM[t].
  const U=grp(g,590,0,110);fl(U,176,130,m.dirt,0,yR-.02,0);for(let k=0;k<6;k++)if(!ru||k<3)tankv(U,-52+(k%3)*52,k<3?-28:28,k<3?14:11.5,k<3?12:10,m,lo);if(ru)for(let k=0;k<7;k++){hcyl(U,3,24,m.tank,-60+k*20,2.4,32,'z',lo?6:10);if(hi)for(const s of[-1,1])box(U,4,1.4,1.4,m.c2,-60+k*20,.7,32+s*8);}
  for(const[x,z,r,l]of[[0,-58,0,176],[0,58,0,176],[-84,0,PI/2,116],[84,0,PI/2,116]])if(us||cn)box(at(U,x,z,r),l,1.6,.7,m.cn,0,.8,0);else berm(U,x,z,r,l+8,7,2.2,m.gs2);if(hi){house(U,-60,-74,16,4,9,m,lo,{roof:'flat',rows:1});for(let k=0;k<3;k++){box(U,9,.35,5,m.st,-20+k*24,4.4,-76);for(const s of[-1,1])pole(U,-20+k*24+s*3.6,-76,0,4.4,.14,m.st,4);if(k!==1)truck(U,-20+k*24,-76,1.57,m,m.tank,'tank');}for(let k=0;k<3;k++)rod(U,[-70,1.4+k*.7,-50],[70,1.4+k*.7,-50],.22,m.gr,5);}
  // ---- support area: roads, wing headquarters, barracks, stores, motor pool, water tower
- for(const[x,z,w,d]of[[0,64,1360,9],[0,262,2960,7],[-1478,-112,7,755],[1478,-112,7,755],[0,-482,2960,6],[-138,163,8,198],[138,163,8,198],[-680,163,8,198],[700,163,8,198],[0,284,10,44],[300,163,7,198]])fl(g,w,d,m.rd2,x,lo?.02:yR,z);for(const x of[-210,215])fl(g,96,86,m.ap2,x,lo?.03:yR+.01,165);
+ for(const[x,z,w,d]of[[0,64,1360,9],[0,262,2960,7],[-1478,-227,7,985],[1478,-227,7,985],[0,-712,2960,6],[-138,163,8,198],[138,163,8,198],[-680,163,8,198],[700,163,8,198],[0,284,10,44],[300,163,7,198]])fl(g,w,d,m.rd2,x,lo?.02:yR,z);for(const x of[-210,215])fl(g,96,86,m.ap2,x,lo?.03:yR+.01,165);
  if(hi){for(let k=0;k<56;k++)fl(g,4,.2,m.wh,-670+k*24.4,yR+.035,64);
   // parade ground (or the headquarters) and motor pool (or the depot): open paved squares
   for(const x of[-210,215]){for(const s of[-1,1]){fl(g,92,.3,m.wh,x,yR+.05,165+s*41);fl(g,.3,82,m.wh,x+s*46,yR+.05,165);for(let k=0;k<12;k++)fl(g,.2,9,m.wh,x-44+k*8,yR+.05,165+s*36);}for(let k=0;k<6;k++)for(const s of[-1,1])if(R()<.6)truck(g,x-40+k*16,165+s*36,s<0?0:PI,m,m.gs2,k%2?'box':'flat');}
@@ -172,8 +201,8 @@ function airbase(f,t,lo){const m=MT(f),g=new THREE.Group(),tm=dm('team',TEAM[t].
  {const Q=at(g,-760,120);box(Q,9,4,7,m.wall,0,2,0);if(lo)box(Q,2.4,14,2.4,m.or,14,7,0);else{for(const a of[-1,1])for(const b of[-1,1])rod(Q,[14+a*2.6,0,b*2.6],[14+a*1.2,14,b*1.2],.16,m.or,4);for(let k=0;k<4;k++){const w=2.6-k*.42;for(const s of[-1,1]){rod(Q,[14-w,k*3.5,s*w],[14+w,k*3.5+3,s*w],.09,m.wh,3);rod(Q,[14+s*w,k*3.5,-w],[14+s*w,k*3.5+3,w],.09,m.wh,3);}}box(Q,4,.4,4,m.st,14,14,0);}const D=at(Q,14,0,.7,14.4);loft(D,[[[-5,.6,-.5],[5,.6,-.5],[5,3.6,-.9],[-5,3.6,-.9]],[[-5.4,.4,.3],[5.4,.4,.3],[5.4,3.9,.1],[-5.4,3.9,.1]]],m.or);
   if(hi){for(const s of[-1,1]){const L=s*(HL+132);for(let k=0;k<11;k++){pole(g,L,RZ+(k-5)*3.4,0,2.6,.07,m.or,3);box(g,2.4,.12,.12,m.or,L,2.2,RZ+(k-5)*3.4);}box(g,3,2.6,4,m.wh,L,1.3,RZ+34);const W=at(g,s*960,RZ-44,.6*s);pole(W,0,0,0,7,.1,m.wh,5);tube(W,[[.1,.5,.5,6.8],[1.8,.4,.4,6.6]],m.rd,8);tube(W,[[1.8,.4,.4,6.6],[3.6,.24,.24,6.2]],m.wh,8);box(g,3,2.6,3,m.or,s*(HL-300),1.3,RZ-70);pole(g,s*(HL-300)+4*s,RZ-70,0,12,.25,m.or,4);}}}
  // ---- fence and gate
- fence(g,-1490,-492,1490,290,m,lo,[-8,8,290]);gatehouse(g,0,282,m,lo,tm);if(ru&&hi)for(const s of[-1,1])for(let k=0;k<34;k++)box(g,5.8,2.6,.2,k%2?m.cn:m.c2,s*(16+k*6+12),1.3,288.6);
- if(hi)for(const[x,z]of[[-1470,276],[1470,276],[-1470,-474],[1470,-474],[-560,276],[560,276]]){for(const a of[-1,1])for(const b of[-1,1])rod(g,[x+a*1.8,0,z+b*1.8],[x+a*1.3,7,z+b*1.3],.14,m.st,4);box(g,3.6,2.2,3.6,m.wall2,x,8.1,z);box(g,3.7,.9,3.7,m.gl,x,8.5,z);cone(g,x,9.2,z,3.2,1.3,m.roof,4).rotation.y=PI/4;}
+ fence(g,-1490,-722,1490,290,m,lo,[-8,8,290]);gatehouse(g,0,282,m,lo,tm);if(ru&&hi)for(const s of[-1,1])for(let k=0;k<34;k++)box(g,5.8,2.6,.2,k%2?m.cn:m.c2,s*(16+k*6+12),1.3,288.6);
+ if(hi)for(const[x,z]of[[-1470,276],[1470,276],[-1470,-704],[1470,-704],[-560,276],[560,276]]){for(const a of[-1,1])for(const b of[-1,1])rod(g,[x+a*1.8,0,z+b*1.8],[x+a*1.3,7,z+b*1.3],.14,m.st,4);box(g,3.6,2.2,3.6,m.wall2,x,8.1,z);box(g,3.7,.9,3.7,m.gl,x,8.5,z);cone(g,x,9.2,z,3.2,1.3,m.roof,4).rotation.y=PI/4;}
  return{g};}
 const s2=R=>R()<.5?-1:1;
 function tower(p,x,z,f,m,tm,lo){const T=at(p,x,z),H=f==='ru'?20:24,o=(r,y,n=8)=>Array.from({length:n},(_,k)=>[Math.cos((k+.5)*2*PI/n)*r,y,Math.sin((k+.5)*2*PI/n)*r]);
@@ -249,5 +278,5 @@ function portbase(f,t,lo){const m=MT(f),g=new THREE.Group(),tm=dm('team',TEAM[t]
  for(const x of lo?[-200,60,300]:[-230,-130,-40,70,150,300])mast(g,x,30,22,m,lo);
  fence(g,-440,-322,440,12,m,lo,[-8,8,-322],true);{const G=grp(g,0,0,-314);G.rotation.y=PI;gatehouse(G,0,0,m,lo,tm);}
  return{g};}
-for(const f of['us','cn','ru']){DETAIL[f].air=(t,lo)=>Object.assign({dust:.04},airbase(f,t,lo));DETAIL[f].port=(t,lo)=>Object.assign({dust:.04},portbase(f,t,lo));}
+for(const f of['us','cn','ru']){DETAIL[f].air=(t,lo)=>Object.assign({dust:.04},airbase(f,t,lo));DETAIL[f].port=(t,lo)=>Object.assign({dust:.04},portbase(f,t,lo));['strip_a','strip_b','strip_c','strip'].forEach((k,i)=>{DETAIL[f][k]=(t,lo)=>Object.assign({dust:.04},strip(f,t,lo,i));});}
 }

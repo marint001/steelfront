@@ -36,13 +36,15 @@ func of(e: Ent) -> Dictionary: # {hp: 0 to 1, a: ammunition 0 to 1, -1 without w
 			_part(r, out, 1.0 if w.rel <= 0 else n / float(w.mag), e.rel[i], w.rel, "ready" if w.mag == 1 else "%d of %d %s" % [n, w.mag, word], "" if e.w.size() < 2 and not T.has("msl") else word, "ready" if w.mag == 1 else "%d/%d" % [n, w.mag])
 	if T.has("msl"):
 		var M: Dictionary = T.msl; var n: int = M.mag - e.da; _part(r, out, n / float(M.mag), e.dr, M.rel, "%d of %d %s" % [n, M.mag, "ready to stop missiles" if not e.w.is_empty() else "interceptors"], "interceptors" if not e.w.is_empty() else "", "%d/%d" % [n, M.mag])
+	if e.todo > 0: r.pct = roundi((1 - e.todo / g.fort.items()[e.type].t) * 100); r.s = "%d%% built, the work rests until the craters are filled" % r.pct if g.rep.craters(e) > 0 or e.out else "%d%% built, %s left" % [r.pct, g.hud._mins(e.todo / g.rep.rate(e))]; return r
+	if e.shut: r.s = "closed, %s" % g.rep.mins(g.rep.eta(e)); return r
 	r.s = "out of action, %s" % g.rep.mins(r.fix) if e.out else "radar switched off, %d s" % ceili(e.mute - g.match_t) if g.emc.off(e) else g.lit.line(e) if e.type == "dpad" and g.lit.line(e) != "" else "works" if out.is_empty() else " · ".join(out); return r
 func _part(r: Dictionary, out: Array, a: float, wait: float, full: float, s: String, what: String, short: String) -> void: # one weapon; the worst of them counts
 	if wait > 0: a = 0.0; out.append("loading %s%d s" % [what + " " if what != "" else "", ceili(wait)])
 	else: out.append(s)
 	if wait > r.load: r.load = wait; r.pr = 1 - wait / maxf(full, .1)
 	if r.a < 0 or a < r.a: r.a = a; r.n = short
-func word(c: Dictionary) -> String: return "out" if c.out else "%d s" % ceili(c.load) if c.load > 0 else c.n if c.a >= 0 else "works" # in a few letters
+func word(c: Dictionary) -> String: return "%d%%" % c.pct if c.has("pct") else "out" if c.out else "%d s" % ceili(c.load) if c.load > 0 else c.n if c.a >= 0 else "works" # in a few letters
 func tint(c: Dictionary) -> Color: return RED if c.out else GOLD if c.load > 0 or (c.a >= 0 and c.a < LOW) or c.hp < .5 else GREEN
 func total(S: Dictionary) -> String: # what is wrong at a place, "" for nothing
 	var n := {out = 0, load = 0, hurt = 0}

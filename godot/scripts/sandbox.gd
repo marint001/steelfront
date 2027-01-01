@@ -22,7 +22,7 @@ func step() -> void:
 
 # ---------------- placing ----------------
 func works(ty: String) -> bool: return Map.meta.FORT.has(ty)
-func things() -> Array: return Map.meta.FORT.keys().filter(func(k): return not Map.meta.FORT[k].has("make") and k != "lab")
+func things() -> Array: return Map.meta.FORT.keys().filter(func(k): return not Map.meta.FORT[k].has("make") and not k in ["lab", "strip"])
 func title(ty: String) -> String: return g.FAC[fac].sdef[ty].n if works(ty) else g.udef(team, ty, _gen(ty), fac).n
 func _gen(ty: String) -> int: return gen if g.FAC[fac].odef.has(ty) else 1
 func why(ty: String, x: float, z: float) -> String: # what is wrong with this place, "" when nothing is

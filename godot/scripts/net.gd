@@ -17,8 +17,8 @@ const SLOW := .5        # seconds in which every unit is asked once for its othe
 const NEAR := 12000.0   # metres from the guest's camera: missiles and shells of the enemy there are drawn even if no radar has them, as in a game alone
 const SMALL := 3000.0   # the same for the rounds of guns, own ones too
 const CELL := 8000.0    # places are sent relative to a point near the guest's camera, so that they stay exact there
-const DET := ["radar", "atm", "gsh", "men", "paid", "flares", "rtb", "off", "direct", "ord", "goal_p", "post", "cargo", "in_v", "gnd", "op", "res", "job", "ride", "back", "rest", "tgt", "los", "routed", "wt", "ammo", "rel", "extra", "shell", "up_t", "up_el", "erect", "bat", "jam", "shd", "out", "mute", "burn", "throttle", "path", "hard", "pi", "goal", "spot", "fall", "quiet_t"]
-const FOE := ["radar", "atm", "gsh", "gnd", "op", "shell", "up_t", "up_el", "erect", "out", "fall"] # of the enemy only what one can see
+const DET := ["radar", "atm", "gsh", "men", "paid", "flares", "rtb", "off", "direct", "ord", "goal_p", "post", "cargo", "in_v", "gnd", "op", "res", "job", "ride", "back", "rest", "tgt", "los", "routed", "wt", "ammo", "rel", "extra", "shell", "up_t", "up_el", "erect", "bat", "jam", "shd", "out", "mute", "burn", "throttle", "path", "hard", "pi", "goal", "spot", "fall", "quiet_t", "pad"]
+const FOE := ["radar", "atm", "gsh", "gnd", "op", "shell", "up_t", "up_el", "erect", "out", "fall", "pad"] # of the enemy only what one can see
 const BAD := Color(1, .69, .66); const GOOD := Color(.62, .96, .62)
 var g; var on := false; var guest := false; var live := false; var wait := false # on: a match with another PC. live: the host is sending. wait: the battle stands still because the other player has his menu open or is still loading
 var port := PORT; var bind := "*"; var lie := "" # the tests: use this PC only, pretend to be another version
@@ -227,8 +227,8 @@ func _val(e: Ent, k: String):
 		"wt", "up_t", "bat", "quiet_t", "throttle": return snappedf(e.get(k), 1.0 if k != "throttle" else .1)
 	return enc(e.get(k))
 func _hits(e: Ent) -> void: # damage of a building and what is out of action
-	if e.hits.is_empty() and not e.out and not e.shut and not last.has(e): return
-	var q: Array = [e.hits.size(), e.out, e.shut, snappedf(e.hits[0].work, 5.0) if not e.hits.is_empty() else 0.0, roundi(e.hits.reduce(func(a, h): return a + h.hp, 0.0))]
+	if e.hits.is_empty() and not e.out and not e.shut and e.todo <= 0 and not last.has(e): return
+	var q: Array = [snappedf(e.todo, 5.0), e.hits.size(), e.out, e.shut, snappedf(e.hits[0].work, 5.0) if not e.hits.is_empty() else 0.0, roundi(e.hits.reduce(func(a, h): return a + h.hp, 0.0))]
 	if last.get(e) == q: return
 	last[e] = q; out.append(["h", e.id, g.rep.pack(e)])
 func enc(v, deep := 0): # units, flags, places and weapons as {"@": what, i: which}. What means nothing on another PC becomes null
@@ -293,7 +293,7 @@ func _state(all: bool) -> void: # only what changed
 	if all:
 		var B: Dictionary = g.hq.box; var R: Dictionary = g.recon[1]; var P = B.game.pln; var A = B.game.raid; var T = g.tech
 		D.merge({tickets = [g.tickets[1], g.tickets[0]], abil = B.game.abil.duplicate(), recon = [ceilf(R.t), R.x, R.z, R.r], tech = {done = T.done[1].keys(), queue = T.queue[1].duplicate(), run = T.run[1].duplicate(), auto = T.auto[1]},
-			yard = [enc(g.yard.jobs[1]), enc(g.yard.stock[1])], forts = g.fort.jobs.filter(func(j): return j.t == 1).map(func(j): return [j.ty, j.f, j.S.n, j.S.has("post"), j.x, j.z, j.yaw, j.left, j.cost, num(j.old)]), fort_auto = g.fort.auto[1], fort_sets = g.fort.sets.tell(1),
+			yard = [enc(g.yard.jobs[1]), enc(g.yard.stock[1])], forts = g.fort.jobs.filter(func(j): return j.t == 1).map(func(j): return [j.ty, j.f, j.S.n, j.S.has("post"), j.x, j.z, j.yaw, j.left, j.cost, num(j.old)]), fort_auto = g.fort.auto[1], fort_down = g.fort.waits(1), fort_sets = g.fort.sets.tell(1),
 			bridges = g.bri.pack().map(func(q): return [q[0], q[1], roundf(q[2]), q[3], snappedf(q[4], 5.0), 0.0]), cmd = [B.cmd.auto, B.cmd.reinf, B.cvy.shape], marks = enc(B.lit.marks), draft = B.ros.draft, intc = [g.intc[1], g.intc[0]],
 			mis = _mis(), pln = P.jobs.map(func(j): return [num(j.u), j.at]), raid = [A.on, A.crew.map(num), A.targets.map(func(q): return [num(q.e), q.x, q.z, q.n, q.r, q.sent, q.hit]), A.pace], trips = B.game.flt.pack(num), strikes = B.game.stk.pack(num)})
 	var N := {}
@@ -411,7 +411,8 @@ func _damage(e: Ent, a: Array) -> void: # holes in a building, runway closed ...
 	var was := [e.out, e.shut]; for h in e.hits: if h.has("pit"): g.rep._free_pit(h.pit)
 	g.rep.unpack(e, a); g.rep.show(e); if not ready_ or not g.fog.known(e): return
 	var n: String = g.rep.NAME.get(e.type, ""); var s := ""; var bad := true
-	if e.shut and not was[1]: s = "%s closed · %s" % [n, g.rep.mins(g.rep.eta(e))]
+	if e.todo > 0: pass
+	elif e.shut and not was[1]: s = "%s closed · %s" % [n, g.rep.mins(g.rep.eta(e))]
 	elif e.out and not was[0]: s = "%s out of action · %s" % [e.d.n, g.rep.mins(g.rep.eta(e))]
 	elif was[1] and not e.shut and e.team == 0: s = "%s open again" % n; bad = false
 	elif was[0] and not e.out and e.team == 0: s = "%s works again" % e.d.n; bad = false
@@ -489,6 +490,7 @@ func _side(k: String, v) -> void:
 			for q in v: var j := {ty = q[0], t = 0, f = q[1], S = g.fort._place(0, q[2], q[3]), x = q[4], z = q[5], yaw = q[6], left = q[7], cost = q[8], old = ids.get(q[9]), node = null}; g.fort.jobs.append(j); if j.old == null: g.fort._mark(j)
 		"fort_auto": g.fort.auto[0] = v
 		"fort_sets": g.fort.sets.told(v)
+		"fort_down": g.fort.wait_for(0, v)
 		"bridges": _bridges(v)
 		"cmd": g.cmd.auto = v[0]; g.cmd.reinf = v[1]; g.cvy.shape = v[2]; g.cmd.ui_t = 0
 		"marks": g.lit.marks = dec(v)

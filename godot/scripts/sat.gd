@@ -79,12 +79,12 @@ func _disc(n: int) -> ArrayMesh:
 
 # ---------------- photographs from above ----------------
 func top(e: Ent) -> Array: # [picture, metres it is wide], or [] while it is being taken
-	var k := "%s/%s/%d/%d" % [e.fac, e.type, e.gen if e.unit else 1, e.team]
+	var k := "%s/%s/%d/%d" % [e.fac, g.fort.look(e), e.gen if e.unit else 1, e.team]
 	if tops.has(k): return tops[k]
 	if not busy.has(k) and busy.size() < 2: busy[k] = 1; _photo(k, e)
 	return []
 func _photo(k: String, e: Ent) -> void:
-	var m: Dictionary = Models.build(e.fac, e.type + ("_old" if e.unit and e.gen == 0 else ""), e.team, e.team == 1 and (g.mixed(0) or g.S.fb == e.fac)); var root: Node3D = m.root
+	var m: Dictionary = Models.build(e.fac, g.fort.look(e) + ("_old" if e.unit and e.gen == 0 else ""), e.team, e.team == 1 and (g.mixed(0) or g.S.fb == e.fac)); var root: Node3D = m.root
 	var vp := SubViewport.new(); vp.own_world_3d = true; vp.transparent_bg = true; vp.msaa_3d = Viewport.MSAA_4X; g.add_child(vp); vp.add_child(root)
 	if m.has("lod"): for q in m.lod: q[0].visibility_range_end = 0.0; q[0].visibility_range_end_margin = 0.0; q[1].visible = false; q[2].visible = false # the detailed version, whatever the distance
 	var box := AABB(); for n in root.find_children("*", "MeshInstance3D", true, false) + [root]:

@@ -1,7 +1,7 @@
 extends RefCounted
 # The window where the player builds base defences (key L): a close-up map of one base or flag, the list of what can be built, and what stands there.
 const BLUE := Color(.36, .68, 1); const BAD := Color(1, .42, .36); const GOOD := Color(.55, .95, .55); const GOLD := Color(1, .82, .3)
-const LETTER := {gun = "G", msl = "M", rad = "R", jam = "J", abm = "B", lab = "L", eye = "S", eco = "P", gnd = "T", ind = "A", wat = "W", dep = "D", spy = "U", crz = "C"}
+const LETTER := {gun = "G", msl = "M", rad = "R", jam = "J", abm = "B", lab = "L", eye = "S", eco = "P", gnd = "T", ind = "A", wat = "W", dep = "D", spy = "U", crz = "C", run = "2", pad = "H"}
 var red := 0.0; var red_k := [] # seconds until the map is drawn again, and what it showed
 var h; var g; var box: PanelContainer; var map: Control; var head: Label; var sel_l: Label; var hint: Label; var list: GridContainer; var acts: HBoxContainer; var btn := {}; var auto_b: Button; var mute_b: Button; var close_b: Button; var cond_b: Button; var gr: GridContainer; var over: Control; var scroll: ScrollContainer; var set_b := {}; var each_b: Button; var stop_b: Button; var chips := [] # over: the condition of every defence, in place of the list of what can be built; chips: [rectangle, place, defence or building site]
 var S := {}; var span := 4400.0; var c := Vector2.ZERO; var armed := ""; var pick = null; var mouse := Vector2.INF; var t := 0.0; var drag := false; var seen := []; var sig := "" # S: the base or flag in view; pick: a built defence or a building site
@@ -15,9 +15,9 @@ func setup(hud) -> void:
 	var r := VBoxContainer.new(); r.custom_minimum_size.x = 700; r.add_theme_constant_override("separation", 5); row.add_child(r)
 	list = GridContainer.new(); list.columns = 5; r.add_child(list); h.country(r, func(): t = 0)
 	var sr := HBoxContainer.new(); r.add_child(sr)
-	for key in g.fort.sets.SETS: set_b[key] = _small(sr, 196, func(): order_set(key))
-	each_b = _small(sr, 190, _each); each_b.tooltip_text = "Orders this set by itself for every flag you take from now on. Click to change it"
-	stop_b = _small(sr, 106, func(): g.fort.sets.stop(0); t = 0); stop_b.tooltip_text = "Takes everything off the waiting list that is not being built yet, at all places. It has cost nothing so far"
+	for key in g.fort.sets.SETS: set_b[key] = _small(sr, 140, func(): order_set(key))
+	each_b = _small(sr, 158, _each); each_b.tooltip_text = "Orders this set by itself for every flag you take from now on. Click to change it"
+	stop_b = _small(sr, 100, func(): g.fort.sets.stop(0); t = 0); stop_b.tooltip_text = "Takes everything off the waiting list that is not being built yet, at all places. It has cost nothing so far"
 	gr = GridContainer.new(); gr.columns = 2; r.add_child(gr)
 	for ty in Map.meta.FORT:
 		var b: Button = h._btn("", func(): arm(ty)); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true; b.custom_minimum_size = Vector2(348, 48); b.add_theme_font_size_override("font_size", 13); gr.add_child(b); btn[ty] = b
@@ -42,9 +42,9 @@ func _sets() -> void: # the buttons of the ready-made sets
 	for key in set_b:
 		var b: Button = set_b[key]; var I: Dictionary = T.SETS[key]; b.disabled = S.is_empty()
 		if b.disabled: b.text = I.n; continue
-		var B: Dictionary = T.bill(0, key, S); b.text = "%s  %s" % [I.n, "%d supply" % B.cost if not B.L.is_empty() else "-"]
+		var B: Dictionary = T.bill(0, key, S); b.text = "%s  %s" % [I.n, str(B.cost) if not B.L.is_empty() else "-"]
 		b.tooltip_text = "%s.\n%s\nPlaced by itself, in a formation that faces the enemy. What you cannot pay now is built as soon as there is supply.%s" % [I.info, "Will build: " + _names(B.L) if not B.L.is_empty() else _why(B), "\nNot researched yet: " + _names(B.no) if not B.no.is_empty() else ""]
-	each_b.text = "New flags: %s" % (T.SETS[T.each[0]].n if T.each[0] != "" else "nothing"); stop_b.visible = not W.is_empty(); stop_b.text = "Stop (%d wait)" % W.size()
+	each_b.text = "Flags: %s" % (T.SETS[T.each[0]].n if T.each[0] != "" else "nothing"); stop_b.visible = not W.is_empty(); stop_b.text = "Stop (%d)" % W.size()
 func keys_changed() -> void: close_b.text = g.opt.t("Close  {L}") if g.opt != null else "Close"
 func toggle() -> void:
 	if not box.visible and not g.fort.on(): return
@@ -140,7 +140,7 @@ func _refresh() -> void:
 	_sets()
 	for ty in btn:
 		btn[ty].visible = F.listed(ty); if not F.listed(ty): continue
-		var I: Dictionary = F.items()[ty]; var d: Dictionary = g.FAC[g.fac(0)].sdef[ty]; var b: Button = btn[ty]; var kn: bool = F.known(0, ty); var here: bool = F.fits(ty, S); var pr: int = F.price(ty); var no: String = g.opt.t("research it first, {U}") if not kn else ("only at a base" if ty == "lab" else "not at a bridge") if not here and g.city.on() else "not at a flag" if not here else ""
+		var I: Dictionary = F.items()[ty]; var d: Dictionary = g.FAC[g.fac(0)].sdef[ty]; var b: Button = btn[ty]; var kn: bool = F.known(0, ty); var here: bool = F.fits(ty, S); var pr: int = F.price(ty); var no: String = g.opt.t("research it first, {U}") if not kn else ("only at a base" if ty == "lab" else "only at an airbase" if ty == "strip" else "not at a bridge") if not here and g.city.on() else ("only at an airbase" if ty == "strip" else "not at a flag") if not here else "destroyed, again in %d s" % ceili(F.hold(0, S, ty)) if F.hold(0, S, ty) > 0 else ""
 		b.text = "%s    %s\n%s" % [d.n, no if no != "" else "%d supply, %s%s" % [pr, h._mins(I.t), "" if not I.has("cap") or S.is_empty() else " · %d here" % F.count(S, ty) if F.cap(S, ty) == F.FREE else " · %d of %d here" % [F.count(S, ty), F.cap(S, ty)]], g.opt.t(I.info)]; b.tooltip_text = g.opt.t(I.info); b.disabled = not kn or not here or S.is_empty(); var col: Color = h.DIM if b.disabled else BAD.lightened(.3) if g.sup[0] < pr else h.INK; b.add_theme_color_override("font_color", col); b.add_theme_color_override("font_disabled_color", h.DIM); b.get_theme_stylebox("normal").bg_color = Color(.84, .78, .56, .34) if armed == ty else Color(1, 1, 1, .08)
 	for q in acts.get_children(): acts.remove_child(q); q.queue_free()
 	if pick is Ent:
@@ -150,7 +150,7 @@ func _refresh() -> void:
 		_act("Take down (+%d)" % F.worth(e), func(): F.sell(e); pick = null)
 	elif pick is Dictionary: var j: Dictionary = pick; sel_l.text = "Building %s · %s left" % [g.FAC[j.f].sdef[j.ty].n, h._mins(j.left)]; _act("Cancel, money back", func(): F.cancel(j); pick = null)
 	else: var o = _near(mouse) if mouse != Vector2.INF and armed == "" else null; sel_l.text = "%s · %d%% health%s" % [o.d.n, ceili(o.hp / o.d.hp * 100), " · " + g.cnd.of(o).s + ("" if o.out else _aim(o))] if o is Ent else ""
-	hint.text = "Click where it is green to build it, red places are blocked. Right-click to stop. Wheel zooms, middle button moves the map." if armed != "" else "All your defences: green is health, blue ammunition, gold while it loads. Magazines fill up again by themselves. Click one to see it on the map; there you can also replace it or take it down." if scroll.visible else "Pick a defence and click on the map, or click a blue mark to replace it or take it down. Bars: green health, blue ammunition, gold while it loads. A red line shows what a defence is shooting at. Defences are not units and cost no tickets. A flag or bridge that is lost takes its defences with it. Gold rings: ordered with a set, waiting for supply."
+	hint.text = "Click on its place next to the first runway, the green strip on the map. Everybody can see the work, bombs set it back, and it rests until the craters are filled." if armed == "strip" else "Click where it is green to build it, red places are blocked. Right-click to stop. Wheel zooms, middle button moves the map." if armed != "" else "All your defences: green is health, blue ammunition, gold while it loads. Magazines fill up again by themselves. Click one to see it on the map; there you can also replace it or take it down." if scroll.visible else "Pick a defence and click on the map, or click a blue mark to replace it or take it down. Bars: green health, blue ammunition, gold while it loads. A red line shows what a defence is shooting at. Defences are not units and cost no tickets. A flag or bridge that is lost takes its defences with it. Gold rings: ordered with a set, waiting for supply."
 func _aim(e: Ent) -> String: # what it is doing
 	if e.w.is_empty() and e.sh.is_empty(): return ""
 	var q: Dictionary = g.fort.aim(e); return " · shooting at %s, %s" % [q.n, h.km(q.d)] if not q.is_empty() else " · no target in range"
@@ -205,9 +205,10 @@ func _draw() -> void:
 	for q in tags: h.tx(q[0] + Vector2(0, -12), q[1], 12, h.INK, HORIZONTAL_ALIGNMENT_CENTER, 200, map)
 	if flag: map.draw_circle(at(S.x, S.z), 7, Color.WHITE); map.draw_circle(at(S.x, S.z), 5, g.TEAMCSS[0]); h.tx(at(S.x, S.z) + Vector2(0, -12), S.n, 13, h.INK, HORIZONTAL_ALIGNMENT_CENTER, 200, map)
 	var near := [] # [defence, its place on the map]: only what is on the map, a side can have more than a thousand
-	for s in F.places(0): if r.grow((F.area(s.post) if s.has("post") else F.REACH) * k + 30).has_point(at(s.x, s.z)): for e in F.built(s): var p := at(e.pos.x + Map.ox, e.pos.z + Map.oz); if r.grow(e.r * k + 30).has_point(p): near.append([e, p])
+	for s in F.places(0): if r.grow((F.area(s.post) if s.has("post") else F.REACH) * k + 30).has_point(at(s.x, s.z)): for e in F.built(s): var p := at(e.pos.x + Map.ox, e.pos.z + Map.oz); if r.grow((1500 if e.type == "strip" else e.r) * k + 30).has_point(p): near.append([e, p])
 	for n in near: var q: Dictionary = F.aim(n[0]); if not q.is_empty(): _shoots(r, n[1], at(q.p.x + Map.ox, q.p.z + Map.oz), q)
-	for n in near: if n[0].r * 2 * k > 20: g.sat.stamp(map, n[0], n[1], k)
+	if armed == "strip" and F.air_of(S) != null: _poly(F.air_of(S), [F.KEPT[0], F.LINE - 23, F.KEPT[2], F.LINE + 23], Color(GOLD, .5))
+	for n in near: if n[0].r * 2 * k > 20 or n[0].type == "strip": g.sat.stamp(map, n[0], n[1], k)
 	for n in near: var e: Ent = n[0]; _mark(n[1], e.type, BLUE if not e.out else GOLD, is_same(e, pick), e.r * k); g.cnd.bars(map, n[1] + Vector2(0, 13), 22, g.cnd.of(e)); if is_same(e, pick): _range(n[1], e.type, k)
 	for j in F.jobs: if j.t == 0: var p := at(j.x, j.z); _mark(p, j.ty, Color(.75, .75, .7), pick is Dictionary and is_same(j, pick), 0); map.draw_arc(p, 14, -PI / 2, -PI / 2 + TAU * (1 - j.left / F.items()[j.ty].t), 32, GOLD, 3, true)
 	for q in F.sets.waits(0): if q.x != INF: # ordered with a set, waiting for supply

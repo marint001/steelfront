@@ -9,7 +9,8 @@ const HOME := 5            # flags each side starts with, the ones closest to it
 const GROW := 10.0         # flags beyond that for the full unit limit
 const FREE := ["inf1", "hmv1", "aa1"]
 const DRONES := {quad = "Recon quadcopter", fiber = "Fiber FPV drone", hunter = "Hunter drone", lite = "Light spy drone"} # equipment for units that carry drones
-const WORKS := {gun1 = "aaa", gun2 = "ciws", msl1 = "msl", msl2 = "pd", bat2 = "sam", abm2 = "abm", rad2 = "rdn", jms2 = "jmst", rds2 = "rds", wat1 = "wtow", atg1 = "atgm", atn1 = "atgun", mor1 = "mort", rkp1 = "rkp", dep1 = "dep", sil1 = "silo"} # what the player may place at bases, see forts.gd
+const WORKS := {gun1 = "aaa", gun2 = "ciws", msl1 = "msl", msl2 = "pd", bat2 = "sam", abm2 = "abm", rad2 = "rdn", jms2 = "jmst", rds2 = "rds", wat1 = "wtow", atg1 = "atgm", atn1 = "atgun", mor1 = "mort", rkp1 = "rkp", dep1 = "dep", sil1 = "silo", rwy2 = "strip", pad1 = "hpad"} # what the player may place at bases, see forts.gd
+const MORE := {gun3 = ["ciws", 4], bat3 = ["sam", 2]} # so many more of this defence at every base of the side (`cap` in forts.gd)
 const SHELLS := "gsh2" # guided shells for modern howitzers, named after the shell of the country (extras.gd)
 const LANDS := {ru = "sbomb2"} # who carries the cruise missiles of "land2" where it is not the bomber
 const STRIKES := {x = "Satellite recon", v = "Cruise missile salvo", rkt = "Space rocket", sat = "Spy satellite"} # shared by the whole side. The satellite: build the rocket, build the satellite, launch it (x)
@@ -20,19 +21,20 @@ const TREE := {
 	jet1 = [125, 240, ["uh601"]], bomber1 = [180, 300, ["jet1"]], ship1 = [170, 300, []],
 	inf2 = [110, 300, ["tank1"]], hmv2 = [70, 240, ["tank1"]], aa2 = [140, 300, ["tank1"]], tank2 = [225, 450, ["tank1"]], spg2 = [195, 360, ["spg1"]],
 	mlrs2 = [280, 540, ["mlrs1", "spg2"]], uh602 = [140, 300, ["uh601"]], heli2 = [250, 450, ["heli1", "uh602"]], jet2 = [365, 600, ["jet1", "aa2"]],
-	cas1 = [95, 210, ["uh601"]], cas2 = [230, 390, ["cas1", "aa2"]], lfgt2 = [270, 480, ["jet1", "aa2"]], hfgt2 = [410, 600, ["lfgt2"]], f222 = [540, 720, ["jet2", "hfgt2"]], sr712 = [430, 600, ["jet2", "awacs2"]], ch472 = [190, 360, ["uh602"]], sbomb2 = [480, 660, ["bomber1", "lfgt2"]],
+	cas1 = [95, 210, ["uh601"]], cas2 = [230, 390, ["cas1", "aa2"]], lfgt2 = [270, 480, ["jet1", "aa2"]], hfgt2 = [410, 600, ["lfgt2"]], f222 = [540, 720, ["jet2", "hfgt2"]], f182 = [330, 510, ["lfgt2"]], sr712 = [430, 600, ["jet2", "awacs2"]], ch472 = [190, 360, ["uh602"]], sbomb2 = [480, 660, ["bomber1", "lfgt2"]],
 	bomber2 = [450, 660, ["bomber1", "jet2"]], ship2 = [560, 1140, ["ship1", "aa2"]],
 	quad = [40, 120, []], lite = [75, 180, ["quad"]], fpv2 = [85, 180, ["quad"]], fiber = [110, 210, ["fpv2"]], hunter = [80, 180, ["fpv2"]], jam2 = [80, 180, ["quad"]], dradar2 = [80, 180, ["jam2"]],
 	snip1 = [45, 120, []], scout1 = [35, 100, []], snip2 = [90, 210, ["snip1", "inf2"]], scout2 = [80, 210, ["scout1", "inf2"]],
 	lcu1 = [60, 150, []], lcu2 = [170, 330, ["lcu1", "tank1"]], rboat1 = [45, 120, []], rboat2 = [110, 240, ["rboat1"]], usv2 = [150, 300, ["rboat1", "quad"]],
 	kam2 = [160, 270, ["fpv2"]], kamj2 = [200, 330, ["kam2"]], uav2 = [100, 210, ["quad"]], uavl2 = [240, 360, ["uav2"]], awacs2 = [220, 360, ["jet1", "rad2"]], aew2 = [130, 270, ["jet1", "rad2"]], cv2 = [560, 1140, ["ship2", "jet1"]],
-	gun1 = [40, 120, []], msl1 = [90, 210, ["gun1"]], rad2 = [110, 240, ["msl1"]], gun2 = [150, 300, ["msl1"]], msl2 = [160, 300, ["msl1", "rad2"]], bat2 = [260, 420, ["msl2"]], abm2 = [300, 480, ["bat2"]], jms2 = [90, 180, ["jam2"]], rds2 = [45, 120, ["quad"]], wat1 = [50, 150, []], atg1 = [50, 150, []], atn1 = [40, 120, []], mor1 = [45, 120, []], rkp1 = [110, 240, ["mor1", "mlrs1"]], dep1 = [80, 180, ["spg1"]], apc2 = [90, 240, ["hmv2"]], cargo1 = [110, 240, ["uh601"]], cargo2 = [230, 420, ["cargo1", "uh602"]],
+	gun1 = [40, 120, []], msl1 = [90, 210, ["gun1"]], rad2 = [110, 240, ["msl1"]], gun2 = [150, 300, ["msl1"]], msl2 = [160, 300, ["msl1", "rad2"]], bat2 = [260, 420, ["msl2"]], abm2 = [300, 480, ["bat2"]], jms2 = [90, 180, ["jam2"]], rds2 = [45, 120, ["quad"]], wat1 = [50, 150, []], pad1 = [35, 120, []], atg1 = [50, 150, []], atn1 = [40, 120, []], mor1 = [45, 120, []], rkp1 = [110, 240, ["mor1", "mlrs1"]], dep1 = [80, 180, ["spg1"]], rwy2 = [200, 360, ["jet1", "gun2"]], gun3 = [140, 270, ["rwy2", "gun2"]], bat3 = [240, 390, ["rwy2", "bat2"]], apc2 = [90, 240, ["hmv2"]], cargo1 = [110, 240, ["uh601"]], cargo2 = [230, 420, ["cargo1", "uh602"]],
 	crz2 = [250, 420, ["mlrs2"]], land2 = [190, 330, ["bomber2"]], sil1 = [170, 330, ["crz2"]], gsh2 = [130, 270, ["spg2"]],
 	rkt = [130, 270, []], sat = [170, 330, ["rkt"]], x = [90, 180, ["sat"]], v = [225, 360, ["ship1"]]}
 const ORBIT := 560.0 # what the orbital strike of older saves cost
 const PRIZE := .5 # part of the price of what a side destroys that it gets as supply
 const BASE := .5; const FLAG := .06 # supply a second: always, and for every flag that is connected to a base
 const RESCUE := 4.0 # Capture points: a side that holds no flag at all gets at least this much a second, until it has one again (owner, 2026-12-30). The same for both sides and every army size
+const LAST := .35 # part of the full unit limit that a side without flags has at least, as long as a base stands: RESCUE pays for an army that can take flags back. It gets less with every flag up to HOME, so the army does not shrink when it has taken the first one
 const LOW := .75; const HIGH := 1.3; const SPREAD := 1.5 # stronger equipment costs more to research: strength ^ SPREAD, between LOW and HIGH times the cost above. Strengths: Map.meta.POWER, made by tools/arsenal.mjs
 var g
 var done := [{}, {}]; var queue := [[], []]; var run := [{}, {}]; var auto := [false, true]
@@ -74,7 +76,7 @@ func gen(t: int, ty: String, f := "") -> int: # -1 locked, 0 Cold War, 1 modern
 	var o: String = g.only(ty); if o != "" and o != (f if f != "" else g.fac(t)): return -1
 	if not on() or has(t, ty + "2", f): return 1
 	return 0 if has(t, ty + "1", f) else -1
-const AIR := ["heli", "jet", "bomber", "cas", "lfgt", "hfgt", "sbomb", "f22"]
+const AIR := ["heli", "jet", "bomber", "cas", "lfgt", "hfgt", "sbomb", "f22", "f18"]
 func air_max(t: int) -> int: # Cold War air forces are small, until modern jets or attack helicopters are researched
 	return 9999 if not on() or any(t, "jet2") or any(t, "lfgt2") or any(t, "heli2") else maxi(1, roundi(limit(t) / 8.0))
 func air_ok(t: int, ty: String, cnt: Dictionary) -> bool: return not ty in AIR or AIR.reduce(func(n, k): return n + cnt.get(k, 0), 0) < air_max(t)
@@ -85,7 +87,8 @@ func limit(t: int) -> int:
 	if g.city.on(): return g.city.limit(t)
 	var b: int = g.sites[t].filter(func(s): return s.structs.any(func(e): return e.alive and not e.aux)).size(); var f := flags(t)
 	if b + f == 0: return 0
-	return maxi(1, roundi(g.S.start * b / float(g.sites[t].size()) + (g.S.size - g.S.start) * clampf((f - HOME) / GROW, 0, 1)))
+	var n := maxi(1, roundi(g.S.start * b / float(g.sites[t].size()) + (g.S.size - g.S.start) * clampf((f - HOME) / GROW, 0, 1)))
+	return maxi(n, roundi(g.S.size * LAST * (1 - f / float(HOME)))) if f < HOME and b > 0 and g.S.mode == "capture" else n
 func flags(t: int) -> int: return g.points.filter(func(p): return p.owner == t).size()
 func income(t: int) -> float: # supply a second, with and without progression
 	var v: float = k() * (g.city.income(t) if g.city.on() else BASE + FLAG * g.bri.flow(t)) if on() else g.S.size / 64.0 * (.5 + .04 * g.bri.flow(t))
@@ -113,19 +116,20 @@ func start_owner(p: Dictionary) -> int: # the HOME flags nearest to each side's 
 
 # ---------------- research ----------------
 func strength(p: String) -> float: # of what the project gives, 1 = the average of the three countries
-	var id := ident(p); return Map.meta.POWER.get(WORKS.get(id, id), {}).get(land(p), 1.0)
+	return Map.meta.POWER.get(_what(ident(p)), {}).get(land(p), 1.0)
+func _what(id: String) -> String: return MORE[id][0] if MORE.has(id) else WORKS.get(id, id)
 func cost(id: String, t := 0) -> int: var p := key(t, id); return ceili(snappedf(TREE[ident(p)][0] * clampf(pow(strength(p), SPREAD), LOW, HIGH), 5) * k())
 func compare(id: String) -> String: # for the player: how the three countries differ in this
-	var P: Dictionary = Map.meta.POWER.get(WORKS.get(id, id), {}); var o: String = g.only(ident(id).left(-1)); if o != "": return "Only %s has it" % ("the US" if o == "us" else g.FAC[o].n)
+	var P: Dictionary = Map.meta.POWER.get(_what(id), {}); var o: String = g.only(ident(id).left(-1)); if o != "": return "Only %s has it" % ("the US" if o == "us" else g.FAC[o].n)
 	if P.is_empty(): return "Shared by your whole side" if STRIKES.has(id) else "Equally strong in all three countries"
 	var s := ", ".join(P.keys().map(func(f): return "%s %d%%" % [g.FAC[f].n, roundi(P[f] * 100)])); return "Strength compared: %s. Stronger equipment costs more to research%s" % [s, ". Every country has to be researched by itself" if g.mixed(0) else ""]
 const TAG := {us = "US", cn = "China", ru = "Russia"}
 func title(t: int, id: String, tag := true) -> String: # tag: with the country, for a side that has all three
 	var p := key(t, id); id = ident(p); if STRIKES.has(id): return "Launch: satellite recon" if id == "x" else STRIKES[id]
-	var F: Dictionary = g.FAC[land(p)]; var n: String = g.W[Map.meta.SMART[land(p)]].n + "s" if id == SHELLS else g.W[Map.meta.LAND[land(p)]].n if id == g.sto.PROJECT else DRONES[id] if DRONES.has(id) else F.sdef[WORKS[id]].n if WORKS.has(id) else F["def" if id.ends_with("2") else "odef"][id.left(-1)].n
+	var F: Dictionary = g.FAC[land(p)]; var n: String = g.W[Map.meta.SMART[land(p)]].n + "s" if id == SHELLS else g.W[Map.meta.LAND[land(p)]].n if id == g.sto.PROJECT else DRONES[id] if DRONES.has(id) else F.sdef[WORKS[id]].n if WORKS.has(id) else "More " + F.sdef[MORE[id][0]].n if MORE.has(id) else F["def" if id.ends_with("2") else "odef"][id.left(-1)].n
 	return "%s (%s)" % [n, TAG[land(p)]] if tag and g.mixed(t) else n
 func unit_of(id: String) -> Dictionary: # the unit a project gives your side; {} for strikes, buildings and what soldiers carry
-	if STRIKES.has(id) or DRONES.has(id) or WORKS.has(id) or id in [SHELLS, g.sto.PROJECT]: return {}
+	if STRIKES.has(id) or DRONES.has(id) or WORKS.has(id) or MORE.has(id) or id in [SHELLS, g.sto.PROJECT]: return {}
 	return g.FAC[land(key(0, id))]["def" if id.ends_with("2") else "odef"].get(id.left(-1), {})
 func needs(t: int, p: String) -> Array: # what has to be finished first: of the same country, or of any country for a strike
 	var L := []
@@ -166,7 +170,10 @@ func toggle(id: String) -> void:
 func _chain(t: int, p: String, L := []) -> Array: # everything that is still missing for a project, first things first
 	for r in needs(t, p): if not done[t].has(r) and not queue[t].has(r) and not L.has(r): _chain(t, r, L)
 	L.append(p); return L
-func _choose(t: int) -> void: # the AI prefers cheap projects, with some variety. With all arsenals it takes most from one country, and what it has from one country it wants from another only at the end
+func _choose(t: int) -> void:
+	var p: String = g.brn.study(t); if p != "": queue[t].append(p); return # a Veteran goes by the playbook
+	_pick(t)
+func _pick(t: int) -> void: # the AI prefers cheap projects, with some variety. With all arsenals it takes most from one country, and what it has from one country it wants from another only at the end
 	var best := ""; var bd := 1e9; var h: String = countries(t).pick_random() if t == 1 and count(t) == 0 and queue[t].is_empty() else home(t)
 	for p in all(t):
 		if done[t].has(p) or queue[t].has(p): continue

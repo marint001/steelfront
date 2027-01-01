@@ -18,9 +18,8 @@ func autosave() -> void:
 	if not enabled or not can(): return
 	if file == "": file = fresh("auto")
 	if write(file): g.hud.feed("Autosaved", 0, "", 0, "")
-func finished() -> void: # the match is over, so its autosave is of no use
-	if enabled and file != "": DirAccess.remove_absolute(path(file))
-	file = ""
+func finished() -> void: # the match is over. Its autosave stays (owner, 2027-01-01: the match ended and everything was gone); an endless match may go on, in the same file
+	if not g.endless(): file = ""
 func manual() -> bool: return write(fresh("save")) # the button on the pause screen
 func fresh(kind: String) -> String: # a name that no file has yet
 	var n := kind + "_" + Time.get_datetime_string_from_system().replace("-", "").replace(":", "").replace("T", "_"); var s := n; var i := 2
@@ -76,7 +75,7 @@ func pack() -> Dictionary:
 	var C = g.cmd; var W := func(n: String) -> Array: return g.get(n).map(func(l): return l.map(func(p): return p.n))
 	return {ver = VER, when = Time.get_datetime_string_from_system(false, true).left(16), unix = Time.get_unix_time_from_system(), S = g.S.duplicate(), match_t = g.match_t, bleed = g.bleed, tickets = g.tickets.duplicate(), sup = g.sup.duplicate(), abil = g.abil.duplicate(), stats = g.stats.duplicate(true), cmd_t = g.cmd_t.duplicate(true), intc = g.intc.duplicate(),
 		points = g.points.map(func(p): return [p.n, p.owner, p.prog]), focus = W.call("focus"), defend = W.call("defend"), ents = L, tech = g.tech.pack().duplicate(true), forts = g.fort.pack() if g.fort.on() or g.sand.on() else {}, sand = g.sand.pack(), spawn = g.spawn_sel.get("n", ""),
-		cam = [g.cam_yaw, g.cam_pitch, g.zoom], cmd = {x = C.x, z = C.z, d = C.d, yaw = C.yaw, pitch = C.pitch, auto = C.auto, reinf = C.reinf, shape = g.cvy.shape}, play = g.state == "play", gone = g.ops.gone.duplicate(true), yard = g.yard.pack(), roster = g.ros.pack(), mark = g.guide.mark.duplicate(), bridges = g.bri.pack(), plan = g.pln.pack(idx), found = g.fog.pack(), raid = g.raid.pack(idx), trips = g.flt.pack(func(u): return idx.get(u, -1)), strikes = g.stk.pack(func(u): return idx.get(u, -1)), lite = g.lit.marks.duplicate(), men = g.tr.men.duplicate(), alarm = g.alm.pack(), temple = g.world.temple.pack(), log = g.evt.pack()}
+		cam = [g.cam_yaw, g.cam_pitch, g.zoom], cmd = {x = C.x, z = C.z, d = C.d, yaw = C.yaw, pitch = C.pitch, auto = C.auto, reinf = C.reinf, shape = g.cvy.shape}, play = g.state == "play", gone = g.ops.gone.duplicate(true), yard = g.yard.pack(), roster = g.ros.pack(), mark = g.guide.mark.duplicate(), bridges = g.bri.pack(), plan = g.pln.pack(idx), found = g.fog.pack(), raid = g.raid.pack(idx), trips = g.flt.pack(func(u): return idx.get(u, -1)), strikes = g.stk.pack(func(u): return idx.get(u, -1)), lite = g.lit.marks.duplicate(), men = g.tr.men.duplicate(), alarm = g.alm.pack(), temple = g.world.temple.pack(), log = g.evt.pack(), back = g.back.duplicate()}
 
 # ---------------- reading ----------------
 func _unord(o: Dictionary, ents: Array) -> Dictionary:
@@ -118,7 +117,7 @@ func load_game(slot: String) -> bool:
 	g.stats.merge(g.no_stats()) # older saves: only kills and deaths of the player
 	g.abil.erase("z") # older saves: the orbital strike
 	for k in ["focus", "defend"]: g.set(k, d[k].map(func(l): return g.points.filter(func(p): return l.has(p.n))))
-	g.ops.gone = d.get("gone", [{}, {}]); g.tech.unpack(d.tech); g.yard.unpack(d.get("yard", {})); g.ros.unpack(d.get("roster", {})); g.guide.mark = d.get("mark", {}).duplicate(); g.bri.unpack(d.get("bridges", [])); if d.has("forts") and not d.forts.is_empty(): g.fort.unpack(d.forts)
+	g.back = d.get("back", [0.0, 0.0]).duplicate(); g.ops.gone = d.get("gone", [{}, {}]); g.tech.unpack(d.tech); g.yard.unpack(d.get("yard", {})); g.ros.unpack(d.get("roster", {})); g.guide.mark = d.get("mark", {}).duplicate(); g.bri.unpack(d.get("bridges", [])); if d.has("forts") and not d.forts.is_empty(): g.fort.unpack(d.forts)
 	g.fog.unpack(d.get("found", [])); g.pln.unpack(d.get("plan", []), all); g.raid.unpack(d.get("raid", []), all); g.flt.unpack(d.get("trips", []), func(i): return all[i] if i >= 0 else null); g.stk.unpack(d.get("strikes", []), func(i): return all[i] if i >= 0 else null); g.lit.marks = d.get("lite", []); if d.has("men"): g.tr.men = d.men.duplicate()
 	g.world.temple.unpack(d.get("temple", {})); g.alm.unpack(d.get("alarm", [])); g.evt.unpack(d.get("log", [])); g.live = g.ents.filter(func(e): return e.alive and e.in_v == null); var C = g.cmd; var u: Ent = g.player
 	if g.sand.on(): g.sand.begin(); g.sand.unpack(d.get("sand", {}))

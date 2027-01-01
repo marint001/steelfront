@@ -76,6 +76,7 @@ func repair_point(u: Ent, b: Dictionary) -> Vector3:
 	if u.dom == "sea" and not g.nav.boat(u) or g.nav.boat(u) and g.nav.on_river(u).is_empty():
 		var p: Ent = g.near_st(u.team, "port", u.pos)
 		if p != null and p.ship_pt != Vector3.INF: return p.ship_pt
+	var hp: Vector3 = g.pads.rest_at(u, b); if hp != Vector3.INF: return hp
 	var at: Vector3 = Map.local(b.x, b.z)
 	for e in b.structs: if g.fort.serves(e, u) and (e.aux == b.has("post")): at = e.pos; break
 	var o := Vector3(randf_range(-60, 60), 0, randf_range(60, 90)) * (.5 if b.has("post") else 1.0); at += -o if Map.gh(at + o) < 1 else o; at.y = Map.ghw(at) # not in the harbour
@@ -125,11 +126,11 @@ func airlift(u: Ent, dt: float) -> void:
 	if not wait and not full and not u.rtb and u.ord.is_empty() and free: u.rtb = true; u.goal = Vector3.INF
 	if full and free and not u.rtb and u.ord.is_empty() and not u.goal_p.is_empty() and not worth(u.goal_p, u.team) and picks(u) and Vector2(u.goal.x - u.pos.x, u.goal.z - u.pos.z).length() > 150: rethink(u) # taken in the meantime
 	if u.goal == Vector3.INF: g.pick_goal(u)
-	var d := Vector3(u.goal.x - u.pos.x, 0, u.goal.z - u.pos.z); var dd := maxf(1, d.length()); var gr: float = Map.ghw(u.pos); var h := u.pos.y - gr; if dd > 2500: var W: Vector3 = g.awy.next(u, u.goal); d = Vector3(W.x - u.pos.x, 0, W.z - u.pos.z).normalized() * dd
+	var d := Vector3(u.goal.x - u.pos.x, 0, u.goal.z - u.pos.z); var dd := maxf(1, d.length()); var gr: float = g.pads.under(u.pos); var h := u.pos.y - gr; if dd > 2500: var W: Vector3 = g.awy.next(u, u.goal); d = Vector3(W.x - u.pos.x, 0, W.z - u.pos.z).normalized() * dd
 	var pick: bool = u.job.has("seat") # soldiers were called to it
 	var land: bool = dd < 150 and free and (full or u.rtb or pick or wait or u.ord.has("lz")) and (u.ord.is_empty() or not u.ord.keep and u.ord.pat == 0); var sp: float = 0.0 if dd < 6 else minf(u.d.spd, dd * .35)
 	var trip: bool = u.ord.has("lz") or u.ord.has("trip"); if trip and dd > 12 and h < 45 and g.col.bt.has(Vector2i(floori((u.pos.x + Map.ox) / g.col.T), floori((u.pos.z + Map.oz) / g.col.T))): sp *= clampf((h - 25) / 20, .02, 1) # straight up between the buildings of a base first
-	if land and dd > 40: g.col.goal(u) # not into trees or onto a hangar
+	if land and dd > 40 and not g.pads.tops.any(func(q): return Vector2(q[0] - Map.ox - u.goal.x, q[1] - Map.oz - u.goal.z).length() < 12): g.col.goal(u) # not into trees or onto a hangar
 	u.vel.x += (d.x / dd * sp - u.vel.x) * minf(1, dt * .9); u.vel.z += (d.z / dd * sp - u.vel.z) * minf(1, dt * .9)
 	var alt: float = gr if land and dd < (12 if trip else 40) else maxf(maxf(Map.ghw(u.pos + u.vel * 1.5), Map.ghw(u.pos + u.vel * 4)), gr) + (25.0 if land and not trip else 55.0)
 	u.vel.y = clampf((alt - u.pos.y) * .8, -4.0 if h < 12 else -12.0, 18)

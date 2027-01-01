@@ -6,9 +6,9 @@ const FULL := 360.0 # seconds to mend a building that is almost gone; twice as l
 const PART := .35; const SOON := 15.0 # base defences: part of the time it takes to build one, and seconds without a hit. Mending is always faster than building a new one
 const DOWN := .5; const UP := .65 # stops working below, works again above this part of its strength
 const HEAVY := 12.0 # metres of splash that make a crater
-const RUN := {air = [[-1350, -423, 1350, -377]], port = [[-330, -20, 330, 62], [-184, 60, -156, 302], [156, 60, 184, 302]]} # runway, quay and piers in model coordinates (src/js/detail_bases.js)
-const SHUT := {air = [3, 1], port = [4, 2]} # craters that close it, craters left when it opens again
-const NAME := {air = "runway", port = "quay"}
+const RUN := {air = [[-1350, -423, 1350, -377]], port = [[-330, -20, 330, 62], [-184, 60, -156, 302], [156, 60, 184, 302]], strip = [[-1350, -23, 1350, 23]]} # runway, quay and piers in model coordinates (src/js/detail_bases.js)
+const SHUT := {air = [3, 1], port = [4, 2], strip = [3, 1]} # craters that close it, craters left when it opens again
+const NAME := {air = "runway", port = "quay", strip = "second runway"}
 const MOST := 24 # hits the shader can show, see HURT in paint.gdshaderinc
 const PITS := 160 # craters in the ground at once
 const RED := Color(1, .66, .6); const GREEN := Color(.62, .96, .62)
@@ -22,7 +22,7 @@ func world(e: Ent, q: Vector3) -> Vector3: return e.pos + q.rotated(Vector3.UP, 
 func on_run(e: Ent, q: Vector3, m := 0.0) -> bool: return RUN.has(e.type) and absf(q.y) < 3 and RUN[e.type].any(func(r): return q.x > r[0] - m and q.x < r[2] + m and q.z > r[1] - m and q.z < r[3] + m)
 
 # ---------------- what works ----------------
-func works(e: Ent, runway := false) -> bool: return e.alive and not e.out and not (runway and e.shut)
+func works(e: Ent, runway := false) -> bool: return e.alive and not e.out and e.todo <= 0 and not (runway and e.shut and not g.ops.spare(e)) # with a second runway an airbase goes on
 func runway(ty: String, team: int) -> bool: var d: String = g.udef(team, ty).dom; return d == "jet" or d == "sea" # helicopters need no runway
 func any(team: int, ty: String, run := false) -> bool: return g.sites[team].any(func(s): return s.structs.any(func(e): return e.type == ty and works(e, run)))
 func supplies(team: int, ty: String, sp: Dictionary) -> bool: # may this unit start here? a base with its own broken depot sends no vehicles
@@ -46,7 +46,7 @@ func quiet(e: Ent) -> float: return SOON if full(e) < FULL else QUIET
 func rate(e: Ent) -> float: # engineers work half as fast without a working headquarters; most bases never had one of their own
 	var H: Array = e.site.get("structs", []).filter(func(s): return s.type == "hq"); return .5 if not H.is_empty() and not H.any(func(s): return works(s)) and e.type != "hq" else 1.0
 func eta(e: Ent) -> float: # seconds until it works again when nobody hits it
-	if works(e, true): return 0.0
+	if e.alive and not e.out and not e.shut: return 0.0
 	var s := maxf(0, quiet(e) - e.quiet); var hp := e.hp; var n := craters(e); var r := rate(e)
 	for h in e.hits:
 		if not ((e.out and hp < e.d.hp * UP) or (e.shut and n > SHUT[e.type][1])): break
@@ -65,9 +65,11 @@ func hit(e: Ent, amt: float, at: Vector3, w: Dictionary, by) -> void: # the dama
 	if near != null: near.hp += h.hp; near.work += h.work; near.r = minf(9, maxf(near.r, h.r) + .1)
 	elif run: e.hits.push_front(h); h.pit = crater(world(e, Vector3(q.x, .16, q.z)), sp, true) # the runway comes first
 	elif e.hits.size() < MOST: e.hits.append(h)
+	if e.todo > 0: g.fort.set_back(e, amt, run)
 	var was := [e.out, e.shut]; _state(e); if near == null or h.r > near.r * .8: show(e)
 	var what := ""
-	if e.shut and not was[1]: what = "%s closed · %s" % [NAME[e.type], mins(eta(e))]
+	if e.todo > 0: pass # set_back tells it
+	elif e.shut and not was[1]: what = "%s closed · %s" % [NAME[e.type], mins(eta(e))]
 	elif e.out and not was[0]: what = "%s out of action · %s" % [e.d.n, mins(eta(e))]
 	if what != "" and not g.demo and (e.team == 0 or (by and by.team == 0)): g.hud.msg("%s: %s" % [e.site.get("n", ""), what], RED if e.team == 0 else GREEN); g.evt.note("land", "%s: %s" % [e.site.get("n", ""), what], g.evt.at(e.pos), 1 - e.team)
 	if by and by.team == 0: note = what if what != "" else "%s hit" % NAME[e.type] if run else ""
@@ -92,7 +94,7 @@ func update(dt: float) -> void:
 		e.hp = minf(e.d.hp, e.hp + h.hp); e.hits.remove_at(0); if h.has("pit"): _free_pit(h.pit)
 		if e.hits.is_empty(): e.hp = e.d.hp
 		var was := [e.out, e.shut]; _state(e); show(e)
-		if e.team == 0 and not g.demo and ((was[0] and not e.out) or (was[1] and not e.shut)): g.hud.msg("%s: %s" % [S.n, "%s open again" % NAME[e.type] if was[1] and not e.shut else "%s works again" % e.d.n], GREEN); g.evt.note("land", "%s: %s" % [S.n, "%s open again" % NAME[e.type] if was[1] and not e.shut else "%s works again" % e.d.n], g.evt.at(e.pos))
+		if e.team == 0 and e.todo <= 0 and not g.demo and ((was[0] and not e.out) or (was[1] and not e.shut)): g.hud.msg("%s: %s" % [S.n, "%s open again" % NAME[e.type] if was[1] and not e.shut else "%s works again" % e.d.n], GREEN); g.evt.note("land", "%s: %s" % [S.n, "%s open again" % NAME[e.type] if was[1] and not e.shut else "%s works again" % e.d.n], g.evt.at(e.pos))
 
 # ---------------- craters ----------------
 func _pit_mesh() -> Mesh: # earth thrown up around a black hole, flat enough to lie on any ground
@@ -128,18 +130,22 @@ func bomb_target(u: Ent) -> Ent: # bombers go for bases, most of all those that 
 	if u.tgt != null and u.tgt.alive and u.tgt.cls != "air" and u.tgt.pos.distance_to(u.pos) < R and not g.sto.barred(u, u.tgt) and (not u.tgt.unit or g.spotted[u.team].get(u.tgt, 0.0) >= g.match_t): return u.tgt
 	if not u.ord.is_empty(): return null
 	if g.city.on() and u.team == 1: for e in g.city.works(): var d: float = e.pos.distance_to(u.pos); if d < R: L.append([d * (.8 if e.out else .4) * randf_range(.7, 1.4), e])
-	for s in g.sites[1 - u.team]: for e in s.structs: if e.alive and not e.aux and not g.city.no(u, e.pos): var d: float = e.pos.distance_to(u.pos); if d < R: L.append([d * {air = .5, port = .7, depot = .7}.get(e.type, 1.0) * (1.6 if not works(e, true) else 1.0) * randf_range(.7, 1.4), e])
+	for s in g.sites[1 - u.team]: for e in s.structs: if e.alive and not e.aux and not g.city.no(u, e.pos): var d: float = e.pos.distance_to(u.pos); if d < R: L.append([d * {air = .5, port = .7, depot = .7}.get(e.type, 1.0) * (1.6 if not works(e, true) else 1.0) * g.brn.one_base(u.team, s) * randf_range(.7, 1.4), e])
+	for s in g.sites[1 - u.team]: var e: Ent = s.get("strip"); if e != null and g.fog.known(e, u.team) and g.fort.air_of(s) != null and not g.city.no(u, e.pos) and (e.todo > 0 or not e.shut): var d: float = e.pos.distance_to(u.pos); if d < R: L.append([d * .7 * randf_range(.7, 1.4), e]) # a second runway somebody has seen
 	for e in g.spotted[u.team]: if e.alive and e.team != u.team and e.cls == "armor" and g.ld.bombs(u) and not g.city.no(u, e.pos): var d: float = e.pos.distance_to(u.pos); if d < 20000: L.append([d * 1.5, e])
 	var B: Array = g.bri.target(u) if g.ld.bombs(u) else []; if not B.is_empty() and not g.city.no(u, B[1].pos): L.append(B)
 	if L.is_empty(): return null
 	L.sort_custom(func(a, b): return a[0] < b[0]); return L[0][1]
 func aim_point(u: Ent, e: Ent) -> Vector3: # an open runway first, then the buildings
+	if e.type == "strip": return world(e, Vector3(posmod(hash(u.get_instance_id()), 2000) - 1000.0, 0, 0))
 	if e.type != "air" or e.shut: return e.center()
 	return world(e, Vector3(posmod(hash(u.get_instance_id()), 1600) - 800.0, 0, -400))
 
 # ---------------- saving ----------------
-func pack(e: Ent) -> Array: return [e.quiet, e.out, e.shut, e.hits.map(func(h): return [h.x, h.y, h.z, h.r, h.hp, h.work, h.run, h.pit.n.scale.x / .19 if h.has("pit") else 0.0])]
+func pack(e: Ent) -> Array: return ([] if e.todo <= 0 and e.type != "strip" else [e.todo]) + _pack(e) # a second runway: the work that is left comes first
+func _pack(e: Ent) -> Array: return [e.quiet, e.out, e.shut, e.hits.map(func(h): return [h.x, h.y, h.z, h.r, h.hp, h.work, h.run, h.pit.n.scale.x / .19 if h.has("pit") else 0.0])]
 func unpack(e: Ent, a: Array) -> void:
+	if a.size() > 4: e.todo = a[0]; a = a.slice(1); g.fort.dress(e)
 	e.quiet = a[0]; e.out = a[1]; e.shut = a[2]; e.hits = []
 	for q in a[3]:
 		var h := {x = q[0], y = q[1], z = q[2], r = q[3], hp = q[4], work = q[5], run = q[6]}; e.hits.append(h)

@@ -26,7 +26,7 @@ const MOTORS={
  // guided bombs
  jdam:[5,0],gbu32:[5,0],ls6:[5,0],kab500:[5,0],ls500:[4,0],kab1500:[4,0],gbu57:[3,0],fab3000:[3,0]};
 // planes: G at and above corner speed (about 70% of cruise); slower planes pull less
-const PLANE_G={us:{jet:9,jet_old:7.3,bomber:2.2,bomber_old:2,cas:7.3,cas_old:6,lfgt:9,hfgt:9,sbomb:2.5,awacs:2,aew:2.5,cargo:2.4,cargo_old:2.6,f22:9,sr71:3},
+const PLANE_G={us:{jet:9,jet_old:7.3,bomber:2.2,bomber_old:2,cas:7.3,cas_old:6,lfgt:9,hfgt:9,sbomb:2.5,awacs:2,aew:2.5,cargo:2.4,cargo_old:2.6,f22:9,f18:7.5,sr71:3},
  cn:{jet:9,jet_old:7,bomber:2.2,bomber_old:2.2,cas:7,cas_old:7,lfgt:9,hfgt:8.5,sbomb:6.5,awacs:2,aew:2.5,cargo:2.4,cargo_old:2.4},
  ru:{jet:9,jet_old:7.5,bomber:2.5,bomber_old:2.2,cas:6.5,cas_old:7,lfgt:9,hfgt:9,sbomb:2.2,awacs:2,aew:2.5,cargo:2.4,cargo_old:2.4}};
 

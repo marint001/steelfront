@@ -5,8 +5,7 @@ extends RefCounted
 # an order to attack. Data: src/js/extras.js, weapons with `crz`.
 const RAISE := .26    # radians a second
 const EVERY := 3.0    # seconds between two looks for a target
-const REST := 40.0    # an AI waits so long after a salvo
-const MOST := 6       # missiles in one salvo of an AI
+const MOST := 6       # missiles in one salvo. How long an AI waits after one and how many it fires at most: LEVEL in brain.gd
 const VALUE := {hq = 1.5, air = 1.6, port = 1.2, depot = 1.3, radar = 1.1, sam = 1.4, abm = 1.4, pd = 1.1, silo = 2.2, rkp = 1.3, rdn = 1.1, spg = .9, mlrs = 1.2, crz = 1.8, kam = 1.2, aa = .8, jam = .6, dradar = .7} # what a missile is worth there; everything else .7
 const SHIELDS := ["ciws", "msl", "pd", "sam", "abm"]
 var g; var t := 1.0; var rest := [0.0, 0.0]; var jobs := {} # unit: {e, n: missiles still to fire at it, until}
@@ -37,7 +36,7 @@ func coming(tm: int, e: Ent) -> int: # missiles that are on the way there
 	var n := 0; for p in g.projs: if p.team == tm and not p.dead and p.w.strat and p.w.guide == "point" and p.tpt.distance_to(e.center()) < 60: n += 1
 	return n
 func worth(tm: int, u: Ent, e: Ent) -> float: # 0: not for a cruise missile
-	if e.team == tm or not e.alive or e.cls in ["air", "ship"] or e.dom in ["drone", "sea"] or e.in_v != null or e.type == "tel": return 0.0
+	if e.team == tm or not e.alive or e.cls in ["air", "ship"] or e.dom in ["drone", "sea"] or e.in_v != null or e.type in ["tel", "strip"]: return 0.0
 	if e.unit and (not VALUE.has(e.kin) or absf(e.speed) > .5) or not knows(tm, e) or not in_reach(u, e) or g.city.no(u, e.pos): return 0.0
 	if not e.unit and not e.aux and not g.rep.works(e, true): return .15
 	return VALUE.get(e.kin, VALUE.get(e.type, .7)) * (1.4 if g.city.on() and tm == 1 and g.fort.items().get(e.type, {}).has("make") else 1.0)
@@ -46,7 +45,7 @@ func pick(tm: int, L: Array) -> Ent:
 	for e in g.live:
 		if e.team == tm: continue
 		var s := worth(tm, u, e); if s <= 0: continue
-		s *= randf_range(.6, 1.4) / (1 + e.pos.distance_to(u.pos) / 150000) / (1 + .5 * D.filter(func(q): return q.pos.distance_to(e.pos) < 5000 and q != e).size()); if s > bs and coming(tm, e) == 0: bs = s; b = e
+		s *= g.brn.ahead(tm, e.pos) * randf_range(.6, 1.4) / (1 + e.pos.distance_to(u.pos) / 150000) / (1 + .5 * D.filter(func(q): return q.pos.distance_to(e.pos) < 5000 and q != e).size()); if s > bs and coming(tm, e) == 0: bs = s; b = e
 	return b
 func idle(u: Ent) -> bool: return u.alive and not u.is_player and not u.out and u.in_v == null and not u.w.is_empty() and u.rel[0] <= 0 and u.ammo[0] > 0 and not u.rtb and not jobs.has(u) and not g.pln.busy(u) and not g.pln.keeps(u, u.w[0]) and not g.mis.jobs.has(u) and (not u.unit or absf(u.speed) < 1.5)
 func update(dt: float) -> void:
@@ -63,7 +62,7 @@ func update(dt: float) -> void:
 		A = A.filter(func(u): return not u.unit or u.ord.is_empty() or u.ord.done >= 0)
 		if A.is_empty() or rest[tm] > 0 or g.autonomy(tm) == 0: continue
 		A.shuffle(); var e := pick(tm, A); if e == null: continue
-		var n := mini(MOST, need(A[0].w[0], e) + 2); rest[tm] = REST # two more, because some are shot down
+		var n := mini(g.brn.lev(tm).most, need(A[0].w[0], e) + 2); rest[tm] = g.brn.lev(tm).rest # two more, because some are shot down
 		for u in A:
 			if n <= 0: break
 			if not in_reach(u, e): continue

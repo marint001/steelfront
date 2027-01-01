@@ -2,7 +2,7 @@ extends Control
 # Commander mode: you run Blue from above while an AI commander runs Red. g.state is "cmd" while commanding and "play"
 # while you control one unit yourself. auto: 0 strict, 1 balanced, 2 free (your AI commander fills the gaps).
 const AUTON := [["Strict", "Units only do what you order. Without orders they hold and defend themselves."], ["Balanced", "Units stay where you send them. Without orders some guard the flag they are at, the others go and take the next one. Artillery stays at your flags and bases."], ["Free", "Your AI commander runs the war and its strikes. Your orders still come first."]]
-const SHORT := {lcu = "Landing craft", rboat = "River boats", usv = "Sea drones", inf = "Infantry", tank = "Tanks", spg = "Artillery", aa = "Air def.", mlrs = "Rockets", hmv = "Trucks", apc = "APCs", uh60 = "Airlift", ch47 = "Chinooks", f22 = "F-22", sr71 = "SR-71", heli = "Attack h.", jet = "Fighters", bomber = "Bombers", ship = "Ships", fpv = "Drones", jam = "Jammers", dradar = "Radars", kam = "Kamikaze", uav = "Spy", aew = "Small AWACS", uavl = "Large spy", awacs = "AWACS", cv = "Carriers", cargo = "Transports", cas = "Attack pl.", lfgt = "Light f.", hfgt = "Heavy f.", sbomb = "Fast bomb.", snip = "Snipers", scout = "Scouts", crz = "Cruise m.", kamj = "Jet drones", dti = "DTI-1G", d11a = "D11A", phl3 = "PHL-03", rm70 = "RM-70"}
+const SHORT := {lcu = "Landing craft", rboat = "River boats", usv = "Sea drones", inf = "Infantry", tank = "Tanks", spg = "Artillery", aa = "Air def.", mlrs = "Rockets", hmv = "Trucks", apc = "APCs", uh60 = "Airlift", ch47 = "Chinooks", f22 = "F-22", f18 = "F/A-18", sr71 = "SR-71", heli = "Attack h.", jet = "Fighters", bomber = "Bombers", ship = "Ships", fpv = "Drones", jam = "Jammers", dradar = "Radars", kam = "Kamikaze", uav = "Spy", aew = "Small AWACS", uavl = "Large spy", awacs = "AWACS", cv = "Carriers", cargo = "Transports", cas = "Attack pl.", lfgt = "Light f.", hfgt = "Heavy f.", sbomb = "Fast bomb.", snip = "Snipers", scout = "Scouts", crz = "Cruise m.", kamj = "Jet drones", dti = "DTI-1G", d11a = "D11A", phl3 = "PHL-03", rm70 = "RM-70"}
 const STR := {x = "Recon", v = "Cruise"}
 const FIRE := {art = "Artillery", air = "Air strike", spy = "Spy drone"}
 const SEL := Color(1, .89, .48)
@@ -229,10 +229,12 @@ func doing(u: Ent) -> Array: # [text, wait | move | fight]
 		if o.tgt != null: return ["Outside the reach of %s, missiles loading or on their way" % o.tgt.d.n if g.sto.waits(u, o.tgt) else "Attacking " + o.tgt.d.n, "fight"]
 		if o.pat > 0: return ["Patrol, fighting " + u.tgt.d.n if foe else "On patrol near " + place(o.x, o.z).get_slice(",", 0), "fight" if foe else "move"]
 		if o.done < 0: return ["To %s, %s left" % [place(o.x, o.z).get_slice(",", 0), h.km(Vector2(u.pos.x + Map.ox - o.x, u.pos.z + Map.oz - o.z).length())], "move"]
+		if g.pads.say(u) != "": return [g.pads.say(u), "wait"]
 		var s := "Holding" if o.keep else "Guarding " + place(o.x, o.z).get_slice(",", 0) if T.lasts(o, u.team) else "Waiting there"; return [s + ", fighting" if foe else s, "fight" if foe else "wait"]
 	if foe: return ["Fighting " + u.tgt.d.n, "fight"]
 	if u.rtb and u.kin == "kam": # empty
 		var to := ", then back to " + place(u.back.x, u.back.z).get_slice(",", 0) if not u.back.is_empty() else ""; return ["Loading drones, %d s%s" % [ceili(g.drn.RELOAD - u.wt), to], "wait"] if u.wt > 0 else ["Empty, to %s for new drones%s" % [T.home_base(u).get("n", "the base"), to], "move"]
+	if g.pads.say(u) != "": return [g.pads.say(u), "wait" if u.pad.st == "down" else "move"]
 	if u.rtb and u.men == 0 and u.cargo.is_empty() and u.dom == "heli" and u.pos.y - Map.ghw(u.pos) < 9: return ["Waiting at its base, it fetches nobody by itself", "wait"]
 	if u.rtb and T.picks(u) and u.pos.y - Map.ghw(u.pos) < 9 and T.aims(u).is_empty(): return ["Waiting at its base, no flag to take", "wait"]
 	if u.rtb: return ["Returning to base", "move"]

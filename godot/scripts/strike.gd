@@ -36,7 +36,7 @@ func best_kit(ty: String, guard: bool) -> String:
 func add_wing(guard: bool) -> void:
 	if draft.wings.size() >= WINGS: return
 	var L := types(guard); if L.is_empty(): return
-	var ty: String = L[0]; for k in (["hfgt", "lfgt", "jet"] if guard else ["jet", "lfgt", "hfgt", "cas"]): if L.has(k): ty = k; break
+	var ty: String = L[0]; for k in (["hfgt", "lfgt", "f18", "jet"] if guard else ["jet", "f18", "lfgt", "hfgt", "cas"]): if L.has(k): ty = k; break
 	draft.wings.append({ty = ty, kit = best_kit(ty, guard), n = 2 if guard else 4, esc = guard, own = false})
 func usual() -> void: # what a new plan starts with: four planes with bombs and two escorts
 	draft.wings = draft.wings.filter(func(w): return types(w.esc).has(w.ty)); for w in draft.wings: if not kits(w.ty).has(w.kit): w.kit = best_kit(w.ty, w.esc)
@@ -63,7 +63,7 @@ func best(M: Dictionary, e: Ent) -> float: # what the strongest weapon on board 
 	var b := 0.0; for q in stock(M): if fits(q[0], e): b = maxf(b, force(q[0], e))
 	return b
 func hits(e: Ent) -> int: # so many of their strongest bomb destroy it, 0: none of them can
-	var b := best(cur, e); return 0 if b <= 0 else clampi(ceili(e.d.hp / b), 1, BOMBS)
+	var b := best(cur, e); return 0 if b <= 0 else mini(5, BOMBS) if e.type == "strip" else clampi(ceili(e.d.hp / b), 1, BOMBS) # three craters close a runway
 func losses(L: Array) -> Dictionary: # {target: bombs the defences we know of may shoot down there}. Each defence is shared among the targets it covers
 	var R := {}; for T in L: R[T.e] = 0.0
 	for e in g.live:

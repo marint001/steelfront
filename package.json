@@ -17,6 +17,7 @@
     "test:app": "node tests/electron.mjs",
     "map": "python tools/build_map.py",
     "godot": "tools\\.godot\\Godot_v4.8-stable_win64_console.exe --path godot",
+    "godot:learn": "tools\\.godot\\Godot_v4.8-stable_win64_console.exe --headless --script tools/learn_playbook.gd",
     "godot:dist": "node tools/build_godot.mjs",
     "godot:mac": "node tools/build_godot.mjs --mac"
   },

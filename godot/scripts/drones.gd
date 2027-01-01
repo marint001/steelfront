@@ -254,7 +254,7 @@ func strategic(u: Ent) -> Ent: # what a kamikaze truck aims at: bases in reach, 
 	if u.tgt != null and u.tgt.alive: return u.tgt
 	var L := []; var r: float = u.w[0].rng * .9
 	for e in g.live:
-		if e.team == u.team or e.cls == "air" or ((e.unit or e.aux) and not known(e, u.team)) or (e.unit and not e.kin in ["spg", "mlrs", "aa", "jam", "dradar"]): continue
+		if e.team == u.team or e.cls == "air" or e.type == "strip" or ((e.unit or e.aux) and not known(e, u.team)) or (e.unit and not e.kin in ["spg", "mlrs", "aa", "jam", "dradar"]): continue
 		var d: float = e.pos.distance_to(u.pos)
 		if d < r: L.append([d * randf_range(.7, 1.6) * (.5 if e.built and g.fort.items()[e.type].has("make") else 1.0), e])
 	if L.is_empty(): return null

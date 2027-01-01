@@ -8,14 +8,17 @@ const SETS := {
 	quick = {n = "Quick guard", info = "Cheap: machine guns, anti-tank guns, anti-aircraft guns, a light spy drone, a watchtower and a supply depot",
 		flag = [["mgp"], ["atgun", "atgm"], ["aaa", "ciws"], ["dpad"], ["wtow"], ["mgp"], ["atgun", "atgm"], ["dep"]],
 		base = [["mgp"], ["atgun", "atgm"], ["aaa", "ciws"], ["dpad"], ["wtow"], ["mgp"], ["atgun", "atgm"], ["aaa", "ciws"], ["mgp"], ["rds"], ["dep"]]},
-	strong = {n = "Strong defence", info = "Expensive: radar, air defence missiles, guns against missiles, anti-tank missiles, a mortar and a watchtower",
+	strong = {n = "Strong guard", info = "Expensive: radar, air defence missiles, guns against missiles, anti-tank missiles, a mortar and a watchtower",
 		flag = [["rdn", "rdo"], ["ciws", "aaa"], ["atgm", "atgun"], ["pd", "msl"], ["wtow"], ["mort"], ["atgm", "atgun"], ["sam", "msl"], ["ciws", "aaa"], ["mgp"], ["rds"]],
-		base = [["rdn", "rdo"], ["ciws", "aaa"], ["atgm", "atgun"], ["pd", "msl"], ["wtow"], ["mort"], ["atgm", "atgun"], ["sam", "msl"], ["ciws", "aaa"], ["mgp"], ["pd", "msl"], ["atgm", "atgun"], ["mort"], ["ciws", "aaa"], ["sam", "msl"], ["rds"], ["mgp"]]}}
+		base = [["rdn", "rdo"], ["ciws", "aaa"], ["atgm", "atgun"], ["pd", "msl"], ["wtow"], ["mort"], ["atgm", "atgun"], ["sam", "msl"], ["ciws", "aaa"], ["mgp"], ["pd", "msl"], ["atgm", "atgun"], ["mort"], ["ciws", "aaa"], ["sam", "msl"], ["rds"], ["mgp"]]},
+	all = {n = "Everything", info = "As many as the place takes of every type you have researched, the old ones too, as a reserve. It fills up slowly: other orders and new units come first"}} # no list: see _all
+const NOT := ["lab", "strip", "mine", "fact"] # not part of "Everything"
+const SPARE := 60.0 # supply that "Everything" always leaves for other things (times tech.k())
 const ROLE := {mgp = "front", atgun = "front", atgm = "front", aaa = "side", ciws = "side", rds = "side", wtow = "mid", mort = "rear"} # the others stand at the back
 const LAY := {front = [130.0, [0, -50, 50, -95, 95, -20, 20]], side = [90.0, [-75, 75, 180, -130, 130, 30]], mid = [45.0, [160]], rear = [120.0, [160, -160]], back = [210.0, [180, -140, 140, -112, 112]]} # metres from the flag, degrees from the direction of the enemy
 const EYE := 1.4; const FAN := [0, 15, -15, 30, -30, 50, -50]; const FAR := [120.0, 250.0, 500.0, 1000.0] # looking for a good view: height of a barrel, degrees from the enemy, metres
 const LOOKS := 12; const GOOD := .9; const POOR := .4 # places compared for a gun against vehicles; so good is good enough; below this the player is told
-var g; var wait := []; var each := ["", ""]; var own := {}; var t := 0.0 # wait: ordered, not begun: {t: side, ty, f: country, n: place, post: is it a flag, x, z (INF: no place yet), tries, and while a gun looks for a good view: look, p, best, bv}; each: the set for every flag a side takes; own: who held the flags a second ago
+var g; var wait := []; var each := ["", ""]; var own := {}; var t := 0.0 # wait: ordered, not begun: {t: side, ty, f: country, n: place, post: is it a flag, x, z (INF: no place yet), low: ordered with "Everything", tries, and while a gun looks for a good view: look, p, best, bv}; each: the set for every flag a side takes; own: who held the flags a second ago
 func clear() -> void: wait = []; each = ["", ""]; own = {}; t = 0.0
 func place(tm: int, n: String, post: bool) -> Dictionary: # {} when the side does not hold it (any more)
 	if not post:
@@ -28,6 +31,7 @@ func waits(tm: int, S := {}) -> Array: return wait.filter(func(q): return q.t ==
 func bill(tm: int, key: String, S: Dictionary) -> Dictionary: # what one click would order here: {L: types, cost, no: types that must be researched first}
 	var F = g.fort; var L := []; var no := []; var cost := 0; var spare := {}; var n := {}; var W := waits(tm, S)
 	if S.has("post") and not F.site_at(tm, "mgp", S.x, S.z).has("post"): return {L = [], cost = 0, no = [], base = F.site_at(tm, "mgp", S.x, S.z).get("n", "")} # so close to a base that defences here belong to the base
+	if key == "all": return _all(S, W, tm)
 	for w in SETS[key]["flag" if S.has("post") else "base"]:
 		var ty := ""
 		for q in w: if F.listed(q) and F.fits(q, S) and F.maker(tm, q) != "": ty = q; break
@@ -39,11 +43,22 @@ func bill(tm: int, key: String, S: Dictionary) -> Dictionary: # what one click w
 		if n[ty] >= F.cap(S, ty): continue
 		n[ty] += 1; L.append(ty); cost += F.price(ty)
 	return {L = L, cost = cost, no = no}
+func _all(S: Dictionary, W: Array, tm: int) -> Dictionary: # one of each type first, then the second of each ... up to its limit
+	var F = g.fort; var L := []; var no := []; var cost := 0; var left := {}
+	for ty in F.items():
+		if ty in NOT or not F.listed(ty) or not F.fits(ty, S): continue
+		if F.maker(tm, ty) == "": no.append(ty); continue
+		var most: int = F.cap(S, ty); if most == F.FREE: most = int(F.items()[ty].cap[0]) # City defence knows no limit
+		var n: int = most - F.count(S, ty) - W.filter(func(q): return q.ty == ty).size(); if n > 0: left[ty] = n
+	while not left.is_empty():
+		for ty in left.keys():
+			L.append(ty); cost += F.price(ty); left[ty] -= 1; if left[ty] <= 0: left.erase(ty)
+	return {L = L, cost = cost, no = no}
 func add(tm: int, key: String, S: Dictionary) -> int: # orders a set, returns how many defences; -1: sent to the other PC
 	if not SETS.has(key) or S.is_empty() or not g.fort.on(): return 0
 	if tm == g.me and g.hq.ask("fort_set", [key, S.n, S.has("post")]): return -1
 	var L: Array = bill(tm, key, S).L
-	for ty in L: wait.append(_row([tm, ty, g.fort.maker(tm, ty, g.fac(tm)), S.n, S.has("post"), INF, INF], tm))
+	for ty in L: wait.append(_row([tm, ty, g.fort.maker(tm, ty, g.fac(tm)), S.n, S.has("post"), INF, INF, key == "all"], tm))
 	return L.size()
 func stop(tm: int, S := {}) -> void: # S: only there, {}: everywhere. What is being built goes on
 	if tm == g.me and g.hq.ask("fort_set_stop", [S.get("n", ""), S.has("post")]): return
@@ -114,6 +129,7 @@ func _drop(q: Dictionary, no_room := false) -> void:
 func _begin(q: Dictionary) -> void: # it can be paid
 	var F = g.fort; var S := place(q.t, q.n, q.post)
 	if S.is_empty() or F.full_of(S, q.ty): _drop(q); return
+	if F.hold(q.t, S, q.ty) > 0: return # one was just destroyed there
 	if F.start(q.t, q.ty, q.x, q.z, null, q.f): _drop(q); return
 	q.x = INF; q.z = INF; q.look = 0; q.p = Vector2.INF; q.best = Vector2.INF; q.bv = -1.0; q.tries += 1 # something else stands there now
 	if q.tries > 2: _drop(q, true)
@@ -123,21 +139,27 @@ func update(dt: float) -> void: # called by forts.gd every step
 		if q.x != INF: continue
 		var S := place(q.t, q.n, q.post) # one place per step, looking for them takes a moment
 		if S.is_empty(): _drop(q); break
+		if g.fort.hold(q.t, S, q.ty) > 0: continue
 		if _role(q.ty) != "front": q.p = spot(q, S)
 		elif not _look(q, S): break # goes on in the next step
 		var p: Vector2 = q.p
 		if p == Vector2.INF: _drop(q, true); break
 		if _role(q.ty) == "front" and q.bv < POOR and (q.t == 0 or g.hq.two): g.hq.feed(q.t, "%s: houses, trees or hills in front of the %s, no better place found" % [q.n, g.FAC[q.f].sdef[q.ty].n])
 		q.x = p.x; q.z = p.y
-		if g.sup[q.t] >= g.fort.price(q.ty): _begin(q) # the first time everything that can be paid is built, also when something dearer waits
+		if g.sup[q.t] >= g.fort.price(q.ty) and not q.low: _begin(q) # the first time everything that can be paid is built, also when something dearer waits
 		break
 	t += dt; if t < 1: return
 	t = 0.0; _flags(); wait = wait.filter(func(q): return not place(q.t, q.n, q.post).is_empty())
 	for tm in 2: # after that in the order of the list, so that the dear ones get their turn
-		for q in wait:
-			if q.t != tm or q.x == INF: continue
-			if g.sup[tm] >= g.fort.price(q.ty): _begin(q)
-			break
+		var k: Dictionary = _first(tm); if k.is_empty(): continue
+		if g.sup[tm] >= g.fort.price(k.ty) + (SPARE * g.tech.k() if k.low else 0.0): _begin(k)
+func _first(tm: int) -> Dictionary: # whose turn it is; "Everything" comes after all other orders
+	var b := {}
+	for q in wait:
+		if q.t != tm or q.x == INF or g.fort.hold(tm, place(tm, q.n, q.post), q.ty) > 0: continue
+		if not q.low: return q
+		if b.is_empty(): b = q
+	return b
 func _flags() -> void: # a flag was taken
 	for P in g.points:
 		var was: int = own.get(P.n, P.owner); own[P.n] = P.owner
@@ -146,8 +168,8 @@ func _flags() -> void: # a flag was taken
 		if add(P.owner, each[P.owner], S) > 0: g.hq.feed(P.owner, "%s: %s ordered, %d supply" % [P.n, SETS[each[P.owner]].n, B.cost])
 
 # ---------------- saving, the other PC ----------------
-func rows(L: Array) -> Array: return L.map(func(q): return [q.t, q.ty, q.f, q.n, q.post, q.x, q.z])
-func _row(q: Array, tm: int) -> Dictionary: return {t = tm, ty = q[1], f = q[2], n = q[3], post = q[4], x = q[5], z = q[6], tries = 0, look = 0, p = Vector2.INF, best = Vector2.INF, bv = -1.0}
+func rows(L: Array) -> Array: return L.map(func(q): return [q.t, q.ty, q.f, q.n, q.post, q.x, q.z, q.low])
+func _row(q: Array, tm: int) -> Dictionary: return {t = tm, ty = q[1], f = q[2], n = q[3], post = q[4], x = q[5], z = q[6], low = q.size() > 7 and q[7], tries = 0, look = 0, p = Vector2.INF, best = Vector2.INF, bv = -1.0}
 func pack() -> Dictionary: return {wait = rows(wait), each = each.duplicate()}
 func unpack(d: Dictionary) -> void: wait = d.get("wait", []).map(func(q): return _row(q, q[0])); each = d.get("each", ["", ""]).duplicate(); own = {}
 func tell(tm: int) -> Array: return [each[tm], rows(waits(tm))]
