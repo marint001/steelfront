@@ -16,7 +16,7 @@ const KEPT := [-1450.0, -672.0, 1450.0, -428.0]; const LINE := -640.0 # the plac
 const LOOKS := ["strip_a", "strip_b", "strip_c"] # how the building site looks, a third of the work each (detail_bases.js)
 const BOMBED := .07 # part of the whole work that a crater on the building site costs
 const WIDE := 1.5 # a base with a second runway has room for so many times the usual number of every defence
-const AGAIN := [120.0, 300.0] # seconds until a defence that was destroyed may be built again at the same place: twice the time it takes to build one, between these. Otherwise a side with supply would never lose one
+const AGAIN := [300.0, 900.0]; const LOSS := 5.0 # seconds until a defence that was destroyed may be built again at the same place: LOSS times the time it takes to build one, between these. Otherwise a side with supply would never lose one (owner, 2027-01-02: 2 to 5 minutes were too short)
 var down := [{}, {}] # for each side: {place and type: until when}
 var g; var jobs := []; var posts := [{}, {}]; var fund := [0.0, 0.0]; var auto := [true, true]; var plan := [{}, {}]; var full := false; var no_lab := [0.0, 0.0]; var t := 0.0; var now := 0.0 # full: an old saved game, whose bases have all their defences
 var sets = load("res://scripts/fort_sets.gd").new() # ready-made groups of defences and their waiting list
@@ -123,7 +123,9 @@ func set_back(e: Ent, amt: float, crater: bool) -> void: # bombs on the building
 func _key(S: Dictionary, ty: String) -> String: return "%s %s %s" % [S.n, S.has("post"), ty]
 func fell(e: Ent) -> void: # called by kill
 	if not on() or not e.built or not e.site.has("n") or (e.site.has("post") and e.site.post.owner == 1 - e.team): return
-	down[e.team][_key(e.site, e.type)] = t + clampf(items()[e.type].t * 2.0, AGAIN[0], AGAIN[1])
+	down[e.team][_key(e.site, e.type)] = t + again(e.type)
+func left(s: float) -> String: return "%d s" % ceili(s) if s < 90 else "%d min" % ceili(s / 60)
+func again(ty: String) -> float: return clampf(items()[ty].t * LOSS, AGAIN[0], AGAIN[1])
 func hold(tm: int, S: Dictionary, ty: String) -> float: # seconds until this type may be built there again. One that stands can still be replaced by a better one
 	return maxf(0, down[tm].get(_key(S, ty), -1.0) - t) if not down[tm].is_empty() and S.has("n") else 0.0
 
@@ -144,7 +146,7 @@ func why(tm: int, ty: String, x: float, z: float, sure := false, f := "") -> Str
 	if items()[ty].has("most"):
 		if labs(tm, true) >= items()[ty].most: return "You have %d research centres already, the most there can be" % items()[ty].most
 	elif full_of(S, ty): return "%s has %d of these already, the most there can be" % [S.n, cap(S, ty)]
-	if hold(tm, S, ty) > 0: return "One was just destroyed at %s. A new one in %d s" % [S.n, ceili(hold(tm, S, ty))]
+	if hold(tm, S, ty) > 0: return "One was just destroyed at %s. A new one in %s" % [S.n, left(hold(tm, S, ty))]
 	if ty == "strip":
 		if air_of(S) == null: return "Only at an airbase"
 		var a: Vector3 = g.rep.local(air_of(S), Map.local(x, z)); return "" if absf(a.x) < 1450 and absf(a.z - LINE) < 60 else "Its place is next to the first runway, marked on the map"

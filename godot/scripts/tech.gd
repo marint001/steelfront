@@ -12,7 +12,8 @@ const DRONES := {quad = "Recon quadcopter", fiber = "Fiber FPV drone", hunter = 
 const WORKS := {gun1 = "aaa", gun2 = "ciws", msl1 = "msl", msl2 = "pd", bat2 = "sam", abm2 = "abm", rad2 = "rdn", jms2 = "jmst", rds2 = "rds", wat1 = "wtow", atg1 = "atgm", atn1 = "atgun", mor1 = "mort", rkp1 = "rkp", dep1 = "dep", sil1 = "silo", rwy2 = "strip", pad1 = "hpad"} # what the player may place at bases, see forts.gd
 const MORE := {gun3 = ["ciws", 4], bat3 = ["sam", 2]} # so many more of this defence at every base of the side (`cap` in forts.gd)
 const SHELLS := "gsh2" # guided shells for modern howitzers, named after the shell of the country (extras.gd)
-const LANDS := {ru = "sbomb2"} # who carries the cruise missiles of "land2" where it is not the bomber
+const BIG := "big2" # the largest bomb of China and Russia, loadout "giant" (giant.js); the US researches the plane that carries the MOAB
+const LANDS := {ru = "sbomb2"} # who carries the cruise missiles of "land2" and the largest bomb where it is not the bomber
 const STRIKES := {x = "Satellite recon", v = "Cruise missile salvo", rkt = "Space rocket", sat = "Spy satellite"} # shared by the whole side. The satellite: build the rocket, build the satellite, launch it (x)
 # id = unit type + 1 (Cold War) or 2 (modern), or the key of a strike: [supply, seconds, needs]
 const TREE := {
@@ -21,14 +22,14 @@ const TREE := {
 	jet1 = [125, 240, ["uh601"]], bomber1 = [180, 300, ["jet1"]], ship1 = [170, 300, []],
 	inf2 = [110, 300, ["tank1"]], hmv2 = [70, 240, ["tank1"]], aa2 = [140, 300, ["tank1"]], tank2 = [225, 450, ["tank1"]], spg2 = [195, 360, ["spg1"]],
 	mlrs2 = [280, 540, ["mlrs1", "spg2"]], uh602 = [140, 300, ["uh601"]], heli2 = [250, 450, ["heli1", "uh602"]], jet2 = [365, 600, ["jet1", "aa2"]],
-	cas1 = [95, 210, ["uh601"]], cas2 = [230, 390, ["cas1", "aa2"]], lfgt2 = [270, 480, ["jet1", "aa2"]], hfgt2 = [410, 600, ["lfgt2"]], f222 = [540, 720, ["jet2", "hfgt2"]], f182 = [330, 510, ["lfgt2"]], sr712 = [430, 600, ["jet2", "awacs2"]], ch472 = [190, 360, ["uh602"]], sbomb2 = [480, 660, ["bomber1", "lfgt2"]],
+	cas1 = [95, 210, ["uh601"]], cas2 = [230, 390, ["cas1", "aa2"]], lfgt2 = [270, 480, ["jet1", "aa2"]], hfgt2 = [410, 600, ["lfgt2"]], f222 = [540, 720, ["jet2", "hfgt2"]], f182 = [330, 510, ["lfgt2"]], sr712 = [430, 600, ["jet2", "awacs2"]], mc1302 = [420, 600, ["cargo2", "bomber2"]], ch472 = [190, 360, ["uh602"]], sbomb2 = [480, 660, ["bomber1", "lfgt2"]],
 	bomber2 = [450, 660, ["bomber1", "jet2"]], ship2 = [560, 1140, ["ship1", "aa2"]],
 	quad = [40, 120, []], lite = [75, 180, ["quad"]], fpv2 = [85, 180, ["quad"]], fiber = [110, 210, ["fpv2"]], hunter = [80, 180, ["fpv2"]], jam2 = [80, 180, ["quad"]], dradar2 = [80, 180, ["jam2"]],
 	snip1 = [45, 120, []], scout1 = [35, 100, []], snip2 = [90, 210, ["snip1", "inf2"]], scout2 = [80, 210, ["scout1", "inf2"]],
 	lcu1 = [60, 150, []], lcu2 = [170, 330, ["lcu1", "tank1"]], rboat1 = [45, 120, []], rboat2 = [110, 240, ["rboat1"]], usv2 = [150, 300, ["rboat1", "quad"]],
 	kam2 = [160, 270, ["fpv2"]], kamj2 = [200, 330, ["kam2"]], uav2 = [100, 210, ["quad"]], uavl2 = [240, 360, ["uav2"]], awacs2 = [220, 360, ["jet1", "rad2"]], aew2 = [130, 270, ["jet1", "rad2"]], cv2 = [560, 1140, ["ship2", "jet1"]],
 	gun1 = [40, 120, []], msl1 = [90, 210, ["gun1"]], rad2 = [110, 240, ["msl1"]], gun2 = [150, 300, ["msl1"]], msl2 = [160, 300, ["msl1", "rad2"]], bat2 = [260, 420, ["msl2"]], abm2 = [300, 480, ["bat2"]], jms2 = [90, 180, ["jam2"]], rds2 = [45, 120, ["quad"]], wat1 = [50, 150, []], pad1 = [35, 120, []], atg1 = [50, 150, []], atn1 = [40, 120, []], mor1 = [45, 120, []], rkp1 = [110, 240, ["mor1", "mlrs1"]], dep1 = [80, 180, ["spg1"]], rwy2 = [200, 360, ["jet1", "gun2"]], gun3 = [140, 270, ["rwy2", "gun2"]], bat3 = [240, 390, ["rwy2", "bat2"]], apc2 = [90, 240, ["hmv2"]], cargo1 = [110, 240, ["uh601"]], cargo2 = [230, 420, ["cargo1", "uh602"]],
-	crz2 = [250, 420, ["mlrs2"]], land2 = [190, 330, ["bomber2"]], sil1 = [170, 330, ["crz2"]], gsh2 = [130, 270, ["spg2"]],
+	crz2 = [250, 420, ["mlrs2"]], land2 = [190, 330, ["bomber2"]], big2 = [330, 510, ["bomber2"]], sil1 = [170, 330, ["crz2"]], gsh2 = [130, 270, ["spg2"]],
 	rkt = [130, 270, []], sat = [170, 330, ["rkt"]], x = [90, 180, ["sat"]], v = [225, 360, ["ship1"]]}
 const ORBIT := 560.0 # what the orbital strike of older saves cost
 const PRIZE := .5 # part of the price of what a side destroys that it gets as supply
@@ -62,7 +63,9 @@ func all(t: int) -> Array: # every project of the side
 		if STRIKES.has(id): L.append(id)
 		else: for f in countries(t): if not foreign(id, f): L.append(key(t, id, f))
 	return L
-func foreign(id: String, f: String) -> bool: var o: String = g.only(ident(id).left(-1)); return o != "" and o != f # an aircraft of another country
+func foreign(id: String, f: String) -> bool:
+	if ident(id) == BIG: return not Map.meta.BIG.has(f)
+	var o: String = g.only(ident(id).left(-1)); return o != "" and o != f # an aircraft of another country
 func count(t: int) -> int: return done[t].size() - FREE.size() * countries(t).size() # finished projects, without what everybody starts with
 func maker(t: int, ty: String) -> String: # the country a side that has all of them takes a new unit from: mostly one with the modern type, "" when none has it
 	var N: Array = countries(t).filter(func(f): return gen(t, ty, f) == 1); var O: Array = countries(t).filter(func(f): return gen(t, ty, f) == 0)
@@ -121,19 +124,20 @@ func _what(id: String) -> String: return MORE[id][0] if MORE.has(id) else WORKS.
 func cost(id: String, t := 0) -> int: var p := key(t, id); return ceili(snappedf(TREE[ident(p)][0] * clampf(pow(strength(p), SPREAD), LOW, HIGH), 5) * k())
 func compare(id: String) -> String: # for the player: how the three countries differ in this
 	var P: Dictionary = Map.meta.POWER.get(_what(id), {}); var o: String = g.only(ident(id).left(-1)); if o != "": return "Only %s has it" % ("the US" if o == "us" else g.FAC[o].n)
+	if ident(id) == BIG: return "China and Russia drop theirs from a bomber, the US its MOAB from the MC-130H"
 	if P.is_empty(): return "Shared by your whole side" if STRIKES.has(id) else "Equally strong in all three countries"
 	var s := ", ".join(P.keys().map(func(f): return "%s %d%%" % [g.FAC[f].n, roundi(P[f] * 100)])); return "Strength compared: %s. Stronger equipment costs more to research%s" % [s, ". Every country has to be researched by itself" if g.mixed(0) else ""]
 const TAG := {us = "US", cn = "China", ru = "Russia"}
 func title(t: int, id: String, tag := true) -> String: # tag: with the country, for a side that has all three
 	var p := key(t, id); id = ident(p); if STRIKES.has(id): return "Launch: satellite recon" if id == "x" else STRIKES[id]
-	var F: Dictionary = g.FAC[land(p)]; var n: String = g.W[Map.meta.SMART[land(p)]].n + "s" if id == SHELLS else g.W[Map.meta.LAND[land(p)]].n if id == g.sto.PROJECT else DRONES[id] if DRONES.has(id) else F.sdef[WORKS[id]].n if WORKS.has(id) else "More " + F.sdef[MORE[id][0]].n if MORE.has(id) else F["def" if id.ends_with("2") else "odef"][id.left(-1)].n
+	var F: Dictionary = g.FAC[land(p)]; var n: String = g.W[Map.meta.SMART[land(p)]].n + "s" if id == SHELLS else g.W[Map.meta.LAND[land(p)]].n if id == g.sto.PROJECT else g.W[Map.meta.BIG[land(p)]].n if id == BIG else DRONES[id] if DRONES.has(id) else F.sdef[WORKS[id]].n if WORKS.has(id) else "More " + F.sdef[MORE[id][0]].n if MORE.has(id) else F["def" if id.ends_with("2") else "odef"][id.left(-1)].n
 	return "%s (%s)" % [n, TAG[land(p)]] if tag and g.mixed(t) else n
 func unit_of(id: String) -> Dictionary: # the unit a project gives your side; {} for strikes, buildings and what soldiers carry
-	if STRIKES.has(id) or DRONES.has(id) or WORKS.has(id) or MORE.has(id) or id in [SHELLS, g.sto.PROJECT]: return {}
+	if STRIKES.has(id) or DRONES.has(id) or WORKS.has(id) or MORE.has(id) or id in [SHELLS, BIG, g.sto.PROJECT]: return {}
 	return g.FAC[land(key(0, id))]["def" if id.ends_with("2") else "odef"].get(id.left(-1), {})
 func needs(t: int, p: String) -> Array: # what has to be finished first: of the same country, or of any country for a strike
 	var L := []
-	for r in ([LANDS[land(p)]] if ident(p) == g.sto.PROJECT and LANDS.has(land(p)) else TREE[ident(p)][2]):
+	for r in ([LANDS[land(p)]] if ident(p) in [BIG, g.sto.PROJECT] and LANDS.has(land(p)) else TREE[ident(p)][2]):
 		if STRIKES.has(r) or not STRIKES.has(p): L.append(key(t, r, land(p))); continue
 		var C: Array = countries(t).filter(func(f): return has(t, r, f))
 		if C.is_empty(): C = countries(t).filter(func(f): return queue[t].has(key(t, r, f)))

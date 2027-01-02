@@ -387,5 +387,5 @@ aim7:S(3.66,true,{m:WHITE,P:lo=>[[0,.008],[.014,.018],...ogive(.014,.018,.6,.1,l
 // R-60: tiny, small square nose fins in front of larger canards, wide tail wings
 r60:S(2.09,true,{m:sk(0xc9cecb),P:lo=>[...dome(.024,.028,lo),...ogive(.03,.03,.24,.06,lo,.6),[2.04,.06],[2.09,.054]],paint:[[0,.026,IRG],[.026,.05,GUN],[.62,.65,YEL],[.9,.92,BRN]],seam:[.25,.55,.86],noz:[.042,.02],
  fins:[[4,45,.09,.12,.16,.18,.18,{t:.005,m:GUN,root:1}],[4,45,.15,.36,.5,.55,.55,{t:.008,m:LGREY,hub:.6}],[4,45,.2,1.45,1.78,1.98,1.98,{t:.01,m:LGREY,root:1}]],hang:[.9,1.4],txt:[[.7,160,2],[.7,20,2]],bolt:[[.27,6],[.57,6]]})});
-DETAIL.wkit={S,ogive,dome,flat,patch,lug,each,GUN,LINE,DLINE,INK,YEL,MGREY,LGREY,GREY,OLIVE,sk,pl}; // for detail_newer.js
+DETAIL.wkit={S,ogive,dome,flat,patch,lug,each,GUN,LINE,DLINE,INK,YEL,MGREY,LGREY,GREY,OLIVE,sk,pl,lattice}; // for detail_newer.js and giant.js
 }

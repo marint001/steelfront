@@ -10,6 +10,8 @@ const REACH := 30000.0   # how far vehicles drive to an airbase for a lift, sold
 const LOW := 320.0       # height of the drop above the ground
 const GAP := .55         # seconds between two of them
 const SINK := {inf = 6.0}; const HEAVY := 8.5 # metres per second under the parachute
+const LEAP := 25.0       # a helicopter: lowest height for parachutes (below 9 m they just get out), a plane needs CLIMB
+const CLIMB := 120.0; const TOP := 3000.0
 const HOME := 2300.0     # an order this close to an airbase of your own means: land there
 var g; var t := 0.0
 
@@ -34,6 +36,13 @@ func strip(team: int, w: Vector2) -> Ent: # the airbase of this side at a place 
 		if Vector2(b.pos.x + Map.ox, b.pos.z + Map.oz).distance_to(w) < HOME: return b
 	return null
 func dry(w: Vector2) -> bool: return Map.height(w.x, w.y) > .4 and Map.cell(w.x, w.y) & 16 != 0
+
+func least(v: Ent) -> float: return LEAP if v.dom == "heli" else CLIMB
+func sea_below(v: Ent) -> bool: # who jumps now comes down in the water
+	var p := v.pos + Vector3(v.vel.x, 0, v.vel.z) * .6; return Map.gh(p) <= .3 or Map.wet(p)
+func no_drop(v: Ent) -> String: # why nobody can jump now, "" when they can
+	if agl(v) < least(v): return "Too low for parachutes: climb to 30 m, or go below 9 m and they get out" if v.dom == "heli" else "Too low for parachutes, climb to 150 m"
+	return "Too high for parachutes, go below %d m" % TOP if agl(v) > TOP else "Water below, wait until you are over land" if sea_below(v) else ""
 
 # ---------------- in and out ----------------
 func stow(u: Ent, v: Ent) -> bool:
@@ -229,32 +238,46 @@ func fly(v: Ent, dt: float) -> void:
 	g.fly(v, des.normalized(), dt)
 func _stick(v: Ent, dt: float) -> void: # one after the other
 	v.job.out -= dt; if v.job.out > 0: return
+	var heli := v.dom == "heli"
+	if heli and not v.cargo.is_empty() and g.tr.can_unload(v): # it came down meanwhile
+		v.job = {}; var n: int = g.tr.unload_all(v)
+		if g.player == v: g.tr.say("%d soldiers dismounted" % n)
+		return
 	if v.gnd or v.cargo.is_empty(): v.job = {}; return
-	if agl(v) < 90: return
+	if agl(v) < minf(90, least(v)) or v.is_player and sea_below(v): return
 	v.job.out = GAP; if not v.job.has("L"): v.job.L = v.cargo.duplicate() if v.is_player or v.job.has("all") else here(v); v.job.s = what(v.job.L)
-	var L: Array = v.job.L.filter(func(u): return u.in_v == v); if not L.is_empty(): drop(L[0]); L.remove_at(0)
+	var L: Array = v.job.L.filter(func(u): return u.in_v == v); if not L.is_empty():
+		drop(L[0]); if heli: L[0].vel += Vector3(randf_range(-7, 7), 0, randf_range(-7, 7)) # a hovering one would put them all on one spot
+		L.remove_at(0)
 	if not L.is_empty(): return
 	var at: String = g.cmd.place(v.pos.x + Map.ox, v.pos.z + Map.oz); var s: String = v.job.s; v.job = {}
-	if _on(v): say(v, "%s dropped at %s, %s still on board" % [s, at, what(v.cargo)]); return
-	say(v, "%s dropped at %s" % [s, at]); v.ord = {}; v.goal = Vector3.INF; v.goal_p = {}; if g.player == v: g.hud.msg("Everything is out")
+	if not heli and _on(v): say(v, "%s dropped at %s, %s still on board" % [s, at, what(v.cargo)]); return
+	say(v, "%s dropped at %s" % [s, at]); if not heli: v.ord = {}; v.goal = Vector3.INF; v.goal_p = {}
+	if g.player == v: g.hud.msg("Everything is out")
 
 # ---------------- the player as pilot or passenger ----------------
 func pilot() -> void: # G in a transport plane
 	var v: Ent = g.player
-	if not v.gnd:
-		if v.cargo.is_empty(): g.tr.say("Nothing on board", true)
-		elif agl(v) < 120: g.tr.say("Too low for parachutes, climb to 150 m", true)
-		elif agl(v) > 3000: g.tr.say("Too high, go below 3000 m", true)
-		else: g.hud.msg("Dropping %s" % what(v.cargo)); v.job = {out = 0.0, all = true}
-		return
+	if not v.gnd: let_go(v); return
 	if absf(v.speed) > 2: g.tr.say("Stop first", true); return
 	if not v.cargo.is_empty(): var s := what(v.cargo); g.tr.unload_all(v); g.tr.say("%s unloaded" % s); return
 	var N: Array = g.live.filter(func(u): return u != v and u.team == v.team and not u.is_player and can_ride(u) and u.pos.distance_to(v.pos) < 500); N.sort_custom(func(a, b): return weight(a) > weight(b))
 	for u in N: stow(u, v)
 	if v.cargo.is_empty(): v.cargo = []; g.tr.load_squad(v, 8)
 	g.tr.say(g.opt.t("On board: %s · {G} over the target drops them") % what(v.cargo) if not v.cargo.is_empty() else "Nobody is near enough to board, 500 m at most", v.cargo.is_empty())
+func let_go(v: Ent) -> void: # G in the air, plane or helicopter: one after the other by parachute. G again stops it
+	if v.cargo.is_empty(): g.tr.say("Nothing on board", true); return
+	if v.job.has("out"): v.job = {}; g.tr.say("Stopped, still on board: %s" % what(v.cargo)); return
+	var s := no_drop(v); if s != "": g.tr.say(s, true); return
+	g.hud.msg("Dropping %s" % what(v.cargo)); v.job = {out = 0.0, all = true}
+func line(u: Ent) -> String: # what G does now, for the HUD. "" on the ground and with nobody on board
+	var ride: bool = u.in_v != null; var v: Ent = u.in_v if ride else u
+	if v.cls != "air" or v.gnd or v.cargo.is_empty(): return ""
+	if not ride and v.job.has("out"): return "%s: %s · {G} stops" % ["Water below, waiting for land" if sea_below(v) else "Dropping, still on board", what(v.cargo)]
+	if v.dom == "heli" and g.tr.can_unload(v): return "{G} gets out" if ride else "{G} lets them out: %s" % what(v.cargo)
+	var s := no_drop(v); return s if s != "" else "{G} jumps with a parachute" if ride else "{G} drops by parachute: %s" % what(v.cargo)
 func jump(u: Ent) -> void: # the player rides along and leaves in the air
-	if agl(u.in_v) < 120 or agl(u.in_v) > 3000: g.tr.say("Too low to jump" if agl(u.in_v) < 120 else "Too high to jump", true); return
+	var s := no_drop(u.in_v); if s != "": g.tr.say(s, true); return
 	drop(u); u.ord = {}; g.cam_yaw = u.yaw; g.cam_pitch = -.35; g.tr.say("Your parachute opens by itself")
 
 # ---------------- words and saving ----------------

@@ -221,6 +221,7 @@ func player_board() -> void:
 	if u == null or not u.alive or g.nav.key_g(u): return
 	if u.in_v != null:
 		if u.in_v.type == "cargo" and not u.in_v.gnd: g.haul.jump(u); return
+		if u.in_v.dom == "heli" and not can_unload(u.in_v): g.haul.jump(u); return
 		if not can_unload(u.in_v): say("Too high to get out", true)
 		elif leave(u): g.cam_yaw = u.yaw; g.cam_pitch = -.1; say("Dismounted")
 		return
@@ -229,7 +230,7 @@ func player_board() -> void:
 		if not u.cargo.is_empty():
 			call_off(u)
 			if can_unload(u): say("%d soldiers dismounted" % unload_all(u))
-			else: say("Too high to unload, land first", true)
+			else: g.haul.let_go(u) # by parachute
 			return
 		var n := 0; var near: Array = g.live.filter(func(e): return e.team == u.team and e.kin == "inf" and e.in_v == null and e.pos.distance_to(u.pos) < 70)
 		near.sort_custom(func(a, b): return a.pos.distance_squared_to(u.pos) < b.pos.distance_squared_to(u.pos))

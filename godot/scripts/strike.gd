@@ -53,7 +53,7 @@ func fits(q: Dictionary, e: Ent) -> bool: # can this weapon be used against it?
 func force(q: Dictionary, e: Ent) -> float: return q.dmg * Map.meta.DMUL[q.dt][e.cls]
 func stock(M: Dictionary) -> Array: # [weapon, how many are on board with the second load they take along]
 	var L := []
-	for w in M.wings: if not w.esc and w.n > 0: for q in arms(w): if q.k in ["missile", "bomb"] and q.lock != "air" and not q.arm: L.append([q, int(q.mag) * g.ops.LOADS * w.n])
+	for w in M.wings: if not w.esc and w.n > 0: for q in arms(w): if q.k in ["missile", "bomb"] and q.lock != "air" and not q.arm: L.append([q, int(q.mag) * g.ops.loads(q) * w.n])
 	return L
 func load_(M: Dictionary) -> int: # bombs and missiles all of them carry together, without those that fit none of the targets
 	var n := 0; for q in stock(M): if M.targets.is_empty() and not q[0].anti or M.targets.any(func(T): return fits(q[0], T.e)): n += q[1]
@@ -129,12 +129,13 @@ func _cheapest(L: Array) -> Dictionary:
 	for ty in types(false):
 		if places(ty).is_empty() or g.tech.gen(tm, ty) < 0: continue
 		for k in kits(ty):
-			var w := {ty = ty, kit = k, n = 1, esc = false, own = false}; var A := arms(w); var no := 0; var planes := 0.0; var risk := 0.0; var blind := false
+			var w := {ty = ty, kit = k, n = 1, esc = false, own = false}; var A := arms(w); if A.any(func(q): return q.one): continue # the largest bombs only when the player picks them
+			var no := 0; var planes := 0.0; var risk := 0.0; var blind := false
 			for T in L:
 				var q := {}; for x in A: if fits(x, T.e) and (q.is_empty() or force(x, T.e) * x.mag > force(q, T.e) * q.mag): q = x
 				if q.is_empty(): no += 1; continue
 				var r: float = q.rng * REACH if q.k == "missile" else 9000.0 # metres before the target at which it drops
-				planes += (ceilf(T.e.d.hp / force(q, T.e)) + maxf(1, T.get("loss", 0.0))) / (q.mag * g.ops.LOADS); risk = maxf(risk, 1.0 - .6 * r / far if r < far else 0.0); blind = blind or q.k == "bomb" and not g.bmb.guided(q)
+				planes += (ceilf(T.e.d.hp / force(q, T.e)) + maxf(1, T.get("loss", 0.0))) / (q.mag * g.ops.loads(q)); risk = maxf(risk, 1.0 - .6 * r / far if r < far else 0.0); blind = blind or q.k == "bomb" and not g.bmb.guided(q)
 			if no == L.size(): continue
 			var n := ceili(planes); var have := S.filter(func(u): return u.type == ty and u.kit == k).size(); var s: float = maxi(0, mini(n, EACH) - have) * float(g.tech.price(tm, ty)) + n + no * 100.0 + maxi(0, n - EACH) * 60.0 + risk * 120.0 + (120.0 if blind else 0.0)
 			if s < bs: bs = s; b = w

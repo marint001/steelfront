@@ -20,7 +20,7 @@ export { secs, km };
 export function defences(M, root) {
   const gd = f => fs.readFileSync(path.join(root, 'godot/scripts', f), 'utf8'), rep = gd('repairs.gd'), tech = gd('tech.gd'), alarm = gd('alarm.gd'), forts = gd('forts.gd');
   const num = (s, re, w) => { const m = s.match(re); if (!m) throw new Error('def_list.mjs does not find ' + w); return m.slice(1).map(Number); };
-  const [PART] = num(rep, /const PART := ([\d.]+)/, 'PART in repairs.gd'), [FULL] = num(rep, /const FULL := ([\d.]+)/, 'FULL in repairs.gd'), reach = t => num(alarm, new RegExp(`REACH := \\{.*?\\b${t} = \\[([\\d.]+), ([\\d.]+), ([\\d.]+)\\]`), t + ' in REACH, alarm.gd');
+  const [PART] = num(rep, /const PART := ([\d.]+)/, 'PART in repairs.gd'), [FULL] = num(rep, /const FULL := ([\d.]+)/, 'FULL in repairs.gd'), [A0, A1] = num(forts, /const AGAIN := \[([\d.]+), ([\d.]+)\]/, 'AGAIN in forts.gd'), [LOSS] = num(forts, /const LOSS := ([\d.]+)/, 'LOSS in forts.gd'), reach = t => num(alarm, new RegExp(`REACH := \\{.*?\\b${t} = \\[([\\d.]+), ([\\d.]+), ([\\d.]+)\\]`), t + ' in REACH, alarm.gd');
   const out = {}, words = { bullet: 'rounds', shell: 'shell', missile: 'missiles' };
   for (const f in M.FAC) out[f] = [...Object.keys(BASE).map(t => [t, null]), ...Object.keys(M.FORT).map(t => [t, M.FORT[t]])].map(([ty, I]) => {
     const d = M.FAC[f].sdef[ty], S = ((M.SHIELD.who[ty] || {})[f]) || {}, arms = [];
@@ -32,7 +32,7 @@ export function defences(M, root) {
     for (const a of arms) if (!a.at) throw new Error('def_list.mjs: AT has no words for ' + ty);
     const T = I && I.tech ? num(tech, new RegExp(`\\b${I.tech} = \\[(\\d+), (\\d+)`), I.tech + ' in TREE, tech.gd') : null, R = ty === 'radar' ? reach('radar') : [];
     const what = I ? (I.make ? 'City defence only. ' : '') + I.info : BASE[ty].replace('{see}', km(num(forts, /const SEE := \{.*?\bradar = ([\d.]+)/, 'radar in SEE, forts.gd')[0])).replace('{cruise}', km(R[0] || 0)).replace('{ball}', km(R[1] || 0));
-    return { ty, n: d.n, what, arms, hp: d.hp, cost: I ? I.cost : 0, base: I ? (I.cap ? I.cap[0] : I.most) : 0, flag: I && (I.flag || I.make) && I.cap ? I.cap[1] : 0, tech: T ? I.tech : '', tcost: T ? T[0] : 0, tsecs: T ? T[1] : 0, build: I ? I.t : 0, fix: !I || I.make ? FULL : +(I.t * PART).toFixed(1), own: !I, city: !!(I && I.make), r: I ? I.r : 0 };
+    return { ty, n: d.n, what, arms, hp: d.hp, cost: I ? I.cost : 0, base: I ? (I.cap ? I.cap[0] : I.most) : 0, flag: I && (I.flag || I.make) && I.cap ? I.cap[1] : 0, tech: T ? I.tech : '', tcost: T ? T[0] : 0, tsecs: T ? T[1] : 0, build: I ? I.t : 0, fix: !I || I.make ? FULL : +Math.min(FULL, I.t * PART).toFixed(1), again: !I || ty === 'strip' ? 0 : Math.min(A1, Math.max(A0, I.t * LOSS)), own: !I, city: !!(I && I.make), r: I ? I.r : 0 };
   });
   return out;
 }

@@ -24,9 +24,9 @@ const MOTORS={
  grad:[0,2],gradp:[0,2],r122c:[0,2],r122p:[0,2],m26:[0,3],m26p:[0,3],gmlrs:[12,4],tornado:[12,5],phl:[12,5],atacms:[20,12],fd480:[20,12,'j10'],isk:[25,14,'j15'],
  dti302:[12,6],acc160:[10,3],extra306:[12,6],phl300:[8,5],rm122:[0,2],
  // guided bombs
- jdam:[5,0],gbu32:[5,0],ls6:[5,0],kab500:[5,0],ls500:[4,0],kab1500:[4,0],gbu57:[3,0],fab3000:[3,0]};
+ jdam:[5,0],gbu32:[5,0],ls6:[5,0],kab500:[5,0],ls500:[4,0],kab1500:[4,0],gbu57:[3,0],fab3000:[3,0],moab:[3,0],foab:[3,0],nbomb:[3,0]};
 // planes: G at and above corner speed (about 70% of cruise); slower planes pull less
-const PLANE_G={us:{jet:9,jet_old:7.3,bomber:2.2,bomber_old:2,cas:7.3,cas_old:6,lfgt:9,hfgt:9,sbomb:2.5,awacs:2,aew:2.5,cargo:2.4,cargo_old:2.6,f22:9,f18:7.5,sr71:3},
+const PLANE_G={us:{jet:9,jet_old:7.3,bomber:2.2,bomber_old:2,cas:7.3,cas_old:6,lfgt:9,hfgt:9,sbomb:2.5,awacs:2,aew:2.5,cargo:2.4,cargo_old:2.6,f22:9,f18:7.5,sr71:3,mc130:2.6},
  cn:{jet:9,jet_old:7,bomber:2.2,bomber_old:2.2,cas:7,cas_old:7,lfgt:9,hfgt:8.5,sbomb:6.5,awacs:2,aew:2.5,cargo:2.4,cargo_old:2.4},
  ru:{jet:9,jet_old:7.5,bomber:2.5,bomber_old:2.2,cas:6.5,cas_old:7,lfgt:9,hfgt:9,sbomb:2.2,awacs:2,aew:2.5,cargo:2.4,cargo_old:2.4}};
 

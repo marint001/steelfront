@@ -374,6 +374,7 @@ func _draw() -> void:
 	if wn != "": tx(Vector2(mid.x, S.y * .33), wn, 24, RED, HORIZONTAL_ALIGNMENT_CENTER, 800)
 	var ho: Array = g.ops.hint(u) if g.shot == null else []
 	if not ho.is_empty(): tx(Vector2(mid.x, S.y - 118), ho[0], 21, Color(1, .85, .35), HORIZONTAL_ALIGNMENT_CENTER, 900); tx(Vector2(mid.x, S.y - 94), ho[1], 15, INK, HORIZONTAL_ALIGNMENT_CENTER, 1000)
+	elif g.shot == null and g.drn.fly == null: var dl: String = g.haul.line(u); if dl != "": tk(Vector2(mid.x, S.y - 94), dl, 16, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	if g.dmg_t > 0: draw_rect(Rect2(Vector2.ZERO, S), Color(1, .1, .05, g.dmg_t * .6), false, 40)
 	# unit, weapons, abilities
 	draw_style_box(_sb(PANEL), Rect2(14, S.y - 100, 380, 86)); tx(Vector2(28, S.y - 72), u.d.n, 21); var hp: float = u.hp / u.d.hp; draw_rect(Rect2(28, S.y - 62, 352, 8), Color(1, 1, 1, .15)); draw_rect(Rect2(28, S.y - 62, 352 * hp, 8), Color(.5, .83, .42) if hp > .5 else Color(.9, .76, .3) if hp > .25 else RED)

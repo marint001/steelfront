@@ -544,7 +544,7 @@ func play(dt: float) -> void: # instead of g.step(): moves everything on until t
 		if e.m.has("dish") and not e.out and e.mute < g.match_t: e.m.dish.rotate_y(run * 1.2)
 	for p in g.projs.duplicate(): _glide(p, run)
 	g.threats = g.projs.filter(func(p): return not p.dead and not p.cos and p.itgt == null and (p.w.k == "missile" or p.w.k == "bomb" or p.w.k == "rocket" or p.w.indirect) and not (p.tgt and p.tgt.cls == "air"))
-	g.fog.update(run); g.alm.update(run); g.evt.update(run); g.wr.update(run); g.bri.update(run); g.guide.update(run); _smoke(run)
+	g.fog.update(run); g.alm.update(run); g.evt.update(run); g.shk.update(run, false); g.wr.update(run); g.bri.update(run); g.guide.update(run); _smoke(run)
 	look_t -= run; if look_t <= 0: look_t = .5; _radars()
 	for q in g.recon: q.t = maxf(0, q.t - run)
 	for k in g.abil: g.abil[k] = maxf(0, g.abil[k] - run)

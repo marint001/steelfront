@@ -15,6 +15,7 @@ const LATER := 12000.0 # metres added to the distance of such a target when it c
 var g; var hs := {}    # hs: height for each kind of plane
 func clear() -> void: hs = {}
 func guided(w: Dictionary) -> bool: return w.k == "bomb" and w.guide != ""
+func giant(u: Ent) -> bool: return u.w.any(func(w): return w.one) # it carries the largest bomb: only for defences and buildings, unless it is ordered to hit a vehicle
 func glides(w: Dictionary) -> bool: return w.k == "missile" and w.glide and w.lock != "air"
 func pick(u: Ent, e: Ent) -> int: # the best guided bomb for it that is still on board, -1 without one
 	var b := -1; var bs := 0.0; if u.dom != "jet" or e.cls == "air": return b
@@ -37,7 +38,7 @@ func may(u: Ent) -> bool:
 	for i in u.w.size(): if (guided(u.w[i]) or glides(u.w[i])) and g.sto.left(u, i) > 0: return true
 	return false
 func finds(u: Ent, e: Ent) -> bool: # only for a plane that may(): vehicles and defences its side sees or knows; the buildings of a base only where the player sent it
-	if e.cls == "air" or e.cls == "ship" or e.kin == "inf" or e.dom == "drone" or e.type == "strip": return false
+	if e.cls == "air" or e.cls == "ship" or e.kin == "inf" or e.dom == "drone" or e.type == "strip" or e.unit and giant(u): return false
 	var on: bool = placed(u); if not on and (not e.unit and not e.aux or g.sto.pick(u, e) >= 0): return false # without an order its missiles come first, with their own rules
 	if pick(u, e) < 0 and (g.sto.pick(u, e) < 0 or not e.unit and not e.aux and u.w[g.sto.pick(u, e)].dt != "he"): return false # small glide bombs are not for the buildings of a base
 	var d := Vector2(e.pos.x - u.pos.x, e.pos.z - u.pos.z).length(); var mine: bool = e == u.tgt; if d > (LOOK if mine else g.tr.PATCH if not on else LOOK): return false
@@ -52,7 +53,7 @@ func early(u: Ent) -> Ent: # the target of its order, long before the pilot coul
 	var e: Ent = u.ord.tgt; return e if e.alive and e.team != u.team and pick(u, e) >= 0 and g.fog.known(e, u.team) and u.pos.distance_squared_to(e.pos) < RUN * RUN else null
 func height(u: Ent) -> float: # TOP, or where the engines of this kind still carry it at a good speed
 	var k := "%s/%s/%d" % [u.type, u.fac, u.gen]; if hs.has(k): return hs[k]
-	var v0 := u.speed; var y0 := u.pos.y; var h := TOP; var gear: float = .08 * u.d.fly.tw * g.GRAV if g.ops.wheels(u) else 0.0 # it may be asked on the ground
+	var v0 := u.speed; var y0 := u.pos.y; var h: float = u.d.get("drop", TOP); var gear: float = .08 * u.d.fly.tw * g.GRAV if g.ops.wheels(u) else 0.0 # it may be asked on the ground
 	while h > 3000: # as if it flew there now
 		u.pos.y = h; u.speed = minf(.8 * g.sound(h), u.d.maxSpd * .92); if g.thrust(u, u.d.fly.dry < 1) > g.drag(u, 1.0) - gear + .1: break
 		h -= 200

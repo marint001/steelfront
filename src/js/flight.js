@@ -22,7 +22,8 @@ const FLY={
   cargo_old:[.3,1,2,98,10000,'lands anywhere','slow, easy target'],
   f22:[1.3,.74,7.6,150,19800,'hardest to see, faster than sound without afterburner, nozzles that swivel, climbs best','no large bombs'],
   f18:[.95,.64,5.9,148,15200,'turns sharply when slow, starts from carriers, carries every kind of weapon','slower than other fighters, loses speed above 300 m/s'],
-  sr71:[.74,.72,3,175,25900,'three times as fast as sound, flies above most missiles, sees a wide strip of land','no weapons, turns extremely widely, needs a long way to get fast']},
+  sr71:[.74,.72,3,175,25900,'three times as fast as sound, flies above most missiles, sees a wide strip of land','no weapons, turns extremely widely, needs a long way to get fast'],
+  mc130:[.3,1,2,98,10000,'drops the largest bomb there is, jams missiles','very slow, one bomb for each flight, needs escorts']},
  cn:{
   jet:[1.05,.62,5.9,185,18000,'hard to see, fast, sees far','big, average in long turns'],
   lfgt:[1.08,.6,6.4,155,17000,'very sharp first turn (delta wing)','loses speed quickly while turning'],
@@ -52,14 +53,14 @@ const FLY={
   cas_old:[.8,.7,4,178,14200,'very fast near the ground','wide turns, slow to regain speed'],
   cargo_old:[.28,1,2,101,10200,'lands anywhere','slow, easy target']}};
 // Cruising height in metres above the sea, for the way to the target when nobody fights (godot/scripts/airway.gd). Lower than in reality, where jets cruise at 9 to 13 km.
-const CRUISE={jet:6500,lfgt:6000,hfgt:7000,cas:2500,bomber:7000,sbomb:5500,awacs:6500,aew:5500,cargo:5000,f22:9000,f18:6500,sr71:24000,jet_old:5500,bomber_old:6500,cas_old:3000,cargo_old:4000};
+const CRUISE={jet:6500,lfgt:6000,hfgt:7000,cas:2500,bomber:7000,sbomb:5500,awacs:6500,aew:5500,cargo:5000,f22:9000,f18:6500,sr71:24000,mc130:5000,jet_old:5500,bomber_old:6500,cas_old:3000,cargo_old:4000};
 const CRUISE_F={us:{cas_old:2000},cn:{cas:3000},ru:{}}; // the A-1 has a propeller
 // Top speed high up (11 km and more), with afterburner, as a Mach number: published figures. Near the ground the speeds in the unit tables count, the air is three times as dense there.
 const MACH={us:{f22:2.25,f18:1.6,sr71:3.2,jet:1.6,lfgt:2,hfgt:2.5,sbomb:1.25,jet_old:2.2},cn:{jet:2,lfgt:1.8,hfgt:2,cas:1.12,sbomb:1.6,jet_old:2,cas_old:1.12},ru:{jet:2,lfgt:2.25,hfgt:2.25,bomber:1.88,sbomb:2.05,jet_old:2.05,cas_old:1.7}};
 // Height in metres at which a plane gets to that Mach number, for those that need thinner air than 11 km. It also cruises there, at full speed (`hi`).
 const HIGH={us:{sr71:24000}};
 // Slower planes: the Mach number they never pass, also high up, where thin air alone would let them get faster.
-const LIMIT={cas:.8,bomber:.95,awacs:.84,aew:.62,cargo:.85,bomber_old:.88,cas_old:.65,cargo_old:.62},LIMIT_F={us:{cas:.72},cn:{bomber:.87,awacs:.62},ru:{}};
+const LIMIT={cas:.8,bomber:.95,awacs:.84,aew:.62,cargo:.85,bomber_old:.88,cas_old:.65,cargo_old:.62,mc130:.62},LIMIT_F={us:{cas:.72},cn:{bomber:.87,awacs:.62},ru:{}};
 // The engines get weaker with the height. `pull` is the height that goes into that rule (`pulls` in game.gd) in place of `ceil`: worked out here for every plane, so that at its real ceiling it still climbs CLIMB m/s
 // (owner, 2026-12-30: all planes shall reach their real greatest height). The same formulas as `thrust`, `drag`, `free_top` and `never_over` in game.gd: change both. The test `flight` flies every plane up there.
 const CLIMB=4;

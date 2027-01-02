@@ -54,6 +54,7 @@ const PAGES := {
 "Trucks and carriers without one can get an anti-tank missile for 2 supply: choose it on the deploy page, or select them in the units window ({O}) and press <Anti-tank missile>. With research on it comes with the missile post. It fires one missile, then loads for 20 to 24 seconds, and reaches 3 to 4.5 km.",
 "# Ride and carry",
 "{G} gets you into a transport or out of it. As the driver, {G} lets your soldiers out. With an empty vehicle it loads soldiers near you and calls those within 250 m: wait until they are in. How many soldiers are in a truck, APC or helicopter you take is up to you: choose it below the units when you deploy.",
+"Flying a transport helicopter or transport plane, {G} in the air drops everybody by parachute, one after the other. Press {G} again to stop. A helicopter must be higher than 25 m, a plane higher than 120 m, and both below 3000 m and over land. Below 9 m the soldiers simply get out of a helicopter. If you ride along, {G} makes you jump.",
 "When a guided missile comes at a truck or carrier, its soldiers jump out 7 seconds before it hits. When nothing more comes they get in again, and without a vehicle they walk on. From a helicopter that has no flares left they jump with parachutes, if it is higher than 25 m and over land.",
 "{Q} sends your allies to the place under your crosshair.",
 "# Roads, rivers and temples",
@@ -82,6 +83,7 @@ const PAGES := {
 "Guided bombs (JDAM and others): you fly the plane yourself, as one unit or with {Enter} as commander. Choose bombs as weapons when you deploy, lock the target with {Ctrl}, fly towards it and hold the button. The bomb steers to the target, also when it moves.",
 "As commander you do not need to fly: select planes and <Right click> the target, they drop their bombs by themselves.",
 "Glide bombs (<Glide bombs> on the deploy page) open their wings after the drop and reach much further, the higher and faster you fly.",
+"The largest bombs: the US researches the MC-130H (page Air), which drops the MOAB out of its ramp. China and Russia research their bomb on the page Strikes and choose <Largest bomb> for the H-6K or the Tu-160M. One bomb for each flight. The blast reaches 170 to 210 m. After it comes a shock wave out to 440 to 560 m: it hurts soldiers, trucks, aircraft and defences, tanks and large buildings hardly at all, and hills hold most of it back. They explode above the ground, so a runway stays open. Guns and missiles can shoot the bomb down and the plane is slow: destroy the air defence first.",
 "AI pilots with guided bombs climb to about 38,000 feet and drop at Mach .95 to 1.5, faster where air defence covers the target. Bombers and attack planes with weak engines fly as high as they can. Bombs without guidance are still dropped low. Planes that you send to a place or on patrol look for targets there by themselves: vehicles, ships, defences and, last, buildings, 6 km around the place or the patrol.",
 "Guided weapons: lock the target with {Ctrl}, or keep the crosshair on it until the square is red, then fire.",
 "# When a missile comes",
@@ -227,7 +229,7 @@ const PAGES := {
 "<Quick guard> and <Strong guard> order a whole set for the place on the map, in a formation that faces the enemy. <Quick guard> also has the launch post of a light spy drone and a supply depot, once they are researched. Machine guns and anti-tank guns look for the place with the fewest houses, trees and hills in front of them, anti-tank missiles for one without hills, because they fly over houses. What you cannot pay now is built as soon as there is supply (gold rings), <Stop> takes it off the list. <New flags> orders a set by itself for every flag you take.",
 "Radars: a missile battery sees aircraft only within 8 km by itself, whatever its range is. Build a radar next to it, or have one nearby: what one radar, plane or watchtower finds, all your batteries can shoot at.",
 "Every kind of defence has a limit of its own: a base takes 6 guns, 6 C-RAM and 3 missile batteries, a flag or bridge about half. Radars may stand at flags too. An airbase with a second runway takes half as many again, and research after it adds 4 C-RAM and 2 missile batteries at every base.",
-"A defence that was destroyed cannot be built again at the same place straight away: you wait two to five minutes, longer for the expensive ones. The button shows the time that is left. The enemy waits too.",
+"A defence that was destroyed cannot be built again at the same place straight away: you wait five to fifteen minutes, longer for the expensive ones. Then you pay and build it from the start. The button shows the time that is left. The enemy waits too.",
 "<Second runway>: research it, then click its button in the window of {L} and the gold strip at your airbase. The work takes 7 minutes, bombs set it back and craters stop it. When it is open, planes land there while others take off from the first one, and the base goes on flying when one of the two is closed. The enemy builds one too.",
 "<Everything> in the same window orders every kind of defence you have researched, as many as the place takes, old ones too, as a reserve. It is built last, after your other orders, and always leaves you some supply.",
 "An enemy defence that one of your units has seen stays on your map until it is destroyed.",
@@ -249,7 +251,7 @@ const PAGES := {
 "To choose your whole army, set <Your army at the start> to none in the main menu: you get the supply instead, and units are there at once for the first 10 minutes.",
 "<Retire> ({Delete}, press it twice) sends the selected units home: 60% of the price back near a base or flag of yours, 30% elsewhere. <Upgrade> swaps an old unit for the modern one when it is researched, you pay the difference.",
 "# Damaged buildings",
-"A badly damaged building stops working. Planes cannot use a runway with too many craters. Repairs start 30 seconds after the last hit. Base defences wait only 15 seconds, and mending one takes about a third of the time it takes to build it.",
+"A badly damaged building stops working. Planes cannot use a runway with too many craters. Repairs start 30 seconds after the last hit. Mending a base defence that is almost destroyed takes twice as long as building it, 6 minutes at most. One that is destroyed is gone: a new one has to wait 5 to 15 minutes.",
 "Broken bridges are rebuilt too. That takes about 7 minutes."],
 "Radars, airlift": [
 "# Fly low",
@@ -265,7 +267,7 @@ const PAGES := {
 "Select vehicles and soldiers near an airbase, press {P}, then <Left click> where they should land. A modern plane takes 2 tanks or 4 carriers, and soldiers inside a carrier need no room of their own. As long as it loads you can send more: the text of the plane says how much room is left.",
 "Several places in one flight: hold {Shift} and <Left click> each place, and click the last one without {Shift}. The load is shared out evenly. To choose who goes where, select a vehicle, press {P} and click its own place, as long as the plane has not left."],
 "All defences": [
-"Prices and research are for the size of your army. <Repair> is the longest time, for one that is almost destroyed. It begins 15 seconds after the last hit, at base buildings 30 seconds.",
+"Prices and research are for the size of your army. <Repair> is the longest time, for one that is almost destroyed. It begins 30 seconds after the last hit. <Wait after loss>: how long nobody can build this kind again at the same place after one was destroyed. The buildings of a base never come back.",
 "Below half its health a building stops working, above 65% it works again. Ammunition fills up again for nothing. City defence has no limit on air defences."]}
 var g; var h; var box: PanelContainer; var tab := "First steps"; var was := false; var mouse := Input.MOUSE_MODE_VISIBLE
 func setup(hud) -> void:
@@ -316,16 +318,16 @@ func _keys(v: VBoxContainer) -> void: # one line for each key, from keys.gd
 			var q := HBoxContainer.new(); q.add_theme_constant_override("separation", 6); c.add_child(q); q.add_child(_text(r[0], 122, 16)); q.add_child(_text((who + ": " if who != "" else "") + r[1], 344, 16))
 const KEYS := "All keys"
 const ALL := "All defences"
-const HEAD := ["Defence", "Shoots at, or what it does", "Range", "Ammunition", "Reload", "Damage", "Health", "Supply", "Limit base / flag", "Research", "Build", "Repair"]
-const WIDE := [170, 285, 92, 105, 118, 165, 52, 52, 76, 100, 62, 62]
+const HEAD := ["Defence", "Shoots at, or what it does", "Range", "Ammunition", "Reload", "Damage", "Health", "Supply", "Limit base / flag", "Research", "Build", "Repair", "Wait after loss"]
+const WIDE := [170, 285, 92, 105, 118, 165, 52, 52, 76, 100, 62, 62, 62]
 var land := ""
 func _secs(s: float) -> String: return "%s s" % String.num(s, 1).trim_suffix(".0") if s < 100 else ("%d min" % roundi(s / 60) if int(s) % 60 == 0 else "%d min %02d s" % [int(s) / 60, int(s) % 60])
 func rows(f: String) -> Array: # the same list as in README.md (tools/def_list.mjs), with the prices of this match
 	var R := []; var live: bool = g.state in ["play", "cmd", "spawn"] and g.fort.on()
 	for d in Map.meta.DEFS[f]:
 		var cost: String = "–" if d.own else str(g.fort.price(d.ty) if live else int(d.cost)); var tech := "–" if d.own else "none" if d.tech == "" else "%d, %s" % [g.tech.cost(f + ":" + d.tech) if live else int(d.tcost), _secs(d.tsecs)]
-		var tail := [str(int(d.hp)), cost, "–" if d.own else "%d / %d" % [d.base, d.flag], tech, "–" if d.own else _secs(d.build), _secs(d.fix)]; var n := 0
-		for a in d.arms: R.append([d.n if n == 0 else a.n, g.opt.t(a.at), a.reach, a.ammo, a.load, a.dmg] + (tail if n == 0 else ["", "", "", "", "", ""])); n += 1
+		var tail := [str(int(d.hp)), cost, "–" if d.own else "%d / %d" % [d.base, d.flag], tech, "–" if d.own else _secs(d.build), _secs(d.fix), "never" if d.own else _secs(d.again) if d.again > 0 else "–"]; var n := 0
+		for a in d.arms: R.append([d.n if n == 0 else a.n, g.opt.t(a.at), a.reach, a.ammo, a.load, a.dmg] + (tail if n == 0 else ["", "", "", "", "", "", ""])); n += 1
 		if n == 0: R.append([d.n, g.opt.t(d.what), "", "", "", ""] + tail)
 	return R
 func _defences(v: VBoxContainer) -> void:

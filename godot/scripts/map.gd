@@ -71,7 +71,8 @@ func _ready() -> void:
 			if not w.has(f): w[f] = 0.0
 		for f in ["lock", "guide", "snd", "drone", "grp", "tech", "look"]:
 			if not w.has(f): w[f] = ""
-		w["near"] = float(w.get("near", 0)); for f in ["mort", "indirect", "strat", "vls", "ballistic", "airOnly", "base", "anti", "arm", "surf", "tvc", "glide", "ir", "rad", "smart", "crz", "gr", "act", "amm"]: w[f] = bool(w.get(f, false))
+		w["near"] = float(w.get("near", 0)); for f in ["mort", "indirect", "strat", "vls", "ballistic", "airOnly", "base", "anti", "arm", "surf", "tvc", "glide", "ir", "rad", "smart", "crz", "gr", "act", "amm", "one", "above"]: w[f] = bool(w.get(f, false))
+		if not w.has("wave"): w["wave"] = []
 		w["stl"] = float(w.get("stl", 1.0)) # how far away radars find it, 1 = normal
 		if not w.has("rng"): w.rng = 1000.0
 		if not w.has("mag"): w.mag = 1

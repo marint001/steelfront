@@ -1,6 +1,55 @@
 # Steel Front: where we are and what's next
 
-Written 2026-12-24, last changed 2027-01-01 (0.34.0 and later work on the branch `cpp`). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+Written 2026-12-24, last changed 2027-01-02 (0.34.0 and later work on the branch `cpp`). Read this together with `CLAUDE.md`, which has the architecture, conventions and commands.
+
+## The largest bombs with a shock wave, slower repair and rebuilding (built 2027-01-02, branch `cpp`, not in an .exe yet)
+
+The owner asked which plane suits the MOAB, whether "the shock waves of those blast" do damage, and said "the repair time of defense is too fast and the rebuild time too".
+
+- **One for each country** (`giant.js`): GBU-43/B MOAB from the MC-130H Combat Talon II (new plane, only US, two at most, project `mc1302`), FOAB on the Tu-160 and the Norinco bomb on the H-6K (loadout `giant`, project `big2`). One bomb for each flight. What is published about FOAB and the Norinco bomb is thin: their numbers are partly estimates.
+- Blast: 20,000, 18,000 and 15,000 damage, 200, 210 and 170 m. They burst above the ground: no crater, runways stay open.
+- **Shock wave** (`shock.gd`, `wave`): runs on at 340 m/s to 520, 560 and 440 m. Full damage to soldiers, trucks and aircraft, .8 to light defences, about a tenth to tanks, ships and base buildings, a quarter behind a hill, nothing to the own side. Measured for the MOAB at 300 m: soldier 297 (dead), gun 261 of 700, tank 36. Only these three have one; any weapon can get `wave`.
+- The MC-130H drops from 6,000 m (`drop`): from the usual height it needed 1,053 s to climb and get there from 45 km, now 272 s.
+- The AI does not use them on vehicles, the strike planner does not choose them by itself, air defences can shoot them down.
+- **Repair** (`repairs.gd`): at most twice the building time (`PART`, before about a third), 6 minutes at most, and work begins 30 s after the last hit everywhere (bought defences before 15 s).
+- **Building again after a loss** (`forts.gd`): five times the building time, 5 to 15 minutes (before 2 to 5). Gun 120 s repair and 300 s wait, Patriot class 240 and 600, THAAD class 300 and 750. Both sides alike. Buildings of the base itself are unchanged: 6 minutes, never again once destroyed.
+- The list of defences (F1 and README) has the column "Wait after loss"; planes that only the US has no longer stand under China and Russia in the README.
+- Tests: `--test=giant --case=0..5` (wave, one flight for each country, rules, pictures), and `bombs`, `strike`, `runway`, `repair`, `forts`, `sets`, `loads`, `net`, `two`, `tree`, `tech`, `air`, `save`, `alarm`. `strike --case=4` failed 1 of 7 runs (known, chance).
+
+## Every landing has its time (built 2027-01-01, branch `cpp`, not in an .exe yet, tested 2027-01-02)
+
+The owner: "the plane going around is causing a lot of problems", time all landings instead, and "if there is a lot of plane trying to land prioritize landing aircraft".
+
+- Before, a plane circled until nobody was within 2.6 km on the approach, so planes touched down about 35 s apart.
+- Now `_sequence` in `airops.gd` gives every plane within 20 km of its base a touchdown time twice a second (`op.T`): 12 s after a fighter, 15 s after a heavy plane (`SPACE`), on a carrier 16 to 29 s by the place where the one before parks (`DECK_SPACE`). Who could be there first lands first; the player and badly damaged planes go before the others.
+- A plane that is early flies slower or joins the line further out (`op.J`, up to 14 km). It waits only for the planes before it (`op.fr`), never for its own guess in `op.T`: that guess moves on while it circles, and a whole line once circled forever because of it.
+- Landings first: from three planes on (`BUSY`) no gaps are left for takeoffs, unless somebody has waited at the runway for 150 s (`PATIENT`). With a second runway both go on at once. Catapults at the bow are not affected.
+- A plane decides to go around only 320 m before the runway (heavy ones 500 m). Planes without a free place go to another base after 40 s (carrier 240 s).
+- Two reasons to go around found by the tests and fixed on 2027-01-02: the next plane in line took the runway from the one just ahead of it, which then turned away over the runway (`_take`: a plane on `final` keeps its `rw`); and a fighter was cleared for takeoff 21 s before a landing and was still lining up when it came (now 25 s).
+- Measured with `--test=approach --case=0..6`, twelve landing and twelve taking off: the last of twelve landed after 264 to 276 s (before the timing 521 to 629 s), six on a carrier after 217 s (US, before 313 s) and 249 s (Kuznetsov, before 383 s). Nobody went around or stayed in the circle in 18 runs.
+- Tested with it: `deck`, `air`, `rush`, `runway`, `save`, `strike`, `flights`, `net`, `cargo`, `cargo2`, `cargo3`, `bombs`, `escort`, `airwar`, `transport`, `ports`, `pilot`, `keys`. Open, not caused by this work: `rush` 3 expects 80 supply in 20 s for Red without flags, but `brn.pay` leaves 85 % of it on Regular (68); ask the owner whether the 4 a second should be exempt. `strike` 4 fails in about 4 of 10 runs, with and without the two fixes. `net` 2 failed once (the guest fell behind) and passed four other times.
+
+## All four catapults of a carrier, planes in line (built 2027-01-01, branch `cpp`, not in an .exe yet)
+
+The owner: "can carrier launch be faster there is 4 catapult and why dont the plane line up and wait their turn".
+
+- Before, the rules knew one launch line (`LAUNCH`) although the model has four catapults, and a launch locked the whole deck: the next plane left its place only when the one before it was rolling, and nobody could land meanwhile.
+- `CATS` in `airops.gd`: the launch lines as painted in `detail_fleet.js`, 0 and 1 at the bow, 2 and 3 on the landing deck. The Kuznetsov has one line, its ski jump.
+- Two lines of waiting planes: `FRONT` for the bow, `REAR` (behind the island) for the landing deck. `_deck_taxi` asks `_catapult` (is it its turn, which one is free) and `_queue` (which line). `op.cat`, `op.line`, `op.q`; only `cat` is saved.
+- The bow works while others land; 2 and 3 only when nobody is closer than 2.1 km. They lie 10 m apart, so 2 always starts before 3, and both are filled together. Radar planes (`aew`) only use the bow.
+- Who lands parks at the back first, so it does not cross the line for the bow. The AI may have 6 planes on a deck (before 3). The player's own yellow line still leads to catapult 0.
+- Measured (`--test=deck --case=0..5`), twelve fighters: 41 s (before 179 s), Kuznetsov 111 s (before 146 s).
+
+## G in the air: soldiers jump from helicopters too (built 2027-01-01, branch `cpp`, not in an .exe yet)
+
+The owner asked for a way to drop units while flying. G already did it in transport planes, but nothing on the screen said so, and helicopters had to be below 9 m.
+
+- Transport helicopters: G between 25 and 3,000 m drops everybody by parachute, one every 0.55 s (`GAP`). Below 9 m they get out as before; when the helicopter comes down during the drop, the rest gets out.
+- G again stops a drop, in helicopters and planes. Nobody is dropped over water: refused at the start, a pause during the drop (`sea_below`).
+- A passenger jumps with G from a helicopter as from a plane.
+- `cargo.gd`: `no_drop(v)` says why nobody can jump (`least`, `LEAP`, `CLIMB`, `TOP`), `let_go` starts and stops, `_stick` drops one after the other, `line(u)` is the text over the ability buttons.
+- Only for the player. Helicopters of the commander and the AI still land to unload.
+- Tests: `--test=transport`, `cargo2`, `keys`. Looked at in pictures: the parachutes open and hang right; while the helicopter hovers, a soldier can touch the parachute of the one below.
 
 ## Stronger bombs, planes that bomb what is under them, a new F-35 (built 2027-01-01, branch `cpp`, not in an .exe yet)
 
@@ -64,7 +113,7 @@ The owner asked for a second runway, more defences at a base that has one, a but
 - **Red** builds one too and saves up for it. Generic AI targets skip it; bombers choose it through `rep.bomb_target` once that side knows it.
 - **Limits** (`fort.cap`): half as many again (`WIDE` 1.5; the plan said double) at a base with a finished second runway. After `rwy2` the projects `gun3` (+4 C-RAM) and `bat3` (+2 missile batteries) count at every base (`MORE` in `tech.gd`).
 - **"Everything"** (`SETS.all`): every researched type up to its limit, one of each first; not research centres, runways, mines or factories. Its orders (`low`) wait behind all others and leave 60 supply (`SPARE`). "Strong defence" is called "Strong guard" now, because the buttons became narrower.
-- **Waiting to rebuild** (`fort.fell`, `hold`, `AGAIN`): 2 to 5 minutes for the same type at the same place, twice its building time, for both sides. Selling or replacing one costs no wait.
+- **Waiting to rebuild** (`fort.fell`, `hold`, `AGAIN`): 2 to 5 minutes for the same type at the same place, twice its building time, for both sides (since 2027-01-02: 5 to 15 minutes, five times its building time). Selling or replacing one costs no wait.
 - **Stands:** a waiting plane stays on a stand while more than 5 small and 2 heavy ones are free (`KEEP`), else it goes into a hangar.
 - The fence, the road and the watchtowers of all airbases moved north; the ground there is level now (`GROUND.air`, `FENCED.air` in the export).
 - Test: `--test=runway --case=0..4` (0 work, limits and save; 1 to 3 traffic for each country; 4 "Everything", waiting, Red; 5 with `--load=` a copy of a saved game). Copies of three of the owner's saves load, get their runways and play on.
@@ -961,7 +1010,7 @@ To check a model in two seconds while drawing it: `node tools/preview_model.mjs 
 - Unit `cargo`: C-17A, Y-20A and Il-76MD (hold 18, 16, 16), Cold War C-130H, Y-8C and An-12BP (hold 7). Tables and models in `src/js/detail_cargo.js`. Weights are in `WT`: soldier 1, truck or APC 4, anti-air vehicle 5, tank, launcher or howitzer 8. So the modern ones carry two tanks or four carriers, the old ones no tank. Soldiers inside a carrier take no room of their own.
 - **Commander:** select vehicles and soldiers, press P (Airlift), click the target. Within 2.3 km of an own airbase the plane lands there, anywhere else it drops them by parachute from 320 m. Vehicles drive to the plane from up to 30 km, soldiers walk from up to 3 km. While it loads, more can be sent to the same plane with P; its text shows the room left (`room`, `space`, `open`).
 - **Several places in one flight:** P, Shift + click for each place, the last one without Shift. The load is shared out evenly (`_share`). A vehicle that gets P and one place while the plane still loads has its own (`Ent.spot`, world metres, saved). Places are flown to one after the other (`_stops`).
-- **Player:** G as pilot loads, unloads or drops (120 to 3,000 m high); G near a waiting plane boards it, G in the air jumps.
+- **Player:** G as pilot loads, unloads or drops (120 to 3,000 m high, helicopters from 25 m), G again stops; G near a waiting plane boards it, G in the air jumps.
 - `Ent.ride` is the plane somebody sits in, `Ent.job` what the plane is doing, `Ent.fall` a parachute drop. All three are saved.
 - Planes route around long-range missile sites their side knows about (`route`). The AI fills and flies its own, neutral flags first. A commander's planes wait for orders unless set to act freely.
 - Real tanks this heavy are not dropped by parachute; the game allows it on purpose.
